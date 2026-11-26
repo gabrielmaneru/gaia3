@@ -79,7 +79,7 @@ SettingsResult ReadSettingsText( const std::string& text )
 }
 } // namespace
 
-TEST( TextureTests, ReadsABmpAsRgba )
+TEST( TextureTests, ReadsABmpAsRGBA )
 {
 	ScopedTempDir directory;
 
@@ -91,7 +91,7 @@ TEST( TextureTests, ReadsABmpAsRgba )
 	EXPECT_EQ( image.pixels, ( std::vector<u8>{ 255, 0, 0, 255, 0, 255, 0, 255 } ) );
 }
 
-TEST( TextureTests, ReadsATgaAsRgba )
+TEST( TextureTests, ReadsATgaAsRGBA )
 {
 	// Note: An uncompressed 24 bit TGA, like Sponza's textures, one row with a red then a green pixel
 	const unsigned char bytes[] = {

@@ -350,6 +350,55 @@ TEST( OrbitCameraComponentTests, ItsPlanesFollowItsDistance )
 	EXPECT_LT( clip.z / clip.w, 1.0f );
 }
 
+TEST( OrbitCameraComponentTests, LookingFromAPlaceKeepsTheView )
+{
+	Level   level;
+	Entity* entity = level.CreateEntity( "Camera" );
+
+	shared<OrbitCameraComponent> orbit     = entity->AddComponent<OrbitCameraComponent>();
+	const Vec3                   position  = Vec3( 1.0f, 2.0f, 3.0f );
+	const Vec3                   direction = Vec3( 0.3f, -0.5f, -0.8f ).Normalized();
+	orbit->LookFrom( position, direction, 4.0f );
+
+	// Note: The camera stays where it was and looks the same way, turning around the point 4 ahead
+	EXPECT_TRUE( IsClose( entity->GetPosition(), position, 1e-4f ) );
+	EXPECT_TRUE( IsClose( entity->GetRotation().Rotate( Vec3::V_Front ), direction, 1e-4f ) );
+	EXPECT_TRUE( IsClose( orbit->GetTarget(), position + direction * Scalar( 4.0f ), 1e-4f ) );
+	EXPECT_FLOAT_EQ( orbit->GetDistance(), 4.0f );
+}
+
+TEST( OrbitCameraComponentTests, AFreeCameraTakesOverTheSameView )
+{
+	// Note: The Model Editor swaps one camera type for the other on the same entity, the view must not jump
+	Level   level;
+	Entity* entity = level.CreateEntity( "Camera" );
+
+	entity->AddComponent<OrbitCameraComponent>()->SetOrbit( Vec3( 1.0f, 0.0f, 0.0f ), 6.0f, 40.0f, -30.0f );
+	const Transform orbitView = entity->GetTransform();
+	ASSERT_TRUE( entity->RemoveComponent<OrbitCameraComponent>() );
+
+	shared<FreeCameraComponent> free = entity->AddComponent<FreeCameraComponent>();
+	EXPECT_TRUE( IsClose( entity->GetPosition(), orbitView.position, 1e-5f ) );
+	EXPECT_TRUE( IsClose( entity->GetRotation().Rotate( Vec3::V_Front ), orbitView.rotation.Rotate( Vec3::V_Front ), 1e-5f ) );
+	EXPECT_NEAR( free->GetPitch(), -30.0f, 1e-3f );
+}
+
+TEST( OrbitCameraComponentTests, FramingDistanceMatchesFrame )
+{
+	Level   level;
+	Entity* entity = level.CreateEntity( "Camera" );
+
+	shared<OrbitCameraComponent> orbit = entity->AddComponent<OrbitCameraComponent>();
+	orbit->SetHorizontalFOV( 70.0f );
+
+	AABB box;
+	box.Add( Vec3( -1.0f, 0.0f, -2.0f ) );
+	box.Add( Vec3( 3.0f, 2.0f, 2.0f ) );
+	orbit->Frame( box );
+
+	EXPECT_FLOAT_EQ( orbit->GetDistance(), OrbitCameraComponent::GetFramingDistance( box, 70.0f ) );
+}
+
 TEST( ModelComponentTests, ModelMatrixFollowsTheEntityTransform )
 {
 	Level   level;

@@ -2,6 +2,7 @@
 
 #include <components/lightComponent.h>
 #include <core/app.h>
+#include <gfx/color.h>
 #include <math/quaternionTransforms.h>
 #include <scene/level.h>
 
@@ -20,6 +21,14 @@ void ExpectNear( const Vec3& actual, const Vec3& expected )
 	EXPECT_NEAR( actual.x, expected.x, 1e-4f );
 	EXPECT_NEAR( actual.y, expected.y, 1e-4f );
 	EXPECT_NEAR( actual.z, expected.z, 1e-4f );
+}
+
+void ExpectNear( const Color& actual, const Color& expected )
+{
+	EXPECT_NEAR( actual.r, expected.r, 1e-4f );
+	EXPECT_NEAR( actual.g, expected.g, 1e-4f );
+	EXPECT_NEAR( actual.b, expected.b, 1e-4f );
+	EXPECT_NEAR( actual.a, expected.a, 1e-4f );
 }
 } // namespace
 
@@ -52,13 +61,13 @@ TEST( LightComponentTests, DirectionalLightShinesAlongItsEntitysForward )
 	entity->SetRotation( LookAtQuat( direction, Vec3::V_Up ) );
 
 	shared<DirectionalLightComponent> sun = entity->AddComponent<DirectionalLightComponent>();
-	sun->SetColor( Vec3( 1.0f, 0.5f, 0.25f ) );
+	sun->SetColor( Color( 1.0f, 0.5f, 0.25f ) );
 	sun->SetIntensity( 2.0f );
 
 	const LightParameters light = sun->GetLightParameters();
 	EXPECT_EQ( light.type, LightType::Directional );
 	ExpectNear( light.direction, direction );
-	ExpectNear( light.color, Vec3( 2.0f, 1.0f, 0.5f ) );
+	ExpectNear( light.color, Color( 2.0f, 1.0f, 0.5f ) );
 }
 
 TEST( LightComponentTests, OnlyDirectionalLightsCastShadows )
@@ -135,14 +144,14 @@ TEST( LightComponentTests, PointLightSitsAtItsEntity )
 	entity->SetPosition( Vec3( -6.0f, 2.2f, 4.1f ) );
 
 	shared<PointLightComponent> lamp = entity->AddComponent<PointLightComponent>();
-	lamp->SetColor( Vec3( 1.0f, 0.55f, 0.25f ) );
+	lamp->SetColor( Color( 1.0f, 0.55f, 0.25f ) );
 	lamp->SetIntensity( 4.0f );
 	lamp->SetRange( 8.0f );
 
 	const LightParameters light = lamp->GetLightParameters();
 	EXPECT_EQ( light.type, LightType::Point );
 	ExpectNear( light.position, Vec3( -6.0f, 2.2f, 4.1f ) );
-	ExpectNear( light.color, Vec3( 4.0f, 2.2f, 1.0f ) );
+	ExpectNear( light.color, Color( 4.0f, 2.2f, 1.0f ) );
 	EXPECT_FLOAT_EQ( light.range, 8.0f );
 
 	entity->SetPosition( Vec3( 1.0f, 2.0f, 3.0f ) );
@@ -155,7 +164,7 @@ TEST( LightComponentTests, LightsSaveAndLoadTheirProperties )
 	Entity* sourceEntity = source.CreateEntity( "Lamp" );
 
 	shared<PointLightComponent> lamp = sourceEntity->AddComponent<PointLightComponent>();
-	lamp->SetColor( Vec3( 0.25f, 0.5f, 1.0f ) );
+	lamp->SetColor( Color( 0.25f, 0.5f, 1.0f ) );
 	lamp->SetIntensity( 3.0f );
 	lamp->SetRange( 12.0f );
 
@@ -170,7 +179,7 @@ TEST( LightComponentTests, LightsSaveAndLoadTheirProperties )
 
 	const PointLightComponent* loaded = targetEntity->GetComponent<PointLightComponent>();
 	ASSERT_NE( loaded, nullptr );
-	ExpectNear( loaded->GetColor(), Vec3( 0.25f, 0.5f, 1.0f ) );
+	ExpectNear( loaded->GetColor(), Color( 0.25f, 0.5f, 1.0f ) );
 	EXPECT_FLOAT_EQ( loaded->GetIntensity(), 3.0f );
 	EXPECT_FLOAT_EQ( loaded->GetRange(), 12.0f );
 }

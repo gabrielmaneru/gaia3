@@ -3,7 +3,9 @@
 #include <core/app.h>
 #include <editor/editorStyle.h>
 #include <editor/inspector.h>
+#include <gfx/renderer.h>
 #include <math/quaternionTransforms.h>
+#include <scene/component.h>
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -199,6 +201,13 @@ void LevelEditor::SetGizmoTarget( const Transform& transform )
 	{
 		entity->SetTransform( transform );
 	}
+}
+
+void LevelEditor::OnViewportPicked( const PickResult& result, Vec2 pixel )
+{
+	// Note: Renderables that are components, like ModelComponent, belong to an entity
+	const Component* component = dynamic_cast<const Component*>( result.renderable );
+	SelectEntity( component != nullptr ? component->GetOwner() : nullptr );
 }
 
 void LevelEditor::DrawSaveAsPopup()

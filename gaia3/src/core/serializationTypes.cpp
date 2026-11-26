@@ -1,5 +1,6 @@
 #include "serializationTypes.h"
 
+#include <gfx/color.h>
 #include <math/matrix.h>
 #include <math/quaternion.h>
 #include <math/transform.h>
@@ -226,6 +227,31 @@ bool ValueFromJson( const Json::Value& inValue, Transform& outValue )
 	return ValueFromJson( inValue["position"], outValue.position )
 	       && ValueFromJson( inValue["rotation"], outValue.rotation )
 	       && ValueFromJson( inValue["scale"], outValue.scale );
+}
+
+bool ValueToJson( const Color& value, Json::Value& outValue )
+{
+	outValue      = Json::Value( Json::objectValue );
+	outValue["r"] = value.r;
+	outValue["g"] = value.g;
+	outValue["b"] = value.b;
+	outValue["a"] = value.a;
+	return true;
+}
+
+bool ValueFromJson( const Json::Value& inValue, Color& outValue )
+{
+	if( !inValue.isObject() )
+		return false;
+
+	if( !inValue.isMember( "r" ) || !inValue.isMember( "g" ) || !inValue.isMember( "b" ) )
+		return false;
+
+	outValue.a = 1.0f;
+	return ValueFromJson( inValue["r"], outValue.r )
+	       && ValueFromJson( inValue["g"], outValue.g )
+	       && ValueFromJson( inValue["b"], outValue.b )
+	       && ( !inValue.isMember( "a" ) || ValueFromJson( inValue["a"], outValue.a ) );
 }
 
 } // namespace rtti

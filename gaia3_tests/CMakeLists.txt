@@ -7,9 +7,14 @@ add_executable(gaia3_tests
     src/core/logPolicy_tests.cpp
     src/core/serializationTypes_tests.cpp
     src/core/session_tests.cpp
+    src/editor/debugDraw_tests.cpp
+    src/editor/editorGizmo_tests.cpp
+    src/gfx/color_tests.cpp
     src/gfx/material_tests.cpp
     src/gfx/modelData_tests.cpp
-    src/gfx/objImporter_tests.cpp
+    src/gfx/objFile_tests.cpp
+    src/gfx/pickBuffer_tests.cpp
+    src/gfx/polygonMesh_tests.cpp
     src/gfx/shader_tests.cpp
     src/gfx/shadowMap_tests.cpp
     src/gfx/texture_tests.cpp

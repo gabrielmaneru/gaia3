@@ -19,6 +19,7 @@ public:
 	Matrix44 GetModelMatrix() const override;
 	void     Draw( const DrawContext& context ) const override;
 	void     DrawShadow( const DrawContext& context, const Shader& shadowShader ) const override;
+	void     DrawPick( const DrawContext& context, const Shader& pickShader ) const override;
 
 	// Note: Null draws nothing
 	void SetModel( const shared<Model>& model ) { m_Model = model; }

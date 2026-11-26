@@ -1,46 +1,76 @@
 #pragma once
 
 #include <core/types.h>
-#include <gfx/modelData.h>
+#include <gfx/polygonMesh.h>
 #include <math/matrix.h>
 
+#include <string>
 #include <string_view>
+#include <vector>
 
-// Note: The Model Editor's edits on ModelData, made while preparing a model rather than while a game runs. They change
-// only the data, building a Model from it is up to the caller. Edits that move vertices or change their normals clear the tangents, Model::Build works them out
-// again. Mesh edits return false, changing nothing, for an index out of range
+// Note: The Model Editor's edits on a PolygonMesh, made while preparing a model rather than while a game runs. They
+// change only the polygons, building the ModelData to draw is up to the caller. Every mesh keeps at least one polygon,
+// so mesh indices match the ModelData built from it. Mesh edits return false, changing nothing, for an index out of
+// range. A sub-mesh index counts the mesh's materials in the order they first appear, as BuildModelData orders them
 namespace ModelOperations
 {
-// Note: Moves, turns and scales every vertex. Normals follow with the inverse transpose, so they stay at right angles
-// to the surface even under uneven scale. A mirroring transform also reverses the winding, so faces keep facing out
-void Transform( ModelData& data, const Matrix44& transform );
+// Note: Moves, turns and scales every position. Normals follow with the inverse transpose, so they stay at right
+// angles to the surface even under uneven scale. A mirroring transform also reverses the corners, so faces keep facing
+// out
+void Transform( PolygonMesh& mesh, const Matrix44& transform );
 
-// Note: Turns every face around, reversed winding and normals pointing the other way
-void FlipFaces( ModelData& data );
+// Note: Turns every face around, reversed corners and normals pointing the other way
+void FlipFaces( PolygonMesh& mesh );
 
-// Note: Works out the normals from the faces, each face counting by the angle it makes at the corner. Faces meeting at
-// up to smoothingAngle degrees share smooth normals and sharper edges stay hard, 0 gives flat faces and 180 smooths
-// everything. Vertices are split where an edge turns hard
-void ComputeNormals( ModelData& data, float smoothingAngle );
+// Note: Works out the corners' normals from the polygons around them, like Blender's Auto Smooth. Polygons meeting at a
+// position at up to smoothingAngle degrees share a smooth normal there and sharper edges stay hard, 0 gives flat faces
+// and 180 smooths everything. Each polygon counts by the angle it makes at the corner. Only the corners of the given
+// polygons change, all of them when the list is empty
+void AutoSmooth( PolygonMesh& mesh, float smoothingAngle, const std::vector<u32>& polygonIndices = {} );
 
-// Note: Merges vertices whose position, normal and UV all match to within tolerance, then drops unused ones
-void WeldVertices( ModelData& data, float tolerance );
+// Note: Merges positions closer than distance into one, like Blender's Merge by Distance, then drops polygons that
+// collapsed below three corners and positions nothing uses. The polygons around merged positions are smoothed again
+// with smoothingAngle. Returns how many positions were merged away
+u64 MergeByDistance( PolygonMesh& mesh, float distance, float smoothingAngle );
 
-// Note: Drops the vertices no triangle uses
-void RemoveUnusedVertices( ModelData& data );
+// Note: Drops the positions, UVs and normals no corner uses. Returns how many were dropped
+u64 RemoveUnused( PolygonMesh& mesh );
 
-bool RenameMesh( ModelData& data, u64 meshIndex, std::string_view name );
+// Note: Cuts faces with more than three corners into triangles, like Blender's Triangulate Faces. Each is cut into a fan
+// from its first corner, the way drawing already cuts it, so the model looks the same, and every corner keeps its UV
+// and normal. The triangles take the face's place in the list, in order. Only the given polygons are cut, all of them
+// when the list is empty. outFirstTriangles lists where each cut face's first triangle went. Returns how many
+// triangles were added beyond the faces that were there
+u64 Triangulate( PolygonMesh& mesh, const std::vector<u32>& polygonIndices = {}, std::vector<u32>* outFirstTriangles = nullptr );
 
-// Note: Removes the mesh's triangles, and the vertices only they used
-bool DeleteMesh( ModelData& data, u64 meshIndex );
+// Note: Joins neighbouring faces that lie flat against each other into one polygon, like Blender's Limited Dissolve, so
+// a triangulated cube becomes six quads. Faces join across a side they share when they are in the same mesh and
+// material, bend by at most flatAngle degrees from the face the group started from, and have the same UVs along that
+// side and across the face, so UV seams stay and mirrored textures don't stretch. A group grows one face at a time and
+// only takes a face that keeps its outline one convex polygon, which BuildModelData's fan can draw, so a long or bent
+// flat area, like a roof around a courtyard, joins into several convex pieces. Only groups started from the given
+// polygons join, all of them when the list is empty. Each joined group takes the place of its first polygon,
+// outJoinedPolygons lists those places. Joined faces get new normals with smoothingAngle, as Auto Smooth would give
+// them. Vertices left inside joined faces are dropped, with anything else unused. Returns how many polygons were joined
+// away
+u64 MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float smoothingAngle, const std::vector<u32>& polygonIndices = {}, std::vector<u32>* outJoinedPolygons = nullptr );
 
-// Note: Moves the source mesh's triangles into the target mesh. Sub-meshes with the same material join into one
-bool MergeMeshes( ModelData& data, u64 targetMeshIndex, u64 sourceMeshIndex );
+// Note: The materials of a mesh in the order they first appear, one per sub-mesh
+std::vector<std::string> GetSubMeshSlots( const PolygonMesh& mesh, u64 meshIndex );
 
-// Note: Moves one sub-mesh into a new mesh of its own, placed after its old mesh and named after both
-bool SplitSubMesh( ModelData& data, u64 meshIndex, u64 subMeshIndex );
+bool RenameMesh( PolygonMesh& mesh, u64 meshIndex, std::string_view name );
+
+// Note: Removes the mesh's polygons, and the positions, UVs and normals only they used
+bool DeleteMesh( PolygonMesh& mesh, u64 meshIndex );
+
+// Note: Moves the source mesh's polygons into the target mesh. Sub-meshes with the same material join into one
+bool MergeMeshes( PolygonMesh& mesh, u64 targetMeshIndex, u64 sourceMeshIndex );
+
+// Note: Moves one sub-mesh into a new mesh of its own, placed after its old mesh and named after both. A mesh with a
+// single sub-mesh is already on its own
+bool SplitSubMesh( PolygonMesh& mesh, u64 meshIndex, u64 subMeshIndex );
 
 // Note: Draws the sub-mesh with another material of the model's libraries, empty for the default one. It joins a
 // sub-mesh of the same mesh that already uses that material
-bool SetMaterialSlot( ModelData& data, u64 meshIndex, u64 subMeshIndex, std::string_view materialSlot );
+bool SetMaterialSlot( PolygonMesh& mesh, u64 meshIndex, u64 subMeshIndex, std::string_view materialSlot );
 } // namespace ModelOperations

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <gfx/color.h>
 #include <gfx/rendererTypes.h>
 #include <scene/componentFactory.h>
 
@@ -11,8 +12,8 @@ public:
 	void OnAddComponent() override { RenderLight::Register(); }
 	void OnRemoveComponent() override { RenderLight::Unregister(); }
 
-	Vec3  GetColor() const { return m_Color; }
-	void  SetColor( const Vec3& color ) { m_Color = color; }
+	Color GetColor() const { return m_Color; }
+	void  SetColor( const Color& color ) { m_Color = color; }
 	float GetIntensity() const { return m_Intensity; }
 	void  SetIntensity( float intensity ) { m_Intensity = intensity; }
 
@@ -20,7 +21,7 @@ protected:
 	// Note: Only the light types can be created, this is their shared base
 	LightComponent() = default;
 
-	Vec3  m_Color     = Vec3( 1.0f, 1.0f, 1.0f );
+	Color m_Color     = Color::V_White;
 	float m_Intensity = 1.0f;
 };
 

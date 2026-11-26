@@ -7,14 +7,20 @@ add_library(gaia3 STATIC
     src/core/log.cpp
     src/core/session.cpp
     src/core/serializationTypes.cpp
+    src/editor/debugDraw.cpp
+    src/editor/editorGizmo.cpp
     src/editor/editorShell.cpp
+    src/editor/editorStyle.cpp
     src/editor/inspector.cpp
     src/editor/levelEditor.cpp
+    src/gfx/color.cpp
     src/gfx/framebuffer.cpp
     src/gfx/material.cpp
     src/gfx/model.cpp
     src/gfx/modelData.cpp
-    src/gfx/objImporter.cpp
+    src/gfx/objFile.cpp
+    src/gfx/pickBuffer.cpp
+    src/gfx/polygonMesh.cpp
     src/gfx/renderer.cpp
     src/gfx/rendererTypes.cpp
     src/gfx/shader.cpp
@@ -73,7 +79,7 @@ target_link_libraries(gaia3 PUBLIC
     spdlog::spdlog
 )
 
-# Note: ImGui is public so samples can build their own editors on EditorShell, ImGuizmo stays inside the shell
+# Note: ImGui is public so samples can build their own editors on EditorShell, ImGuizmo stays inside EditorGizmo
 target_link_libraries(gaia3 PUBLIC imgui::imgui)
 target_link_libraries(gaia3 PRIVATE imguizmo::imguizmo)
 

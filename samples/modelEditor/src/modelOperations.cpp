@@ -7,89 +7,213 @@
 #include <array>
 #include <cmath>
 #include <cstring>
-#include <map>
-#include <string>
-#include <type_traits>
+#include <functional>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
-#include <vector>
 
 namespace
 {
-// Note: One sub-mesh's triangles as their own list, so meshes can be rearranged before being packed back together
-struct SubMeshIndices
+Vec3 NormalizedOr( const Vec3& value, const Vec3& fallback )
 {
-	std::string      materialSlot;
-	std::vector<u32> indices;
-};
-
-struct MeshIndices
-{
-	std::string                 name;
-	std::vector<SubMeshIndices> subMeshes;
-};
-
-std::vector<MeshIndices> Unpack( const ModelData& data )
-{
-	std::vector<MeshIndices> meshes;
-	for( const MeshData& mesh : data.meshes )
-	{
-		MeshIndices meshIndices{ mesh.name, {} };
-		for( const SubMeshData& subMesh : mesh.subMeshes )
-		{
-			const u64 begin = Min<u64>( subMesh.indexOffset, data.indices.size() );
-			const u64 end   = Min<u64>( begin + subMesh.indexCount, data.indices.size() );
-			meshIndices.subMeshes.push_back( SubMeshIndices{ subMesh.materialSlot, std::vector<u32>( data.indices.begin() + begin, data.indices.begin() + end ) } );
-		}
-		meshes.push_back( std::move( meshIndices ) );
-	}
-	return meshes;
+	return value.LengthSq() > 1e-20f ? value.Normalized() : fallback;
 }
 
-// Note: Lays the meshes out one after another again. Sub-meshes of a mesh sharing a material join into one, like the
-// importer makes them, and meshes or sub-meshes left without triangles are dropped
-void Pack( ModelData& data, const std::vector<MeshIndices>& meshes )
+// Note: Newell's method, which gives a sensible normal for any polygon, even one that isn't quite flat. Zero for a
+// polygon with no area
+Vec3 GetPolygonNormal( const PolygonMesh& mesh, const Polygon& polygon )
 {
-	data.indices.clear();
-	data.meshes.clear();
-
-	for( const MeshIndices& mesh : meshes )
+	Vec3 normal = Vec3::V_Zero;
+	for( u32 i = 0; i < polygon.cornerCount; ++i )
 	{
-		std::vector<SubMeshIndices> joined;
-		for( const SubMeshIndices& subMesh : mesh.subMeshes )
-		{
-			auto sameSlot = std::find_if( joined.begin(), joined.end(), [&subMesh]( const SubMeshIndices& existing ) {
-				return existing.materialSlot == subMesh.materialSlot;
-			} );
-
-			if( sameSlot != joined.end() )
-			{
-				sameSlot->indices.insert( sameSlot->indices.end(), subMesh.indices.begin(), subMesh.indices.end() );
-			}
-			else
-			{
-				joined.push_back( subMesh );
-			}
-		}
-
-		MeshData meshData;
-		meshData.name = mesh.name;
-		for( const SubMeshIndices& subMesh : joined )
-		{
-			if( subMesh.indices.empty() )
-				continue;
-
-			meshData.subMeshes.push_back( SubMeshData{ static_cast<u32>( data.indices.size() ), static_cast<u32>( subMesh.indices.size() ), subMesh.materialSlot } );
-			data.indices.insert( data.indices.end(), subMesh.indices.begin(), subMesh.indices.end() );
-		}
-
-		if( !meshData.subMeshes.empty() )
-		{
-			data.meshes.push_back( std::move( meshData ) );
-		}
+		const Vec3& current = mesh.positions[mesh.corners[polygon.firstCorner + i].position];
+		const Vec3& next    = mesh.positions[mesh.corners[polygon.firstCorner + ( i + 1 ) % polygon.cornerCount].position];
+		normal.x += ( current.y - next.y ) * ( current.z + next.z );
+		normal.y += ( current.z - next.z ) * ( current.x + next.x );
+		normal.z += ( current.x - next.x ) * ( current.y + next.y );
 	}
+	return NormalizedOr( normal, Vec3::V_Zero );
 }
 
-// Note: The exact bits of a vector, so equal vectors give equal keys
+// Note: The angle the polygon makes at one of its corners, in radians
+float GetCornerAngle( const PolygonMesh& mesh, const Polygon& polygon, u32 corner )
+{
+	const Vec3& position = mesh.positions[mesh.corners[polygon.firstCorner + corner].position];
+	const Vec3& previous = mesh.positions[mesh.corners[polygon.firstCorner + ( corner + polygon.cornerCount - 1 ) % polygon.cornerCount].position];
+	const Vec3& next     = mesh.positions[mesh.corners[polygon.firstCorner + ( corner + 1 ) % polygon.cornerCount].position];
+
+	const Vec3 toPrevious = NormalizedOr( previous - position, Vec3::V_Zero );
+	const Vec3 toNext     = NormalizedOr( next - position, Vec3::V_Zero );
+	return acosf( Clamp( Dot( toPrevious, toNext ), -1.0f, 1.0f ) );
+}
+
+// Note: The outline with polygon added across a side they share, the outline running from → to along it and the
+// polygon to → from. Where they share more sides than that one, the outline folds back on itself, those folds are taken
+// out. Empty when either doesn't run along that side
+std::vector<PolygonCorner> AddToOutline( const PolygonMesh& mesh, const std::vector<PolygonCorner>& outline, const Polygon& polygon, u32 from, u32 to )
+{
+	const u64 count = outline.size();
+	u64       side  = count;
+	for( u64 i = 0; i < count && side == count; ++i )
+	{
+		if( outline[i].position == from && outline[( i + 1 ) % count].position == to )
+		{
+			side = i;
+		}
+	}
+
+	u32 start = polygon.cornerCount;
+	for( u32 k = 0; k < polygon.cornerCount && start == polygon.cornerCount; ++k )
+	{
+		if( mesh.corners[polygon.firstCorner + k].position == to && mesh.corners[polygon.firstCorner + ( k + 1 ) % polygon.cornerCount].position == from )
+		{
+			start = k;
+		}
+	}
+
+	if( side == count || start == polygon.cornerCount )
+		return {};
+
+	// Note: The outline from to round to from, then the polygon's corners between from and to
+	std::vector<PolygonCorner> joined;
+	for( u64 i = 1; i <= count; ++i )
+	{
+		joined.push_back( outline[( side + i ) % count] );
+	}
+	for( u32 k = 2; k < polygon.cornerCount; ++k )
+	{
+		joined.push_back( mesh.corners[polygon.firstCorner + ( start + k ) % polygon.cornerCount] );
+	}
+
+	// Note: A corner whose neighbours are the same position is the tip of a fold, it goes with the repeated neighbour
+	bool bFolded = true;
+	while( bFolded && joined.size() >= 3 )
+	{
+		bFolded = false;
+		for( u64 i = 0; i < joined.size() && !bFolded; ++i )
+		{
+			const u64 size = joined.size();
+			const u64 next = ( i + 1 ) % size;
+			if( joined[( i + size - 1 ) % size].position == joined[next].position )
+			{
+				joined.erase( joined.begin() + static_cast<i64>( Max( i, next ) ) );
+				joined.erase( joined.begin() + static_cast<i64>( Min( i, next ) ) );
+				bFolded = true;
+			}
+		}
+	}
+	return joined;
+}
+
+// Note: One polygon the fan can draw: at least three corners, none repeated, all turning the same way around the normal.
+// A straight corner counts too
+bool IsConvexOutline( const PolygonMesh& mesh, const std::vector<PolygonCorner>& outline, const Vec3& normal )
+{
+	if( outline.size() < 3 )
+		return false;
+
+	std::unordered_set<u32> positions;
+	for( const PolygonCorner& corner : outline )
+	{
+		if( !positions.insert( corner.position ).second )
+			return false;
+	}
+
+	for( u64 i = 0; i < outline.size(); ++i )
+	{
+		const Vec3& previous = mesh.positions[outline[( i + outline.size() - 1 ) % outline.size()].position];
+		const Vec3& current  = mesh.positions[outline[i].position];
+		const Vec3& next     = mesh.positions[outline[( i + 1 ) % outline.size()].position];
+		if( Dot( Cross( current - previous, next - current ), normal ) < -1e-6f )
+			return false;
+	}
+	return true;
+}
+
+// Note: How a face's UVs follow its positions across its plane, from three of its corners. Drawing spreads UVs evenly
+// across each triangle, so faces only look the same joined when their UVs follow one such mapping. Neighbours that
+// share UVs along a side can still bend the texture there, like mirrored tiles, joined they would stretch it
+struct PlanarUVMap
+{
+	bool  bUsable = false;
+	bool  bHasUVs = false;
+	Vec3  origin  = Vec3::V_Zero;
+	Vec3  edge1   = Vec3::V_Zero;
+	Vec3  edge2   = Vec3::V_Zero;
+	float dot11   = 0.0f;
+	float dot12   = 0.0f;
+	float dot22   = 0.0f;
+	float det     = 0.0f;
+
+	// Note: The UVs at the three corners, the rest follow from where a corner sits between them
+	std::array<Vec2, 3> uvs;
+};
+
+// Note: Takes corners 0, 1 and the first after them that isn't in line with them. Not usable without such a corner, or
+// when only some of those corners have UVs
+PlanarUVMap GetPlanarUVMap( const PolygonMesh& mesh, const Polygon& polygon )
+{
+	PlanarUVMap map;
+	auto        corner = [&]( u32 i ) -> const PolygonCorner& { return mesh.corners[polygon.firstCorner + i]; };
+	if( polygon.cornerCount < 3 )
+		return map;
+
+	map.bHasUVs = corner( 0 ).uv != PolygonCorner::kNoIndex;
+	map.origin  = mesh.positions[corner( 0 ).position];
+	map.edge1   = mesh.positions[corner( 1 ).position] - map.origin;
+	for( u32 i = 2; i < polygon.cornerCount; ++i )
+	{
+		map.edge2 = mesh.positions[corner( i ).position] - map.origin;
+		map.dot11 = Dot( map.edge1, map.edge1 );
+		map.dot12 = Dot( map.edge1, map.edge2 );
+		map.dot22 = Dot( map.edge2, map.edge2 );
+		map.det   = map.dot11 * map.dot22 - map.dot12 * map.dot12;
+		if( map.det <= 1e-6f * map.dot11 * map.dot22 )
+			continue;
+
+		const std::array<u32, 3> corners = { 0, 1, i };
+		for( u64 k = 0; k < corners.size(); ++k )
+		{
+			const u32 uv = corner( corners[k] ).uv;
+			if( ( uv != PolygonCorner::kNoIndex ) != map.bHasUVs )
+				return map;
+
+			map.uvs[k] = map.bHasUVs ? mesh.uvs[uv] : Vec2::V_Zero;
+		}
+		map.bUsable = true;
+		return map;
+	}
+	return map;
+}
+
+// Note: True when every corner's UV is where the mapping puts it, or neither has UVs. Files often write UVs to four
+// decimals, so a little off still counts
+bool FollowsPlanarUVMap( const PolygonMesh& mesh, const PlanarUVMap& map, const Polygon& polygon )
+{
+	if( !map.bUsable )
+		return false;
+
+	for( u32 i = 0; i < polygon.cornerCount; ++i )
+	{
+		const PolygonCorner& corner = mesh.corners[polygon.firstCorner + i];
+		if( ( corner.uv != PolygonCorner::kNoIndex ) != map.bHasUVs )
+			return false;
+		if( !map.bHasUVs )
+			continue;
+
+		// Note: Where the position sits along the two edges, then the UV the same distance along theirs
+		const Vec3   offset = mesh.positions[corner.position] - map.origin;
+		const float  along1 = Dot( offset, map.edge1 );
+		const float  along2 = Dot( offset, map.edge2 );
+		const Scalar s( ( along1 * map.dot22 - along2 * map.dot12 ) / map.det );
+		const Scalar t( ( along2 * map.dot11 - along1 * map.dot12 ) / map.det );
+		const Vec2   error = map.uvs[0] + ( map.uvs[1] - map.uvs[0] ) * s + ( map.uvs[2] - map.uvs[0] ) * t - mesh.uvs[corner.uv];
+		if( error.LengthSq() > 2e-3f * 2e-3f )
+			return false;
+	}
+	return true;
+}
+// Note: The exact bits of a vector, so equal normals share one entry
 std::array<u32, 3> GetBits( const Vec3& value )
 {
 	std::array<u32, 3> bits;
@@ -99,23 +223,105 @@ std::array<u32, 3> GetBits( const Vec3& value )
 	return bits;
 }
 
-i64 Quantize( float value, float step )
+struct BitsHasher
 {
-	return static_cast<i64>( std::llround( value / step ) );
+	u64 operator()( const std::array<u32, 3>& bits ) const { return ( static_cast<u64>( bits[0] ) * 73856093u ) ^ ( static_cast<u64>( bits[1] ) * 19349663u ) ^ ( static_cast<u64>( bits[2] ) * 83492791u ); }
+};
+
+// Note: Keeps the entries of stream that are used, in order, and returns each old index's new one, kNoIndex for dropped
+template <typename T>
+std::vector<u32> Compact( std::vector<T>& stream, const std::vector<bool>& bUsed )
+{
+	std::vector<u32> newIndex( stream.size(), PolygonCorner::kNoIndex );
+	std::vector<T>   kept;
+	for( u64 i = 0; i < stream.size(); ++i )
+	{
+		if( bUsed[i] )
+		{
+			newIndex[i] = static_cast<u32>( kept.size() );
+			kept.push_back( stream[i] );
+		}
+	}
+	stream = std::move( kept );
+	return newIndex;
 }
 
-Vec3 NormalizedOr( const Vec3& value, const Vec3& fallback )
+u64 RemoveUnusedNormals( PolygonMesh& mesh )
 {
-	return value.LengthSq() > 1e-20f ? value.Normalized() : fallback;
+	std::vector<bool> bUsed( mesh.normals.size(), false );
+	for( const PolygonCorner& corner : mesh.corners )
+	{
+		if( corner.normal != PolygonCorner::kNoIndex )
+		{
+			bUsed[corner.normal] = true;
+		}
+	}
+
+	const u64              before   = mesh.normals.size();
+	const std::vector<u32> newIndex = Compact( mesh.normals, bUsed );
+	for( PolygonCorner& corner : mesh.corners )
+	{
+		if( corner.normal != PolygonCorner::kNoIndex )
+		{
+			corner.normal = newIndex[corner.normal];
+		}
+	}
+	return before - mesh.normals.size();
 }
+
+// Note: Keeps the polygons keep says yes to, with their corners packed together again
+void KeepPolygons( PolygonMesh& mesh, const std::function<bool( const Polygon& )>& keep )
+{
+	std::vector<Polygon>       polygons;
+	std::vector<PolygonCorner> corners;
+	for( const Polygon& polygon : mesh.polygons )
+	{
+		if( !keep( polygon ) )
+			continue;
+
+		Polygon kept     = polygon;
+		kept.firstCorner = static_cast<u32>( corners.size() );
+		corners.insert( corners.end(), mesh.corners.begin() + polygon.firstCorner, mesh.corners.begin() + polygon.firstCorner + polygon.cornerCount );
+		polygons.push_back( std::move( kept ) );
+	}
+	mesh.polygons = std::move( polygons );
+	mesh.corners  = std::move( corners );
+}
+
+// Note: Drops the name of a mesh with no polygons left and moves the later meshes down one
+void RemoveEmptyMeshes( PolygonMesh& mesh )
+{
+	std::vector<bool> bUsed( mesh.meshNames.size(), false );
+	for( const Polygon& polygon : mesh.polygons )
+	{
+		bUsed[polygon.mesh] = true;
+	}
+
+	const std::vector<u32> newIndex = Compact( mesh.meshNames, bUsed );
+	for( Polygon& polygon : mesh.polygons )
+	{
+		polygon.mesh = newIndex[polygon.mesh];
+	}
+}
+
+// Note: The 3D cell a point falls in, on a grid size wide
+std::array<i64, 3> GetCell( const Vec3& position, float size )
+{
+	return { static_cast<i64>( std::floor( position.x / size ) ), static_cast<i64>( std::floor( position.y / size ) ), static_cast<i64>( std::floor( position.z / size ) ) };
+}
+
+struct CellHasher
+{
+	u64 operator()( const std::array<i64, 3>& cell ) const { return ( static_cast<u64>( cell[0] ) * 73856093u ) ^ ( static_cast<u64>( cell[1] ) * 19349663u ) ^ ( static_cast<u64>( cell[2] ) * 83492791u ); }
+};
 } // namespace
 
-void ModelOperations::Transform( ModelData& data, const Matrix44& transform )
+void ModelOperations::Transform( PolygonMesh& mesh, const Matrix44& transform )
 {
 	const Matrix33 linear( Vec3( transform.col[0] ), Vec3( transform.col[1] ), Vec3( transform.col[2] ) );
 	const float    determinant = linear.Determinant();
 
-	for( Vec3& position : data.positions )
+	for( Vec3& position : mesh.positions )
 	{
 		position = Vec3( transform * Vec4( position, 1.0f ) );
 	}
@@ -126,7 +332,7 @@ void ModelOperations::Transform( ModelData& data, const Matrix44& transform )
 		// Note: The inverse transpose, the inverse's rows used as columns
 		const Matrix33 inverse = linear.Inverse();
 		const Matrix33 normalMatrix( inverse.GetRow( 0 ), inverse.GetRow( 1 ), inverse.GetRow( 2 ) );
-		for( Vec3& normal : data.normals )
+		for( Vec3& normal : mesh.normals )
 		{
 			normal = NormalizedOr( normalMatrix * normal, normal );
 		}
@@ -134,246 +340,559 @@ void ModelOperations::Transform( ModelData& data, const Matrix44& transform )
 
 	if( determinant < 0.0f )
 	{
-		for( u64 i = 0; i + 2 < data.indices.size(); i += 3 )
+		for( const Polygon& polygon : mesh.polygons )
 		{
-			std::swap( data.indices[i + 1], data.indices[i + 2] );
+			std::reverse( mesh.corners.begin() + polygon.firstCorner, mesh.corners.begin() + polygon.firstCorner + polygon.cornerCount );
 		}
 	}
-
-	data.tangents.clear();
 }
 
-void ModelOperations::FlipFaces( ModelData& data )
+void ModelOperations::FlipFaces( PolygonMesh& mesh )
 {
-	for( u64 i = 0; i + 2 < data.indices.size(); i += 3 )
+	for( const Polygon& polygon : mesh.polygons )
 	{
-		std::swap( data.indices[i + 1], data.indices[i + 2] );
+		std::reverse( mesh.corners.begin() + polygon.firstCorner, mesh.corners.begin() + polygon.firstCorner + polygon.cornerCount );
 	}
 
-	for( Vec3& normal : data.normals )
+	for( Vec3& normal : mesh.normals )
 	{
 		normal = -normal;
 	}
-
-	data.tangents.clear();
 }
 
-void ModelOperations::ComputeNormals( ModelData& data, float smoothingAngle )
+void ModelOperations::AutoSmooth( PolygonMesh& mesh, float smoothingAngle, const std::vector<u32>& polygonIndices )
 {
-	const u64 triangleCount = data.indices.size() / 3;
+	const bool bAll = polygonIndices.empty();
 
-	// Note: Each face counts by the angle it makes at a corner, so how a surface was split into triangles doesn't
-	// change its normals, and a cube's smooth corners point exactly along its diagonals
-	std::vector<Vec3>  unitFaceNormals( triangleCount );
-	std::vector<float> cornerAngles( triangleCount * 3 );
-	for( u64 t = 0; t < triangleCount; ++t )
+	// Note: Only the positions of the polygons being smoothed matter, and only the polygons around them need a normal,
+	// so smoothing a few faces of a large model stays quick, like while a gizmo drags them
+	std::vector<bool> bPositionNeeded( mesh.positions.size(), bAll );
+	for( const u32 polygonIndex : polygonIndices )
 	{
-		const Vec3 corners[3] = { data.positions[data.indices[t * 3]], data.positions[data.indices[t * 3 + 1]], data.positions[data.indices[t * 3 + 2]] };
-		unitFaceNormals[t]    = NormalizedOr( Cross( corners[1] - corners[0], corners[2] - corners[0] ), Vec3::V_Zero );
+		if( polygonIndex >= mesh.polygons.size() )
+			continue;
 
-		for( u64 corner = 0; corner < 3; ++corner )
+		const Polygon& polygon = mesh.polygons[polygonIndex];
+		for( u32 corner = 0; corner < polygon.cornerCount; ++corner )
 		{
-			const Vec3 toNext     = NormalizedOr( corners[( corner + 1 ) % 3] - corners[corner], Vec3::V_Zero );
-			const Vec3 toPrevious = NormalizedOr( corners[( corner + 2 ) % 3] - corners[corner], Vec3::V_Zero );
-			cornerAngles[t * 3 + corner] = acosf( Clamp( Dot( toNext, toPrevious ), -1.0f, 1.0f ) );
+			bPositionNeeded[mesh.corners[polygon.firstCorner + corner].position] = true;
 		}
 	}
 
-	// Note: The triangle corners at each position, found by the position itself, since vertices are already split
-	// wherever UVs or old normals differed
-	std::map<std::array<u32, 3>, std::vector<u64>> cornersAtPosition;
-	for( u64 cornerIndex = 0; cornerIndex < triangleCount * 3; ++cornerIndex )
+	// Note: The polygon corners at each needed position, as polygon and corner within it, and those polygons' normals
+	std::vector<std::vector<std::pair<u32, u32>>> cornersAtPosition( mesh.positions.size() );
+	std::vector<Vec3>                             polygonNormals( mesh.polygons.size() );
+	std::vector<bool>                             bNormalKnown( mesh.polygons.size(), false );
+	for( u32 polygonIndex = 0; polygonIndex < mesh.polygons.size(); ++polygonIndex )
 	{
-		cornersAtPosition[GetBits( data.positions[data.indices[cornerIndex]] )].push_back( cornerIndex );
+		const Polygon& polygon = mesh.polygons[polygonIndex];
+		for( u32 corner = 0; corner < polygon.cornerCount; ++corner )
+		{
+			const u32 position = mesh.corners[polygon.firstCorner + corner].position;
+			if( !bPositionNeeded[position] )
+				continue;
+
+			cornersAtPosition[position].push_back( { polygonIndex, corner } );
+			if( !bNormalKnown[polygonIndex] )
+			{
+				polygonNormals[polygonIndex] = GetPolygonNormal( mesh, polygon );
+				bNormalKnown[polygonIndex]   = true;
+			}
+		}
 	}
 
-	// Note: A small allowance, so faces exactly at the limit, or flat faces of the same plane, still count
+	// Note: A small allowance, so polygons exactly at the limit, or flat ones of the same plane, still count
 	const float minimumCosine = cosf( ToRadians( Clamp( smoothingAngle, 0.0f, 180.0f ) ) ) - 1e-4f;
 
-	const bool        bHasUVs     = data.uvs.size() == data.positions.size();
-	const bool        bHasNormals = data.normals.size() == data.positions.size();
-	std::vector<Vec3> positions;
-	std::vector<Vec3> normals;
-	std::vector<Vec2> uvs;
-	std::vector<u32>  indices( data.indices.size() );
-
-	// Note: A vertex keeps one copy per different normal it ends up with, so hard edges split it
-	std::map<std::pair<u32, std::array<u32, 3>>, u32> newVertices;
-	for( u64 t = 0; t < triangleCount; ++t )
-	{
-		for( u64 corner = 0; corner < 3; ++corner )
+	std::unordered_map<std::array<u32, 3>, u32, BitsHasher> normalLookup;
+	auto smoothPolygon = [&]( u32 polygonIndex ) {
+		const Polygon& polygon = mesh.polygons[polygonIndex];
+		for( u32 corner = 0; corner < polygon.cornerCount; ++corner )
 		{
-			const u32 vertex = data.indices[t * 3 + corner];
+			PolygonCorner& polygonCorner = mesh.corners[polygon.firstCorner + corner];
 
 			Vec3 sum = Vec3::V_Zero;
-			for( const u64 otherCorner : cornersAtPosition[GetBits( data.positions[vertex] )] )
+			for( const auto& [otherPolygon, otherCorner] : cornersAtPosition[polygonCorner.position] )
 			{
-				const u64 other = otherCorner / 3;
-				if( Dot( unitFaceNormals[t], unitFaceNormals[other] ) >= minimumCosine )
+				if( Dot( polygonNormals[polygonIndex], polygonNormals[otherPolygon] ) >= minimumCosine )
 				{
-					sum += unitFaceNormals[other] * Scalar( cornerAngles[otherCorner] );
+					sum += polygonNormals[otherPolygon] * Scalar( GetCornerAngle( mesh, mesh.polygons[otherPolygon], otherCorner ) );
 				}
 			}
 
-			const Vec3 fallback = bHasNormals ? data.normals[vertex] : Vec3::V_Up;
-			const Vec3 normal   = NormalizedOr( sum, fallback );
+			const Vec3 normal = NormalizedOr( sum, NormalizedOr( polygonNormals[polygonIndex], Vec3::V_Up ) );
 
-			const auto [vertexIt, bNew] = newVertices.try_emplace( std::make_pair( vertex, GetBits( normal ) ), static_cast<u32>( positions.size() ) );
+			// Note: Equal normals share one entry, as OBJ files keep them
+			const auto [lookupIt, bNew] = normalLookup.try_emplace( GetBits( normal ), static_cast<u32>( mesh.normals.size() ) );
 			if( bNew )
 			{
-				positions.push_back( data.positions[vertex] );
-				normals.push_back( normal );
-				uvs.push_back( bHasUVs ? data.uvs[vertex] : Vec2() );
+				mesh.normals.push_back( normal );
 			}
-			indices[t * 3 + corner] = vertexIt->second;
+			polygonCorner.normal = lookupIt->second;
 		}
-	}
-
-	data.positions = std::move( positions );
-	data.normals   = std::move( normals );
-	data.uvs       = std::move( uvs );
-	data.indices   = std::move( indices );
-	data.tangents.clear();
-}
-
-void ModelOperations::WeldVertices( ModelData& data, float tolerance )
-{
-	const float step        = Max( tolerance, 1e-7f );
-	const bool  bHasNormals = data.normals.size() == data.positions.size();
-	const bool  bHasUVs     = data.uvs.size() == data.positions.size();
-
-	// Note: Vertices are compared on a grid tolerance wide, the first one in each cell is kept
-	std::map<std::array<i64, 8>, u32> kept;
-	std::vector<u32>                  remap( data.positions.size() );
-	for( u64 i = 0; i < data.positions.size(); ++i )
-	{
-		const Vec3& position = data.positions[i];
-		const Vec3  normal   = bHasNormals ? data.normals[i] : Vec3::V_Zero;
-		const Vec2  uv       = bHasUVs ? data.uvs[i] : Vec2();
-
-		const std::array<i64, 8> key = {
-		    Quantize( position.x, step ), Quantize( position.y, step ), Quantize( position.z, step ),
-		    Quantize( normal.x, step ), Quantize( normal.y, step ), Quantize( normal.z, step ),
-		    Quantize( uv.x, step ), Quantize( uv.y, step ),
-		};
-		remap[i] = kept.try_emplace( key, static_cast<u32>( i ) ).first->second;
-	}
-
-	for( u32& index : data.indices )
-	{
-		if( index < remap.size() )
-		{
-			index = remap[index];
-		}
-	}
-
-	data.tangents.clear();
-	RemoveUnusedVertices( data );
-}
-
-void ModelOperations::RemoveUnusedVertices( ModelData& data )
-{
-	std::vector<u32> newIndex( data.positions.size(), ~0u );
-	u32              usedCount = 0;
-	for( const u32 index : data.indices )
-	{
-		if( index < newIndex.size() && newIndex[index] == ~0u )
-		{
-			newIndex[index] = usedCount++;
-		}
-	}
-
-	// Note: Every stream is compacted the same way, the ones that don't hold one entry per vertex are left as they are
-	auto compact = [&newIndex, usedCount]( auto& stream ) {
-		if( stream.size() != newIndex.size() )
-			return;
-
-		std::remove_reference_t<decltype( stream )> compacted( usedCount );
-		for( u64 i = 0; i < newIndex.size(); ++i )
-		{
-			if( newIndex[i] != ~0u )
-			{
-				compacted[newIndex[i]] = stream[i];
-			}
-		}
-		stream = std::move( compacted );
 	};
 
-	compact( data.normals );
-	compact( data.uvs );
-	compact( data.tangents );
-	compact( data.positions );
-
-	for( u32& index : data.indices )
+	if( bAll )
 	{
-		if( index < newIndex.size() )
+		for( u32 polygonIndex = 0; polygonIndex < mesh.polygons.size(); ++polygonIndex )
 		{
-			index = newIndex[index];
+			smoothPolygon( polygonIndex );
 		}
 	}
+	else
+	{
+		for( const u32 polygonIndex : polygonIndices )
+		{
+			if( polygonIndex < mesh.polygons.size() )
+			{
+				smoothPolygon( polygonIndex );
+			}
+		}
+	}
+
+	RemoveUnusedNormals( mesh );
 }
 
-bool ModelOperations::RenameMesh( ModelData& data, u64 meshIndex, std::string_view name )
+u64 ModelOperations::MergeByDistance( PolygonMesh& mesh, float distance, float smoothingAngle )
 {
-	if( meshIndex >= data.meshes.size() || data.meshes[meshIndex].name == name )
+	const float cellSize = Max( distance, 1e-7f );
+
+	// Note: Each position goes to the first one kept within distance, found in its own and the 26 cells around it
+	std::unordered_map<std::array<i64, 3>, std::vector<u32>, CellHasher> keptInCell;
+	std::vector<u32>                                                     mergedInto( mesh.positions.size() );
+	std::vector<bool>                                                    bTouched( mesh.positions.size(), false );
+	u64                                                                  mergedCount = 0;
+	for( u32 i = 0; i < mesh.positions.size(); ++i )
+	{
+		const Vec3&              position = mesh.positions[i];
+		const std::array<i64, 3> cell     = GetCell( position, cellSize );
+
+		u32 target = i;
+		for( i64 x = -1; x <= 1 && target == i; ++x )
+		{
+			for( i64 y = -1; y <= 1 && target == i; ++y )
+			{
+				for( i64 z = -1; z <= 1 && target == i; ++z )
+				{
+					const auto cellIt = keptInCell.find( { cell[0] + x, cell[1] + y, cell[2] + z } );
+					if( cellIt == keptInCell.end() )
+						continue;
+
+					for( const u32 kept : cellIt->second )
+					{
+						if( ( mesh.positions[kept] - position ).LengthSq() <= distance * distance )
+						{
+							target = kept;
+							break;
+						}
+					}
+				}
+			}
+		}
+
+		mergedInto[i] = target;
+		if( target == i )
+		{
+			keptInCell[cell].push_back( i );
+		}
+		else
+		{
+			bTouched[target] = true;
+			++mergedCount;
+		}
+	}
+
+	if( mergedCount == 0 )
+		return 0;
+
+	for( PolygonCorner& corner : mesh.corners )
+	{
+		corner.position = mergedInto[corner.position];
+	}
+
+	// Note: Corners that now sit on the same position as the one before them collapse into it
+	for( Polygon& polygon : mesh.polygons )
+	{
+		std::vector<PolygonCorner> corners;
+		for( u32 i = 0; i < polygon.cornerCount; ++i )
+		{
+			const PolygonCorner& corner = mesh.corners[polygon.firstCorner + i];
+			if( corners.empty() || corners.back().position != corner.position )
+			{
+				corners.push_back( corner );
+			}
+		}
+		while( corners.size() > 1 && corners.front().position == corners.back().position )
+		{
+			corners.pop_back();
+		}
+
+		std::copy( corners.begin(), corners.end(), mesh.corners.begin() + polygon.firstCorner );
+		polygon.cornerCount = static_cast<u32>( corners.size() );
+	}
+
+	KeepPolygons( mesh, []( const Polygon& polygon ) { return polygon.cornerCount >= 3; } );
+	RemoveEmptyMeshes( mesh );
+
+	// Note: The polygons around merged positions get new normals, the seam they closed may now be smooth
+	std::vector<u32> touchedPolygons;
+	for( u32 polygonIndex = 0; polygonIndex < mesh.polygons.size(); ++polygonIndex )
+	{
+		const Polygon& polygon = mesh.polygons[polygonIndex];
+		for( u32 i = 0; i < polygon.cornerCount; ++i )
+		{
+			if( bTouched[mesh.corners[polygon.firstCorner + i].position] )
+			{
+				touchedPolygons.push_back( polygonIndex );
+				break;
+			}
+		}
+	}
+
+	RemoveUnused( mesh );
+	if( !touchedPolygons.empty() )
+	{
+		AutoSmooth( mesh, smoothingAngle, touchedPolygons );
+	}
+	return mergedCount;
+}
+
+u64 ModelOperations::RemoveUnused( PolygonMesh& mesh )
+{
+	std::vector<bool> bPositionUsed( mesh.positions.size(), false );
+	std::vector<bool> bUVUsed( mesh.uvs.size(), false );
+	for( const PolygonCorner& corner : mesh.corners )
+	{
+		bPositionUsed[corner.position] = true;
+		if( corner.uv != PolygonCorner::kNoIndex )
+		{
+			bUVUsed[corner.uv] = true;
+		}
+	}
+
+	const u64              before      = mesh.positions.size() + mesh.uvs.size();
+	const std::vector<u32> newPosition = Compact( mesh.positions, bPositionUsed );
+	const std::vector<u32> newUV       = Compact( mesh.uvs, bUVUsed );
+	for( PolygonCorner& corner : mesh.corners )
+	{
+		corner.position = newPosition[corner.position];
+		if( corner.uv != PolygonCorner::kNoIndex )
+		{
+			corner.uv = newUV[corner.uv];
+		}
+	}
+
+	return before - mesh.positions.size() - mesh.uvs.size() + RemoveUnusedNormals( mesh );
+}
+
+u64 ModelOperations::Triangulate( PolygonMesh& mesh, const std::vector<u32>& polygonIndices, std::vector<u32>* outFirstTriangles )
+{
+	if( outFirstTriangles != nullptr )
+	{
+		outFirstTriangles->clear();
+	}
+
+	std::vector<bool> bCut( mesh.polygons.size(), polygonIndices.empty() );
+	for( const u32 polygonIndex : polygonIndices )
+	{
+		if( polygonIndex < mesh.polygons.size() )
+		{
+			bCut[polygonIndex] = true;
+		}
+	}
+
+	std::vector<Polygon>       polygons;
+	std::vector<PolygonCorner> corners;
+	u64                        added = 0;
+	for( u32 polygonIndex = 0; polygonIndex < mesh.polygons.size(); ++polygonIndex )
+	{
+		const Polygon& polygon = mesh.polygons[polygonIndex];
+		auto           corner  = [&]( u32 i ) { return mesh.corners[polygon.firstCorner + i]; };
+		if( !bCut[polygonIndex] || polygon.cornerCount <= 3 )
+		{
+			Polygon kept     = polygon;
+			kept.firstCorner = static_cast<u32>( corners.size() );
+			for( u32 i = 0; i < polygon.cornerCount; ++i )
+			{
+				corners.push_back( corner( i ) );
+			}
+			polygons.push_back( std::move( kept ) );
+			continue;
+		}
+
+		if( outFirstTriangles != nullptr )
+		{
+			outFirstTriangles->push_back( static_cast<u32>( polygons.size() ) );
+		}
+
+		// Note: The same fan as PolygonMesh::BuildModelData, so nothing on screen moves
+		for( u32 i = 1; i + 1 < polygon.cornerCount; ++i )
+		{
+			Polygon triangle     = polygon;
+			triangle.firstCorner = static_cast<u32>( corners.size() );
+			triangle.cornerCount = 3;
+			corners.insert( corners.end(), { corner( 0 ), corner( i ), corner( i + 1 ) } );
+			polygons.push_back( std::move( triangle ) );
+		}
+		added += polygon.cornerCount - 3;
+	}
+
+	if( added == 0 )
+		return 0;
+
+	mesh.polygons = std::move( polygons );
+	mesh.corners  = std::move( corners );
+	return added;
+}
+
+u64 ModelOperations::MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float smoothingAngle, const std::vector<u32>& polygonIndices, std::vector<u32>* outJoinedPolygons )
+{
+	if( outJoinedPolygons != nullptr )
+	{
+		outJoinedPolygons->clear();
+	}
+
+	const u32 polygonCount = static_cast<u32>( mesh.polygons.size() );
+	auto      getCorner    = [&mesh]( u32 polygonIndex, u32 corner ) -> const PolygonCorner& {
+        const Polygon& polygon = mesh.polygons[polygonIndex];
+        return mesh.corners[polygon.firstCorner + corner % polygon.cornerCount];
+	};
+
+	std::vector<Vec3> polygonNormals( polygonCount );
+	for( u32 i = 0; i < polygonCount; ++i )
+	{
+		polygonNormals[i] = GetPolygonNormal( mesh, mesh.polygons[i] );
+	}
+
+	// Note: The polygons along each side, by its two positions, with the corner the side starts at
+	std::unordered_map<u64, std::vector<std::pair<u32, u32>>> polygonsAtSide;
+	auto getSideKey = []( u32 a, u32 b ) { return ( static_cast<u64>( Min( a, b ) ) << 32 ) | Max( a, b ); };
+	for( u32 polygonIndex = 0; polygonIndex < polygonCount; ++polygonIndex )
+	{
+		for( u32 corner = 0; corner < mesh.polygons[polygonIndex].cornerCount; ++corner )
+		{
+			polygonsAtSide[getSideKey( getCorner( polygonIndex, corner ).position, getCorner( polygonIndex, corner + 1 ).position )].push_back( { polygonIndex, corner } );
+		}
+	}
+
+	// Note: Two faces join across a side only when nothing else uses it, they run along it in opposite directions, and
+	// they agree on everything that would otherwise show a seam
+	const float minimumCosine = cosf( ToRadians( Clamp( flatAngle, 0.0f, 180.0f ) ) ) - 1e-5f;
+	auto        canJoin       = [&]( u32 polygon, u32 corner, u32 other, u32 otherCorner ) {
+        const Polygon& a = mesh.polygons[polygon];
+        const Polygon& b = mesh.polygons[other];
+        if( a.mesh != b.mesh || a.materialSlot != b.materialSlot )
+            return false;
+        if( Dot( polygonNormals[polygon], polygonNormals[other] ) < minimumCosine )
+            return false;
+
+        const PolygonCorner& from      = getCorner( polygon, corner );
+        const PolygonCorner& to        = getCorner( polygon, corner + 1 );
+        const PolygonCorner& otherFrom = getCorner( other, otherCorner );
+        const PolygonCorner& otherTo   = getCorner( other, otherCorner + 1 );
+        return from.position == otherTo.position && to.position == otherFrom.position && from.uv == otherTo.uv && to.uv == otherFrom.uv;
+	};
+
+	// Note: Each face's group, grown from the faces asked for, or from every face. A group keeps its outline as it grows,
+	// a face only joins when the outline stays one convex polygon, so a shape that can't be one polygon becomes several
+	std::vector<u32>                        groupOf( polygonCount, PolygonCorner::kNoIndex );
+	std::vector<std::vector<u32>>           groups;
+	std::vector<std::vector<PolygonCorner>> outlines;
+	std::vector<u32>                        seeds = polygonIndices;
+	if( seeds.empty() )
+	{
+		for( u32 i = 0; i < polygonCount; ++i )
+		{
+			seeds.push_back( i );
+		}
+	}
+
+	for( const u32 seed : seeds )
+	{
+		if( seed >= polygonCount || groupOf[seed] != PolygonCorner::kNoIndex )
+			continue;
+
+		const u32                  group     = static_cast<u32>( groups.size() );
+		const Polygon&             first     = mesh.polygons[seed];
+		const PlanarUVMap          uvMap     = GetPlanarUVMap( mesh, first );
+		std::vector<u32>           members{ seed };
+		std::vector<PolygonCorner> outline( mesh.corners.begin() + first.firstCorner, mesh.corners.begin() + first.firstCorner + first.cornerCount );
+		groupOf[seed] = group;
+		for( u64 next = 0; next < members.size(); ++next )
+		{
+			const u32 polygon = members[next];
+			for( u32 corner = 0; corner < mesh.polygons[polygon].cornerCount; ++corner )
+			{
+				const u32   from    = getCorner( polygon, corner ).position;
+				const u32   to      = getCorner( polygon, corner + 1 ).position;
+				const auto& sharers = polygonsAtSide[getSideKey( from, to )];
+				if( sharers.size() != 2 )
+					continue;
+
+				// Note: Compared with the first face too, so a gentle curve doesn't creep in a little at a time, and its UVs
+				// have to carry on the first face's, so the texture isn't stretched
+				const auto& [other, otherCorner] = sharers[0].first == polygon ? sharers[1] : sharers[0];
+				if( other == polygon || groupOf[other] != PolygonCorner::kNoIndex || !canJoin( polygon, corner, other, otherCorner ) || Dot( polygonNormals[seed], polygonNormals[other] ) < minimumCosine )
+					continue;
+				if( !FollowsPlanarUVMap( mesh, uvMap, mesh.polygons[other] ) )
+					continue;
+
+				std::vector<PolygonCorner> joined = AddToOutline( mesh, outline, mesh.polygons[other], from, to );
+				if( IsConvexOutline( mesh, joined, polygonNormals[seed] ) )
+				{
+					outline        = std::move( joined );
+					groupOf[other] = group;
+					members.push_back( other );
+				}
+			}
+		}
+
+		outlines.push_back( members.size() >= 2 ? std::move( outline ) : std::vector<PolygonCorner>() );
+		groups.push_back( std::move( members ) );
+	}
+
+	// Note: Each joined group goes where its first face was, the rest of its faces go
+	std::vector<Polygon>       polygons;
+	std::vector<PolygonCorner> corners;
+	std::vector<u32>           joinedPolygons;
+	u64                        joinedAway = 0;
+	for( u32 polygonIndex = 0; polygonIndex < polygonCount; ++polygonIndex )
+	{
+		const u32 group = groupOf[polygonIndex];
+		if( group != PolygonCorner::kNoIndex && !outlines[group].empty() )
+		{
+			if( *std::min_element( groups[group].begin(), groups[group].end() ) != polygonIndex )
+				continue;
+
+			Polygon joined     = mesh.polygons[polygonIndex];
+			joined.firstCorner = static_cast<u32>( corners.size() );
+			joined.cornerCount = static_cast<u32>( outlines[group].size() );
+			corners.insert( corners.end(), outlines[group].begin(), outlines[group].end() );
+			joinedPolygons.push_back( static_cast<u32>( polygons.size() ) );
+			polygons.push_back( std::move( joined ) );
+			joinedAway += groups[group].size() - 1;
+			continue;
+		}
+
+		Polygon kept     = mesh.polygons[polygonIndex];
+		kept.firstCorner = static_cast<u32>( corners.size() );
+		corners.insert( corners.end(), mesh.corners.begin() + mesh.polygons[polygonIndex].firstCorner, mesh.corners.begin() + mesh.polygons[polygonIndex].firstCorner + kept.cornerCount );
+		polygons.push_back( std::move( kept ) );
+	}
+
+	if( joinedAway == 0 )
+		return 0;
+
+	mesh.polygons = std::move( polygons );
+	mesh.corners  = std::move( corners );
+
+	// Note: The corners the joined faces kept had normals made for the faces around the ones now gone, which the joined
+	// face's fan would spread differently, so they get new ones from the faces as they are now. A model without normals
+	// stays without
+	if( !mesh.normals.empty() )
+	{
+		AutoSmooth( mesh, smoothingAngle, joinedPolygons );
+	}
+	RemoveUnused( mesh );
+	if( outJoinedPolygons != nullptr )
+	{
+		*outJoinedPolygons = joinedPolygons;
+	}
+	return joinedAway;
+}
+
+std::vector<std::string> ModelOperations::GetSubMeshSlots( const PolygonMesh& mesh, u64 meshIndex )
+{
+	std::vector<std::string> slots;
+	for( const Polygon& polygon : mesh.polygons )
+	{
+		if( polygon.mesh == meshIndex && std::find( slots.begin(), slots.end(), polygon.materialSlot ) == slots.end() )
+		{
+			slots.push_back( polygon.materialSlot );
+		}
+	}
+	return slots;
+}
+
+bool ModelOperations::RenameMesh( PolygonMesh& mesh, u64 meshIndex, std::string_view name )
+{
+	if( meshIndex >= mesh.meshNames.size() || mesh.meshNames[meshIndex] == name )
 		return false;
 
-	data.meshes[meshIndex].name = std::string( name );
+	mesh.meshNames[meshIndex] = std::string( name );
 	return true;
 }
 
-bool ModelOperations::DeleteMesh( ModelData& data, u64 meshIndex )
+bool ModelOperations::DeleteMesh( PolygonMesh& mesh, u64 meshIndex )
 {
-	if( meshIndex >= data.meshes.size() )
+	if( meshIndex >= mesh.meshNames.size() )
 		return false;
 
-	std::vector<MeshIndices> meshes = Unpack( data );
-	meshes.erase( meshes.begin() + static_cast<i64>( meshIndex ) );
-	Pack( data, meshes );
-	RemoveUnusedVertices( data );
+	KeepPolygons( mesh, [meshIndex]( const Polygon& polygon ) { return polygon.mesh != meshIndex; } );
+	RemoveEmptyMeshes( mesh );
+	RemoveUnused( mesh );
 	return true;
 }
 
-bool ModelOperations::MergeMeshes( ModelData& data, u64 targetMeshIndex, u64 sourceMeshIndex )
+bool ModelOperations::MergeMeshes( PolygonMesh& mesh, u64 targetMeshIndex, u64 sourceMeshIndex )
 {
-	if( targetMeshIndex >= data.meshes.size() || sourceMeshIndex >= data.meshes.size() || targetMeshIndex == sourceMeshIndex )
+	if( targetMeshIndex >= mesh.meshNames.size() || sourceMeshIndex >= mesh.meshNames.size() || targetMeshIndex == sourceMeshIndex )
 		return false;
 
-	std::vector<MeshIndices> meshes = Unpack( data );
-	MeshIndices&             target = meshes[targetMeshIndex];
-	MeshIndices&             source = meshes[sourceMeshIndex];
-	target.subMeshes.insert( target.subMeshes.end(), source.subMeshes.begin(), source.subMeshes.end() );
-	meshes.erase( meshes.begin() + static_cast<i64>( sourceMeshIndex ) );
-	Pack( data, meshes );
+	for( Polygon& polygon : mesh.polygons )
+	{
+		if( polygon.mesh == sourceMeshIndex )
+		{
+			polygon.mesh = static_cast<u32>( targetMeshIndex );
+		}
+	}
+	RemoveEmptyMeshes( mesh );
 	return true;
 }
 
-bool ModelOperations::SplitSubMesh( ModelData& data, u64 meshIndex, u64 subMeshIndex )
+bool ModelOperations::SplitSubMesh( PolygonMesh& mesh, u64 meshIndex, u64 subMeshIndex )
 {
-	// Note: A mesh with a single sub-mesh is already on its own
-	if( meshIndex >= data.meshes.size() || subMeshIndex >= data.meshes[meshIndex].subMeshes.size() || data.meshes[meshIndex].subMeshes.size() < 2 )
+	if( meshIndex >= mesh.meshNames.size() )
 		return false;
 
-	std::vector<MeshIndices> meshes = Unpack( data );
-	MeshIndices&             mesh   = meshes[meshIndex];
+	const std::vector<std::string> slots = GetSubMeshSlots( mesh, meshIndex );
+	if( subMeshIndex >= slots.size() || slots.size() < 2 )
+		return false;
 
-	MeshIndices split;
-	split.subMeshes.push_back( mesh.subMeshes[subMeshIndex] );
-	split.name = mesh.name + "_" + ( split.subMeshes[0].materialSlot.empty() ? std::string( "default" ) : split.subMeshes[0].materialSlot );
-	mesh.subMeshes.erase( mesh.subMeshes.begin() + static_cast<i64>( subMeshIndex ) );
+	const std::string& slot     = slots[subMeshIndex];
+	const u32          newIndex = static_cast<u32>( meshIndex + 1 );
+	mesh.meshNames.insert( mesh.meshNames.begin() + newIndex, mesh.meshNames[meshIndex] + "_" + ( slot.empty() ? std::string( "default" ) : slot ) );
 
-	meshes.insert( meshes.begin() + static_cast<i64>( meshIndex ) + 1, std::move( split ) );
-	Pack( data, meshes );
+	for( Polygon& polygon : mesh.polygons )
+	{
+		if( polygon.mesh >= newIndex )
+		{
+			++polygon.mesh;
+		}
+		else if( polygon.mesh == meshIndex && polygon.materialSlot == slot )
+		{
+			polygon.mesh = newIndex;
+		}
+	}
 	return true;
 }
 
-bool ModelOperations::SetMaterialSlot( ModelData& data, u64 meshIndex, u64 subMeshIndex, std::string_view materialSlot )
+bool ModelOperations::SetMaterialSlot( PolygonMesh& mesh, u64 meshIndex, u64 subMeshIndex, std::string_view materialSlot )
 {
-	if( meshIndex >= data.meshes.size() || subMeshIndex >= data.meshes[meshIndex].subMeshes.size() || data.meshes[meshIndex].subMeshes[subMeshIndex].materialSlot == materialSlot )
+	if( meshIndex >= mesh.meshNames.size() )
 		return false;
 
-	std::vector<MeshIndices> meshes = Unpack( data );
-	meshes[meshIndex].subMeshes[subMeshIndex].materialSlot = std::string( materialSlot );
-	Pack( data, meshes );
+	const std::vector<std::string> slots = GetSubMeshSlots( mesh, meshIndex );
+	if( subMeshIndex >= slots.size() || slots[subMeshIndex] == materialSlot )
+		return false;
+
+	const std::string oldSlot = slots[subMeshIndex];
+	for( Polygon& polygon : mesh.polygons )
+	{
+		if( polygon.mesh == meshIndex && polygon.materialSlot == oldSlot )
+		{
+			polygon.materialSlot = std::string( materialSlot );
+		}
+	}
 	return true;
 }

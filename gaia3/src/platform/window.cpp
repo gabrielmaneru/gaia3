@@ -17,10 +17,15 @@ bool Window::Init( std::string_view title, rect canvas )
 		return false;
 	}
 
-	// Request an OpenGL 3.3 core profile context
-	glfwWindowHint( GLFW_CONTEXT_VERSION_MAJOR, 3 );
-	glfwWindowHint( GLFW_CONTEXT_VERSION_MINOR, 3 );
+	// Request an OpenGL 4.6 core profile context
+	glfwWindowHint( GLFW_CONTEXT_VERSION_MAJOR, 4 );
+	glfwWindowHint( GLFW_CONTEXT_VERSION_MINOR, 6 );
 	glfwWindowHint( GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE );
+
+#if !defined( NDEBUG )
+	// Note: The driver checks more and reports more through debug output, at some cost, so only in Debug builds
+	glfwWindowHint( GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE );
+#endif
 
 	m_WindowHandle = glfwCreateWindow( canvas.x, canvas.y, title.data(), nullptr, nullptr );
 	if( m_WindowHandle == nullptr )

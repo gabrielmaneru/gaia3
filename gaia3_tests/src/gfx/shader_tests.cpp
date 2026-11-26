@@ -78,10 +78,10 @@ TEST( ShaderTests, IncludesArePastedWithLineMarks )
 {
 	std::string              source;
 	std::vector<std::string> sourceNames;
-	ASSERT_TRUE( Shader::ResolveIncludes( "#version 330 core\n#include \"math.glsli\"\nvoid main() {}\n", MakeReader( { { "math.glsli", "float Twice( float x ) { return 2.0 * x; }\n" } } ), source, sourceNames ) );
+	ASSERT_TRUE( Shader::ResolveIncludes( "#version 460 core\n#include \"math.glsli\"\nvoid main() {}\n", MakeReader( { { "math.glsli", "float Twice( float x ) { return 2.0 * x; }\n" } } ), source, sourceNames ) );
 
 	// Note: The include starts at its line 1 as source 1, then the main file goes on at line 3 as source 0
-	EXPECT_EQ( source, "#version 330 core\n#line 1 1\nfloat Twice( float x ) { return 2.0 * x; }\n#line 3 0\nvoid main() {}\n" );
+	EXPECT_EQ( source, "#version 460 core\n#line 1 1\nfloat Twice( float x ) { return 2.0 * x; }\n#line 3 0\nvoid main() {}\n" );
 	EXPECT_EQ( sourceNames, ( std::vector<std::string>{ "main", "math.glsli" } ) );
 }
 
@@ -150,7 +150,7 @@ TEST( ShaderTests, TheDefaultShaderIncludesTheEnginePbrCode )
 	EXPECT_NE( source.find( "vec3 GetPbrLighting(" ), std::string::npos );
 
 	// Note: #version has to stay the first line
-	EXPECT_EQ( source.find( "#version 330 core" ), 0u );
+	EXPECT_EQ( source.find( "#version 460 core" ), 0u );
 }
 
 TEST( ShaderTests, HandlesWindowsLineEndings )
@@ -176,8 +176,8 @@ TEST( ShaderTests, TheEngineDefaultShaderHasBothStages )
 	std::string fragment;
 	ASSERT_TRUE( Shader::SplitStages( text.str(), vertex, fragment ) );
 
-	EXPECT_EQ( vertex.find( "#version 330 core" ), 0u );
-	EXPECT_EQ( fragment.find( "#version 330 core" ), 0u );
+	EXPECT_EQ( vertex.find( "#version 460 core" ), 0u );
+	EXPECT_EQ( fragment.find( "#version 460 core" ), 0u );
 	EXPECT_NE( fragment.find( "u_Color" ), std::string::npos );
 	EXPECT_NE( fragment.find( "u_Texture" ), std::string::npos );
 	EXPECT_NE( fragment.find( "u_AlphaTest" ), std::string::npos );
@@ -201,6 +201,7 @@ TEST( ShaderTests, TheEngineDefaultShaderHasBothStages )
 	EXPECT_NE( fragment.find( "const int kDrawShadows   = " + std::to_string( static_cast<int>( DrawMode::Shadows ) ) + ";" ), std::string::npos );
 	EXPECT_NE( fragment.find( "const int kDrawRoughness = " + std::to_string( static_cast<int>( DrawMode::Roughness ) ) + ";" ), std::string::npos );
 	EXPECT_NE( fragment.find( "const int kDrawMetallic  = " + std::to_string( static_cast<int>( DrawMode::Metallic ) ) + ";" ), std::string::npos );
+	EXPECT_NE( fragment.find( "const int kDrawUVs       = " + std::to_string( static_cast<int>( DrawMode::UVs ) ) + ";" ), std::string::npos );
 
 	// Note: The names MaterialEntry::Bind sets for PBR
 	EXPECT_NE( fragment.find( "u_CameraPosition" ), std::string::npos );
@@ -230,10 +231,34 @@ TEST( ShaderTests, TheEngineShadowShaderHasBothStages )
 	std::string fragment;
 	ASSERT_TRUE( Shader::SplitStages( text.str(), vertex, fragment ) );
 
-	// Note: The attributes must match gfx/model.cpp, the uniforms MaterialEntry::BindShadow
+	// Note: The attributes must match gfx/model.cpp, the uniforms MaterialEntry::BindSurface
 	EXPECT_NE( vertex.find( "layout( location = 0 ) in vec3 aPosition;" ), std::string::npos );
 	EXPECT_NE( vertex.find( "layout( location = 2 ) in vec2 aUV;" ), std::string::npos );
-	EXPECT_NE( vertex.find( "u_ShadowMatrix" ), std::string::npos );
+	EXPECT_NE( vertex.find( "u_ViewProjection" ), std::string::npos );
 	EXPECT_NE( fragment.find( "u_AlphaTest" ), std::string::npos );
+	EXPECT_NE( fragment.find( "discard" ), std::string::npos );
+}
+
+TEST( ShaderTests, ThePickShaderWritesTheObjectAndTriangle )
+{
+	std::ifstream file( GAIA3_ASSETS_PATH "shaders/pick.glsl" );
+	ASSERT_TRUE( file.is_open() );
+
+	std::stringstream text;
+	text << file.rdbuf();
+
+	std::string vertex;
+	std::string fragment;
+	ASSERT_TRUE( Shader::SplitStages( text.str(), vertex, fragment ) );
+
+	// Note: The attributes must match gfx/model.cpp, the uniforms MaterialEntry::BindSurface, Model::DrawPick and
+	// Renderer::Pick, and the output PickBuffer's two whole numbers
+	EXPECT_NE( vertex.find( "layout( location = 0 ) in vec3 aPosition;" ), std::string::npos );
+	EXPECT_NE( vertex.find( "layout( location = 2 ) in vec2 aUV;" ), std::string::npos );
+	EXPECT_NE( vertex.find( "u_ViewProjection" ), std::string::npos );
+	EXPECT_NE( fragment.find( "uniform uint u_ObjectId;" ), std::string::npos );
+	EXPECT_NE( fragment.find( "uniform uint u_FirstTriangle;" ), std::string::npos );
+	EXPECT_NE( fragment.find( "gl_PrimitiveID" ), std::string::npos );
+	EXPECT_NE( fragment.find( "out uvec2" ), std::string::npos );
 	EXPECT_NE( fragment.find( "discard" ), std::string::npos );
 }

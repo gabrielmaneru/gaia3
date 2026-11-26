@@ -1,5 +1,6 @@
 #pragma once
 
+#include <gfx/color.h>
 #include <gfx/rendererTypes.h>
 #include <math/vector.h>
 #include <system/resource.h>
@@ -14,7 +15,7 @@ class Texture;
 struct MaterialData
 {
 	std::string name;
-	Vec3        diffuseColor = Vec3( 1.0f, 1.0f, 1.0f );
+	Color       diffuseColor = Color::V_White;
 	std::string diffuseTexture;
 
 	// Note: The map_d texture, a cut-out mask. Having one turns on alpha testing, see MaterialEntry
@@ -69,8 +70,10 @@ struct MaterialEntry
 	// Note: Selects the shader, then sets the material's values and the object's matrices
 	void Bind( const DrawContext& context ) const;
 
-	// Note: Selects the shadow pass's shader with only what changes the depth: the matrices, culling and the cut-out
-	void BindShadow( const DrawContext& context, const Shader& shadowShader ) const;
+	// Note: Selects a shader of a pass that only needs the surface's shape, like the shadow and pick passes, with what
+	// changes which pixels it covers: the matrices, culling and the cut-out. viewProjection is the pass's own, like the
+	// sun's for shadows
+	void BindSurface( const DrawContext& context, const Matrix44& viewProjection, const Shader& shader ) const;
 };
 
 // Note: A .mtl file in materials/, named after the file. Its materials are only seen by the models that use the

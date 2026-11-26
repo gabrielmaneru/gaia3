@@ -192,12 +192,31 @@ void OrbitCameraComponent::Frame( const AABB& boundingVolume )
 	if( boundingVolume.IsEmpty() )
 		return;
 
-	// Note: Far enough for the sphere around the bounding volume to fit the vertical view, which is the narrower one for a viewport
-	// about 16 by 10, with a small margin
+	m_Target   = boundingVolume.GetCenter();
+	m_Distance = GetFramingDistance( boundingVolume, m_HorizontalFOV );
+
+	ApplyToOwner();
+}
+
+float OrbitCameraComponent::GetFramingDistance( const AABB& boundingVolume, float horizontalFOV )
+{
+	// Note: Far enough for the sphere around the bounding volume to fit the vertical view, which is the narrower one for
+	// a viewport about 16 by 10, with a small margin
 	const float radius       = Max( boundingVolume.GetRadius(), 0.001f );
-	const float halfVertical = atanf( tanf( ToRadians( m_HorizontalFOV * 0.5f ) ) / 1.6f );
-	m_Target                 = boundingVolume.GetCenter();
-	m_Distance               = radius / sinf( halfVertical ) * 1.05f;
+	const float halfVertical = atanf( tanf( ToRadians( horizontalFOV * 0.5f ) ) / 1.6f );
+	return radius / sinf( halfVertical ) * 1.05f;
+}
+
+void OrbitCameraComponent::LookFrom( const Vec3& position, const Vec3& direction, float distance )
+{
+	// Note: The yaw and pitch GetOrbitLookDirection turns back into this direction
+	const Vec3 look = direction.LengthSq() > 0.0f ? direction.Normalized() : Vec3::V_Front;
+	m_Pitch         = Clamp( ToDegrees( asinf( Clamp( look.y, -1.0f, 1.0f ) ) ), -89.0f, 89.0f );
+	m_Yaw           = ToDegrees( atan2f( -look.x, -look.z ) );
+	m_Distance      = Max( distance, 0.001f );
+
+	// Note: The target sits ahead along the clamped direction, so the camera stays exactly at position
+	m_Target = position + GetOrbitLookDirection( m_Yaw, m_Pitch ) * Scalar( m_Distance );
 
 	ApplyToOwner();
 }

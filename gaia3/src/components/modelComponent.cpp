@@ -144,3 +144,11 @@ void ModelComponent::DrawShadow( const DrawContext& context, const Shader& shado
 		m_Model.Get()->DrawShadow( context, m_SubMeshOverrides, shadowShader );
 	}
 }
+
+void ModelComponent::DrawPick( const DrawContext& context, const Shader& pickShader ) const
+{
+	if( m_Model.Get() != nullptr )
+	{
+		m_Model.Get()->DrawPick( context, m_SubMeshOverrides, pickShader );
+	}
+}

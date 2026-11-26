@@ -20,7 +20,7 @@ LightParameters DirectionalLightComponent::GetLightParameters() const
 {
 	LightParameters light;
 	light.type      = LightType::Directional;
-	light.color     = m_Color * Scalar( m_Intensity );
+	light.color     = m_Color * m_Intensity;
 	light.direction    = GetOwner()->GetTransform().rotation.Normalized().Rotate( Vec3::V_Front );
 	light.position     = GetOwner()->GetTransform().position;
 	light.bCastShadows = m_bCastShadows;
@@ -57,7 +57,7 @@ LightParameters PointLightComponent::GetLightParameters() const
 {
 	LightParameters light;
 	light.type     = LightType::Point;
-	light.color    = m_Color * Scalar( m_Intensity );
+	light.color    = m_Color * m_Intensity;
 	light.position = GetOwner()->GetTransform().position;
 	light.range    = m_Range;
 	return light;

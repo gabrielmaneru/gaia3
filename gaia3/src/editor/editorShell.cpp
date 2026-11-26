@@ -4,153 +4,24 @@
 #include <core/app.h>
 #include <core/log.h>
 #include <editor/editorStyle.h>
+#include <gfx/framebuffer.h>
+#include <gfx/renderer.h>
 #include <math/mathHelpers.h>
-#include <math/quaternionTransforms.h>
 
+#include <glad/glad.h>
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
 #include <imgui_internal.h>
-#include <ImGuizmo.h>
 
-#include <cmath>
-#include <filesystem>
+#include <string>
 
 using namespace EditorStyle;
 
 namespace
 {
-constexpr float kFontSize = 15.0f;
-
-// Note: Neutral greys with one blue accent, like the Unity and Unreal editors. The sizes are for a 100% display, Init scales them
-void ApplyEditorStyle()
-{
-	ImGui::StyleColorsDark();
-
-	ImGuiStyle& style = ImGui::GetStyle();
-
-	style.WindowPadding      = ImVec2( 8.0f, 8.0f );
-	style.WindowRounding     = 0.0f;
-	style.WindowBorderSize   = 1.0f;
-	style.PopupRounding      = 3.0f;
-	style.PopupBorderSize    = 1.0f;
-	style.FramePadding       = ImVec2( 6.0f, 3.0f );
-	style.FrameRounding      = 2.0f;
-	style.FrameBorderSize    = 1.0f;
-	style.ItemSpacing        = ImVec2( 6.0f, 4.0f );
-	style.ItemInnerSpacing   = ImVec2( 4.0f, 4.0f );
-	style.IndentSpacing      = 14.0f;
-	style.ScrollbarSize      = 12.0f;
-	style.ScrollbarRounding  = 2.0f;
-	style.GrabRounding       = 2.0f;
-	style.TabRounding        = 2.0f;
-	style.TabBarOverlineSize = 2.0f;
-
-	ImVec4* colors = style.Colors;
-
-	colors[ImGuiCol_Text]         = kColorText;
-	colors[ImGuiCol_TextDisabled] = kColorTextDisabled;
-	colors[ImGuiCol_WindowBg]     = kColorPanel;
-	colors[ImGuiCol_PopupBg]      = kColorStrip;
-	colors[ImGuiCol_Border]       = kColorBorder;
-
-	colors[ImGuiCol_FrameBg]        = kColorField;
-	colors[ImGuiCol_FrameBgHovered] = kColorFieldHovered;
-	colors[ImGuiCol_FrameBgActive]  = kColorField;
-
-	colors[ImGuiCol_TitleBg]          = kColorStrip;
-	colors[ImGuiCol_TitleBgActive]    = kColorStrip;
-	colors[ImGuiCol_TitleBgCollapsed] = kColorStrip;
-	colors[ImGuiCol_MenuBarBg]        = kColorStrip;
-
-	colors[ImGuiCol_ScrollbarBg]          = kColorField;
-	colors[ImGuiCol_ScrollbarGrab]        = kColorControl;
-	colors[ImGuiCol_ScrollbarGrabHovered] = kColorControlHover;
-	colors[ImGuiCol_ScrollbarGrabActive]  = kColorControlActive;
-
-	colors[ImGuiCol_CheckMark]        = kColorAccentBright;
-	colors[ImGuiCol_SliderGrab]       = kColorControlActive;
-	colors[ImGuiCol_SliderGrabActive] = kColorAccentBright;
-
-	colors[ImGuiCol_Button]        = kColorControl;
-	colors[ImGuiCol_ButtonHovered] = kColorControlHover;
-	colors[ImGuiCol_ButtonActive]  = kColorControlActive;
-
-	colors[ImGuiCol_Header]        = kColorAccent;
-	colors[ImGuiCol_HeaderHovered] = kColorAccentHover;
-	colors[ImGuiCol_HeaderActive]  = kColorAccentHover;
-
-	colors[ImGuiCol_Separator]        = kColorBorder;
-	colors[ImGuiCol_SeparatorHovered] = kColorAccentHover;
-	colors[ImGuiCol_SeparatorActive]  = kColorAccentBright;
-
-	colors[ImGuiCol_ResizeGrip]        = kColorInvisible;
-	colors[ImGuiCol_ResizeGripHovered] = kColorAccentHover;
-	colors[ImGuiCol_ResizeGripActive]  = kColorAccentBright;
-
-	colors[ImGuiCol_Tab]                       = kColorStrip;
-	colors[ImGuiCol_TabHovered]                = kColorControl;
-	colors[ImGuiCol_TabSelected]               = kColorPanel;
-	colors[ImGuiCol_TabSelectedOverline]       = kColorAccentBright;
-	colors[ImGuiCol_TabDimmed]                 = kColorStrip;
-	colors[ImGuiCol_TabDimmedSelected]         = kColorPanel;
-	colors[ImGuiCol_TabDimmedSelectedOverline] = kColorInvisible;
-
-	colors[ImGuiCol_DockingPreview] = RgbColor( 0x4C9BE0, 0.5f );
-	colors[ImGuiCol_DockingEmptyBg] = kColorStrip;
-	colors[ImGuiCol_TextSelectedBg] = RgbColor( 0x4C9BE0, 0.35f );
-	colors[ImGuiCol_NavCursor]      = kColorAccentBright;
-}
-
-void LoadEditorFont( std::string_view commonPath )
-{
-	const std::filesystem::path fontPath = std::filesystem::path( commonPath ) / "fonts" / "CascadiaMono-Regular.ttf";
-
-	// Note: ImGui asserts when a font file is missing, so it is checked first
-	ImFontAtlas* fonts = ImGui::GetIO().Fonts;
-	if( !std::filesystem::is_regular_file( fontPath ) || fonts->AddFontFromFileTTF( fontPath.string().c_str(), kFontSize ) == nullptr )
-	{
-		GAIA_WARN( "Editor: failed to load the font {}, using ImGui's default one", fontPath.string() );
-		fonts->AddFontDefaultVector();
-	}
-}
-
-struct GizmoModeItem
-{
-	const char* label;
-	GizmoMode   mode;
-};
-
-constexpr GizmoModeItem kGizmoModeItems[] = {
-    { "Selection", GizmoMode::Selection },
-    { "Translate", GizmoMode::Translate },
-    { "Rotate", GizmoMode::Rotate },
-    { "Scale", GizmoMode::Scale },
-};
-
-ImGuizmo::OPERATION ToGizmoOperation( GizmoMode mode )
-{
-	switch( mode )
-	{
-	case GizmoMode::Rotate:
-		return ImGuizmo::ROTATE;
-	case GizmoMode::Scale:
-		return ImGuizmo::SCALE;
-	default:
-		return ImGuizmo::TRANSLATE;
-	}
-}
-
-struct GizmoSpaceItem
-{
-	const char* label;
-	GizmoSpace  space;
-};
-
-constexpr GizmoSpaceItem kGizmoSpaceItems[] = {
-    { "World", GizmoSpace::World },
-    { "Local", GizmoSpace::Local },
-};
+// Note: How far from the click, in pixels at a 100% display, a thin object still counts as hit
+constexpr float kPickRadius = 3.0f;
 
 struct DrawModeItem
 {
@@ -164,63 +35,13 @@ constexpr DrawModeItem kDrawModeItems[] = {
     { "Shadows", DrawMode::Shadows },
     { "Roughness", DrawMode::Roughness },
     { "Metallic", DrawMode::Metallic },
+    { "UVs", DrawMode::UVs },
 };
 
-ImGuizmo::MODE ToGizmoSpace( GizmoSpace space )
-{
-	switch( space )
-	{
-	case GizmoSpace::Local:
-		return ImGuizmo::LOCAL;
-	default:
-		return ImGuizmo::WORLD;
-	}
-}
-
-Vec3 GetMatrixAxis( const Matrix44& matrix, int axis )
-{
-	const Vec4& column = matrix.col[axis];
-	return Vec3( column.x, column.y, column.z );
-}
 } // namespace
 
-Transform ApplyGizmoMatrix( GizmoMode mode, const Transform& transform, const Matrix44& gizmoMatrix )
-{
-	const Vec3 axisX = GetMatrixAxis( gizmoMatrix, 0 );
-	const Vec3 axisY = GetMatrixAxis( gizmoMatrix, 1 );
-	const Vec3 axisZ = GetMatrixAxis( gizmoMatrix, 2 );
-	const Vec3 scale = transform.scale;
-
-	Transform result = transform;
-	switch( mode )
-	{
-	case GizmoMode::Selection:
-		break;
-	case GizmoMode::Translate:
-		result.position = GetMatrixAxis( gizmoMatrix, 3 );
-		break;
-	case GizmoMode::Rotate:
-		// Note: A zero scale leaves no axis to read the rotation from
-		if( fabsf( scale.x ) > eps_6 && fabsf( scale.y ) > eps_6 && fabsf( scale.z ) > eps_6 )
-		{
-			result.rotation = QuatFromMatrix33( Matrix33( axisX * Scalar( 1.0f / scale.x ),
-			                                              axisY * Scalar( 1.0f / scale.y ),
-			                                              axisZ * Scalar( 1.0f / scale.z ) ) );
-		}
-		break;
-	case GizmoMode::Scale:
-		// Note: The matrix only tells the size of each axis, so a mirrored axis keeps its sign from the entity
-		result.scale = Vec3( copysignf( sqrtf( axisX.LengthSq() ), scale.x ),
-		                     copysignf( sqrtf( axisY.LengthSq() ), scale.y ),
-		                     copysignf( sqrtf( axisZ.LengthSq() ), scale.z ) );
-		break;
-	}
-
-	return result;
-}
-
 EditorShell::EditorShell( const EditorConfig& config )
-    : m_Config( config ), m_GizmoMode( config.gizmoMode ), m_GizmoSpace( config.gizmoSpace )
+    : m_Config( config ), m_Gizmo( config.gizmoMode, config.gizmoSpace )
 {
 }
 
@@ -244,15 +65,7 @@ bool EditorShell::Init( std::string_view commonPath )
 		ImGuiStyle& style = ImGui::GetStyle();
 		style.ScaleAllSizes( m_DisplayScale );
 		style.FontScaleDpi = m_DisplayScale;
-
-		ImGuizmo::Style& gizmoStyle = ImGuizmo::GetStyle();
-		gizmoStyle.TranslationLineThickness *= m_DisplayScale;
-		gizmoStyle.TranslationLineArrowSize *= m_DisplayScale;
-		gizmoStyle.RotationLineThickness *= m_DisplayScale;
-		gizmoStyle.RotationOuterLineThickness *= m_DisplayScale;
-		gizmoStyle.ScaleLineThickness *= m_DisplayScale;
-		gizmoStyle.ScaleLineCircleSize *= m_DisplayScale;
-		gizmoStyle.CenterCircleSize *= m_DisplayScale;
+		m_Gizmo.ScaleStyle( m_DisplayScale );
 	}
 
 	if( m_Config.docked )
@@ -268,7 +81,7 @@ bool EditorShell::Init( std::string_view commonPath )
 		return false;
 	}
 
-	if( !ImGui_ImplOpenGL3_Init( "#version 330 core" ) )
+	if( !ImGui_ImplOpenGL3_Init( "#version 460 core" ) )
 	{
 		GAIA_ERROR( "Editor: failed to initialize the ImGui OpenGL backend" );
 		ImGui_ImplGlfw_Shutdown();
@@ -287,7 +100,7 @@ void EditorShell::Draw()
 	ImGui_ImplOpenGL3_NewFrame();
 	ImGui_ImplGlfw_NewFrame();
 	ImGui::NewFrame();
-	ImGuizmo::BeginFrame();
+	m_Gizmo.BeginFrame();
 
 	if( m_bGameHoldsMouse && !ImGui::IsAnyMouseDown() )
 	{
@@ -310,6 +123,7 @@ void EditorShell::Draw()
 	}
 
 	DrawPanels();
+	RenderDebugDraw();
 
 	ImGui::Render();
 	ImGui_ImplOpenGL3_RenderDrawData( ImGui::GetDrawData() );
@@ -317,6 +131,7 @@ void EditorShell::Draw()
 
 void EditorShell::Shutdown()
 {
+	m_DebugDraw.Destroy();
 	ImGui_ImplOpenGL3_Shutdown();
 	ImGui_ImplGlfw_Shutdown();
 	ImGui::DestroyContext();
@@ -325,31 +140,38 @@ void EditorShell::Shutdown()
 bool EditorShell::WantsMouse() const
 {
 	// Note: The Viewport window is the game, so the mouse belongs to the game while hovering it, unless a gizmo is dragged
-	return m_bGizmoInUse || ( ImGui::GetIO().WantCaptureMouse && !m_bViewportHovered && !m_bGameHoldsMouse );
+	return m_Gizmo.IsInUse() || ( ImGui::GetIO().WantCaptureMouse && !m_bViewportHovered && !m_bGameHoldsMouse );
 }
 
 bool EditorShell::WantsKeyboard() const
 {
-	return ImGui::GetIO().WantCaptureKeyboard;
+	// Note: While a press that started in the Viewport is held the game has the keys too, like WASD with the right button
+	return ImGui::GetIO().WantCaptureKeyboard && !m_bGameHoldsMouse;
 }
 
-bool EditorShell::ProjectToViewport( const Vec3& worldPoint, Vec2 position, Vec2 size, Vec2& outScreenPoint )
+void EditorShell::RenderDebugDraw()
 {
-	const RenderCamera* camera = App::GetRenderer().GetCamera();
+	Renderer&           renderer = App::GetRenderer();
+	const RenderCamera* camera   = renderer.GetCamera();
 	if( camera == nullptr )
-		return false;
+	{
+		m_DebugDraw.Clear();
+		return;
+	}
 
-	const rect     viewportSize = { Max( static_cast<int>( size.x ), 1 ), Max( static_cast<int>( size.y ), 1 ) };
-	const Matrix44 viewProjection = camera->GetProjectionMatrix( viewportSize ) * camera->GetViewMatrix();
-	const Vec4     clip           = viewProjection * Vec4( worldPoint.x, worldPoint.y, worldPoint.z, 1.0f );
-	if( clip.w <= 0.0001f )
-		return false;
+	// Note: The render target still holds the scene's depth, so depth-tested shapes hide behind it
+	const Framebuffer& target = renderer.GetRenderTarget();
+	const rect         size   = target.GetSize();
+	target.Bind();
+	glViewport( 0, 0, size.x, size.y );
+	m_DebugDraw.Render( camera->GetProjectionMatrix( size ) * camera->GetViewMatrix() );
+	Framebuffer::Unbind();
 
-	// Note: Clip space has y up, screen pixels have y down
-	const float x  = clip.x / clip.w;
-	const float y  = clip.y / clip.w;
-	outScreenPoint = Vec2( position.x + ( x * 0.5f + 0.5f ) * size.x, position.y + ( 0.5f - y * 0.5f ) * size.y );
-	return true;
+	// Note: Without the Viewport window the scene was already copied to the window, it is copied again with the shapes
+	if( !m_Config.docked )
+	{
+		renderer.PresentToWindow( App::GetWindow().GetCanvas() );
+	}
 }
 
 bool EditorShell::DrawNamePrompt( const char* confirmLabel, char* name, u64 nameSize )
@@ -389,26 +211,9 @@ void EditorShell::DrawMenuBar()
 	{
 		DrawMenus();
 
-		if( ImGui::BeginMenu( "Gizmo" ) )
+		if( ShowsGizmoMenu() )
 		{
-			for( const GizmoModeItem& item : kGizmoModeItems )
-			{
-				if( ImGui::MenuItem( item.label, nullptr, m_GizmoMode == item.mode ) )
-				{
-					SetGizmoMode( item.mode );
-				}
-			}
-
-			ImGui::Separator();
-			for( const GizmoSpaceItem& item : kGizmoSpaceItems )
-			{
-				if( ImGui::MenuItem( item.label, nullptr, m_GizmoSpace == item.space ) )
-				{
-					SetGizmoSpace( item.space );
-				}
-			}
-
-			ImGui::EndMenu();
+			m_Gizmo.DrawMenu();
 		}
 
 		if( ImGui::BeginMenu( "Settings" ) )
@@ -553,15 +358,27 @@ void EditorShell::DrawViewport()
 		const u32 texture = App::GetRenderer().GetRenderTarget().GetColorTexture();
 		ImGui::Image( static_cast<ImTextureID>( texture ), size, ImVec2( 0.0f, 1.0f ), ImVec2( 1.0f, 0.0f ) );
 
-		DrawViewportOverlay( Vec2( position.x, position.y ), Vec2( size.x, size.y ) );
-
-		ImGuizmo::SetDrawlist();
+		m_Gizmo.UseCurrentWindow();
 		DrawGizmo( Vec2( position.x, position.y ), Vec2( size.x, size.y ) );
+
+		// Note: Widgets floating over the image, drawn last so they sit on top. A click on them stays with them
+		const bool bOverlayHovered = DrawViewportOverlay( Vec2( position.x, position.y ), Vec2( size.x, size.y ) );
+
+		// Note: A left click picks what is under it, unless it grabs a gizmo handle. The image can still be last frame's
+		// size while the panel is resized, so the click is scaled to it
+		if( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && m_bViewportHovered && !bOverlayHovered && !m_Gizmo.IsOver() && !m_Gizmo.IsInUse() && size.x > 0.0f && size.y > 0.0f )
+		{
+			Renderer&    renderer = App::GetRenderer();
+			const rect   target   = renderer.GetRenderTarget().GetSize();
+			const ImVec2 mouse    = ImGui::GetMousePos();
+			const Vec2   pixel( ( mouse.x - position.x ) * static_cast<float>( target.x ) / size.x, ( mouse.y - position.y ) * static_cast<float>( target.y ) / size.y );
+			OnViewportPicked( renderer.Pick( pixel, static_cast<int>( kPickRadius * m_DisplayScale ) ), pixel );
+		}
 
 		// Note: A press that starts in the Viewport stays with the game until released, NoMouse keeps ImGui from
 		// reacting to the mouse on its way, otherwise releasing over a panel would open its context menu
 		const bool bPressed = ImGui::IsMouseClicked( ImGuiMouseButton_Left ) || ImGui::IsMouseClicked( ImGuiMouseButton_Right ) || ImGui::IsMouseClicked( ImGuiMouseButton_Middle );
-		if( bPressed && m_bViewportHovered && !m_bGizmoInUse )
+		if( bPressed && m_bViewportHovered && !bOverlayHovered && !m_Gizmo.IsInUse() )
 		{
 			m_bGameHoldsMouse = true;
 			ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouse;
@@ -572,22 +389,13 @@ void EditorShell::DrawViewport()
 
 void EditorShell::DrawGizmo( Vec2 position, Vec2 size )
 {
-	m_bGizmoInUse = false;
-
 	Transform           transform;
 	const RenderCamera* camera = App::GetRenderer().GetCamera();
-	if( m_GizmoMode == GizmoMode::Selection || camera == nullptr || !GetGizmoTarget( transform ) )
+	if( camera == nullptr || !GetGizmoTarget( transform ) )
 		return;
 
-	const Matrix44 view       = camera->GetViewMatrix();
-	const Matrix44 projection = camera->GetProjectionMatrix( m_ViewportSize );
-	Matrix44       matrix     = transform.ToMatrix44();
-
-	ImGuizmo::SetRect( position.x, position.y, size.x, size.y );
-	if( ImGuizmo::Manipulate( &view.m00, &projection.m00, ToGizmoOperation( m_GizmoMode ), ToGizmoSpace( m_GizmoSpace ), &matrix.m00 ) )
+	if( m_Gizmo.Manipulate( position, size, camera->GetViewMatrix(), camera->GetProjectionMatrix( m_ViewportSize ), transform ) )
 	{
-		SetGizmoTarget( ApplyGizmoMatrix( m_GizmoMode, transform, matrix ) );
+		SetGizmoTarget( transform );
 	}
-
-	m_bGizmoInUse = ImGuizmo::IsUsing();
 }

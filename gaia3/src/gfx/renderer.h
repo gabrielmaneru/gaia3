@@ -2,8 +2,10 @@
 
 #include <core/types.h>
 #include <gfx/framebuffer.h>
+#include <gfx/pickBuffer.h>
 #include <gfx/rendererTypes.h>
 #include <gfx/shadowMap.h>
+#include <gfx/texture2D.h>
 #include <platform/window.h>
 
 class Renderer
@@ -42,6 +44,11 @@ public:
 	bool IsAlphaTestEnabled() const { return m_bAlphaTest; }
 	void SetAlphaTestEnabled( bool bEnabled ) { m_bAlphaTest = bEnabled; }
 
+	// Note: What covers a pixel of the render target, counted from its top left, seen through the camera of the last
+	// frame. The scene is drawn again into the pick pass for this, so it is meant for clicks rather than every frame.
+	// Within radius pixels, the hit nearest the pixel wins, so thin things are easier to click
+	PickResult Pick( Vec2 pixel, int radius );
+
 private:
 	// Note: Draws the sun's shadow map and fills in context's shadow values, or leaves shadowLight at -1
 	void DrawShadowMap( DrawContext& context );
@@ -52,6 +59,13 @@ private:
 
 	ShadowSettings m_ShadowSettings;
 	ShadowMap          m_ShadowMap;
+
+	// Note: 1x1, bound in frames without a shadow
+	Texture2D m_NoShadowMap;
+
+	PickBuffer     m_PickBuffer;
+	shared<Shader> m_PickShader;
+	bool           m_bReportedPickShader = false;
 	const RenderLight* m_ShadowCaster = nullptr;
 	shared<Shader>     m_ShadowShader;
 	bool           m_bReportedShadowShader = false;

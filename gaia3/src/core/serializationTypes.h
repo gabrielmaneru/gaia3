@@ -7,6 +7,7 @@ struct Quat;
 struct Matrix33;
 struct Matrix44;
 struct Transform;
+struct Color;
 namespace Json
 {
 class Value;
@@ -35,5 +36,9 @@ bool ValueFromJson( const Json::Value& inValue, Matrix44& outValue );
 
 bool ValueToJson( const Transform& value, Json::Value& outValue );
 bool ValueFromJson( const Json::Value& inValue, Transform& outValue );
+
+// Note: Saved as r, g, b and a. Alpha may be left out, it is then opaque
+bool ValueToJson( const Color& value, Json::Value& outValue );
+bool ValueFromJson( const Json::Value& inValue, Color& outValue );
 
 } // namespace rtti

@@ -84,9 +84,10 @@ void BindCutOut( const MaterialEntry& material, const Shader& shader, bool bAlph
 	}
 }
 
-bool ParseVec3( std::istringstream& stream, Vec3& outValue )
+// Note: Red, green and blue, .mtl colours have no alpha
+bool ParseColor( std::istringstream& stream, Color& outValue )
 {
-	return static_cast<bool>( stream >> outValue.x >> outValue.y >> outValue.z );
+	return static_cast<bool>( stream >> outValue.r >> outValue.g >> outValue.b );
 }
 
 bool ParseFloat( std::istringstream& stream, float& outValue )
@@ -137,6 +138,12 @@ void MaterialEntry::Bind( const DrawContext& context ) const
 
 	SetCulling( data.bTwoSided );
 
+	// Note: The shadow sampler always gets its own unit, a sampler2DShadow sharing one with a sampler2D fails to draw.
+	// A depth texture is bound there even without a shadow, before the program is used, as the driver checks the unit
+	// whenever the program's state changes
+	glActiveTexture( GL_TEXTURE0 + kShadowMapUnit );
+	glBindTexture( GL_TEXTURE_2D, context.shadowMap );
+
 	shader->Use();
 	shader->SetMatrix44( "u_Model", context.model );
 	shader->SetMatrix44( "u_View", context.view );
@@ -151,14 +158,14 @@ void MaterialEntry::Bind( const DrawContext& context ) const
 		const std::string      index = "[" + std::to_string( i ) + "]";
 
 		shader->SetInt( ( "u_LightType" + index ).c_str(), static_cast<int>( light.type ) );
-		shader->SetVec3( ( "u_LightColor" + index ).c_str(), light.color );
+		shader->SetColorRGB( ( "u_LightColor" + index ).c_str(), light.color );
 		shader->SetVec3( ( "u_LightPosition" + index ).c_str(), light.position );
 		shader->SetVec3( ( "u_LightDirection" + index ).c_str(), light.direction );
 		shader->SetFloat( ( "u_LightRange" + index ).c_str(), light.range );
 	}
 
 	shader->SetVec3( "u_CameraPosition", context.cameraPosition );
-	shader->SetVec3( "u_Color", data.diffuseColor );
+	shader->SetColorRGB( "u_Color", data.diffuseColor );
 	BindCutOut( *this, *shader, IsAlphaTested() && context.bAlphaTest );
 
 	BindOptionalTexture( *shader, normalTexture, kNormalTextureUnit, "u_UseNormalTexture", "u_NormalTexture" );
@@ -168,27 +175,24 @@ void MaterialEntry::Bind( const DrawContext& context ) const
 	BindOptionalTexture( *shader, roughnessTexture, kRoughnessUnit, "u_UseRoughnessTexture", "u_RoughnessTexture" );
 	BindOptionalTexture( *shader, metallicTexture, kMetallicUnit, "u_UseMetallicTexture", "u_MetallicTexture" );
 
-	// Note: The shadow sampler always gets its own unit, a sampler2DShadow sharing one with a sampler2D fails to draw
 	shader->SetInt( "u_ShadowMap", kShadowMapUnit );
 	shader->SetInt( "u_ShadowLight", context.shadowLight );
 	if( context.shadowLight >= 0 )
 	{
-		glActiveTexture( GL_TEXTURE0 + kShadowMapUnit );
-		glBindTexture( GL_TEXTURE_2D, context.shadowMap );
 		shader->SetMatrix44( "u_ShadowMatrix", context.shadowMatrix );
 		shader->SetFloat( "u_ShadowDepthBias", context.shadowDepthBias );
 		shader->SetFloat( "u_ShadowNormalOffset", context.shadowNormalOffset );
 	}
 }
 
-void MaterialEntry::BindShadow( const DrawContext& context, const Shader& shadowShader ) const
+void MaterialEntry::BindSurface( const DrawContext& context, const Matrix44& viewProjection, const Shader& shader ) const
 {
 	SetCulling( data.bTwoSided );
 
-	shadowShader.Use();
-	shadowShader.SetMatrix44( "u_Model", context.model );
-	shadowShader.SetMatrix44( "u_ShadowMatrix", context.shadowMatrix );
-	BindCutOut( *this, shadowShader, IsAlphaTested() && context.bAlphaTest );
+	shader.Use();
+	shader.SetMatrix44( "u_Model", context.model );
+	shader.SetMatrix44( "u_ViewProjection", viewProjection );
+	BindCutOut( *this, shader, IsAlphaTested() && context.bAlphaTest );
 }
 
 Material::Material( std::string_view path, ResourceState state )
@@ -243,7 +247,7 @@ bool Material::ReadMtl( std::string_view path, std::vector<MaterialData>& outMat
 		}
 		else if( keyword == "Kd" )
 		{
-			if( !ParseVec3( lineStream, currentMaterial().diffuseColor ) )
+			if( !ParseColor( lineStream, currentMaterial().diffuseColor ) )
 			{
 				GAIA_ERROR( "Material: invalid colour at {}:{}", path, lineNumber );
 				return false;

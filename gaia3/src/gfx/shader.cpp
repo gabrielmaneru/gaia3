@@ -309,6 +309,11 @@ void Shader::SetInt( const char* name, int value ) const
 	glUniform1i( glGetUniformLocation( m_Program, name ), value );
 }
 
+void Shader::SetUInt( const char* name, u32 value ) const
+{
+	glUniform1ui( glGetUniformLocation( m_Program, name ), value );
+}
+
 void Shader::SetFloat( const char* name, float value ) const
 {
 	glUniform1f( glGetUniformLocation( m_Program, name ), value );
@@ -317,6 +322,16 @@ void Shader::SetFloat( const char* name, float value ) const
 void Shader::SetVec3( const char* name, const Vec3& value ) const
 {
 	glUniform3f( glGetUniformLocation( m_Program, name ), value.x, value.y, value.z );
+}
+
+void Shader::SetColorRGB( const char* name, const Color& value ) const
+{
+	glUniform3f( glGetUniformLocation( m_Program, name ), value.r, value.g, value.b );
+}
+
+void Shader::SetColorRGBA( const char* name, const Color& value ) const
+{
+	glUniform4f( glGetUniformLocation( m_Program, name ), value.r, value.g, value.b, value.a );
 }
 
 void Shader::SetMatrix44( const char* name, const Matrix44& value ) const

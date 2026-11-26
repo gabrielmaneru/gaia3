@@ -3,7 +3,7 @@
 #include "scene/testComponents.h"
 
 #include <core/session.h>
-#include <gfx/objImporter.h>
+#include <gfx/objFile.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/transform.h>
@@ -98,7 +98,7 @@ TEST( WarningLogTests, MeshWithoutNormalsLoadsAndWarns )
 	LogCapture    log;
 
 	ModelData data;
-	EXPECT_TRUE( ObjImporter::Import( directory.Write( "mesh.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n" ), data ) );
+	EXPECT_TRUE( ObjFile::Import( directory.Write( "mesh.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n" ), data ) );
 
 	EXPECT_TRUE( log.Contains( "has no normals" ) );
 }
@@ -109,7 +109,7 @@ TEST( WarningLogTests, MeshWithNormalsDoesNotWarn )
 	LogCapture    log;
 
 	ModelData data;
-	EXPECT_TRUE( ObjImporter::Import( directory.Write( "mesh.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1\n" ), data ) );
+	EXPECT_TRUE( ObjFile::Import( directory.Write( "mesh.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1\n" ), data ) );
 
 	EXPECT_FALSE( log.Contains( "warning" ) );
 }
@@ -277,6 +277,6 @@ TEST( ErrorLogTests, InvalidMeshesReportTheLine )
 	const std::string path = directory.Write( "bad.obj", "v 0 0 0\nv 0 0\n" );
 	ModelData         data;
 
-	EXPECT_FALSE( ObjImporter::Import( path, data ) );
-	EXPECT_TRUE( log.Contains( "error: ObjImporter: invalid data at " + path + ":2" ) );
+	EXPECT_FALSE( ObjFile::Import( path, data ) );
+	EXPECT_TRUE( log.Contains( "error: ObjFile: invalid data at " + path + ":2" ) );
 }

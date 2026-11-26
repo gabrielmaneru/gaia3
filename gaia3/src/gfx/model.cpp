@@ -3,7 +3,8 @@
 #include <core/app.h>
 #include <core/log.h>
 #include <gfx/material.h>
-#include <gfx/objImporter.h>
+#include <gfx/objFile.h>
+#include <gfx/shader.h>
 
 #include <glad/glad.h>
 
@@ -43,7 +44,7 @@ bool ImportModel( std::string_view path, ModelData& outData )
 {
 	const std::string extension = std::filesystem::path( path ).extension().string();
 	if( extension == ".obj" || extension == ".OBJ" )
-		return ObjImporter::Import( path, outData );
+		return ObjFile::Import( path, outData );
 
 	GAIA_ERROR( "Model: no importer for {}", path );
 	return false;
@@ -254,6 +255,16 @@ void Model::Draw( const DrawContext& context, const std::vector<const MaterialEn
 
 void Model::DrawShadow( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shadowShader ) const
 {
+	DrawSurface( context, overrideMaterials, shadowShader, context.shadowMatrix, false );
+}
+
+void Model::DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader ) const
+{
+	DrawSurface( context, overrideMaterials, pickShader, context.projection * context.view, true );
+}
+
+void Model::DrawSurface( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shader, const Matrix44& viewProjection, bool bFirstTriangle ) const
+{
 	const bool bOverride = overrideMaterials.size() == m_SubMeshes.size();
 
 	glBindVertexArray( m_VertexArray );
@@ -265,7 +276,11 @@ void Model::DrawShadow( const DrawContext& context, const std::vector<const Mate
 		if( material == nullptr )
 			continue;
 
-		material->BindShadow( context, shadowShader );
+		material->BindSurface( context, viewProjection, shader );
+		if( bFirstTriangle )
+		{
+			shader.SetUInt( "u_FirstTriangle", subMesh.indexOffset / 3 );
+		}
 
 		const u64 byteOffset = static_cast<u64>( subMesh.indexOffset ) * sizeof( u32 );
 		glDrawElements( GL_TRIANGLES, subMesh.indexCount, GL_UNSIGNED_INT, reinterpret_cast<const void*>( byteOffset ) );

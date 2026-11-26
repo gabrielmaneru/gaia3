@@ -1,5 +1,6 @@
 #pragma once
 
+#include <gfx/color.h>
 #include <math/matrix.h>
 #include <system/resource.h>
 
@@ -49,8 +50,14 @@ public:
 
 	// Note: Values for uniforms the shader doesn't declare are ignored
 	void SetInt( const char* name, int value ) const;
+	void SetUInt( const char* name, u32 value ) const;
 	void SetFloat( const char* name, float value ) const;
 	void SetVec3( const char* name, const Vec3& value ) const;
+
+	// Note: SetColorRGB is for a vec3 colour uniform, alpha is left out. SetColorRGBA is for a vec4 one
+	void SetColorRGB( const char* name, const Color& value ) const;
+	void SetColorRGBA( const char* name, const Color& value ) const;
+
 	void SetMatrix44( const char* name, const Matrix44& value ) const;
 
 private:

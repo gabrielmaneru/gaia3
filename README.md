@@ -5,7 +5,7 @@
 **A C++20 game engine with an entity-component scene, an OpenGL renderer and a built-in level editor.**
 
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)
-![OpenGL 3.3](https://img.shields.io/badge/OpenGL-3.3%20core-5586A4?logo=opengl&logoColor=white)
+![OpenGL 4.6](https://img.shields.io/badge/OpenGL-4.6%20core-5586A4?logo=opengl&logoColor=white)
 ![CMake](https://img.shields.io/badge/CMake-3.24%2B-064F8C?logo=cmake&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D6)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
@@ -46,8 +46,10 @@
 - Typed references (`ResourceRef<Model>`) that save as names and pick from a dropdown in the Inspector
 
 **Rendering**
-- OpenGL 3.3 core renderer that draws into a framebuffer
+- OpenGL 4.6 core renderer that draws into a framebuffer
+- The driver's debug output goes to the log, each message once, from a debug context in Debug builds
 - Wavefront `.obj` models, where each object or group becomes a mesh with one sub-mesh per material
+- `PolygonMesh` keeps a model as the file has it, for editing: shared positions and polygons with any number of corners, cut into triangles only for drawing
 - Material libraries from `.mtl` files, each material with a colour, textures, a cut-out mask, a normal map, metallic-roughness PBR values or textures, a shader and an optional two-sided flag
 - Metallic-roughness PBR lighting (GGX) in linear colour, tone mapped for the screen
 - Shaders in `.glsl` files, with both stages in one file
@@ -60,12 +62,15 @@
 - Docked layout with Hierarchy, Viewport and Inspector panels, built on ImGui
 - Create, clone, rename and delete entities, and add or remove components
 - Translate, rotate and scale gizmos in the Viewport, along the world's axes or the entity's own
+- Debug shapes from anywhere for one frame: `debugDraw::DrawLine`, `DrawTriangle` and `DrawBox` (wire or solid), hidden behind surfaces or drawn on top, blended by their colour's alpha
+- `Color` properties, like a light's, get a colour picker in the Inspector
 - Unity and Unreal inspired theme that follows the Windows display scale
 - Off by default, each app turns it on through `AppConfig`
 - Built on `EditorShell`, which holds the ImGui setup, viewport, gizmo and Settings menu. `LevelEditor` adds the level tools and is the default, and an app can supply its own editor with `AppConfig::createEditor`
 
 **Foundations**
 - Math library: vectors, matrices, quaternions and transforms
+- `Color` (red, green, blue and alpha) for lights, materials and debug shapes, saved as `r`, `g`, `b`, `a`
 - Logging with a clear policy (see [Logging](#logging))
 - A GoogleTest suite with over 400 tests
 
@@ -122,18 +127,40 @@ A second sample, an editor for one model at a time built on the same `EditorShel
 | `-model name` | Opens that model of the project at startup |
 | `-frames N` | Closes after `N` frames |
 
-**File** opens the project's models or imports an `.obj` from any path. The **Model** panel lists the meshes and their sub-meshes with their materials, and outlines the selected one in the viewport. **Statistics** shows the counts and the size. Right drag orbits, middle drag pans, the wheel zooms and `F` frames the model.
+**File** opens the project's models or imports an `.obj` from any path. **Save** (`Ctrl+S`) writes the model back to its `.obj`, and **Save As** to any path, warning when a file is already there. The model's name shows a `*` while it has unsaved changes. Files are written exactly as they read back, numbers included, and materials stay in their `.mtl` files. The **Model** panel lists the meshes and their sub-meshes with their materials, and outlines the selected one in the viewport. The model is edited as polygons, like in Blender: a cube is 8 vertices and 6 faces, and **Statistics** counts its vertices, edges, faces and triangles that way, with the size. In Orbit, right drag orbits, middle drag pans and the wheel zooms. In Free, holding right looks around, WASD moves, Q and E go down and up and Shift goes faster, at the speed set in **Settings**. `F` frames the model in both.
 
-The **Inspector** edits what is selected, then the whole model:
+Two dropdowns float over the Viewport's top left corner, like Unity's and Blender's toolbars, each showing its current choice: **Gizmo** picks what the gizmo does and which axes it follows, and **Select** picks the selection mode, and **Camera** switches between orbiting the model and flying freely, keeping the view either way. Clicks on them stay with them. A left click in the Viewport selects, pixel-perfect, what the selection mode picks, also on the keys `1` to `5` like Blender's edit modes:
 
-| Section | What you can do |
-|---|---|
-| **Mesh** | Rename, merge into another mesh, delete |
-| **Sub-mesh** | Pick its material from the model's `.mtl` libraries, split it into its own mesh |
-| **Transform** | Move, turn and scale the model with the gizmo or the fields, then **Apply** bakes it into the vertices or **Reset** drops it. The pivot buttons bake straight away, moving the model's centre or base to the origin |
-| **Geometry** | Recompute normals with a smoothing angle, flip faces, weld vertices within a tolerance, remove unused vertices |
+| Key | Mode | A click selects |
+|---|---|---|
+| `1` | Vertex | The corner of the clicked face nearest the mouse, a shared vertex as in Blender |
+| `2` | Edge | The side of the clicked face nearest the mouse, never a diagonal of its triangles |
+| `3` | Face | The whole clicked polygon, like a cylinder's cap |
+| `4` | Sub-mesh | The clicked face's sub-mesh |
+| `5` | Mesh | The clicked face's mesh |
 
-**Edit** undoes and redoes the last 16 edits (`Ctrl+Z`, `Ctrl+Y`). **View** frames the model, and shows or hides the ground, the bounding volume and the normals. Normals are drawn as short lines from the vertices of the selection, or of the whole model, coloured like the Normals draw mode, with a length set as a share of the model's size. They are drawn over the image, so normals behind other surfaces show through. Saving is planned.
+The selection is highlighted over the model, the **Model** panel opens to it, and the Inspector shows a vertex's position, an edge's length or a face's corners. Clicking empty space clears it.
+
+The gizmo sits at the selection's centre and moves, turns or scales its vertices, so moving a cube's corner stretches the three faces around it. The faces around the moved vertices are smoothed again with the Auto Smooth angle as they move, and each drag is one undo step. With nothing selected, the gizmo moves the whole model instead, through the pending transform.
+
+A mesh is an object or group of the file, with a name. A sub-mesh is the part of a mesh drawn with one material, so it is known by its material rather than a name of its own. Right clicking a mesh in the **Model** panel renames it (also `F2`), merges it into another mesh or deletes it, and right clicking a sub-mesh changes its material or splits it into its own mesh.
+
+The **Inspector** follows the selection: what it is, then **Transform**, then what can be done with it:
+
+| Selected | Properties | Operations |
+|---|---|---|
+| **Vertex**, **Edge** | Its position, or its vertices and length | None, they only move |
+| **Face** | Its corners and material | **Merge flat neighbours**, which joins it with the faces lying flat against it into one polygon, and **Triangulate**, which cuts it into triangles |
+| **Sub-mesh** | Its mesh, and its material from the model's `.mtl` libraries | **Auto Smooth** or **Merge flat faces** only within it, split it into its own mesh |
+| **Mesh** | Its name | **Auto Smooth** or **Merge flat faces** only within it, for a part whose file normals are wrong like Sponza's outer walls, merge into another mesh, delete |
+
+**Transform** is the same as the gizmo: it moves, turns and scales the selection's vertices around their centre, one undo step per change. With nothing selected, it moves the whole model on screen until **Apply** bakes it into the vertices or **Reset** drops it.
+
+The **Asset** tab next to the Inspector has the tools for the whole model, whatever is selected: pivot to the model's centre or base, resizing with **cm to m** and **m to cm** for models made in other units, the smooth angle with an **Auto Smooth** button that works out the whole model's normals again (the angle is also used for the faces around later edits), flip faces, **Merge flat faces** (like Blender's Limited Dissolve, so a triangulated cube becomes six quads), **Triangulate faces** (the reverse, cut the same way drawing cuts them, so nothing on screen moves), merge by distance, and remove unused vertices, UVs and normals.
+
+Merged faces are always convex, since faces are still cut into a fan of triangles for drawing, so a flat area that can't be one convex polygon, like a roof around a courtyard, becomes several. Faces never merge across UV seams or materials, where the texture bends or mirrors between them, which would stretch it, or with faces bending more than the angle from where the merge started. Joined faces get new normals with the Auto Smooth angle, since the ones they had were made for the faces now gone.
+
+**Edit** undoes and redoes the last 16 edits (`Ctrl+Z`, `Ctrl+Y`). **View** frames the model, sets whether opening a model frames it (**Frame on Open**, on by default, off keeps the camera for reopening a model), and shows or hides the ground, the bounding volume, **Debug Draw Mesh** and the normals. Debug Draw Mesh draws the selected mesh's faces and edges see-through in pale blue over the model, so its back shows too, with the selection in the usual blue on top. Normals are drawn as short lines from the vertices of the selection, or of the whole model, coloured like the Normals draw mode, with a length set as a share of the model's size. Normals hide behind the model's surfaces, while the bounding volume and the selection outline show through them.
 
 ### Run the tests
 
@@ -162,7 +189,8 @@ Hold the **right mouse button** in the Viewport to control the camera. It keeps 
 |---|---|
 | **Level** menu | New, Open, Save, Save As |
 | **Gizmo** menu | Switch between Selection, Translate, Rotate and Scale, and between World and Local axes |
-| **Settings** menu | Draw mode: Lit, Normals (world-space normals as colours), Shadows (white where the sun reaches), Roughness or Metallic (the PBR values in grey). An Alpha Test toggle that shows cut-outs as whole faces when off. Sun shadow settings: on or off, map size and the two biases. The camera linear and angular speed, shared by every camera. None of it is saved in levels |
+| **Settings** menu | Draw mode: Lit, Normals (world-space normals as colours), Shadows (white where the sun reaches), Roughness or Metallic (the PBR values in grey), UVs (U as red and V as green over a checker that shows stretching and seams). An Alpha Test toggle that shows cut-outs as whole faces when off. Sun shadow settings: on or off, map size and the two biases. The camera linear and angular speed, shared by every camera. None of it is saved in levels |
+| **Viewport**, left click | Selects the entity of what is under the mouse, pixel-perfect and through cut-out holes, or clears the selection on empty space. Gizmo handles take the click first |
 | **Hierarchy**, right click on an entity | Rename, Clone, Delete |
 | **Hierarchy**, right click on empty space | Create Entity |
 | **Inspector**, right click on empty space | Add Component, greyed out for types already present |
@@ -361,7 +389,7 @@ gaia3/
 │   └── src/
 │       ├── components/    Cameras (FreeCameraComponent, OrbitCameraComponent), ModelComponent, lights (DirectionalLightComponent, PointLightComponent)
 │       ├── core/          App, Session, logging, type aliases
-│       ├── editor/        EditorShell, LevelEditor, Inspector widgets, editor style
+│       ├── editor/        EditorShell, LevelEditor, EditorGizmo, Inspector widgets, editor style, debug draw
 │       ├── gfx/           Renderer, Framebuffer, Model, Material, Shader, Texture, OBJ importer
 │       ├── math/          Vectors, matrices, quaternions, transforms
 │       ├── platform/      Window and Input
@@ -378,10 +406,10 @@ gaia3/
 
 - **Lighting:** up to 8 directional and point lights, with a flat ambient term. Only one directional light gets shadows, from a single shadow map over a fixed box, so they get blurrier as the box grows. Without reflections of the surroundings (image-based lighting), metals only shine where a light hits them. Cascaded shadows, point light shadows and image-based lighting are planned.
 - **Materials:** only the lines listed in [Materials, shaders and textures](#materials-shaders-and-textures) are read from `.mtl` files.
-- **Model formats:** only OBJ for now. glTF and FBX importers are planned, along with skeletal animation.
+- **Model formats:** only OBJ for now, read and written. glTF and FBX are planned, along with skeletal animation. The Model Editor doesn't yet warn about unsaved changes when opening another model.
 - **Cameras:** the renderer uses one camera, and extra ones are ignored. Choosing a render target per camera is planned.
 - **Undo:** the level editor has no undo or redo yet, and no warning about unsaved changes. Both are planned.
-- **Selection:** entities are selected from the Hierarchy, as clicking in the Viewport doesn't pick them.
+- **Selection:** one entity at a time, without hover highlighting or box select.
 - **Hierarchy:** entities have no parents.
 - **OBJ files:** only positive face indices are supported.
 - **Platform:** built and tested on Windows with MinGW UCRT64.

@@ -77,7 +77,7 @@ void createDefaultLevel( Level* pLevel )
 	Entity* pSun = pLevel->CreateEntity( "Sun" );
 	{
 		shared<DirectionalLightComponent> pSunLight = pSun->AddComponent<DirectionalLightComponent>();
-		pSunLight->SetColor( Vec3( 1.0f, 0.95f, 0.85f ) );
+		pSunLight->SetColor( Color( 1.0f, 0.95f, 0.85f ) );
 		pSunLight->SetIntensity( 1.0f );
 		pSunLight->SetShadowSize( 20.0f );
 		pSunLight->SetShadowDepth( 20.0f );
@@ -93,7 +93,7 @@ void createDefaultLevel( Level* pLevel )
 		pLamp->SetPosition( Vec3( 1.5f, 0.5f, -1.0f ) );
 
 		shared<PointLightComponent> pLampLight = pLamp->AddComponent<PointLightComponent>();
-		pLampLight->SetColor( Vec3( 1.0f, 0.55f, 0.25f ) );
+		pLampLight->SetColor( Color( 1.0f, 0.55f, 0.25f ) );
 		pLampLight->SetIntensity( 4.0f );
 		pLampLight->SetRange( 5.0f );
 	}

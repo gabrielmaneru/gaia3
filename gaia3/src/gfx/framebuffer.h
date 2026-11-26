@@ -16,7 +16,8 @@ public:
 
 	void BlitToWindow( rect canvas ) const;
 
-	u32 GetColorTexture() const { return m_Color.GetId(); }
+	u32  GetColorTexture() const { return m_Color.GetId(); }
+	rect GetSize() const { return m_Color.GetSize(); }
 
 private:
 	u32       m_Framebuffer = 0;

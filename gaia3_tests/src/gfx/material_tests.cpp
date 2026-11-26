@@ -33,7 +33,7 @@ TEST( MaterialTests, ReadsColourTextureAndShader )
 
 	const MaterialData& bricks = result.materials[0];
 	EXPECT_EQ( bricks.name, "bricks" );
-	EXPECT_TRUE( bricks.diffuseColor == Vec3( 0.5f, 0.25f, 1.0f ) );
+	EXPECT_TRUE( bricks.diffuseColor == Color( 0.5f, 0.25f, 1.0f ) );
 	EXPECT_EQ( bricks.diffuseTexture, "bricks.png" );
 	EXPECT_EQ( bricks.shader, "lit" );
 }
@@ -44,7 +44,7 @@ TEST( MaterialTests, MissingLinesKeepTheDefaults )
 
 	ASSERT_TRUE( result.bRead );
 	ASSERT_EQ( result.materials.size(), 1u );
-	EXPECT_TRUE( result.materials[0].diffuseColor == Vec3( 1.0f, 1.0f, 1.0f ) );
+	EXPECT_TRUE( result.materials[0].diffuseColor == Color( 1.0f, 1.0f, 1.0f ) );
 	EXPECT_TRUE( result.materials[0].diffuseTexture.empty() );
 	EXPECT_EQ( result.materials[0].shader, "default" );
 }
@@ -179,14 +179,14 @@ TEST( MaterialTests, ReadsEveryMaterialOfALibraryInOrder )
 
 	EXPECT_EQ( result.materials[0].name, "bricks" );
 	EXPECT_EQ( result.materials[0].diffuseTexture, "bricks.png" );
-	EXPECT_TRUE( result.materials[0].diffuseColor == Vec3( 1.0f, 0.0f, 0.0f ) );
+	EXPECT_TRUE( result.materials[0].diffuseColor == Color( 1.0f, 0.0f, 0.0f ) );
 
 	EXPECT_EQ( result.materials[1].name, "fabric" );
 	EXPECT_TRUE( result.materials[1].diffuseTexture.empty() );
 	EXPECT_EQ( result.materials[1].shader, "cloth" );
 
 	EXPECT_EQ( result.materials[2].name, "floor" );
-	EXPECT_TRUE( result.materials[2].diffuseColor == Vec3( 0.0f, 0.0f, 1.0f ) );
+	EXPECT_TRUE( result.materials[2].diffuseColor == Color( 0.0f, 0.0f, 1.0f ) );
 	EXPECT_EQ( result.materials[2].shader, "default" );
 }
 

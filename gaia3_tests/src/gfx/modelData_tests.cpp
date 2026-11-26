@@ -1,7 +1,7 @@
 #include "testHelpers.h"
 
 #include <gfx/modelData.h>
-#include <gfx/objImporter.h>
+#include <gfx/objFile.h>
 #include <math/vectorTransforms.h>
 
 #include <math.h>
@@ -90,7 +90,7 @@ TEST( ModelDataTests, TheEngineShapesGetTangentsAlongTheirSurface )
 	for( const char* shape : { "cube", "tetrahedron", "octahedron", "icosahedron", "dodecahedron", "quad", "triangle", "plane" } )
 	{
 		ModelData data;
-		ASSERT_TRUE( ObjImporter::Import( std::string( GAIA3_ASSETS_PATH "models/" ) + shape + ".obj", data ) ) << shape;
+		ASSERT_TRUE( ObjFile::Import( std::string( GAIA3_ASSETS_PATH "models/" ) + shape + ".obj", data ) ) << shape;
 
 		data.ComputeTangents();
 
@@ -112,7 +112,7 @@ TEST( ModelDataTests, TheEngineShapesFaceTheirNormals )
 	for( const char* shape : { "cube", "tetrahedron", "octahedron", "icosahedron", "dodecahedron", "quad", "triangle", "plane" } )
 	{
 		ModelData data;
-		ASSERT_TRUE( ObjImporter::Import( std::string( GAIA3_ASSETS_PATH "models/" ) + shape + ".obj", data ) ) << shape;
+		ASSERT_TRUE( ObjFile::Import( std::string( GAIA3_ASSETS_PATH "models/" ) + shape + ".obj", data ) ) << shape;
 
 		for( u64 i = 0; i + 2 < data.indices.size(); i += 3 )
 		{
@@ -132,7 +132,7 @@ TEST( ModelDataTests, FlatShapesFaceTheViewerAndThePlaneFacesUp )
 	for( const char* shape : { "quad", "triangle" } )
 	{
 		ModelData data;
-		ASSERT_TRUE( ObjImporter::Import( std::string( GAIA3_ASSETS_PATH "models/" ) + shape + ".obj", data ) ) << shape;
+		ASSERT_TRUE( ObjFile::Import( std::string( GAIA3_ASSETS_PATH "models/" ) + shape + ".obj", data ) ) << shape;
 		for( const Vec3& normal : data.normals )
 		{
 			EXPECT_TRUE( normal == Vec3( 0.0f, 0.0f, 1.0f ) ) << shape;
@@ -140,7 +140,7 @@ TEST( ModelDataTests, FlatShapesFaceTheViewerAndThePlaneFacesUp )
 	}
 
 	ModelData plane;
-	ASSERT_TRUE( ObjImporter::Import( GAIA3_ASSETS_PATH "models/plane.obj", plane ) );
+	ASSERT_TRUE( ObjFile::Import( GAIA3_ASSETS_PATH "models/plane.obj", plane ) );
 	for( const Vec3& normal : plane.normals )
 	{
 		EXPECT_TRUE( normal == Vec3::V_Up );

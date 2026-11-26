@@ -79,8 +79,42 @@ bool EditVector( const char* label, Json::Value& value )
 	return true;
 }
 
+// Note: A Color property, saved as r, g, b and a
+bool IsColor( const Json::Value& value )
+{
+	if( !value.isObject() || value.size() != 4 )
+		return false;
+
+	for( const char* memberName : { "r", "g", "b", "a" } )
+	{
+		if( !value.isMember( memberName ) || !value[memberName].isNumeric() )
+			return false;
+	}
+
+	return true;
+}
+
+// Note: Values above 1, like a light's, stay editable as numbers in the picker
+bool EditColor( const char* label, Json::Value& value )
+{
+	float components[4] = { value["r"].asFloat(), value["g"].asFloat(), value["b"].asFloat(), value["a"].asFloat() };
+	if( !ImGui::ColorEdit4( label, components, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR ) )
+		return false;
+
+	value["r"] = components[0];
+	value["g"] = components[1];
+	value["b"] = components[2];
+	value["a"] = components[3];
+	return true;
+}
+
 bool EditJson( const std::string& label, Json::Value& value )
 {
+	if( IsColor( value ) )
+	{
+		return EditColor( label.c_str(), value );
+	}
+
 	if( IsVector( value ) )
 	{
 		return EditVector( label.c_str(), value );

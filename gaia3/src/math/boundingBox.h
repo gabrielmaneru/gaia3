@@ -22,4 +22,8 @@ struct AABB
 
 	// Note: Half the diagonal, the radius of a sphere around the box
 	float GetRadius() const;
+
+	// Note: The 8 corners, the min z face counter-clockwise from min, then the max z face the same way, so corner i and
+	// corner i + 4 share an edge along z
+	void GetCorners( Vec3 outCorners[8] ) const;
 };

@@ -40,7 +40,15 @@ public:
 	// Note: Draws depth only into the shadow map, using each sub-mesh's material for culling and cut-outs
 	void DrawShadow( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shadowShader ) const;
 
+	// Note: Draws into the pick pass, seen through the camera, with each triangle's index in the whole model. The
+	// renderer sets which object it is
+	void DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader ) const;
+
 private:
+	// Note: What the shadow and pick passes share, the shape of every sub-mesh seen through viewProjection.
+	// bFirstTriangle tells the shader where each sub-mesh starts, for the pick pass
+	void DrawSurface( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shader, const Matrix44& viewProjection, bool bFirstTriangle ) const;
+
 	struct SubMesh
 	{
 		u32                  indexOffset = 0;

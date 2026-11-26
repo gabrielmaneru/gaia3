@@ -36,3 +36,11 @@ void PreviewModelComponent::DrawShadow( const DrawContext& context, const Shader
 		m_Model->DrawShadow( context, {}, shadowShader );
 	}
 }
+
+void PreviewModelComponent::DrawPick( const DrawContext& context, const Shader& pickShader ) const
+{
+	if( m_Model != nullptr )
+	{
+		m_Model->DrawPick( context, {}, pickShader );
+	}
+}

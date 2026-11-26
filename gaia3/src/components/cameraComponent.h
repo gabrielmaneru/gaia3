@@ -100,6 +100,13 @@ public:
 	// Note: Yaw turns around the target, 0 looks along -Z, and negative pitch looks down
 	void SetOrbit( const Vec3& target, float distance, float yaw, float pitch );
 
+	// Note: Puts the camera at position looking along direction, turning around the point distance ahead of it, like
+	// taking over from a free camera without the view jumping. A direction straight up or down tilts a little away
+	void LookFrom( const Vec3& position, const Vec3& direction, float distance );
+
+	// Note: How far from the bounding volume's centre a camera with this lens sees all of it, as Frame uses
+	static float GetFramingDistance( const AABB& boundingVolume, float horizontalFOV );
+
 protected:
 	float GetProjectionNearPlane() const override { return m_Distance * 0.001f; }
 	float GetProjectionFarPlane() const override { return m_Distance * 100.0f; }

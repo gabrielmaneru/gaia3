@@ -1,27 +1,14 @@
 #pragma once
 
 #include <core/types.h>
+#include <editor/debugDraw.h>
+#include <editor/editorGizmo.h>
 #include <math/transform.h>
 #include <math/vector.h>
 
 #include <string_view>
 
-// Note: Selection shows no handles on the selected entity
-enum class GizmoMode
-{
-	Selection,
-	Translate,
-	Rotate,
-	Scale
-};
-
-// Note: The axes the gizmo's handles follow. World uses the level's axes, Local the entity's own rotation, so
-// translating along a local X moves the entity towards its own right. Scale always follows the entity's own axes
-enum class GizmoSpace
-{
-	World,
-	Local
-};
+struct PickResult;
 
 // Note: Samples choose the editor through AppConfig::editor, nothing is created unless enabled is true
 struct EditorConfig
@@ -34,9 +21,6 @@ struct EditorConfig
 	GizmoMode  gizmoMode  = GizmoMode::Selection;
 	GizmoSpace gizmoSpace = GizmoSpace::World;
 };
-
-// Note: Returns transform with only the part the mode edits taken from gizmoMatrix, the rest is kept as it was
-Transform ApplyGizmoMatrix( GizmoMode mode, const Transform& transform, const Matrix44& gizmoMatrix );
 
 // Note: What every editor shares: ImGui with the editor style and font, the dock space, the Viewport showing the
 // render target, the gizmo, and the Gizmo and Settings menus. Editors derive from it and fill in the hooks, like
@@ -61,17 +45,18 @@ public:
 	bool DisplaysRenderTarget() const { return m_Config.docked; }
 	rect GetViewportSize() const { return m_ViewportSize; }
 
-	GizmoMode GetGizmoMode() const { return m_GizmoMode; }
-	void      SetGizmoMode( GizmoMode mode ) { m_GizmoMode = mode; }
+	EditorGizmo&       GetGizmo() { return m_Gizmo; }
+	const EditorGizmo& GetGizmo() const { return m_Gizmo; }
 
-	GizmoSpace GetGizmoSpace() const { return m_GizmoSpace; }
-	void       SetGizmoSpace( GizmoSpace space ) { m_GizmoSpace = space; }
+	// Note: Shapes logged here are drawn over this frame's scene, when the editor draws. Code outside the editor uses
+	// the debugDraw functions instead
+	EditorDebugDraw& GetDebugDraw() { return m_DebugDraw; }
 
 protected:
 	// Note: Menus of the main menu bar shown before the Gizmo and Settings menus, and anything they open, like popups
 	virtual void DrawMenus() {}
 
-	// Note: The editor's own windows, drawn after the Viewport
+	// Note: The editor's own windows, drawn after the Viewport. Debug shapes logged here are drawn this frame
 	virtual void DrawPanels() {}
 
 	// Note: Docks the editor's windows once, when the layout is built. viewportNode starts as the whole dock space, an
@@ -82,14 +67,18 @@ protected:
 	virtual bool GetGizmoTarget( Transform& outTransform ) const { return false; }
 	virtual void SetGizmoTarget( const Transform& transform ) {}
 
-	// Note: Draws over the rendered image, before the gizmo. position and size are the image's area in screen pixels,
-	// ImGui's window draw list paints there
-	virtual void DrawViewportOverlay( Vec2 position, Vec2 size ) {}
+	// Note: A left click in the Viewport, away from the gizmo's handles, landed on result, which holds no renderable
+	// for empty space. pixel is where, in the render target's pixels from its top left
+	virtual void OnViewportPicked( const PickResult& result, Vec2 pixel ) {}
+
+	// Note: Draws ImGui widgets floating over the Viewport's image, at position and size in screen pixels, like toolbar
+	// buttons. Returns true while the mouse is over them, so a click there neither picks nor reaches the game
+	virtual bool DrawViewportOverlay( Vec2 position, Vec2 size ) { return false; }
+
+	// Note: False for editors that show the gizmo's choices elsewhere, like a dropdown over the Viewport
+	virtual bool ShowsGizmoMenu() const { return true; }
 
 	float GetDisplayScale() const { return m_DisplayScale; }
-
-	// Note: Where a world point lands in the image drawn at position and size, false when it is behind the camera
-	static bool ProjectToViewport( const Vec3& worldPoint, Vec2 position, Vec2 size, Vec2& outScreenPoint );
 
 	// Note: Draws the contents of a modal popup that asks for a name, and returns true once it is confirmed
 	static bool DrawNamePrompt( const char* confirmLabel, char* name, u64 nameSize );
@@ -103,13 +92,16 @@ private:
 	void DrawViewport();
 	void DrawGizmo( Vec2 position, Vec2 size );
 
-	EditorConfig m_Config;
-	bool         m_bDockLayoutPending = true;
-	bool         m_bViewportHovered   = false;
-	bool         m_bGizmoInUse        = false;
-	bool         m_bGameHoldsMouse    = false;
-	float        m_DisplayScale       = 1.0f;
-	rect         m_ViewportSize       = { 1, 1 };
-	GizmoMode    m_GizmoMode          = GizmoMode::Selection;
-	GizmoSpace   m_GizmoSpace         = GizmoSpace::World;
+	// Note: Draws the logged debug shapes into the render target, after the editor's windows logged them and before
+	// ImGui shows the render target
+	void RenderDebugDraw();
+
+	EditorConfig    m_Config;
+	EditorGizmo     m_Gizmo;
+	EditorDebugDraw m_DebugDraw;
+	bool            m_bDockLayoutPending = true;
+	bool            m_bViewportHovered   = false;
+	bool            m_bGameHoldsMouse    = false;
+	float           m_DisplayScale       = 1.0f;
+	rect            m_ViewportSize       = { 1, 1 };
 };

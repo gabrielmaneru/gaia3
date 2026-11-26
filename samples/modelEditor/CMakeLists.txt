@@ -4,6 +4,7 @@ add_executable(modelEditor
     src/editableModel.cpp
     src/modelEditor.cpp
     src/modelOperations.cpp
+    src/modelSelection.cpp
     src/components/previewModelComponent.cpp
 )
 
@@ -35,7 +36,9 @@ set_tests_properties(model_editor_starts PROPERTIES RUN_SERIAL TRUE)
 if(GAIA3_BUILD_TESTS)
     add_executable(modelEditor_tests
         tests/modelOperations_tests.cpp
+        tests/modelSelection_tests.cpp
         src/modelOperations.cpp
+        src/modelSelection.cpp
     )
 
     target_compile_features(modelEditor_tests PRIVATE cxx_std_20)

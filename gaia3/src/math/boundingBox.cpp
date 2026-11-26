@@ -31,3 +31,15 @@ float AABB::GetRadius() const
 {
 	return sqrtf( GetSize().LengthSq() ) * 0.5f;
 }
+
+void AABB::GetCorners( Vec3 outCorners[8] ) const
+{
+	outCorners[0] = Vec3( min.x, min.y, min.z );
+	outCorners[1] = Vec3( max.x, min.y, min.z );
+	outCorners[2] = Vec3( max.x, max.y, min.z );
+	outCorners[3] = Vec3( min.x, max.y, min.z );
+	outCorners[4] = Vec3( min.x, min.y, max.z );
+	outCorners[5] = Vec3( max.x, min.y, max.z );
+	outCorners[6] = Vec3( max.x, max.y, max.z );
+	outCorners[7] = Vec3( min.x, max.y, max.z );
+}

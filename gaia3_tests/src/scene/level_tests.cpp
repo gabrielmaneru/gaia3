@@ -2,12 +2,44 @@
 
 #include "testComponents.h"
 
+#include <gfx/color.h>
 #include <scene/level.h>
+#include <system/rtti.h>
 
 #include <filesystem>
+#include <fstream>
+#include <vector>
 
 namespace
 {
+// Note: Every m_Color in a saved level, in file order, each one expected to read as a Color
+void CollectColors( const Json::Value& value, std::vector<Color>& outColors )
+{
+	if( value.isObject() )
+	{
+		for( const std::string& name : value.getMemberNames() )
+		{
+			if( name == "m_Color" )
+			{
+				Color color;
+				EXPECT_TRUE( rtti::ValueFromJson( value[name], color ) ) << value[name].toStyledString();
+				outColors.push_back( color );
+			}
+			else
+			{
+				CollectColors( value[name], outColors );
+			}
+		}
+	}
+	else if( value.isArray() )
+	{
+		for( const Json::Value& element : value )
+		{
+			CollectColors( element, outColors );
+		}
+	}
+}
+
 std::string SaveTestLevel( const ScopedTempDir& directory )
 {
 	Level level;
@@ -174,6 +206,22 @@ TEST( LevelTests, SaveAndLoadRestoresEntitiesAndComponents )
 	EXPECT_TRUE( empty->GetComponents().empty() );
 
 	EXPECT_EQ( level.GetComponents<HealthComponent>().size(), 1u );
+}
+
+TEST( LevelTests, TheSandboxSponzaLevelsColoursStillRead )
+{
+	// Note: Guards the saved format of the engine's types, like a light's Color, against changes old levels miss. The
+	// level itself also needs the sandbox's own components, which these tests don't have, so its colours are read alone
+	std::ifstream file( GAIA3_ASSETS_PATH "../../samples/sandbox/assets/levels/sponza.lvl" );
+	ASSERT_TRUE( file.is_open() );
+
+	Json::Value root;
+	ASSERT_TRUE( Json::parseFromStream( Json::CharReaderBuilder(), file, &root, nullptr ) );
+
+	std::vector<Color> colors;
+	CollectColors( root, colors );
+	ASSERT_EQ( colors.size(), 5u );
+	EXPECT_TRUE( colors[0] == Color( 1.0f, 0.95f, 0.85f ) );
 }
 
 TEST( LevelTests, EmptyLevelRoundTrips )

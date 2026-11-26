@@ -2,7 +2,7 @@
 // metallic-roughness PBR and shadowed by the sun's shadow map. Lighting is done in linear colour, then tone mapped
 
 #type vertex
-#version 330 core
+#version 460 core
 
 layout( location = 0 ) in vec3 aPosition;
 layout( location = 1 ) in vec3 aNormal;
@@ -32,7 +32,7 @@ void main()
 }
 
 #type fragment
-#version 330 core
+#version 460 core
 
 in vec3  vWorldPosition;
 in vec3  vNormal;
@@ -51,6 +51,7 @@ const int kDrawNormals   = 1;
 const int kDrawShadows   = 2;
 const int kDrawRoughness = 3;
 const int kDrawMetallic  = 4;
+const int kDrawUVs       = 5;
 
 uniform int u_DrawMode;
 
@@ -184,6 +185,16 @@ void main()
 		{
 			discard;
 		}
+	}
+
+	// Note: U as red and V as green, repeating every whole unit, over a checker of 8 by 8 squares per unit. Squares of
+	// even size show the UVs aren't stretched, and a break in the pattern shows where they jump, like at a seam
+	if( u_DrawMode == kDrawUVs )
+	{
+		ivec2 square  = ivec2( floor( vUV * 8.0 ) );
+		float checker = ( ( square.x + square.y ) & 1 ) == 0 ? 1.0 : 0.7;
+		FragColor     = vec4( vec3( fract( vUV ), 0.0 ) * checker, 1.0 );
+		return;
 	}
 
 	vec3 normal = GetSurfaceNormal();

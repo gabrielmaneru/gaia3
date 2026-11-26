@@ -7,10 +7,16 @@
 #include <glad/glad.h>
 
 #include <algorithm>
+#include <set>
+#include <string_view>
 
 namespace
 {
 constexpr const char* kShadowShaderName = "shadow";
+constexpr const char* kPickShaderName   = "pick";
+
+// Note: The dark grey behind everything the scene doesn't cover
+const Color kClearColor = Color( 0.1f, 0.1f, 0.1f );
 
 void LogOpenGLInfo()
 {
@@ -34,6 +40,69 @@ void LogOpenGLInfo()
 	GAIA_INFO( "OpenGL max vertex attributes: {}", getInteger( GL_MAX_VERTEX_ATTRIBS ) );
 	GAIA_INFO( "OpenGL max uniform block size: {}", getInteger( GL_MAX_UNIFORM_BLOCK_SIZE ) );
 }
+
+const char* GetDebugSourceName( GLenum source )
+{
+	switch( source )
+	{
+	case GL_DEBUG_SOURCE_API: return "API";
+	case GL_DEBUG_SOURCE_WINDOW_SYSTEM: return "window system";
+	case GL_DEBUG_SOURCE_SHADER_COMPILER: return "shader compiler";
+	case GL_DEBUG_SOURCE_THIRD_PARTY: return "third party";
+	case GL_DEBUG_SOURCE_APPLICATION: return "application";
+	default: return "other";
+	}
+}
+
+const char* GetDebugTypeName( GLenum type )
+{
+	switch( type )
+	{
+	case GL_DEBUG_TYPE_ERROR: return "error";
+	case GL_DEBUG_TYPE_DEPRECATED_BEHAVIOR: return "deprecated behaviour";
+	case GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR: return "undefined behaviour";
+	case GL_DEBUG_TYPE_PORTABILITY: return "portability";
+	case GL_DEBUG_TYPE_PERFORMANCE: return "performance";
+	default: return "other";
+	}
+}
+
+// Note: Each message id is logged once, a mistake made every frame would fill the log otherwise
+void APIENTRY OnOpenGLDebugMessage( GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar* message, const void* userParam )
+{
+	static std::set<GLuint> reportedIds;
+	if( !reportedIds.insert( id ).second )
+		return;
+
+	const std::string_view text( message, static_cast<u64>( length ) );
+	switch( severity )
+	{
+	case GL_DEBUG_SEVERITY_HIGH: GAIA_ERROR( "OpenGL {} {} {}: {}", GetDebugSourceName( source ), GetDebugTypeName( type ), id, text ); break;
+	case GL_DEBUG_SEVERITY_MEDIUM: GAIA_WARN( "OpenGL {} {} {}: {}", GetDebugSourceName( source ), GetDebugTypeName( type ), id, text ); break;
+	default: GAIA_INFO( "OpenGL {} {} {}: {}", GetDebugSourceName( source ), GetDebugTypeName( type ), id, text ); break;
+	}
+}
+
+// Note: The driver reports errors and misuse as they happen. Notifications, like where a buffer was placed, are left out
+void EnableDebugOutput()
+{
+	glEnable( GL_DEBUG_OUTPUT );
+
+	// Note: Messages arrive inside the call that caused them, so a breakpoint in the callback shows who made it. Only in
+	// debug contexts, as it slows the driver down
+	int contextFlags = 0;
+	glGetIntegerv( GL_CONTEXT_FLAGS, &contextFlags );
+	const bool bDebugContext = ( contextFlags & GL_CONTEXT_FLAG_DEBUG_BIT ) != 0;
+	if( bDebugContext )
+	{
+		glEnable( GL_DEBUG_OUTPUT_SYNCHRONOUS );
+	}
+
+	glDebugMessageCallback( OnOpenGLDebugMessage, nullptr );
+	glDebugMessageControl( GL_DONT_CARE, GL_DONT_CARE, GL_DEBUG_SEVERITY_NOTIFICATION, 0, nullptr, GL_FALSE );
+
+	GAIA_INFO( "OpenGL debug output: on, {} context", bDebugContext ? "debug" : "regular" );
+}
 } // namespace
 
 bool Renderer::Init( ProcAddressFn procAddressLoader, rect canvas )
@@ -48,10 +117,17 @@ bool Renderer::Init( ProcAddressFn procAddressLoader, rect canvas )
 	}
 
 	LogOpenGLInfo();
+	EnableDebugOutput();
 
 	if( !m_RenderTarget.Create( canvas ) )
 	{
 		GAIA_ERROR( "Renderer init failed: Failed to create the render target" );
+		return false;
+	}
+
+	if( !m_NoShadowMap.Create( rect{ 1, 1 }, TextureProperties::V_ShadowMap ) )
+	{
+		GAIA_ERROR( "Renderer init failed: Failed to create the stand-in shadow map" );
 		return false;
 	}
 
@@ -95,7 +171,7 @@ void Renderer::Update( rect renderSize )
 	glViewport( 0, 0, renderSize.x, renderSize.y );
 
 	// Clear buffer
-	glClearColor( 0.1f, 0.1f, 0.1f, 1.0f );
+	glClearColor( kClearColor.r, kClearColor.g, kClearColor.b, kClearColor.a );
 	glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
 
 	for( const Renderable* renderable : m_Renderables )
@@ -110,6 +186,7 @@ void Renderer::Update( rect renderSize )
 void Renderer::DrawShadowMap( DrawContext& context )
 {
 	context.shadowLight = -1;
+	context.shadowMap   = m_NoShadowMap.GetId();
 	m_ShadowCaster      = nullptr;
 
 	const int shadowLight = FindShadowLight( context.lights );
@@ -146,6 +223,9 @@ void Renderer::DrawShadowMap( DrawContext& context )
 	context.shadowDepthBias    = m_ShadowSettings.depthBias;
 	context.shadowNormalOffset = m_ShadowSettings.normalBias * shadowView.texelWorldSize;
 
+	// Note: No program stays current while the framebuffer changes. The last frame's colour program samples the shadow
+	// map, which is now the target, and the shadow program would be recompiled for the colour framebuffer
+	glUseProgram( 0 );
 	m_ShadowMap.Bind();
 	glViewport( 0, 0, static_cast<int>( m_ShadowSettings.mapSize ), static_cast<int>( m_ShadowSettings.mapSize ) );
 	glClear( GL_DEPTH_BUFFER_BIT );
@@ -160,7 +240,67 @@ void Renderer::DrawShadowMap( DrawContext& context )
 	}
 
 	glDisable( GL_DEPTH_CLAMP );
+	glUseProgram( 0 );
 	Framebuffer::Unbind();
+}
+
+PickResult Renderer::Pick( Vec2 pixel, int radius )
+{
+	const RenderCamera* camera = GetCamera();
+	if( camera == nullptr )
+		return {};
+
+	if( m_PickShader == nullptr )
+	{
+		m_PickShader = App::GetSession().GetResourceManager().FindResource<Shader>( kPickShaderName, true );
+		if( m_PickShader == nullptr )
+		{
+			// Note: Reported once, it is looked up again on every pick in case it becomes available
+			if( !m_bReportedPickShader )
+			{
+				GAIA_ERROR( "Renderer: the {} shader is not available, clicks pick nothing", kPickShaderName );
+				m_bReportedPickShader = true;
+			}
+			return {};
+		}
+	}
+
+	// Note: The same size and camera as the image the click was on
+	const rect size = m_RenderTarget.GetSize();
+	if( !m_PickBuffer.Resize( size ) )
+		return {};
+
+	DrawContext context;
+	context.view       = camera->GetViewMatrix();
+	context.projection = camera->GetProjectionMatrix( size );
+	context.bAlphaTest = m_bAlphaTest;
+
+	// Note: No program stays current while the framebuffer changes, as for the shadow pass, or the colour program
+	// would be recompiled for the pick pass's whole-number target
+	glUseProgram( 0 );
+	m_PickBuffer.BindAndClear();
+	for( u64 i = 0; i < m_Renderables.size(); ++i )
+	{
+		// Note: 0 is left for nothing, so the first renderable is 1
+		m_PickShader->Use();
+		m_PickShader->SetUInt( "u_ObjectId", static_cast<u32>( i + 1 ) );
+
+		context.model = m_Renderables[i]->GetModelMatrix();
+		m_Renderables[i]->DrawPick( context, *m_PickShader );
+	}
+	glUseProgram( 0 );
+
+	rect                         readSize = {};
+	int                          centerX  = 0;
+	int                          centerY  = 0;
+	const std::vector<PickPixel> pixels   = m_PickBuffer.Read( static_cast<int>( pixel.x ), static_cast<int>( pixel.y ), radius, readSize, centerX, centerY );
+	Framebuffer::Unbind();
+
+	PickPixel hit;
+	if( !PickBuffer::FindNearestHit( pixels, readSize, centerX, centerY, hit ) || hit.object > m_Renderables.size() )
+		return {};
+
+	return PickResult{ m_Renderables[hit.object - 1], hit.triangle };
 }
 
 int Renderer::FindShadowLight( const std::vector<LightParameters>& lights )
@@ -210,5 +350,8 @@ void Renderer::Shutdown()
 	m_ShadowShader.reset();
 	m_ShadowCaster = nullptr;
 	m_ShadowMap.Destroy();
+	m_NoShadowMap.Destroy();
+	m_PickShader.reset();
+	m_PickBuffer.Destroy();
 	m_RenderTarget.Destroy();
 }
