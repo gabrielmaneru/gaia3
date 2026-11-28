@@ -1,7 +1,7 @@
 #include "testHelpers.h"
 
-#include <gfx/objFile.h>
-#include <gfx/polygonMesh.h>
+#include <gfx/model/objFile.h>
+#include <gfx/model/polygonMesh.h>
 
 #include <algorithm>
 #include <set>
@@ -10,9 +10,11 @@
 
 namespace
 {
+// Note: The whole asset, and its first geometry, which is all most of these files have
 struct ImportResult
 {
 	bool        bImported = false;
+	ModelAsset  asset;
 	PolygonMesh mesh;
 };
 
@@ -21,8 +23,22 @@ ImportResult ImportObjText( const std::string& text )
 	ScopedTempDir directory;
 
 	ImportResult result;
-	result.bImported = ObjFile::Import( directory.Write( "mesh.obj", text ), result.mesh );
+	result.bImported = ObjFile::Import( directory.Write( "mesh.obj", text ), result.asset );
+	if( !result.asset.geometries.empty() )
+	{
+		result.mesh = result.asset.geometries[0];
+	}
 	return result;
+}
+
+std::vector<std::string> GetNodeNames( const ModelAsset& asset )
+{
+	std::vector<std::string> names;
+	for( const ModelNode& node : asset.nodes )
+	{
+		names.push_back( node.name );
+	}
+	return names;
 }
 
 // Note: A unit cube made of quads, with one normal per face, as modelling tools write it
@@ -98,7 +114,7 @@ TEST( PolygonMeshTests, ACubeKeepsItsEightCornersAndSixQuads )
 		EXPECT_EQ( polygon.cornerCount, 4u );
 	}
 	EXPECT_EQ( GetCornerPositions( result.mesh, 0 ), ( std::vector<u32>{ 0, 3, 2, 1 } ) );
-	EXPECT_EQ( result.mesh.meshNames, ( std::vector<std::string>{ "Cube" } ) );
+	EXPECT_EQ( GetNodeNames( result.asset ), ( std::vector<std::string>{ "Cube" } ) );
 }
 
 TEST( PolygonMeshTests, ACubeHasTwelveEdges )
@@ -194,7 +210,7 @@ TEST( PolygonMeshTests, CornersCanLeaveOutUVsAndNormals )
 	EXPECT_EQ( result.mesh.corners[1].uv, PolygonCorner::kNoIndex );
 }
 
-TEST( PolygonMeshTests, MaterialsAndRepeatedMeshNamesGroupLikeTheImporter )
+TEST( PolygonMeshTests, MaterialsAndRepeatedObjectNamesGroupLikeTheImporter )
 {
 	const ImportResult result = ImportObjText( R"(v 0 0 0
 v 1 0 0
@@ -212,13 +228,15 @@ f 1 2 3
 )" );
 	ASSERT_TRUE( result.bImported );
 
-	EXPECT_EQ( result.mesh.meshNames, ( std::vector<std::string>{ "first", "second" } ) );
-	ASSERT_EQ( result.mesh.polygons.size(), 4u );
-	EXPECT_EQ( result.mesh.polygons[2].mesh, 0u );
-	EXPECT_EQ( result.mesh.polygons[2].materialSlot, "wood" );
+	// Note: The third face is back in the first object, so it joins the first node's geometry
+	EXPECT_EQ( GetNodeNames( result.asset ), ( std::vector<std::string>{ "first", "second" } ) );
+	ASSERT_EQ( result.asset.geometries.size(), 2u );
+	ASSERT_EQ( result.asset.geometries[0].polygons.size(), 3u );
+	EXPECT_EQ( result.asset.geometries[0].polygons[1].materialSlot, "wood" );
+	EXPECT_EQ( result.asset.geometries[1].polygons.size(), 1u );
 
 	ModelData data;
-	result.mesh.BuildModelData( data );
+	result.asset.BuildModelData( data );
 
 	// Note: The first mesh draws stone before wood, the order they first appear in it
 	ASSERT_EQ( data.meshes.size(), 2u );

@@ -251,6 +251,32 @@ bool ResourceManager::WinsNameClash( const Resource::TypeDescriptor& descriptor,
 	return bNewInFolder;
 }
 
+std::string ResourceManager::AddFile( std::string_view filePath )
+{
+	const std::filesystem::path     path( filePath );
+	const Resource::TypeDescriptor* descriptor = Resource::FindResourceTypeByExtension( ToLower( path.extension().string() ) );
+	if( descriptor == nullptr )
+		return "";
+
+	// Note: Named from the folder it is in, the app's when it is inside it, like the scan names files
+	std::error_code       ec;
+	const std::string     appRelative = m_AppPath.empty() ? std::string() : std::filesystem::relative( path, m_AppPath, ec ).generic_string();
+	const bool            bInApp      = !m_AppPath.empty() && !ec && !appRelative.starts_with( ".." );
+	std::filesystem::path root( bInApp ? m_AppPath : m_CommonPath );
+	std::string           resourceKey = BuildResourceKey( root, path, descriptor->Folder );
+	if( resourceKey.empty() )
+	{
+		resourceKey = path.stem().string();
+	}
+
+	ResourceMap& resourceMap = m_ResourceMaps[descriptor->TypeId];
+	if( resourceMap.contains( resourceKey ) )
+		return "";
+
+	RegisterResource( descriptor->TypeId, resourceKey, descriptor->Create( std::string( filePath ) ) );
+	return resourceKey;
+}
+
 void ResourceManager::RegisterResource( u64 typeId, const std::string& resourceKey, shared<Resource> resource )
 {
 	if( resource == nullptr || resourceKey.empty() )

@@ -81,6 +81,26 @@ TEST( ResourceManagerTests, ResourcesInTheirFolderAreNamedWithoutIt )
 	EXPECT_NE( manager.FindResource<ManagedResource>( "nested/deep" ), nullptr );
 }
 
+TEST( ResourceManagerTests, FilesMadeWhileRunningCanBeAdded )
+{
+	// Note: Like a material the Model Editor creates, written after the scan and named as the scan would name it
+	ScopedTempDir directory;
+	directory.Write( "managed/old.managed", "" );
+
+	ResourceManager manager;
+	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
+	EXPECT_EQ( manager.GetAppPath(), directory.GetPath() );
+
+	const std::string path = directory.Write( "managed/made/new.managed", "" );
+	EXPECT_EQ( manager.FindResource<ManagedResource>( "made/new" ), nullptr );
+	EXPECT_EQ( manager.AddFile( path ), "made/new" );
+	EXPECT_NE( manager.FindResource<ManagedResource>( "made/new", true ), nullptr );
+
+	// Note: Taken names and unknown types are refused
+	EXPECT_EQ( manager.AddFile( path ), "" );
+	EXPECT_EQ( manager.AddFile( directory.Write( "notes.txt", "" ) ), "" );
+}
+
 TEST( ResourceManagerTests, TheTypeFolderCanStillBeWrittenWhenFinding )
 {
 	ScopedTempDir directory;

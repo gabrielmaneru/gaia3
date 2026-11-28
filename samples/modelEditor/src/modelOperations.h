@@ -1,17 +1,19 @@
 #pragma once
 
 #include <core/types.h>
-#include <gfx/polygonMesh.h>
+#include <gfx/model/modelAsset.h>
+#include <gfx/model/polygonMesh.h>
 #include <math/matrix.h>
 
 #include <string>
 #include <string_view>
 #include <vector>
 
-// Note: The Model Editor's edits on a PolygonMesh, made while preparing a model rather than while a game runs. They
-// change only the polygons, building the ModelData to draw is up to the caller. Every mesh keeps at least one polygon,
-// so mesh indices match the ModelData built from it. Mesh edits return false, changing nothing, for an index out of
-// range. A sub-mesh index counts the mesh's materials in the order they first appear, as BuildModelData orders them
+// Note: The Model Editor's edits, made while preparing a model rather than while a game runs. Most work on one geometry,
+// a PolygonMesh, and have a ModelAsset version further down that runs them on every geometry. The node edits change the
+// hierarchy. They change only the asset, building the ModelData to draw is up to the caller. Node edits return false,
+// changing nothing, for an index out of range. A sub-mesh index counts a geometry's materials in the order they first
+// appear, as PolygonMesh::GetMaterialSlots lists them
 namespace ModelOperations
 {
 // Note: Moves, turns and scales every position. Normals follow with the inverse transpose, so they stay at right
@@ -55,22 +57,28 @@ u64 Triangulate( PolygonMesh& mesh, const std::vector<u32>& polygonIndices = {},
 // away
 u64 MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float smoothingAngle, const std::vector<u32>& polygonIndices = {}, std::vector<u32>* outJoinedPolygons = nullptr );
 
-// Note: The materials of a mesh in the order they first appear, one per sub-mesh
-std::vector<std::string> GetSubMeshSlots( const PolygonMesh& mesh, u64 meshIndex );
-
-bool RenameMesh( PolygonMesh& mesh, u64 meshIndex, std::string_view name );
-
-// Note: Removes the mesh's polygons, and the positions, UVs and normals only they used
-bool DeleteMesh( PolygonMesh& mesh, u64 meshIndex );
-
-// Note: Moves the source mesh's polygons into the target mesh. Sub-meshes with the same material join into one
-bool MergeMeshes( PolygonMesh& mesh, u64 targetMeshIndex, u64 sourceMeshIndex );
-
-// Note: Moves one sub-mesh into a new mesh of its own, placed after its old mesh and named after both. A mesh with a
-// single sub-mesh is already on its own
-bool SplitSubMesh( PolygonMesh& mesh, u64 meshIndex, u64 subMeshIndex );
-
 // Note: Draws the sub-mesh with another material of the model's libraries, empty for the default one. It joins a
-// sub-mesh of the same mesh that already uses that material
-bool SetMaterialSlot( PolygonMesh& mesh, u64 meshIndex, u64 subMeshIndex, std::string_view materialSlot );
+// sub-mesh that already uses that material
+bool SetMaterialSlot( PolygonMesh& mesh, u64 subMeshIndex, std::string_view materialSlot );
+
+// Note: The whole model moved, turned and scaled as one, in the model's space. Each geometry changes in its node's own
+// space, so it lands where the transform puts it whatever its node's transform is
+void Transform( ModelAsset& asset, const Matrix44& transform );
+
+// Note: The geometry edits above, on every geometry of the model. The counts are added up
+void FlipFaces( ModelAsset& asset );
+void AutoSmooth( ModelAsset& asset, float smoothingAngle );
+u64  MergeByDistance( ModelAsset& asset, float distance, float smoothingAngle );
+u64  RemoveUnused( ModelAsset& asset );
+u64  Triangulate( ModelAsset& asset );
+u64  MergeFlatFaces( ModelAsset& asset, float flatAngle, float smoothingAngle );
+
+bool RenameNode( ModelAsset& asset, u64 nodeIndex, std::string_view name );
+
+// Note: Removes the node and its geometry. Its children move up to its parent, staying where they are in the model
+bool DeleteNode( ModelAsset& asset, u64 nodeIndex );
+
+// Note: Moves one sub-mesh into a new node of its own, with the same parent and transform, placed right after its old
+// node and named after both. A geometry with a single sub-mesh is already on its own
+bool SplitSubMesh( ModelAsset& asset, u64 nodeIndex, u64 subMeshIndex );
 } // namespace ModelOperations

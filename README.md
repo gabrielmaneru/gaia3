@@ -49,7 +49,10 @@
 - OpenGL 4.6 core renderer that draws into a framebuffer
 - The driver's debug output goes to the log, each message once, from a debug context in Debug builds
 - Wavefront `.obj` models, where each object or group becomes a mesh with one sub-mesh per material
-- `PolygonMesh` keeps a model as the file has it, for editing: shared positions and polygons with any number of corners, cut into triangles only for drawing
+- `ModelAsset` keeps a whole model for editing, whatever file it came from: a hierarchy of nodes, each placed by a transform inside its parent and drawing its own geometry, and the `.mtl` libraries its materials are in. Every format reads into one and writes from one; an OBJ object becomes a root node. Draw data has one mesh per node, so mesh and node indices match
+- `FbxDocument` reads and writes binary FBX files (7.4, and the 64-bit 7.5 and later) as a tree of nodes, every value kept with its type, so writing gives back the same file. Arrays are inflated when read and compressed again when written, and the text form can be written for reading and comparing. `FbxFile` turns them into a `ModelAsset` and back, keeping the document so saving writes everything the asset doesn't hold as it was
+- `FbxFile` reads FBX models: every Model becomes a node with its whole FBX transform (pre and post rotations and pivots included), meshes their geometry with normals and UVs per corner, and materials become the model's own, with their diffuse, transparency, emissive and normal textures found by file name. Values stay in the file's axes and units, `ModelAsset::fileToModel` turns them into the engine's Y up and metres. Saving updates the file with node names, geometry and material changes, deleted and new nodes; node transforms and skins aren't edited yet
+- `PolygonMesh` is one geometry as the file has it: shared positions and polygons with any number of corners, cut into triangles only for drawing, with each polygon naming its material
 - Material libraries from `.mtl` files, each material with a colour, textures, a cut-out mask, a normal map, metallic-roughness PBR values or textures, a shader and an optional two-sided flag
 - Metallic-roughness PBR lighting (GGX) in linear colour, tone mapped for the screen
 - Shaders in `.glsl` files, with both stages in one file
@@ -127,7 +130,7 @@ A second sample, an editor for one model at a time built on the same `EditorShel
 | `-model name` | Opens that model of the project at startup |
 | `-frames N` | Closes after `N` frames |
 
-**File** opens the project's models or imports an `.obj` from any path. **Save** (`Ctrl+S`) writes the model back to its `.obj`, and **Save As** to any path, warning when a file is already there. The model's name shows a `*` while it has unsaved changes. Files are written exactly as they read back, numbers included, and materials stay in their `.mtl` files. The **Model** panel lists the meshes and their sub-meshes with their materials, and outlines the selected one in the viewport. The model is edited as polygons, like in Blender: a cube is 8 vertices and 6 faces, and **Statistics** counts its vertices, edges, faces and triangles that way, with the size. In Orbit, right drag orbits, middle drag pans and the wheel zooms. In Free, holding right looks around, WASD moves, Q and E go down and up and Shift goes faster, at the speed set in **Settings**. `F` frames the model in both.
+**File** opens the project's models or imports an `.obj` or `.fbx` from any path. **Save** (`Ctrl+S`) writes the model back to its file, and **Save As** to any path, as `.obj` or `.fbx` by its extension, warning when a file is already there. An FBX keeps everything the editor doesn't change, like skins and animation, and saving it unchanged writes the same file; OBJ can't hold the hierarchy, bones or animation, so Save As `.obj` logs what it leaves out. The model's name shows a `*` while it has unsaved changes. Files are written exactly as they read back, numbers included, and materials stay in their `.mtl` files. The **Model** panel shows the model's hierarchy: each node (an OBJ object) with its sub-meshes and materials, then its children, and outlines the selected one in the viewport. Re-saving an OBJ keeps every object's geometry and numbers exactly, though vertices are written object by object, so their order in the file may change. The model is edited as polygons, like in Blender: a cube is 8 vertices and 6 faces, and **Statistics** counts its vertices, edges, faces and triangles that way, with the size. In Orbit, right drag orbits, middle drag pans and the wheel zooms. In Free, holding right looks around, WASD moves, Q and E go down and up and Shift goes faster, at the speed set in **Settings**. `F` frames the model in both.
 
 Two dropdowns float over the Viewport's top left corner, like Unity's and Blender's toolbars, each showing its current choice: **Gizmo** picks what the gizmo does and which axes it follows, and **Select** picks the selection mode, and **Camera** switches between orbiting the model and flying freely, keeping the view either way. Clicks on them stay with them. A left click in the Viewport selects, pixel-perfect, what the selection mode picks, also on the keys `1` to `5` like Blender's edit modes:
 
@@ -150,9 +153,11 @@ The **Inspector** follows the selection: what it is, then **Transform**, then wh
 | Selected | Properties | Operations |
 |---|---|---|
 | **Vertex**, **Edge** | Its position, or its vertices and length | None, they only move |
-| **Face** | Its corners and material | **Merge flat neighbours**, which joins it with the faces lying flat against it into one polygon, and **Triangulate**, which cuts it into triangles |
-| **Sub-mesh** | Its mesh, and its material from the model's `.mtl` libraries | **Auto Smooth** or **Merge flat faces** only within it, split it into its own mesh |
-| **Mesh** | Its name | **Auto Smooth** or **Merge flat faces** only within it, for a part whose file normals are wrong like Sponza's outer walls, merge into another mesh, delete |
+| **Face** | Its corners and material, with **Edit** to change the material | **Merge flat neighbours**, which joins it with the faces lying flat against it into one polygon, and **Triangulate**, which cuts it into triangles |
+| **Sub-mesh** | Its mesh, and its material, from the model's own (FBX) or its `.mtl` libraries, with **Edit** to change it and **New** to make one | **Auto Smooth** or **Merge flat faces** only within it, split it into its own mesh |
+| **Mesh** | Its name | **Auto Smooth** or **Merge flat faces** only within it, for a part whose file normals are wrong like Sponza's outer walls, delete |
+
+**Edit** opens the material in a popup with everything it has: colour, colour texture, cut-out mask, normal map, emissive colour and texture, roughness and metallic with their textures, shininess, two-sided and the shader. Textures are picked from the project's. **Apply** changes a material stored in the model, like an FBX's, as an undo step saved with the model (FBX materials keep colours, emissive, shininess and textures, they have no place for the PBR values, two-sided or the shader), and writes a `.mtl` library's material straight to its file, keeping the lines it doesn't read, so every model using it changes. **New** makes a material in the project's `materials` folder, in a `.mtl` named after it, gives it to the sub-mesh and opens it.
 
 **Transform** is the same as the gizmo: it moves, turns and scales the selection's vertices around their centre, one undo step per change. With nothing selected, it moves the whole model on screen until **Apply** bakes it into the vertices or **Reset** drops it.
 
@@ -189,7 +194,7 @@ Hold the **right mouse button** in the Viewport to control the camera. It keeps 
 |---|---|
 | **Level** menu | New, Open, Save, Save As |
 | **Gizmo** menu | Switch between Selection, Translate, Rotate and Scale, and between World and Local axes |
-| **Settings** menu | Draw mode: Lit, Normals (world-space normals as colours), Shadows (white where the sun reaches), Roughness or Metallic (the PBR values in grey), UVs (U as red and V as green over a checker that shows stretching and seams). An Alpha Test toggle that shows cut-outs as whole faces when off. Sun shadow settings: on or off, map size and the two biases. The camera linear and angular speed, shared by every camera. None of it is saved in levels |
+| **Settings** menu | Draw mode: Lit, Normals (world-space normals as colours), Shadows (white where the sun reaches), Roughness or Metallic (the PBR values in grey), UVs (U as red and V as green over a checker that shows stretching and seams), Emissive (the light the materials give off, black where they give none). An Alpha Test toggle that shows cut-outs as whole faces when off. Sun shadow settings: on or off, map size and the two biases. The camera linear and angular speed, shared by every camera. None of it is saved in levels |
 | **Viewport**, left click | Selects the entity of what is under the mouse, pixel-perfect and through cut-out holes, or clears the selection on empty space. Gizmo handles take the click first |
 | **Hierarchy**, right click on an entity | Rename, Clone, Delete |
 | **Hierarchy**, right click on empty space | Create Entity |
@@ -285,6 +290,7 @@ map_Kd arch.png
 | `shader` | Shader in `shaders/`, a gaia3 extension other tools ignore. `default` when left out |
 | `Pr`, `Pm` | PBR roughness and metallic, 0 to 1 |
 | `map_Pr`, `map_Pm` | Roughness and metallic textures, read from red and multiplied by `Pr` and `Pm` when given |
+| `Ke`, `map_Ke` | Emissive colour and texture, light the surface gives off whatever lights the scene has, like glowing eyes. The texture is multiplied by `Ke`, which can go above 1 for a stronger glow, or used as it is without one. `Ke 0 0 0` turns it off |
 | `Ns` | Classic shininess, turned into roughness for materials without `Pr` or `map_Pr`. Without any, roughness is 0.5 and metallic 0 |
 | `two_sided` | Draws both sides of each face, for single-sheet geometry like leaves. A gaia3 extension other tools ignore |
 
@@ -390,7 +396,8 @@ gaia3/
 │       ├── components/    Cameras (FreeCameraComponent, OrbitCameraComponent), ModelComponent, lights (DirectionalLightComponent, PointLightComponent)
 │       ├── core/          App, Session, logging, type aliases
 │       ├── editor/        EditorShell, LevelEditor, EditorGizmo, Inspector widgets, editor style, debug draw
-│       ├── gfx/           Renderer, Framebuffer, Model, Material, Shader, Texture, OBJ importer
+│       ├── gfx/           Renderer, Framebuffer, Model (the GPU resource), Material, Shader, Texture, pick buffer
+│       │   └── model/     The model as an asset: ModelAsset, PolygonMesh, ModelData, ObjFile, FbxDocument, FbxFile
 │       ├── math/          Vectors, matrices, quaternions, transforms
 │       ├── platform/      Window and Input
 │       ├── scene/         Level, Entity, Component

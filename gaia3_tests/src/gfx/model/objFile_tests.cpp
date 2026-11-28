@@ -1,7 +1,7 @@
 #include "testHelpers.h"
 
-#include <gfx/objFile.h>
-#include <gfx/polygonMesh.h>
+#include <gfx/model/objFile.h>
+#include <gfx/model/polygonMesh.h>
 
 #include <fstream>
 #include <sstream>
@@ -254,13 +254,33 @@ TEST( ObjFileImportTests, MaterialLibrariesAreKept )
 	EXPECT_EQ( result.data.materialLibraries, ( std::vector<std::string>{ "sponza.mtl", "extra.mtl", "more.mtl" } ) );
 }
 
-TEST( ObjFileImportTests, MeshesShareTheVertices )
+TEST( ObjFileImportTests, EachObjectHasVerticesOfItsOwn )
 {
+	// Note: Both objects use the same three file positions, each becomes a node with its own copy of them
 	const ImportResult result = ImportObjText( std::string( kTriangle ) + "o a\nf 1 2 3\no b\nf 1 2 3\n" );
 
 	ASSERT_TRUE( result.bImported );
-	EXPECT_EQ( result.data.positions.size(), 3u );
+	EXPECT_EQ( result.data.positions.size(), 6u );
 	EXPECT_EQ( result.data.indices.size(), 6u );
+}
+
+TEST( ObjFileImportTests, ObjectsBecomeRootNodesWithTheirOwnGeometry )
+{
+	// Note: Only the positions an object uses come with it, in file order
+	ScopedTempDir     directory;
+	const std::string path = directory.Write( "objects.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 5 5 5\nv 6 5 5\no a\nf 1 2 3\no b\nf 2 5 4\n" );
+
+	ModelAsset asset;
+	ASSERT_TRUE( ObjFile::Import( path, asset ) );
+
+	ASSERT_EQ( asset.nodes.size(), 2u );
+	EXPECT_EQ( asset.nodes[1].name, "b" );
+	EXPECT_EQ( asset.nodes[1].parent, ModelNode::kNoIndex );
+	ASSERT_EQ( asset.geometries.size(), 2u );
+	ASSERT_EQ( asset.geometries[1].positions.size(), 3u );
+	EXPECT_TRUE( asset.geometries[1].positions[0] == Vec3( 1.0f, 0.0f, 0.0f ) );
+	EXPECT_TRUE( asset.geometries[1].positions[2] == Vec3( 6.0f, 5.0f, 5.0f ) );
+	EXPECT_EQ( asset.geometries[1].corners[1].position, 2u );
 }
 
 TEST( ObjFileImportTests, ImportingAgainReplacesThePreviousData )
@@ -328,11 +348,27 @@ void ExpectSameMesh( const PolygonMesh& actual, const PolygonMesh& expected )
 	{
 		EXPECT_EQ( actual.polygons[i].firstCorner, expected.polygons[i].firstCorner ) << "polygon " << i;
 		EXPECT_EQ( actual.polygons[i].cornerCount, expected.polygons[i].cornerCount ) << "polygon " << i;
-		EXPECT_EQ( actual.polygons[i].mesh, expected.polygons[i].mesh ) << "polygon " << i;
 		EXPECT_EQ( actual.polygons[i].materialSlot, expected.polygons[i].materialSlot ) << "polygon " << i;
 	}
+}
 
-	EXPECT_EQ( actual.meshNames, expected.meshNames );
+void ExpectSameAsset( const ModelAsset& actual, const ModelAsset& expected )
+{
+	ASSERT_EQ( actual.nodes.size(), expected.nodes.size() );
+	for( u64 i = 0; i < expected.nodes.size(); ++i )
+	{
+		EXPECT_EQ( actual.nodes[i].name, expected.nodes[i].name ) << "node " << i;
+		EXPECT_EQ( actual.nodes[i].parent, expected.nodes[i].parent ) << "node " << i;
+		EXPECT_EQ( actual.nodes[i].geometry, expected.nodes[i].geometry ) << "node " << i;
+	}
+
+	ASSERT_EQ( actual.geometries.size(), expected.geometries.size() );
+	for( u64 i = 0; i < expected.geometries.size(); ++i )
+	{
+		SCOPED_TRACE( "geometry " + std::to_string( i ) );
+		ExpectSameMesh( actual.geometries[i], expected.geometries[i] );
+	}
+
 	EXPECT_EQ( actual.materialLibraries, expected.materialLibraries );
 }
 
@@ -344,14 +380,27 @@ std::string ReadText( const std::string& path )
 	return text.str();
 }
 
-PolygonMesh RoundTrip( const PolygonMesh& mesh, const ScopedTempDir& directory )
+ModelAsset RoundTrip( const ModelAsset& asset, const ScopedTempDir& directory )
 {
 	const std::string path = directory.PathTo( "saved.obj" );
-	EXPECT_TRUE( ObjFile::Export( path, mesh ) );
+	EXPECT_TRUE( ObjFile::Export( path, asset ) );
 
-	PolygonMesh loaded;
+	ModelAsset loaded;
 	EXPECT_TRUE( ObjFile::Import( path, loaded ) );
 	return loaded;
+}
+
+// Note: One root node drawing a geometry of the given corners over three positions
+ModelAsset MakeSingleNode( const std::string& name, std::vector<PolygonCorner> corners, std::vector<Polygon> polygons )
+{
+	PolygonMesh geometry;
+	geometry.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) };
+	geometry.corners   = std::move( corners );
+	geometry.polygons  = std::move( polygons );
+
+	ModelAsset asset;
+	asset.AddNode( name, geometry );
+	return asset;
 }
 } // namespace
 
@@ -380,78 +429,79 @@ usemtl
 f 1//1 3//1 4//1
 )" );
 
-	PolygonMesh original;
+	ModelAsset original;
 	ASSERT_TRUE( ObjFile::Import( source, original ) );
 
-	ExpectSameMesh( RoundTrip( original, directory ), original );
+	ExpectSameAsset( RoundTrip( original, directory ), original );
 }
 
 TEST( ObjFileExportTests, CornersOnlyWriteWhatTheyHave )
 {
-	PolygonMesh mesh;
-	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) };
-	mesh.uvs       = { Vec2( 0.5f, 0.5f ) };
-	mesh.normals   = { Vec3( 0.0f, 0.0f, 1.0f ) };
-	mesh.meshNames = { "corners" };
-	mesh.corners   = { PolygonCorner{ 0 }, PolygonCorner{ 1, 0 }, PolygonCorner{ 2, PolygonCorner::kNoIndex, 0 } };
-	mesh.polygons  = { Polygon{ 0, 3, 0, "" } };
+	ModelAsset   asset    = MakeSingleNode( "corners", { PolygonCorner{ 0 }, PolygonCorner{ 1, 0 }, PolygonCorner{ 2, PolygonCorner::kNoIndex, 0 } }, { Polygon{ 0, 3, "" } } );
+	PolygonMesh& geometry = asset.geometries[0];
+	geometry.uvs          = { Vec2( 0.5f, 0.5f ) };
+	geometry.normals      = { Vec3( 0.0f, 0.0f, 1.0f ) };
 
 	ScopedTempDir     directory;
 	const std::string path = directory.PathTo( "corners.obj" );
-	ASSERT_TRUE( ObjFile::Export( path, mesh ) );
+	ASSERT_TRUE( ObjFile::Export( path, asset ) );
 
 	EXPECT_NE( ReadText( path ).find( "f 1 2/1 3//1\n" ), std::string::npos );
-	ExpectSameMesh( RoundTrip( mesh, directory ), mesh );
+	ExpectSameAsset( RoundTrip( asset, directory ), asset );
 }
 
 TEST( ObjFileExportTests, NumbersComeBackExactly )
 {
 	// Note: Values with no short decimal form, which a fixed number of digits would round
-	PolygonMesh mesh;
-	mesh.positions = { Vec3( 0.1f, 1.0f / 3.0f, 123456.789f ), Vec3( -1e-8f, 3.4e38f, 0.0f ), Vec3( 2.0f / 3.0f, -0.0f, 7.0f ) };
-	mesh.meshNames = { "numbers" };
-	mesh.corners   = { PolygonCorner{ 0 }, PolygonCorner{ 1 }, PolygonCorner{ 2 } };
-	mesh.polygons  = { Polygon{ 0, 3, 0, "" } };
+	ModelAsset asset              = MakeSingleNode( "numbers", { PolygonCorner{ 0 }, PolygonCorner{ 1 }, PolygonCorner{ 2 } }, { Polygon{ 0, 3, "" } } );
+	asset.geometries[0].positions = { Vec3( 0.1f, 1.0f / 3.0f, 123456.789f ), Vec3( -1e-8f, 3.4e38f, 0.0f ), Vec3( 2.0f / 3.0f, -0.0f, 7.0f ) };
 
 	ScopedTempDir directory;
-	ExpectSameMesh( RoundTrip( mesh, directory ), mesh );
+	ExpectSameAsset( RoundTrip( asset, directory ), asset );
 }
 
 TEST( ObjFileExportTests, MaterialsAreOnlyNamedWhenTheyChange )
 {
-	PolygonMesh mesh;
-	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) };
-	mesh.meshNames = { "first", "second" };
-	mesh.corners   = { PolygonCorner{ 0 }, PolygonCorner{ 1 }, PolygonCorner{ 2 }, PolygonCorner{ 0 }, PolygonCorner{ 1 }, PolygonCorner{ 2 }, PolygonCorner{ 0 }, PolygonCorner{ 1 }, PolygonCorner{ 2 } };
-	mesh.polygons  = { Polygon{ 0, 3, 0, "stone" }, Polygon{ 3, 3, 0, "stone" }, Polygon{ 6, 3, 1, "" } };
+	const std::vector<PolygonCorner> triangle = { PolygonCorner{ 0 }, PolygonCorner{ 1 }, PolygonCorner{ 2 } };
+	std::vector<PolygonCorner>       twice    = triangle;
+	twice.insert( twice.end(), triangle.begin(), triangle.end() );
+
+	ModelAsset       asset  = MakeSingleNode( "first", twice, { Polygon{ 0, 3, "stone" }, Polygon{ 3, 3, "stone" } } );
+	const ModelAsset second = MakeSingleNode( "second", triangle, { Polygon{ 0, 3, "" } } );
+	asset.AddNode( "second", second.geometries[0] );
 
 	ScopedTempDir     directory;
 	const std::string path = directory.PathTo( "materials.obj" );
-	ASSERT_TRUE( ObjFile::Export( path, mesh ) );
+	ASSERT_TRUE( ObjFile::Export( path, asset ) );
 
 	const std::string text = ReadText( path );
 	EXPECT_EQ( text.find( "usemtl stone" ), text.rfind( "usemtl stone" ) );
 	EXPECT_NE( text.find( "o second\nusemtl\n" ), std::string::npos );
-	ExpectSameMesh( RoundTrip( mesh, directory ), mesh );
+
+	// Note: The second object's faces point at its own positions, after the first object's
+	EXPECT_NE( text.find( "f 4 5 6\n" ), std::string::npos );
+	ExpectSameAsset( RoundTrip( asset, directory ), asset );
 }
 
-TEST( ObjFileExportTests, PolygonsAreWrittenMeshByMesh )
+TEST( ObjFileExportTests, NodesAreWrittenWhereTheyArePlaced )
 {
-	// Note: The second mesh's polygon came first in the list, it is written with its mesh and reads back after
-	PolygonMesh mesh;
-	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) };
-	mesh.meshNames = { "first", "second" };
-	mesh.corners   = { PolygonCorner{ 0 }, PolygonCorner{ 1 }, PolygonCorner{ 2 }, PolygonCorner{ 2 }, PolygonCorner{ 1 }, PolygonCorner{ 0 } };
-	mesh.polygons  = { Polygon{ 0, 3, 1, "" }, Polygon{ 3, 3, 0, "" } };
+	// Note: OBJ has no hierarchy, a child moved under a moved parent comes back as a root at the same place
+	ModelAsset asset = MakeSingleNode( "child", { PolygonCorner{ 0 }, PolygonCorner{ 1 }, PolygonCorner{ 2 } }, { Polygon{ 0, 3, "" } } );
+	ModelNode  group;
+	group.name               = "group";
+	group.transform.position = Vec3( 10.0f, 0.0f, 0.0f );
+	asset.nodes.push_back( group );
+	asset.nodes[0].parent             = 1;
+	asset.nodes[0].transform.position = Vec3( 0.0f, 2.0f, 0.0f );
 
-	ScopedTempDir     directory;
-	const PolygonMesh loaded = RoundTrip( mesh, directory );
+	ScopedTempDir    directory;
+	const ModelAsset loaded = RoundTrip( asset, directory );
 
-	ASSERT_EQ( loaded.polygons.size(), 2u );
-	EXPECT_EQ( loaded.meshNames, mesh.meshNames );
-	EXPECT_EQ( loaded.polygons[0].mesh, 0u );
-	EXPECT_EQ( loaded.corners[loaded.polygons[0].firstCorner].position, 2u );
-	EXPECT_EQ( loaded.polygons[1].mesh, 1u );
+	// Note: The group has no geometry, so it is left out
+	ASSERT_EQ( loaded.nodes.size(), 1u );
+	EXPECT_EQ( loaded.nodes[0].name, "child" );
+	EXPECT_EQ( loaded.nodes[0].parent, ModelNode::kNoIndex );
+	EXPECT_TRUE( loaded.geometries[0].positions[1] == Vec3( 11.0f, 2.0f, 0.0f ) );
 }
 
 TEST( ObjFileExportTests, TheEngineModelsComeBackTheSame )
@@ -459,16 +509,16 @@ TEST( ObjFileExportTests, TheEngineModelsComeBackTheSame )
 	ScopedTempDir directory;
 	for( const char* name : { "cube", "dodecahedron", "icosahedron", "octahedron", "plane", "quad", "tetrahedron", "triangle" } )
 	{
-		PolygonMesh original;
+		ModelAsset original;
 		ASSERT_TRUE( ObjFile::Import( std::string( GAIA3_ASSETS_PATH "models/" ) + name + ".obj", original ) ) << name;
 
 		SCOPED_TRACE( name );
-		ExpectSameMesh( RoundTrip( original, directory ), original );
+		ExpectSameAsset( RoundTrip( original, directory ), original );
 	}
 }
 
 TEST( ObjFileExportTests, AMissingFolderFails )
 {
-	PolygonMesh mesh;
-	EXPECT_FALSE( ObjFile::Export( "this/folder/does/not/exist/model.obj", mesh ) );
+	ModelAsset asset;
+	EXPECT_FALSE( ObjFile::Export( "this/folder/does/not/exist/model.obj", asset ) );
 }

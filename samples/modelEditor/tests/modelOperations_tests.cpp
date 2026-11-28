@@ -1,7 +1,7 @@
 #include "modelOperations.h"
 
-#include <gfx/modelData.h>
-#include <gfx/polygonMesh.h>
+#include <gfx/model/modelData.h>
+#include <gfx/model/polygonMesh.h>
 #include <math/mathHelpers.h>
 #include <math/transform.h>
 #include <math/vectorTransforms.h>
@@ -16,12 +16,11 @@
 
 namespace
 {
-void AddPolygon( PolygonMesh& mesh, std::initializer_list<u32> positions, u32 meshIndex = 0, const std::string& slot = "", u32 normal = PolygonCorner::kNoIndex )
+void AddPolygon( PolygonMesh& mesh, std::initializer_list<u32> positions, const std::string& slot = "", u32 normal = PolygonCorner::kNoIndex )
 {
 	Polygon polygon;
 	polygon.firstCorner  = static_cast<u32>( mesh.corners.size() );
 	polygon.cornerCount  = static_cast<u32>( positions.size() );
-	polygon.mesh         = meshIndex;
 	polygon.materialSlot = slot;
 	for( const u32 position : positions )
 	{
@@ -37,13 +36,12 @@ PolygonMesh MakeCube()
 	mesh.positions = { Vec3( -1.0f, -1.0f, -1.0f ), Vec3( 1.0f, -1.0f, -1.0f ), Vec3( 1.0f, 1.0f, -1.0f ), Vec3( -1.0f, 1.0f, -1.0f ),
 	                   Vec3( -1.0f, -1.0f, 1.0f ),  Vec3( 1.0f, -1.0f, 1.0f ),  Vec3( 1.0f, 1.0f, 1.0f ),  Vec3( -1.0f, 1.0f, 1.0f ) };
 	mesh.normals   = { Vec3( 0.0f, 0.0f, -1.0f ), Vec3( 0.0f, 0.0f, 1.0f ), Vec3( -1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, -1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) };
-	mesh.meshNames = { "cube" };
-	AddPolygon( mesh, { 0, 3, 2, 1 }, 0, "", 0 );
-	AddPolygon( mesh, { 4, 5, 6, 7 }, 0, "", 1 );
-	AddPolygon( mesh, { 0, 4, 7, 3 }, 0, "", 2 );
-	AddPolygon( mesh, { 1, 2, 6, 5 }, 0, "", 3 );
-	AddPolygon( mesh, { 0, 1, 5, 4 }, 0, "", 4 );
-	AddPolygon( mesh, { 3, 7, 6, 2 }, 0, "", 5 );
+	AddPolygon( mesh, { 0, 3, 2, 1 }, "", 0 );
+	AddPolygon( mesh, { 4, 5, 6, 7 }, "", 1 );
+	AddPolygon( mesh, { 0, 4, 7, 3 }, "", 2 );
+	AddPolygon( mesh, { 1, 2, 6, 5 }, "", 3 );
+	AddPolygon( mesh, { 0, 1, 5, 4 }, "", 4 );
+	AddPolygon( mesh, { 3, 7, 6, 2 }, "", 5 );
 	return mesh;
 }
 
@@ -59,7 +57,6 @@ PolygonMesh MakeHexagonalPrism()
 			mesh.positions.push_back( Vec3( cosf( angle ), static_cast<float>( ring ), -sinf( angle ) ) );
 		}
 	}
-	mesh.meshNames = { "cylinder" };
 	AddPolygon( mesh, { 6, 7, 8, 9, 10, 11 } );
 	AddPolygon( mesh, { 0, 5, 4, 3, 2, 1 } );
 	for( u32 i = 0; i < 6; ++i )
@@ -70,23 +67,49 @@ PolygonMesh MakeHexagonalPrism()
 	return mesh;
 }
 
-// Note: Three meshes of one triangle each over their own positions, the first using two materials
-PolygonMesh MakeThreeMeshes()
+// Note: One triangle on its own three positions, its corner at x
+PolygonMesh MakeTriangleGeometry( float x, const std::string& slot )
 {
-	PolygonMesh mesh;
-	for( int i = 0; i < 4; ++i )
-	{
-		const float x = static_cast<float>( i ) * 10.0f;
-		mesh.positions.insert( mesh.positions.end(), { Vec3( x, 0.0f, 0.0f ), Vec3( x + 1.0f, 0.0f, 0.0f ), Vec3( x, 1.0f, 0.0f ) } );
-	}
-	mesh.meshNames = { "first", "second", "third" };
-	AddPolygon( mesh, { 0, 1, 2 }, 0, "stone" );
-	AddPolygon( mesh, { 3, 4, 5 }, 0, "wood" );
-	AddPolygon( mesh, { 6, 7, 8 }, 1, "stone" );
-	AddPolygon( mesh, { 9, 10, 11 }, 2, "metal" );
-	return mesh;
+	PolygonMesh geometry;
+	geometry.positions = { Vec3( x, 0.0f, 0.0f ), Vec3( x + 1.0f, 0.0f, 0.0f ), Vec3( x, 1.0f, 0.0f ) };
+	AddPolygon( geometry, { 0, 1, 2 }, slot );
+	return geometry;
 }
 
+// Note: Three root nodes with a geometry each, the first of two triangles in two materials, the others of one
+ModelAsset MakeThreeNodes()
+{
+	PolygonMesh first = MakeTriangleGeometry( 0.0f, "stone" );
+	first.positions.insert( first.positions.end(), { Vec3( 10.0f, 0.0f, 0.0f ), Vec3( 11.0f, 0.0f, 0.0f ), Vec3( 10.0f, 1.0f, 0.0f ) } );
+	AddPolygon( first, { 3, 4, 5 }, "wood" );
+
+	ModelAsset asset;
+	asset.AddNode( "first", first );
+	asset.AddNode( "second", MakeTriangleGeometry( 20.0f, "stone" ) );
+	asset.AddNode( "third", MakeTriangleGeometry( 30.0f, "metal" ) );
+	return asset;
+}
+
+std::vector<std::string> GetNodeNames( const ModelAsset& asset )
+{
+	std::vector<std::string> names;
+	for( const ModelNode& node : asset.nodes )
+	{
+		names.push_back( node.name );
+	}
+	return names;
+}
+
+const PolygonMesh& GetNodeGeometry( const ModelAsset& asset, u64 nodeIndex )
+{
+	return asset.geometries[asset.nodes[nodeIndex].geometry];
+}
+
+// Note: Where a node's geometry's position lands in the model
+Vec3 GetModelPosition( const ModelAsset& asset, u32 nodeIndex, u32 position )
+{
+	return Vec3( asset.GetModelMatrix( nodeIndex ) * Vec4( GetNodeGeometry( asset, nodeIndex ).positions[position], 1.0f ) );
+}
 const Vec3& GetCornerNormal( const PolygonMesh& mesh, u64 polygonIndex, u32 corner )
 {
 	return mesh.normals[mesh.corners[mesh.polygons[polygonIndex].firstCorner + corner].normal];
@@ -106,10 +129,10 @@ Vec3 GetWindingNormal( const PolygonMesh& mesh, u64 polygonIndex )
 	return Cross( b - a, c - a ).Normalized();
 }
 
-std::vector<std::string> GetBuiltMeshNames( const PolygonMesh& mesh )
+std::vector<std::string> GetBuiltMeshNames( const ModelAsset& asset )
 {
 	ModelData data;
-	mesh.BuildModelData( data );
+	asset.BuildModelData( data );
 
 	std::vector<std::string> names;
 	for( const MeshData& meshData : data.meshes )
@@ -117,8 +140,7 @@ std::vector<std::string> GetBuiltMeshNames( const PolygonMesh& mesh )
 		names.push_back( meshData.name );
 	}
 	return names;
-}
-} // namespace
+}} // namespace
 
 TEST( ModelOperationsTests, TransformMovesTurnsAndScalesThePositions )
 {
@@ -152,8 +174,7 @@ TEST( ModelOperationsTests, UnevenScaleKeepsNormalsAtRightAnglesToTheSurface )
 	PolygonMesh mesh;
 	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 0.0f, 0.0f, -1.0f ), Vec3( -1.0f, 1.0f, 0.0f ) };
 	mesh.normals   = { Vec3( 1.0f, 1.0f, 0.0f ).Normalized() };
-	mesh.meshNames = { "slope" };
-	AddPolygon( mesh, { 0, 1, 2 }, 0, "", 0 );
+	AddPolygon( mesh, { 0, 1, 2 }, "", 0 );
 
 	ModelOperations::Transform( mesh, Transform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 1.0f, 1.0f ) ).ToMatrix44() );
 
@@ -284,13 +305,12 @@ TEST( ModelOperationsTests, MergingFlatFacesTurnsATriangulatedCubeIntoQuads )
 	mesh.positions = quads.positions;
 	mesh.normals   = quads.normals;
 	mesh.uvs       = { Vec2( 0.0f, 0.0f ), Vec2( 1.0f, 0.0f ), Vec2( 1.0f, 1.0f ), Vec2( 0.0f, 1.0f ) };
-	mesh.meshNames = quads.meshNames;
 	for( const Polygon& quad : quads.polygons )
 	{
 		auto corner = [&]( u32 i ) { return PolygonCorner{ quads.corners[quad.firstCorner + i].position, i, quads.corners[quad.firstCorner + i].normal }; };
 		for( const u32 third : { 2u, 3u } )
 		{
-			mesh.polygons.push_back( Polygon{ static_cast<u32>( mesh.corners.size() ), 3, 0, "" } );
+			mesh.polygons.push_back( Polygon{ static_cast<u32>( mesh.corners.size() ), 3, "" } );
 			mesh.corners.insert( mesh.corners.end(), { corner( 0 ), corner( third - 1 ), corner( third ) } );
 		}
 	}
@@ -320,7 +340,6 @@ TEST( ModelOperationsTests, MergingFlatFacesJoinsAFanIntoACap )
 	PolygonMesh mesh = MakeHexagonalPrism();
 	PolygonMesh fanned;
 	fanned.positions = mesh.positions;
-	fanned.meshNames = mesh.meshNames;
 	for( u32 i = 1; i + 1 < 6; ++i )
 	{
 		AddPolygon( fanned, { 6, 6 + i, 7 + i } );
@@ -348,9 +367,8 @@ TEST( ModelOperationsTests, MergingFlatFacesKeepsBendsSeamsAndMaterials )
 		PolygonMesh mesh;
 		mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 1.0f, foldHeight ), Vec3( 0.0f, 1.0f, 0.0f ) };
 		mesh.uvs       = { Vec2( 0.0f, 0.0f ), Vec2( 1.0f, 1.0f ) };
-		mesh.meshNames = { "square" };
 		mesh.corners   = { PolygonCorner{ 0, 0 }, PolygonCorner{ 1, 0 }, PolygonCorner{ 3, 0 }, PolygonCorner{ 1, 0 }, PolygonCorner{ 2, 0 }, PolygonCorner{ 3, secondUV } };
-		mesh.polygons  = { Polygon{ 0, 3, 0, "stone" }, Polygon{ 3, 3, 0, secondSlot } };
+		mesh.polygons  = { Polygon{ 0, 3, "stone" }, Polygon{ 3, 3, secondSlot } };
 		return mesh;
 	};
 
@@ -406,7 +424,6 @@ float GetFanArea( const PolygonMesh& mesh )
 PolygonMesh MakeFlatSquares( const std::vector<std::string>& rows )
 {
 	PolygonMesh mesh;
-	mesh.meshNames  = { "flat" };
 	const u32 width = static_cast<u32>( rows[0].size() ) + 1;
 	for( u32 z = 0; z <= rows.size(); ++z )
 	{
@@ -471,10 +488,9 @@ TEST( ModelOperationsTests, MergingFlatFacesKeepsMirroredTextures )
 		                   Vec3( 0.0f, 0.0f, -1.0f ), Vec3( 1.0f, 0.0f, -1.0f ), Vec3( 2.0f, 0.0f, -1.0f ) };
 		const float farU = bMirrored ? 0.0f : 2.0f;
 		mesh.uvs         = { Vec2( 0.0f, 0.0f ), Vec2( 1.0f, 0.0f ), Vec2( farU, 0.0f ), Vec2( 0.0f, 1.0f ), Vec2( 1.0f, 1.0f ), Vec2( farU, 1.0f ) };
-		mesh.meshNames   = { "squares" };
 		mesh.corners     = { PolygonCorner{ 0, 0 }, PolygonCorner{ 1, 1 }, PolygonCorner{ 4, 4 }, PolygonCorner{ 3, 3 },
 		                     PolygonCorner{ 1, 1 }, PolygonCorner{ 2, 2 }, PolygonCorner{ 5, 5 }, PolygonCorner{ 4, 4 } };
-		mesh.polygons    = { Polygon{ 0, 4, 0, "" }, Polygon{ 4, 4, 0, "" } };
+		mesh.polygons    = { Polygon{ 0, 4, "" }, Polygon{ 4, 4, "" } };
 		return mesh;
 	};
 
@@ -495,10 +511,9 @@ TEST( ModelOperationsTests, MergingFlatFacesSmoothsJoinedFacesAgain )
 	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ),
 	                   Vec3( 0.0f, 0.0f, -1.0f ), Vec3( 1.0f, 0.0f, -1.0f ), Vec3( 2.0f, 0.0f, -1.0f ) };
 	mesh.normals   = { Vec3::V_Up, Vec3( 0.3f, 1.0f, 0.0f ).Normalized() };
-	mesh.meshNames = { "squares" };
 	mesh.corners   = { PolygonCorner{ 0, PolygonCorner::kNoIndex, 0 }, PolygonCorner{ 1, PolygonCorner::kNoIndex, 1 }, PolygonCorner{ 4, PolygonCorner::kNoIndex, 1 }, PolygonCorner{ 3, PolygonCorner::kNoIndex, 0 },
 	                   PolygonCorner{ 1, PolygonCorner::kNoIndex, 1 }, PolygonCorner{ 2, PolygonCorner::kNoIndex, 0 }, PolygonCorner{ 5, PolygonCorner::kNoIndex, 0 }, PolygonCorner{ 4, PolygonCorner::kNoIndex, 1 } };
-	mesh.polygons  = { Polygon{ 0, 4, 0, "" }, Polygon{ 4, 4, 0, "" } };
+	mesh.polygons  = { Polygon{ 0, 4, "" }, Polygon{ 4, 4, "" } };
 
 	EXPECT_EQ( ModelOperations::MergeFlatFaces( mesh, 1.0f, 30.0f ), 1u );
 	ASSERT_EQ( mesh.polygons.size(), 1u );
@@ -515,28 +530,28 @@ TEST( ModelOperationsTests, MergingFlatFacesLeavesAModelWithoutNormalsWithout )
 	EXPECT_GT( ModelOperations::MergeFlatFaces( mesh, 1.0f, 30.0f ), 0u );
 	EXPECT_TRUE( mesh.normals.empty() );
 }
-TEST( ModelOperationsTests, MergingFlatFacesOfOneMeshLeavesTheOthers )
+TEST( ModelOperationsTests, MergingFlatFacesNeverJoinsTwoNodes )
 {
-	// Note: Two squares side by side, as two triangles each, the second in its own mesh. Merging from the second mesh's
-	// faces, as the Inspector does for a selected mesh, joins only those, and never across into the first
-	PolygonMesh mesh = MakeFlatSquares( { "##" } );
-	mesh.meshNames.push_back( "second" );
-	mesh.polygons[2].mesh = 1;
-	mesh.polygons[3].mesh = 1;
+	// Note: Two squares side by side, as two triangles each, each in a node of its own. Each joins into one quad, the two
+	// don't join each other, they are in different geometries
+	PolygonMesh squares = MakeFlatSquares( { "##" } );
+	PolygonMesh left    = squares;
+	PolygonMesh right   = squares;
+	left.polygons.resize( 2 );
+	right.polygons.erase( right.polygons.begin(), right.polygons.begin() + 2 );
+	ModelAsset asset;
+	asset.AddNode( "left", left );
+	asset.AddNode( "right", right );
 
-	EXPECT_EQ( ModelOperations::MergeFlatFaces( mesh, 1.0f, 30.0f, { 2, 3 } ), 1u );
-	ASSERT_EQ( mesh.polygons.size(), 3u );
-	EXPECT_EQ( mesh.polygons[0].cornerCount, 3u );
-	EXPECT_EQ( mesh.polygons[1].cornerCount, 3u );
-	EXPECT_EQ( mesh.polygons[2].cornerCount, 4u );
-	EXPECT_EQ( mesh.polygons[2].mesh, 1u );
+	EXPECT_EQ( ModelOperations::MergeFlatFaces( asset, 1.0f, 30.0f ), 2u );
+	EXPECT_EQ( asset.geometries[0].polygons.size(), 1u );
+	EXPECT_EQ( asset.geometries[1].polygons.size(), 1u );
+	EXPECT_EQ( asset.geometries[1].polygons[0].cornerCount, 4u );
 }
-
 TEST( ModelOperationsTests, MergingFlatFacesDoesNotCreepAlongAGentleCurve )
 {
 	// Note: Faces each bending half a degree from the last, within one degree of their neighbours but not of the start
 	PolygonMesh mesh;
-	mesh.meshNames = { "curve" };
 	Vec3 point     = Vec3::V_Zero;
 	for( u32 i = 0; i <= 6; ++i )
 	{
@@ -562,7 +577,6 @@ TEST( ModelOperationsTests, MergingFlatFacesCanJoinJustOneGroup )
 	PolygonMesh mesh;
 	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ),
 	                   Vec3( 5.0f, 0.0f, 0.0f ), Vec3( 6.0f, 0.0f, 0.0f ), Vec3( 6.0f, 1.0f, 0.0f ), Vec3( 5.0f, 1.0f, 0.0f ) };
-	mesh.meshNames = { "squares" };
 	AddPolygon( mesh, { 0, 1, 2 } );
 	AddPolygon( mesh, { 0, 2, 3 } );
 	AddPolygon( mesh, { 4, 5, 6 } );
@@ -626,10 +640,10 @@ TEST( ModelOperationsTests, TriangulatingOneFaceLeavesTheRest )
 
 TEST( ModelOperationsTests, TriangulatingTrianglesChangesNothing )
 {
-	PolygonMesh mesh = MakeThreeMeshes();
+	ModelAsset asset = MakeThreeNodes();
 
-	EXPECT_EQ( ModelOperations::Triangulate( mesh ), 0u );
-	EXPECT_EQ( mesh.polygons.size(), 4u );
+	EXPECT_EQ( ModelOperations::Triangulate( asset ), 0u );
+	EXPECT_EQ( asset.GetTriangleCount(), 4u );
 }
 
 TEST( ModelOperationsTests, MergingFlatFacesUndoesTriangulating )
@@ -648,7 +662,6 @@ TEST( ModelOperationsTests, MergeByDistanceJoinsASeam )
 	PolygonMesh mesh;
 	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ),
 	                   Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 2.0f, 1.0f, 0.0f ), Vec3( 1.0f, 1.00001f, 0.0f ) };
-	mesh.meshNames = { "strip" };
 	AddPolygon( mesh, { 0, 1, 2, 3 } );
 	AddPolygon( mesh, { 4, 5, 6, 7 } );
 	ASSERT_EQ( mesh.GetEdges().size(), 8u );
@@ -665,15 +678,16 @@ TEST( ModelOperationsTests, MergeByDistanceJoinsASeam )
 
 TEST( ModelOperationsTests, MergeByDistanceDropsFacesThatCollapse )
 {
-	PolygonMesh mesh = MakeThreeMeshes();
-	mesh.positions[11] = mesh.positions[10];
+	ModelAsset asset = MakeThreeNodes();
+	asset.geometries[2].positions[2] = asset.geometries[2].positions[1];
 
-	EXPECT_EQ( ModelOperations::MergeByDistance( mesh, 0.001f, 30.0f ), 1u );
+	EXPECT_EQ( ModelOperations::MergeByDistance( asset, 0.001f, 30.0f ), 1u );
 
-	// Note: The third mesh's only face is a line now, so it and the mesh are gone
-	EXPECT_EQ( mesh.polygons.size(), 3u );
-	EXPECT_EQ( mesh.meshNames, ( std::vector<std::string>{ "first", "second" } ) );
-	EXPECT_EQ( mesh.positions.size(), 9u );
+	// Note: The third node's only face is a line now, so it is gone, the node stays with nothing to draw
+	EXPECT_EQ( asset.GetTriangleCount(), 3u );
+	EXPECT_TRUE( asset.geometries[2].polygons.empty() );
+	EXPECT_TRUE( asset.geometries[2].positions.empty() );
+	EXPECT_EQ( GetNodeNames( asset ), ( std::vector<std::string>{ "first", "second", "third" } ) );
 }
 
 TEST( ModelOperationsTests, MergeByDistanceLeavesFarPointsAlone )
@@ -690,8 +704,7 @@ TEST( ModelOperationsTests, RemoveUnusedDropsEveryUnusedStream )
 	mesh.positions = { Vec3( 9.0f, 9.0f, 9.0f ), Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) };
 	mesh.uvs       = { Vec2( 9.0f, 9.0f ), Vec2( 0.5f, 0.5f ) };
 	mesh.normals   = { Vec3::V_Up, Vec3( 0.0f, 0.0f, 1.0f ) };
-	mesh.meshNames = { "triangle" };
-	AddPolygon( mesh, { 1, 2, 3 }, 0, "", 1 );
+	AddPolygon( mesh, { 1, 2, 3 }, "", 1 );
 	for( PolygonCorner& corner : mesh.corners )
 	{
 		corner.uv = 1;
@@ -710,82 +723,115 @@ TEST( ModelOperationsTests, RemoveUnusedDropsEveryUnusedStream )
 
 TEST( ModelOperationsTests, SubMeshesFollowTheOrderMaterialsFirstAppear )
 {
-	const PolygonMesh mesh = MakeThreeMeshes();
+	const ModelAsset asset = MakeThreeNodes();
 
-	EXPECT_EQ( ModelOperations::GetSubMeshSlots( mesh, 0 ), ( std::vector<std::string>{ "stone", "wood" } ) );
-	EXPECT_EQ( ModelOperations::GetSubMeshSlots( mesh, 2 ), ( std::vector<std::string>{ "metal" } ) );
+	EXPECT_EQ( asset.geometries[0].GetMaterialSlots(), ( std::vector<std::string>{ "stone", "wood" } ) );
+	EXPECT_EQ( asset.geometries[2].GetMaterialSlots(), ( std::vector<std::string>{ "metal" } ) );
 }
 
 TEST( ModelOperationsTests, RenamingChangesOnlyTheName )
 {
-	PolygonMesh mesh = MakeThreeMeshes();
+	ModelAsset asset = MakeThreeNodes();
 
-	EXPECT_TRUE( ModelOperations::RenameMesh( mesh, 1, "middle" ) );
-	EXPECT_EQ( mesh.meshNames, ( std::vector<std::string>{ "first", "middle", "third" } ) );
+	EXPECT_TRUE( ModelOperations::RenameNode( asset, 1, "middle" ) );
+	EXPECT_EQ( GetNodeNames( asset ), ( std::vector<std::string>{ "first", "middle", "third" } ) );
 
-	EXPECT_FALSE( ModelOperations::RenameMesh( mesh, 1, "middle" ) );
-	EXPECT_FALSE( ModelOperations::RenameMesh( mesh, 5, "missing" ) );
+	EXPECT_FALSE( ModelOperations::RenameNode( asset, 1, "middle" ) );
+	EXPECT_FALSE( ModelOperations::RenameNode( asset, 5, "missing" ) );
 }
 
-TEST( ModelOperationsTests, DeletingAMeshDropsItsFacesAndPositions )
+TEST( ModelOperationsTests, DeletingANodeDropsItsGeometry )
 {
-	PolygonMesh mesh = MakeThreeMeshes();
+	ModelAsset asset = MakeThreeNodes();
 
-	ASSERT_TRUE( ModelOperations::DeleteMesh( mesh, 0 ) );
+	ASSERT_TRUE( ModelOperations::DeleteNode( asset, 0 ) );
 
-	EXPECT_EQ( mesh.meshNames, ( std::vector<std::string>{ "second", "third" } ) );
-	EXPECT_EQ( mesh.polygons.size(), 2u );
-	EXPECT_EQ( mesh.positions.size(), 6u );
-	EXPECT_EQ( mesh.polygons[0].mesh, 0u );
-	EXPECT_TRUE( GetCornerPosition( mesh, 0, 0 ) == Vec3( 20.0f, 0.0f, 0.0f ) );
+	EXPECT_EQ( GetNodeNames( asset ), ( std::vector<std::string>{ "second", "third" } ) );
+	EXPECT_EQ( asset.geometries.size(), 2u );
+	EXPECT_EQ( asset.GetTriangleCount(), 2u );
+	EXPECT_TRUE( GetNodeGeometry( asset, 0 ).positions[0] == Vec3( 20.0f, 0.0f, 0.0f ) );
 
-	// Note: Mesh indices keep matching the drawing data
-	EXPECT_EQ( GetBuiltMeshNames( mesh ), mesh.meshNames );
-	EXPECT_FALSE( ModelOperations::DeleteMesh( mesh, 5 ) );
+	// Note: Node indices keep matching the drawing data's meshes
+	EXPECT_EQ( GetBuiltMeshNames( asset ), GetNodeNames( asset ) );
+	EXPECT_FALSE( ModelOperations::DeleteNode( asset, 5 ) );
 }
 
-TEST( ModelOperationsTests, MergingJoinsSubMeshesOfTheSameMaterial )
+TEST( ModelOperationsTests, DeletingANodeKeepsItsChildrenInPlace )
 {
-	PolygonMesh mesh = MakeThreeMeshes();
+	// Note: A group moved 5 along X with the third node under it, the child moved 1 along Y on its own
+	ModelAsset asset = MakeThreeNodes();
+	ModelNode  group;
+	group.name               = "group";
+	group.transform.position = Vec3( 5.0f, 0.0f, 0.0f );
+	asset.nodes.push_back( group );
+	asset.nodes[2].parent             = 3;
+	asset.nodes[2].transform.position = Vec3( 0.0f, 1.0f, 0.0f );
+	const Vec3 before                 = GetModelPosition( asset, 2, 0 );
+	ASSERT_TRUE( IsClose( before, Vec3( 35.0f, 1.0f, 0.0f ), 1e-5f ) );
 
-	ASSERT_TRUE( ModelOperations::MergeMeshes( mesh, 0, 1 ) );
+	ASSERT_TRUE( ModelOperations::DeleteNode( asset, 3 ) );
 
-	EXPECT_EQ( mesh.meshNames, ( std::vector<std::string>{ "first", "third" } ) );
-	EXPECT_EQ( ModelOperations::GetSubMeshSlots( mesh, 0 ), ( std::vector<std::string>{ "stone", "wood" } ) );
-
-	ModelData data;
-	mesh.BuildModelData( data );
-	EXPECT_EQ( data.meshes[0].subMeshes[0].indexCount, 6u );
-
-	EXPECT_FALSE( ModelOperations::MergeMeshes( mesh, 0, 0 ) );
-	EXPECT_FALSE( ModelOperations::MergeMeshes( mesh, 0, 9 ) );
+	EXPECT_EQ( asset.nodes[2].parent, ModelNode::kNoIndex );
+	EXPECT_TRUE( IsClose( GetModelPosition( asset, 2, 0 ), before, 1e-5f ) );
 }
 
-TEST( ModelOperationsTests, SplittingMovesASubMeshIntoItsOwnMesh )
+TEST( ModelOperationsTests, SplittingMovesASubMeshIntoItsOwnNode )
 {
-	PolygonMesh mesh = MakeThreeMeshes();
+	ModelAsset asset                  = MakeThreeNodes();
+	asset.nodes[0].transform.position = Vec3( 0.0f, 0.0f, 3.0f );
 
-	ASSERT_TRUE( ModelOperations::SplitSubMesh( mesh, 0, 1 ) );
+	ASSERT_TRUE( ModelOperations::SplitSubMesh( asset, 0, 1 ) );
 
-	EXPECT_EQ( mesh.meshNames, ( std::vector<std::string>{ "first", "first_wood", "second", "third" } ) );
-	EXPECT_EQ( ModelOperations::GetSubMeshSlots( mesh, 1 ), ( std::vector<std::string>{ "wood" } ) );
-	EXPECT_EQ( mesh.polygons[2].mesh, 2u );
-	EXPECT_EQ( GetBuiltMeshNames( mesh ), mesh.meshNames );
+	EXPECT_EQ( GetNodeNames( asset ), ( std::vector<std::string>{ "first", "first_wood", "second", "third" } ) );
+	EXPECT_EQ( GetNodeGeometry( asset, 1 ).GetMaterialSlots(), ( std::vector<std::string>{ "wood" } ) );
+	EXPECT_EQ( GetNodeGeometry( asset, 0 ).GetMaterialSlots(), ( std::vector<std::string>{ "stone" } ) );
 
-	// Note: A mesh with one sub-mesh is already on its own
-	EXPECT_FALSE( ModelOperations::SplitSubMesh( mesh, 1, 0 ) );
+	// Note: Each keeps only the positions it uses, and the new node sits where the old one is
+	EXPECT_EQ( GetNodeGeometry( asset, 0 ).positions.size(), 3u );
+	EXPECT_EQ( GetNodeGeometry( asset, 1 ).positions.size(), 3u );
+	EXPECT_TRUE( IsClose( GetModelPosition( asset, 1, 0 ), Vec3( 10.0f, 0.0f, 3.0f ), 1e-5f ) );
+	EXPECT_EQ( GetBuiltMeshNames( asset ), GetNodeNames( asset ) );
+
+	// Note: A geometry with one sub-mesh is already on its own
+	EXPECT_FALSE( ModelOperations::SplitSubMesh( asset, 1, 0 ) );
+}
+
+TEST( ModelOperationsTests, SplittingKeepsChildrenOnTheirParents )
+{
+	ModelAsset asset      = MakeThreeNodes();
+	asset.nodes[2].parent = 1;
+
+	ASSERT_TRUE( ModelOperations::SplitSubMesh( asset, 0, 1 ) );
+
+	EXPECT_EQ( asset.nodes[3].name, "third" );
+	EXPECT_EQ( asset.nodes[3].parent, 2u );
+	EXPECT_EQ( asset.nodes[2].name, "second" );
 }
 
 TEST( ModelOperationsTests, ChangingTheMaterialJoinsAnotherSubMeshUsingIt )
 {
-	PolygonMesh mesh = MakeThreeMeshes();
+	ModelAsset asset = MakeThreeNodes();
 
-	ASSERT_TRUE( ModelOperations::SetMaterialSlot( mesh, 0, 1, "stone" ) );
-	EXPECT_EQ( ModelOperations::GetSubMeshSlots( mesh, 0 ), ( std::vector<std::string>{ "stone" } ) );
+	ASSERT_TRUE( ModelOperations::SetMaterialSlot( asset.geometries[0], 1, "stone" ) );
+	EXPECT_EQ( asset.geometries[0].GetMaterialSlots(), ( std::vector<std::string>{ "stone" } ) );
 
-	ASSERT_TRUE( ModelOperations::SetMaterialSlot( mesh, 2, 0, "" ) );
-	EXPECT_EQ( ModelOperations::GetSubMeshSlots( mesh, 2 ), ( std::vector<std::string>{ "" } ) );
+	ASSERT_TRUE( ModelOperations::SetMaterialSlot( asset.geometries[2], 0, "" ) );
+	EXPECT_EQ( asset.geometries[2].GetMaterialSlots(), ( std::vector<std::string>{ "" } ) );
 
-	EXPECT_FALSE( ModelOperations::SetMaterialSlot( mesh, 2, 0, "" ) );
-	EXPECT_FALSE( ModelOperations::SetMaterialSlot( mesh, 0, 4, "wood" ) );
+	EXPECT_FALSE( ModelOperations::SetMaterialSlot( asset.geometries[2], 0, "" ) );
+	EXPECT_FALSE( ModelOperations::SetMaterialSlot( asset.geometries[0], 4, "wood" ) );
+}
+
+TEST( ModelOperationsTests, TransformingTheModelMovesEveryNodeWhereverItIs )
+{
+	// Note: The second node sits 5 along Y. Scaled twice as big, its points land twice as far in the model, while the
+	// node's own transform stays
+	ModelAsset asset                  = MakeThreeNodes();
+	asset.nodes[1].transform.position = Vec3( 0.0f, 5.0f, 0.0f );
+
+	ModelOperations::Transform( asset, Transform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ).ToMatrix44() );
+
+	EXPECT_TRUE( IsClose( GetModelPosition( asset, 0, 1 ), Vec3( 2.0f, 0.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( GetModelPosition( asset, 1, 1 ), Vec3( 42.0f, 10.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( asset.nodes[1].transform.position == Vec3( 0.0f, 5.0f, 0.0f ) );
 }

@@ -13,6 +13,8 @@
 #include <gfx/color.h>
 #include <gfx/material.h>
 #include <gfx/model.h>
+#include <gfx/shader.h>
+#include <gfx/texture.h>
 #include <math/mathHelpers.h>
 #include <math/matrix.h>
 #include <math/quaternionTransforms.h>
@@ -25,6 +27,7 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <string>
 #include <unordered_set>
@@ -82,11 +85,19 @@ bool IsIdentity( const Transform& transform )
 	return transform.position == Vec3::V_Zero && IsSameRotation( transform.rotation, Quat() ) && transform.scale == Vec3::V_One;
 }
 
-// Note: The materials a sub-mesh can use: none, then every material of the model's libraries, each name once
+// Note: The materials a sub-mesh can use: none, the model's own, then every material of its libraries, each name once
 std::vector<std::string> GetMaterialChoices( const ModelData& data )
 {
 	std::vector<std::string> choices = { "" };
-	ResourceManager&         manager = App::GetSession().GetResourceManager();
+	for( const MaterialData& material : data.materials )
+	{
+		if( std::find( choices.begin(), choices.end(), material.name ) == choices.end() )
+		{
+			choices.push_back( material.name );
+		}
+	}
+
+	ResourceManager& manager = App::GetSession().GetResourceManager();
 	for( const std::string& libraryFile : data.materialLibraries )
 	{
 		const shared<Material> library = manager.FindResource<Material>( std::filesystem::path( libraryFile ).stem().string(), true );
@@ -162,7 +173,7 @@ bool ModelEditor::ImportModel( std::string_view path )
 	if( !m_Model.Import( path ) )
 		return false;
 
-	m_SelectedMesh    = -1;
+	m_SelectedNode    = -1;
 	m_SelectedSubMesh = -1;
 	ClearElementSelection();
 	SetPendingTransform( Transform() );
@@ -177,7 +188,7 @@ bool ModelEditor::ImportModel( std::string_view path )
 void ModelEditor::NewModel()
 {
 	m_Model.Clear();
-	m_SelectedMesh    = -1;
+	m_SelectedNode    = -1;
 	m_SelectedSubMesh = -1;
 	ClearElementSelection();
 	SetPendingTransform( Transform() );
@@ -250,7 +261,7 @@ void ModelEditor::SetCameraMode( CameraMode mode )
 	m_CameraMode = mode;
 }
 
-bool ModelEditor::ApplyEdit( std::string_view label, const std::function<bool( PolygonMesh& )>& edit )
+bool ModelEditor::ApplyEdit( std::string_view label, const std::function<bool( ModelAsset& )>& edit )
 {
 	if( !m_Model.Apply( label, edit ) )
 		return false;
@@ -258,6 +269,25 @@ bool ModelEditor::ApplyEdit( std::string_view label, const std::function<bool( P
 	ClampSelection();
 	ShowModel();
 	return true;
+}
+
+bool ModelEditor::ApplyGeometryEdit( std::string_view label, int nodeIndex, const std::function<bool( PolygonMesh& )>& edit )
+{
+	if( m_Model.GetNodeGeometry( nodeIndex ) == nullptr )
+		return false;
+
+	return ApplyEdit( label, [nodeIndex, &edit]( ModelAsset& asset ) { return edit( asset.geometries[asset.nodes[nodeIndex].geometry] ); } );
+}
+
+const PolygonMesh* ModelEditor::GetSelectedGeometry() const
+{
+	return m_Model.GetNodeGeometry( m_SelectedNode );
+}
+
+Matrix44 ModelEditor::GetSelectedNodeMatrix() const
+{
+	const Matrix44 pending = GetPendingTransform().ToMatrix44();
+	return m_SelectedNode >= 0 ? pending * m_Model.GetAsset().GetGeometryMatrix( static_cast<u32>( m_SelectedNode ) ) : pending;
 }
 
 bool ModelEditor::Undo()
@@ -288,15 +318,18 @@ bool ModelEditor::ApplyPendingTransform()
 
 	const Matrix44 matrix = pending.ToMatrix44();
 	SetPendingTransform( Transform() );
-	return ApplyEdit( "Apply Transform", [&matrix]( PolygonMesh& mesh ) {
-		ModelOperations::Transform( mesh, matrix );
+	return ApplyEdit( "Apply Transform", [&matrix]( ModelAsset& asset ) {
+		ModelOperations::Transform( asset, matrix );
 		return true;
 	} );
 }
 
 std::vector<u32> ModelEditor::GetSelectedPositions() const
 {
-	const PolygonMesh& mesh = m_Model.GetMesh();
+	const PolygonMesh* geometry = GetSelectedGeometry();
+	if( geometry == nullptr )
+		return {};
+
 	if( m_SelectedVertex != PolygonCorner::kNoIndex )
 		return { m_SelectedVertex };
 
@@ -304,12 +337,9 @@ std::vector<u32> ModelEditor::GetSelectedPositions() const
 		return { m_SelectedEdge.a, m_SelectedEdge.b };
 
 	if( m_SelectedFace != PolygonCorner::kNoIndex )
-		return ModelSelection::GetPolygonPositions( mesh, m_SelectedFace );
+		return ModelSelection::GetPolygonPositions( *geometry, m_SelectedFace );
 
-	if( m_SelectedMesh >= 0 )
-		return ModelSelection::GetMeshPositions( mesh, static_cast<u32>( m_SelectedMesh ), m_SelectedSubMesh );
-
-	return {};
+	return ModelSelection::GetMeshPositions( *geometry, m_SelectedSubMesh );
 }
 
 bool ModelEditor::GetGizmoTarget( Transform& outTransform ) const
@@ -331,7 +361,7 @@ bool ModelEditor::GetGizmoTarget( Transform& outTransform ) const
 		return true;
 	}
 
-	const Vec3 centre = Vec3( GetPendingTransform().ToMatrix44() * Vec4( ModelSelection::GetCentre( m_Model.GetMesh(), positions ), 1.0f ) );
+	const Vec3 centre = Vec3( GetSelectedNodeMatrix() * Vec4( ModelSelection::GetCentre( *GetSelectedGeometry(), positions ), 1.0f ) );
 	outTransform      = Transform( centre, Quat(), Vec3::V_One );
 	return true;
 }
@@ -348,7 +378,7 @@ void ModelEditor::SetGizmoTarget( const Transform& transform )
 		}
 
 		// Note: The drag starts from where the gizmo was, and every frame moves the vertices from where they started
-		const PolygonMesh& mesh = m_Model.GetMesh();
+		const PolygonMesh& mesh = *GetSelectedGeometry();
 		GetGizmoTarget( m_SelectionDrag.start );
 		m_SelectionDrag.positions = positions;
 		m_SelectionDrag.polygons  = ModelSelection::GetPolygonsAtPositions( mesh, positions );
@@ -366,9 +396,12 @@ void ModelEditor::SetGizmoTarget( const Transform& transform )
 
 	m_SelectionDrag.current = transform;
 
-	const Matrix44 move  = ModelSelection::GetLocalMove( m_SelectionDrag.start.ToMatrix44(), transform.ToMatrix44(), GetPendingTransform().ToMatrix44() );
-	const float    angle = m_AutoSmoothAngle;
-	m_Model.UpdateLiveEdit( [this, &move, angle]( PolygonMesh& mesh ) {
+	// Note: The move happens in the selected node's own space, where its geometry is
+	const Matrix44 move      = ModelSelection::GetLocalMove( m_SelectionDrag.start.ToMatrix44(), transform.ToMatrix44(), GetSelectedNodeMatrix() );
+	const float    angle     = m_AutoSmoothAngle;
+	const int      nodeIndex = m_SelectedNode;
+	m_Model.UpdateLiveEdit( [this, &move, angle, nodeIndex]( ModelAsset& asset ) {
+		PolygonMesh& mesh = asset.geometries[asset.nodes[nodeIndex].geometry];
 		for( u64 i = 0; i < m_SelectionDrag.positions.size(); ++i )
 		{
 			mesh.positions[m_SelectionDrag.positions[i]] = Vec3( move * Vec4( m_SelectionDrag.startPositions[i], 1.0f ) );
@@ -502,20 +535,27 @@ AABB ModelEditor::GetShownBoundingVolume() const
 void ModelEditor::ClampSelection()
 {
 	const std::vector<MeshData>& meshes = m_Model.GetDrawData().meshes;
-	if( m_SelectedMesh >= static_cast<int>( meshes.size() ) )
+	if( m_SelectedNode >= static_cast<int>( meshes.size() ) )
 	{
-		m_SelectedMesh    = -1;
+		m_SelectedNode    = -1;
 		m_SelectedSubMesh = -1;
 		return;
 	}
 
-	if( m_SelectedMesh >= 0 && m_SelectedSubMesh >= static_cast<int>( meshes[m_SelectedMesh].subMeshes.size() ) )
+	if( m_SelectedNode >= 0 && m_SelectedSubMesh >= static_cast<int>( meshes[m_SelectedNode].subMeshes.size() ) )
 	{
 		m_SelectedSubMesh = -1;
 	}
 
 	// Note: Edits that keep the vertices and faces where they are, like moving them, keep the selection
-	const PolygonMesh& mesh = m_Model.GetMesh();
+	const PolygonMesh* geometry = GetSelectedGeometry();
+	if( geometry == nullptr )
+	{
+		ClearElementSelection();
+		return;
+	}
+
+	const PolygonMesh& mesh = *geometry;
 	if( m_SelectedVertex != PolygonCorner::kNoIndex && m_SelectedVertex >= mesh.positions.size() )
 	{
 		m_SelectedVertex = PolygonCorner::kNoIndex;
@@ -555,7 +595,7 @@ ScreenProjection ModelEditor::GetScreenProjection() const
 	projection.size            = App::GetRenderer().GetRenderTarget().GetSize();
 	if( camera != nullptr )
 	{
-		projection.modelViewProjection = camera->GetProjectionMatrix( projection.size ) * camera->GetViewMatrix() * GetPendingTransform().ToMatrix44();
+		projection.modelViewProjection = camera->GetProjectionMatrix( projection.size ) * camera->GetViewMatrix() * GetSelectedNodeMatrix();
 	}
 	return projection;
 }
@@ -567,17 +607,18 @@ void ModelEditor::OnViewportPicked( const PickResult& result, Vec2 pixel )
 	// Note: Only the model counts, a click on the ground or the sky clears the selection
 	const Entity*                modelEntity = FindPreviewEntity( m_ModelId );
 	const PreviewModelComponent* preview     = modelEntity != nullptr ? modelEntity->GetComponent<PreviewModelComponent>() : nullptr;
-	const std::vector<u32>&      polygonOf   = m_Model.GetLookups().triangleToPolygon;
-	if( preview == nullptr || result.renderable != static_cast<const Renderable*>( preview ) || result.triangle >= polygonOf.size() )
+	const ModelAssetLookups&     lookups     = m_Model.GetLookups();
+	if( preview == nullptr || result.renderable != static_cast<const Renderable*>( preview ) || result.triangle >= lookups.triangleToPolygon.size() )
 	{
-		m_SelectedMesh    = -1;
+		m_SelectedNode    = -1;
 		m_SelectedSubMesh = -1;
 		return;
 	}
 
-	const PolygonMesh& mesh    = m_Model.GetMesh();
-	const u32          polygon = polygonOf[result.triangle];
-	m_SelectedMesh             = static_cast<int>( mesh.polygons[polygon].mesh );
+	// Note: The node is selected first, the vertex and edge are found in its own space
+	m_SelectedNode             = static_cast<int>( lookups.triangleToNode[result.triangle] );
+	const PolygonMesh& mesh    = *GetSelectedGeometry();
+	const u32          polygon = lookups.triangleToPolygon[result.triangle];
 	m_SelectedSubMesh          = m_SelectionMode == SelectionMode::Mesh ? -1 : static_cast<int>( ModelSelection::GetSubMeshIndex( mesh, polygon ) );
 	m_MeshNameIndex            = -1;
 	m_bRevealSelection         = true;
@@ -633,7 +674,7 @@ void ModelEditor::DrawMenus()
 		{
 			m_Model.Save();
 		}
-		ShowTooltip( "Writes the model back to its .obj file. Its materials stay in their .mtl files" );
+		ShowTooltip( "Writes the model back to the file it came from, .obj or .fbx. An OBJ's materials stay in their .mtl files, an FBX keeps everything the editor doesn't change" );
 
 		if( ImGui::MenuItem( "Save As...", nullptr, false, !m_Model.IsEmpty() ) )
 		{
@@ -778,6 +819,8 @@ void ModelEditor::DrawPanels()
 	DrawImportPopup();
 	DrawSaveAsPopup();
 	DrawRenamePopup();
+	DrawMaterialEditor();
+	DrawNewMaterialPopup();
 	DrawDebugShapes();
 
 	// Note: A drag of the selection becomes one undo step once the gizmo, or a Transform field, is let go
@@ -791,9 +834,9 @@ void ModelEditor::DrawPanels()
 		return;
 
 	// Note: F2 renames the selected mesh, like in Blender and most file browsers
-	if( ImGui::IsKeyChordPressed( ImGuiKey_F2 ) && m_SelectedMesh >= 0 && !HasElementSelection() )
+	if( ImGui::IsKeyChordPressed( ImGuiKey_F2 ) && m_SelectedNode >= 0 && !HasElementSelection() )
 	{
-		RequestRename( m_SelectedMesh );
+		RequestRename( m_SelectedNode );
 	}
 
 	if( ImGui::IsKeyPressed( ImGuiKey_F, false ) && !m_Model.IsEmpty() )
@@ -868,19 +911,19 @@ void ModelEditor::DrawDebugShapes()
 	}
 
 	// Note: Before the selection, so the selection is drawn on top of it
-	if( m_bDebugDrawMesh && m_SelectedMesh >= 0 )
+	if( m_bDebugDrawMesh && GetSelectedGeometry() != nullptr )
 	{
-		DrawMeshDebug( matrix );
+		DrawMeshDebug( GetSelectedNodeMatrix() );
 	}
 
 	// Note: A vertex, edge or face is highlighted alone, the box of the mesh it is in would only hide it
 	if( HasElementSelection() )
 	{
-		DrawElementHighlight( matrix );
+		DrawElementHighlight( GetSelectedNodeMatrix() );
 	}
 	else
 	{
-		debugDraw::DrawBox( GetSelectionBoundingVolume( data, m_SelectedMesh, m_SelectedSubMesh ), matrix, ToColor( kColorAccentBright ), false );
+		debugDraw::DrawBox( GetSelectionBoundingVolume( data, m_SelectedNode, m_SelectedSubMesh ), matrix, ToColor( kColorAccentBright ), false );
 	}
 
 	if( m_bShowNormals )
@@ -891,7 +934,8 @@ void ModelEditor::DrawDebugShapes()
 
 void ModelEditor::DrawMeshDebug( const Matrix44& transform )
 {
-	const PolygonMesh& mesh = m_Model.GetMesh();
+	const PolygonMesh& mesh = *GetSelectedGeometry();
+
 	// Note: A paler shade of the selection's blue, so the selection still stands out on top of it
 	const Color light = Color::FromHexRGB( 0xA6D2F5 );
 	const Color edge  = light.WithAlpha( 0.7f );
@@ -903,9 +947,6 @@ void ModelEditor::DrawMeshDebug( const Matrix44& transform )
 	std::unordered_set<u64> drawnSides;
 	for( const Polygon& polygon : mesh.polygons )
 	{
-		if( static_cast<int>( polygon.mesh ) != m_SelectedMesh )
-			continue;
-
 		const Vec3 first = toWorld( mesh.corners[polygon.firstCorner].position );
 		for( u32 i = 0; i < polygon.cornerCount; ++i )
 		{
@@ -927,7 +968,11 @@ void ModelEditor::DrawMeshDebug( const Matrix44& transform )
 
 void ModelEditor::DrawElementHighlight( const Matrix44& transform )
 {
-	const PolygonMesh& mesh    = m_Model.GetMesh();
+	const PolygonMesh* geometry = GetSelectedGeometry();
+	if( geometry == nullptr )
+		return;
+
+	const PolygonMesh& mesh    = *geometry;
 	const Color        outline = ToColor( kColorAccentBright );
 	auto               toWorld = [&]( u32 position ) { return Vec3( transform * Vec4( mesh.positions[position], 1.0f ) ); };
 
@@ -987,7 +1032,7 @@ void ModelEditor::DrawNormals( const Matrix44& transform )
 		const std::vector<SubMeshData>& subMeshes = data.meshes[meshIndex].subMeshes;
 		for( int subMeshIndex = 0; subMeshIndex < static_cast<int>( subMeshes.size() ); ++subMeshIndex )
 		{
-			const bool bMeshShown    = m_SelectedMesh < 0 || m_SelectedMesh == meshIndex;
+			const bool bMeshShown    = m_SelectedNode < 0 || m_SelectedNode == meshIndex;
 			const bool bSubMeshShown = m_SelectedSubMesh < 0 || m_SelectedSubMesh == subMeshIndex;
 			if( bMeshShown && bSubMeshShown )
 			{
@@ -1032,7 +1077,7 @@ void ModelEditor::DrawNormals( const Matrix44& transform )
 
 bool ModelEditor::RenameMesh( int meshIndex, const std::string& name )
 {
-	if( !ApplyEdit( "Rename Mesh", [meshIndex, name]( PolygonMesh& mesh ) { return ModelOperations::RenameMesh( mesh, meshIndex, name ); } ) )
+	if( !ApplyEdit( "Rename Mesh", [meshIndex, name]( ModelAsset& asset ) { return ModelOperations::RenameNode( asset, meshIndex, name ); } ) )
 		return false;
 
 	// Note: The Inspector's name field reads the new name
@@ -1040,25 +1085,12 @@ bool ModelEditor::RenameMesh( int meshIndex, const std::string& name )
 	return true;
 }
 
-bool ModelEditor::MergeMeshInto( int meshIndex, int targetIndex )
-{
-	if( !ApplyEdit( "Merge Meshes", [meshIndex, targetIndex]( PolygonMesh& mesh ) { return ModelOperations::MergeMeshes( mesh, targetIndex, meshIndex ); } ) )
-		return false;
-
-	// Note: The merged mesh is gone, the target moves up one when the merged mesh came before it
-	m_SelectedMesh    = targetIndex > meshIndex ? targetIndex - 1 : targetIndex;
-	m_SelectedSubMesh = -1;
-	m_MeshNameIndex   = -1;
-	ClearElementSelection();
-	return true;
-}
-
 bool ModelEditor::DeleteMesh( int meshIndex )
 {
-	if( !ApplyEdit( "Delete Mesh", [meshIndex]( PolygonMesh& mesh ) { return ModelOperations::DeleteMesh( mesh, meshIndex ); } ) )
+	if( !ApplyEdit( "Delete Mesh", [meshIndex]( ModelAsset& asset ) { return ModelOperations::DeleteNode( asset, meshIndex ); } ) )
 		return false;
 
-	m_SelectedMesh    = -1;
+	m_SelectedNode    = -1;
 	m_SelectedSubMesh = -1;
 	m_MeshNameIndex   = -1;
 	ClearElementSelection();
@@ -1067,11 +1099,11 @@ bool ModelEditor::DeleteMesh( int meshIndex )
 
 bool ModelEditor::SetSubMeshMaterial( int meshIndex, int subMeshIndex, const std::string& materialSlot )
 {
-	if( !ApplyEdit( "Change Material", [meshIndex, subMeshIndex, materialSlot]( PolygonMesh& mesh ) { return ModelOperations::SetMaterialSlot( mesh, meshIndex, subMeshIndex, materialSlot ); } ) )
+	if( !ApplyGeometryEdit( "Change Material", meshIndex, [subMeshIndex, materialSlot]( PolygonMesh& mesh ) { return ModelOperations::SetMaterialSlot( mesh, subMeshIndex, materialSlot ); } ) )
 		return false;
 
 	// Note: The sub-mesh can join another one using that material, so its mesh stays selected instead
-	m_SelectedMesh    = meshIndex;
+	m_SelectedNode    = meshIndex;
 	m_SelectedSubMesh = -1;
 	ClearElementSelection();
 	return true;
@@ -1079,11 +1111,11 @@ bool ModelEditor::SetSubMeshMaterial( int meshIndex, int subMeshIndex, const std
 
 bool ModelEditor::SplitSubMesh( int meshIndex, int subMeshIndex )
 {
-	if( !ApplyEdit( "Split Sub-mesh", [meshIndex, subMeshIndex]( PolygonMesh& mesh ) { return ModelOperations::SplitSubMesh( mesh, meshIndex, subMeshIndex ); } ) )
+	if( !ApplyEdit( "Split Sub-mesh", [meshIndex, subMeshIndex]( ModelAsset& asset ) { return ModelOperations::SplitSubMesh( asset, meshIndex, subMeshIndex ); } ) )
 		return false;
 
 	// Note: The new mesh comes right after the old one
-	m_SelectedMesh    = meshIndex + 1;
+	m_SelectedNode    = meshIndex + 1;
 	m_SelectedSubMesh = -1;
 	m_MeshNameIndex   = -1;
 	ClearElementSelection();
@@ -1100,23 +1132,6 @@ void ModelEditor::RequestRename( int meshIndex )
 	std::strncpy( m_RenameName, meshes[meshIndex].name.c_str(), sizeof( m_RenameName ) - 1 );
 	m_RenameName[sizeof( m_RenameName ) - 1] = '\0';
 	m_bRenameRequested                       = true;
-}
-
-bool ModelEditor::DrawMergeTargets( int meshIndex )
-{
-	const std::vector<MeshData>& meshes = m_Model.GetDrawData().meshes;
-	for( int target = 0; target < static_cast<int>( meshes.size() ); ++target )
-	{
-		if( target == meshIndex )
-			continue;
-
-		ImGui::PushID( target );
-		const bool bChosen = ImGui::MenuItem( meshes[target].name.empty() ? "(unnamed)" : meshes[target].name.c_str() );
-		ImGui::PopID();
-		if( bChosen )
-			return MergeMeshInto( meshIndex, target );
-	}
-	return false;
 }
 
 bool ModelEditor::DrawMaterialChoices( int meshIndex, int subMeshIndex )
@@ -1142,12 +1157,6 @@ bool ModelEditor::DrawMeshContextMenu( int meshIndex )
 	}
 
 	bool bEdited = false;
-	if( ImGui::BeginMenu( "Merge into", m_Model.GetDrawData().meshes.size() > 1 ) )
-	{
-		bEdited = DrawMergeTargets( meshIndex );
-		ImGui::EndMenu();
-	}
-
 	ImGui::Separator();
 	if( ImGui::MenuItem( "Delete" ) )
 	{
@@ -1172,6 +1181,107 @@ bool ModelEditor::DrawSubMeshContextMenu( int meshIndex, int subMeshIndex )
 	return bEdited;
 }
 
+void ModelEditor::DrawNodeRow( int nodeIndex, bool& bEdited )
+{
+	const ModelAsset&            asset  = m_Model.GetAsset();
+	const std::vector<MeshData>& meshes = m_Model.GetDrawData().meshes;
+	const MeshData&              mesh   = meshes[nodeIndex];
+
+	// Note: A node opens onto its sub-meshes, then its children. One with neither is a leaf
+	std::vector<int> children;
+	for( int child = 0; child < static_cast<int>( asset.nodes.size() ); ++child )
+	{
+		if( asset.nodes[child].parent == static_cast<u32>( nodeIndex ) )
+		{
+			children.push_back( child );
+		}
+	}
+
+	ImGuiTreeNodeFlags nodeFlags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
+	if( mesh.subMeshes.empty() && children.empty() )
+	{
+		nodeFlags |= ImGuiTreeNodeFlags_Leaf;
+	}
+	if( nodeIndex == m_SelectedNode && m_SelectedSubMesh < 0 )
+	{
+		nodeFlags |= ImGuiTreeNodeFlags_Selected;
+	}
+
+	const std::string nodeLabel = ( mesh.name.empty() ? std::string( "(unnamed)" ) : mesh.name ) + "  " + std::to_string( GetMeshTriangleCount( mesh ) ) + " tris";
+
+	// Note: After a click in the Viewport, the picked node opens to show its sub-mesh and scrolls into view
+	const bool bRevealHere = m_bRevealSelection && nodeIndex == m_SelectedNode;
+	if( bRevealHere && m_SelectedSubMesh >= 0 )
+	{
+		ImGui::SetNextItemOpen( true );
+	}
+
+	const bool bOpen = ImGui::TreeNodeEx( reinterpret_cast<void*>( static_cast<intptr_t>( nodeIndex ) ), nodeFlags, "%s", nodeLabel.c_str() );
+	if( bRevealHere )
+	{
+		ImGui::SetScrollHereY();
+		m_bRevealSelection = false;
+	}
+	if( ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen() )
+	{
+		m_SelectedNode    = nodeIndex;
+		m_SelectedSubMesh = -1;
+		ClearElementSelection();
+	}
+
+	// Note: Right clicking a row selects it and opens what can be done with it
+	if( ImGui::BeginPopupContextItem() )
+	{
+		if( ImGui::IsWindowAppearing() )
+		{
+			m_SelectedNode    = nodeIndex;
+			m_SelectedSubMesh = -1;
+			ClearElementSelection();
+		}
+		bEdited = DrawMeshContextMenu( nodeIndex );
+		ImGui::EndPopup();
+	}
+
+	if( !bOpen )
+		return;
+
+	for( int subMeshIndex = 0; subMeshIndex < static_cast<int>( mesh.subMeshes.size() ) && !bEdited; ++subMeshIndex )
+	{
+		const SubMeshData& subMesh       = mesh.subMeshes[subMeshIndex];
+		const std::string  subMeshLabel  = std::string( GetSlotLabel( subMesh.materialSlot ) ) + "  " + std::to_string( subMesh.indexCount / 3 ) + " tris";
+		const bool         bSelected     = nodeIndex == m_SelectedNode && subMeshIndex == m_SelectedSubMesh;
+		const int          subMeshItemId = nodeIndex * 1000 + subMeshIndex;
+
+		ImGui::PushID( subMeshItemId );
+		if( ImGui::Selectable( subMeshLabel.c_str(), bSelected ) )
+		{
+			m_SelectedNode    = nodeIndex;
+			m_SelectedSubMesh = subMeshIndex;
+			ClearElementSelection();
+		}
+
+		if( ImGui::BeginPopupContextItem() )
+		{
+			if( ImGui::IsWindowAppearing() )
+			{
+				m_SelectedNode    = nodeIndex;
+				m_SelectedSubMesh = subMeshIndex;
+				ClearElementSelection();
+			}
+			bEdited = DrawSubMeshContextMenu( nodeIndex, subMeshIndex );
+			ImGui::EndPopup();
+		}
+		ImGui::PopID();
+	}
+
+	for( u64 i = 0; i < children.size() && !bEdited; ++i )
+	{
+		DrawNodeRow( children[i], bEdited );
+	}
+
+	ImGui::TreePop();
+}
+
 void ModelEditor::DrawModelPanel()
 {
 	if( ImGui::Begin( kModelWindow ) )
@@ -1187,92 +1297,21 @@ void ModelEditor::DrawModelPanel()
 			ImGui::TextDisabled( "%s", m_Model.GetSourcePath().c_str() );
 			ImGui::Separator();
 
-			// Note: An edit from a row's menu rebuilds the list, so drawing it stops there for this frame
-			bool                         bEdited = false;
-			const std::vector<MeshData>& meshes  = m_Model.GetDrawData().meshes;
-			for( int meshIndex = 0; meshIndex < static_cast<int>( meshes.size() ) && !bEdited; ++meshIndex )
+			// Note: The hierarchy from its roots. An edit from a row's menu rebuilds it, so drawing stops there for this
+			// frame
+			bool                   bEdited = false;
+			const ModelAsset&      asset   = m_Model.GetAsset();
+			for( int nodeIndex = 0; nodeIndex < static_cast<int>( asset.nodes.size() ) && !bEdited; ++nodeIndex )
 			{
-				const MeshData& mesh = meshes[meshIndex];
-
-				ImGuiTreeNodeFlags meshFlags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
-				if( meshIndex == m_SelectedMesh && m_SelectedSubMesh < 0 )
+				if( asset.nodes[nodeIndex].parent >= asset.nodes.size() )
 				{
-					meshFlags |= ImGuiTreeNodeFlags_Selected;
-				}
-
-				const std::string meshLabel = ( mesh.name.empty() ? std::string( "(unnamed)" ) : mesh.name ) + "  " + std::to_string( GetMeshTriangleCount( mesh ) ) + " tris";
-				// Note: After a click in the Viewport, the picked mesh opens to show its sub-mesh and scrolls into view
-				const bool bRevealHere = m_bRevealSelection && meshIndex == m_SelectedMesh;
-				if( bRevealHere && m_SelectedSubMesh >= 0 )
-				{
-					ImGui::SetNextItemOpen( true );
-				}
-
-				const bool bOpen = ImGui::TreeNodeEx( reinterpret_cast<void*>( static_cast<intptr_t>( meshIndex ) ), meshFlags, "%s", meshLabel.c_str() );
-				if( bRevealHere )
-				{
-					ImGui::SetScrollHereY();
-					m_bRevealSelection = false;
-				}
-				if( ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen() )
-				{
-					m_SelectedMesh    = meshIndex;
-					m_SelectedSubMesh = -1;
-					ClearElementSelection();
-				}
-
-				// Note: Right clicking a row selects it and opens what can be done with it
-				if( ImGui::BeginPopupContextItem() )
-				{
-					if( ImGui::IsWindowAppearing() )
-					{
-						m_SelectedMesh    = meshIndex;
-						m_SelectedSubMesh = -1;
-						ClearElementSelection();
-					}
-					bEdited = DrawMeshContextMenu( meshIndex );
-					ImGui::EndPopup();
-				}
-
-				if( bOpen )
-				{
-					for( int subMeshIndex = 0; subMeshIndex < static_cast<int>( mesh.subMeshes.size() ) && !bEdited; ++subMeshIndex )
-					{
-						const SubMeshData& subMesh       = mesh.subMeshes[subMeshIndex];
-						const std::string  subMeshLabel  = std::string( GetSlotLabel( subMesh.materialSlot ) ) + "  " + std::to_string( subMesh.indexCount / 3 ) + " tris";
-						const bool         bSelected     = meshIndex == m_SelectedMesh && subMeshIndex == m_SelectedSubMesh;
-						const int          subMeshItemId = meshIndex * 1000 + subMeshIndex;
-
-						ImGui::PushID( subMeshItemId );
-						if( ImGui::Selectable( subMeshLabel.c_str(), bSelected ) )
-						{
-							m_SelectedMesh    = meshIndex;
-							m_SelectedSubMesh = subMeshIndex;
-							ClearElementSelection();
-						}
-
-						if( ImGui::BeginPopupContextItem() )
-						{
-							if( ImGui::IsWindowAppearing() )
-							{
-								m_SelectedMesh    = meshIndex;
-								m_SelectedSubMesh = subMeshIndex;
-								ClearElementSelection();
-							}
-							bEdited = DrawSubMeshContextMenu( meshIndex, subMeshIndex );
-							ImGui::EndPopup();
-						}
-						ImGui::PopID();
-					}
-
-					ImGui::TreePop();
+					DrawNodeRow( nodeIndex, bEdited );
 				}
 			}
-
 			// Note: Clicking empty space clears the selection
 			if( ImGui::IsWindowHovered() && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && !ImGui::IsAnyItemHovered() )
 			{
-				m_SelectedMesh    = -1;
+				m_SelectedNode    = -1;
 				m_SelectedSubMesh = -1;
 				ClearElementSelection();
 			}
@@ -1299,6 +1338,287 @@ void ModelEditor::DrawRenamePopup()
 	}
 }
 
+void ModelEditor::RequestMaterialEdit( const std::string& materialName )
+{
+	// Note: The model's own materials come first, as drawing looks them up first
+	if( const MaterialData* material = m_Model.GetAsset().FindMaterial( materialName ) )
+	{
+		m_EditedMaterial         = *material;
+		m_bEditingModelMaterial  = true;
+		m_EditedLibrary.clear();
+		m_bMaterialEditRequested = true;
+		return;
+	}
+
+	ResourceManager& manager = App::GetSession().GetResourceManager();
+	for( const std::string& libraryFile : m_Model.GetDrawData().materialLibraries )
+	{
+		const std::string      libraryName = std::filesystem::path( libraryFile ).stem().string();
+		const shared<Material> library     = manager.FindResource<Material>( libraryName, true );
+		const MaterialEntry*   entry       = library != nullptr && !materialName.empty() ? library->FindEntry( materialName ) : nullptr;
+		if( entry == nullptr )
+			continue;
+
+		m_EditedMaterial         = entry->data;
+		m_bEditingModelMaterial  = false;
+		m_EditedLibrary          = libraryName;
+		m_bMaterialEditRequested = true;
+		return;
+	}
+
+	GAIA_WARN( "Model Editor: {} is the engine's material or isn't in the model's libraries, it can't be edited here, make a new one instead", materialName.empty() ? std::string( "(no material)" ) : materialName );
+}
+
+bool ModelEditor::DrawTexturePicker( const char* label, std::string& textureName, const char* tooltip )
+{
+	bool bChanged = false;
+	if( ImGui::BeginCombo( label, textureName.empty() ? "(none)" : textureName.c_str(), ImGuiComboFlags_HeightLarge ) )
+	{
+		if( ImGui::Selectable( "(none)", textureName.empty() ) && !textureName.empty() )
+		{
+			textureName.clear();
+			bChanged = true;
+		}
+
+		for( const std::string& name : App::GetSession().GetResourceManager().GetResourceNames<Texture>() )
+		{
+			if( ImGui::Selectable( name.c_str(), name == textureName ) && name != textureName )
+			{
+				textureName = name;
+				bChanged    = true;
+			}
+		}
+		ImGui::EndCombo();
+	}
+	ShowTooltip( tooltip );
+	return bChanged;
+}
+
+void ModelEditor::DrawMaterialEditor()
+{
+	constexpr const char* kMaterialEditorPopup = "Edit Material";
+	if( m_bMaterialEditRequested )
+	{
+		m_bMaterialEditRequested = false;
+		ImGui::OpenPopup( kMaterialEditorPopup );
+	}
+
+	if( !ImGui::BeginPopupModal( kMaterialEditorPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+		return;
+
+	MaterialData& material = m_EditedMaterial;
+	ImGui::Text( "Material %s", material.name.c_str() );
+	ShowWrappedNote( m_bEditingModelMaterial ? "Stored in the model. Apply makes it an undo step, saved with the model" : "In a .mtl library of the project. Apply writes it to its file, every model using it changes" );
+	if( !m_bEditingModelMaterial )
+	{
+		ImGui::TextDisabled( "%s.mtl", m_EditedLibrary.c_str() );
+	}
+	ImGui::Separator();
+
+	const float fieldWidth = 320.0f * GetDisplayScale();
+	ImGui::PushItemWidth( fieldWidth );
+
+	ImGui::SeparatorText( "Colour" );
+	ImGui::ColorEdit3( "Colour", &material.diffuseColor.r );
+	ShowTooltip( "The surface's colour, multiplied by the colour texture when there is one" );
+	DrawTexturePicker( "Colour texture", material.diffuseTexture, "The surface's colour, its alpha the cut-out when there is no mask" );
+	DrawTexturePicker( "Cut-out mask", material.opacityTexture, "Pixels the mask marks as see-through aren't drawn, like the gaps between leaves. Its alpha, or its red channel for a grey mask" );
+	DrawTexturePicker( "Normal map", material.normalTexture, "Bends the surface's lighting with a tangent-space normal map" );
+
+	ImGui::SeparatorText( "Emissive" );
+	bool bEmissiveColor = material.emissiveColor.has_value();
+	if( ImGui::Checkbox( "Emissive colour", &bEmissiveColor ) )
+	{
+		material.emissiveColor = bEmissiveColor ? std::optional<Color>( material.GetEmissiveColor() ) : std::nullopt;
+	}
+	ShowTooltip( "Without it the emissive texture glows as painted, and nothing glows without a texture" );
+	if( material.emissiveColor.has_value() )
+	{
+		ImGui::ColorEdit3( "##EmissiveColor", &material.emissiveColor->r, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
+		ShowTooltip( "Light the surface gives off whatever lights the scene has, above 1 for a stronger glow. It multiplies the emissive texture" );
+	}
+	DrawTexturePicker( "Emissive texture", material.emissiveTexture, "Where the surface glows and in which colour, black gives off nothing" );
+
+	// Note: FBX's materials are Phong ones, they have no place for these, so only library materials change them
+	ImGui::SeparatorText( "Surface" );
+	ImGui::BeginDisabled( m_bEditingModelMaterial );
+	bool bRoughness = material.roughness >= 0.0f;
+	if( ImGui::Checkbox( "Roughness", &bRoughness ) )
+	{
+		material.roughness = bRoughness ? material.GetRoughness() : -1.0f;
+	}
+	ShowTooltip( "PBR roughness from 0, a mirror, to 1, chalk. Without it the shininess sets it" );
+	if( bRoughness )
+	{
+		ImGui::SameLine();
+		ImGui::SliderFloat( "##Roughness", &material.roughness, 0.0f, 1.0f, "%.2f" );
+	}
+	DrawTexturePicker( "Roughness texture", material.roughnessTexture, "Roughness per pixel, from the texture's red channel, multiplied by the value above" );
+
+	bool bMetallic = material.metallic >= 0.0f;
+	if( ImGui::Checkbox( "Metallic", &bMetallic ) )
+	{
+		material.metallic = bMetallic ? material.GetMetallic() : -1.0f;
+	}
+	ShowTooltip( "PBR metallic, 0 for everything but bare metal, 1 for metal" );
+	if( bMetallic )
+	{
+		ImGui::SameLine();
+		ImGui::SliderFloat( "##Metallic", &material.metallic, 0.0f, 1.0f, "%.2f" );
+	}
+	DrawTexturePicker( "Metallic texture", material.metallicTexture, "Metallic per pixel, from the texture's red channel, multiplied by the value above" );
+	ImGui::EndDisabled();
+
+	ImGui::DragFloat( "Shininess", &material.shininess, 1.0f, 0.0f, 1000.0f, "%.1f" );
+	ShowTooltip( "The classic shininess exponent, only used for roughness when there is no roughness value or texture" );
+
+	ImGui::BeginDisabled( m_bEditingModelMaterial );
+	ImGui::Checkbox( "Two-sided", &material.bTwoSided );
+	ShowTooltip( "Draws both sides of each face, for single sheets like leaves" );
+	if( ImGui::BeginCombo( "Shader", material.shader.c_str() ) )
+	{
+		for( const std::string& name : App::GetSession().GetResourceManager().GetResourceNames<Shader>() )
+		{
+			if( ImGui::Selectable( name.c_str(), name == material.shader ) )
+			{
+				material.shader = name;
+			}
+		}
+		ImGui::EndCombo();
+	}
+	ShowTooltip( "The shader the material draws with" );
+	ImGui::EndDisabled();
+	if( m_bEditingModelMaterial )
+	{
+		ShowWrappedNote( "An FBX material has no place for roughness, metallic, two-sided or the shader, they come from its shininess and the engine's defaults" );
+	}
+
+	ImGui::PopItemWidth();
+	ImGui::Separator();
+	if( ImGui::Button( "Apply" ) )
+	{
+		ApplyMaterialEdit();
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::SameLine();
+	if( ImGui::Button( "Cancel" ) )
+	{
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::EndPopup();
+}
+
+bool ModelEditor::ApplyMaterialEdit()
+{
+	const MaterialData edited = m_EditedMaterial;
+	if( m_bEditingModelMaterial )
+	{
+		return ApplyEdit( "Edit Material", [&edited]( ModelAsset& asset ) {
+			for( MaterialData& material : asset.materials )
+			{
+				if( material.name == edited.name )
+				{
+					material = edited;
+					return true;
+				}
+			}
+			return false;
+		} );
+	}
+
+	// Note: Updated where it is loaded, so every model drawing with it changes at once, then written to its file
+	const shared<Material> library = App::GetSession().GetResourceManager().FindResource<Material>( m_EditedLibrary, true );
+	if( library == nullptr || !library->UpdateEntry( edited ) )
+	{
+		GAIA_ERROR( "Model Editor: material {} of {} couldn't be changed", edited.name, m_EditedLibrary );
+		return false;
+	}
+	if( !library->SaveEntries() )
+		return false;
+
+	GAIA_INFO( "Model Editor: saved material {} to {}", edited.name, library->GetPath() );
+	return true;
+}
+
+void ModelEditor::RequestNewMaterial( int meshIndex, int subMeshIndex )
+{
+	m_NewMaterialMeshIndex  = meshIndex;
+	m_NewMaterialSubMesh    = subMeshIndex;
+	m_NewMaterialName[0]    = '\0';
+	m_bNewMaterialRequested = true;
+}
+
+void ModelEditor::DrawNewMaterialPopup()
+{
+	constexpr const char* kNewMaterialPopup = "New Material";
+	if( m_bNewMaterialRequested )
+	{
+		m_bNewMaterialRequested = false;
+		ImGui::OpenPopup( kNewMaterialPopup );
+	}
+
+	if( ImGui::BeginPopupModal( kNewMaterialPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+	{
+		ImGui::TextDisabled( "Saved as materials/<name>.mtl in the project" );
+		if( DrawNamePrompt( "Create", m_NewMaterialName, sizeof( m_NewMaterialName ) ) )
+		{
+			CreateMaterial( m_NewMaterialName, m_NewMaterialMeshIndex, m_NewMaterialSubMesh );
+		}
+		ImGui::EndPopup();
+	}
+}
+
+bool ModelEditor::CreateMaterial( const std::string& name, int meshIndex, int subMeshIndex )
+{
+	// Note: .mtl names end at a space, and a name the model can already find would be hidden by the other one
+	ResourceManager&             manager = App::GetSession().GetResourceManager();
+	const std::vector<std::string> taken = GetMaterialChoices( m_Model.GetDrawData() );
+	if( name.empty() || name.find_first_of( " \t" ) != std::string::npos || std::find( taken.begin(), taken.end(), name ) != taken.end() ||
+	    manager.FindResource<Material>( name ) != nullptr || manager.GetAppPath().empty() )
+	{
+		GAIA_ERROR( "Model Editor: can't make a material called {}, the name is taken, has spaces, or there is no project folder", name );
+		return false;
+	}
+
+	const std::filesystem::path folder = std::filesystem::path( manager.GetAppPath() ) / "materials";
+	const std::filesystem::path path   = folder / ( name + ".mtl" );
+	std::error_code             error;
+	std::filesystem::create_directories( folder, error );
+	if( std::filesystem::exists( path ) )
+	{
+		GAIA_ERROR( "Model Editor: {} is already there", path.string() );
+		return false;
+	}
+
+	MaterialData material;
+	material.name = name;
+	if( !Material::WriteMtl( path.string(), { material } ) || manager.AddFile( path.string() ).empty() )
+		return false;
+
+	// Note: The model names the new library and the sub-mesh uses its material, one undo step
+	const std::string libraryFile = name + ".mtl";
+	const bool        bApplied    = ApplyEdit( "New Material", [&]( ModelAsset& asset ) {
+        if( std::find( asset.materialLibraries.begin(), asset.materialLibraries.end(), libraryFile ) == asset.materialLibraries.end() )
+        {
+            asset.materialLibraries.push_back( libraryFile );
+        }
+        const u32 geometry = meshIndex >= 0 && meshIndex < static_cast<int>( asset.nodes.size() ) ? asset.nodes[meshIndex].geometry : ModelNode::kNoIndex;
+        if( geometry < asset.geometries.size() && subMeshIndex >= 0 )
+        {
+            ModelOperations::SetMaterialSlot( asset.geometries[geometry], static_cast<u64>( subMeshIndex ), name );
+        }
+        return true;
+    } );
+	if( !bApplied )
+		return false;
+
+	GAIA_INFO( "Model Editor: made material {} in {}", name, path.string() );
+	m_SelectedNode    = meshIndex;
+	m_SelectedSubMesh = -1;
+	ClearElementSelection();
+	RequestMaterialEdit( name );
+	return true;
+}
 void ModelEditor::DrawInspector()
 {
 	const bool bVisible = ImGui::Begin( kInspectorWindow );
@@ -1339,14 +1659,15 @@ void ModelEditor::DrawInspector()
 void ModelEditor::DrawSelectionProperties()
 {
 	// Note: A vertex, edge or face also selects its mesh and sub-mesh for the Model panel, but only shows its own
-	const PolygonMesh&           mesh   = m_Model.GetMesh();
+	static const PolygonMesh     kNoGeometry;
+	const PolygonMesh&           mesh   = GetSelectedGeometry() != nullptr ? *GetSelectedGeometry() : kNoGeometry;
 	const std::vector<MeshData>& meshes = m_Model.GetDrawData().meshes;
 	const char*                  title  = nullptr;
 	if( HasElementSelection() )
 	{
 		title = ModelSelection::GetModeName( m_SelectionMode );
 	}
-	else if( m_SelectedMesh >= 0 )
+	else if( m_SelectedNode >= 0 )
 	{
 		title = m_SelectedSubMesh >= 0 ? "Sub-mesh" : "Mesh";
 	}
@@ -1362,7 +1683,7 @@ void ModelEditor::DrawSelectionProperties()
 	if( !bOpen )
 		return;
 
-	// Note: In the model's own space, before the pending transform
+	// Note: In the node's own space, where its geometry is, before the pending transform
 	if( m_SelectedVertex != PolygonCorner::kNoIndex )
 	{
 		const Vec3& position = mesh.positions[m_SelectedVertex];
@@ -1386,10 +1707,16 @@ void ModelEditor::DrawSelectionProperties()
 		ImGui::Text( "Face %u", m_SelectedFace );
 		ImGui::Text( "%u corners, %u triangles", polygon.cornerCount, polygon.cornerCount - 2 );
 		ImGui::Text( "Material %s", GetSlotLabel( polygon.materialSlot ) );
+		ImGui::SameLine();
+		if( ImGui::SmallButton( "Edit" ) )
+		{
+			RequestMaterialEdit( polygon.materialSlot );
+		}
+		ShowTooltip( "Opens the face's material to change its colours and textures" );
 		return;
 	}
 
-	const int       meshIndex = m_SelectedMesh;
+	const int       meshIndex = m_SelectedNode;
 	const MeshData& meshData  = meshes[meshIndex];
 	if( m_SelectedSubMesh >= 0 )
 	{
@@ -1398,13 +1725,30 @@ void ModelEditor::DrawSelectionProperties()
 		ImGui::Text( "In mesh %s", meshData.name.empty() ? "(unnamed)" : meshData.name.c_str() );
 		ImGui::Text( "%u triangles", subMesh.indexCount / 3 );
 
-		const bool bMaterialOpen = ImGui::BeginCombo( "Material", GetSlotLabel( subMesh.materialSlot ) );
-		ShowTooltip( "Draws the sub-mesh with another material of the model's .mtl libraries. It joins a sub-mesh of the same mesh that already uses it" );
+		// Note: Room on the right of the list for the two buttons
+		const float buttonsWidth = ImGui::CalcTextSize( "Edit New" ).x + ImGui::GetStyle().FramePadding.x * 4.0f + ImGui::GetStyle().ItemSpacing.x * 2.0f;
+		ImGui::SetNextItemWidth( Max( ImGui::GetContentRegionAvail().x - buttonsWidth - ImGui::CalcTextSize( "Material" ).x - ImGui::GetStyle().ItemInnerSpacing.x, 60.0f ) );
+		const bool bMaterialOpen = ImGui::BeginCombo( "##Material", GetSlotLabel( subMesh.materialSlot ) );
+		ShowTooltip( "Draws the sub-mesh with another of the model's materials or its .mtl libraries'. It joins a sub-mesh of the same mesh that already uses it" );
 		if( bMaterialOpen )
 		{
 			DrawMaterialChoices( meshIndex, m_SelectedSubMesh );
 			ImGui::EndCombo();
 		}
+		ImGui::SameLine();
+		if( ImGui::Button( "Edit" ) )
+		{
+			RequestMaterialEdit( subMesh.materialSlot );
+		}
+		ShowTooltip( "Opens the material to change its colours and textures" );
+		ImGui::SameLine();
+		if( ImGui::Button( "New" ) )
+		{
+			RequestNewMaterial( meshIndex, m_SelectedSubMesh );
+		}
+		ShowTooltip( "Makes a new material in the project's materials folder, in a .mtl of its own, and gives it to the sub-mesh" );
+		ImGui::SameLine();
+		ImGui::TextUnformatted( "Material" );
 		return;
 	}
 
@@ -1429,8 +1773,8 @@ void ModelEditor::DrawSelectionOperations()
 {
 	// Note: Vertices and edges only move, which Transform does
 	const bool bFace    = m_SelectedFace != PolygonCorner::kNoIndex;
-	const bool bSubMesh = !HasElementSelection() && m_SelectedMesh >= 0 && m_SelectedSubMesh >= 0;
-	const bool bMesh    = !HasElementSelection() && m_SelectedMesh >= 0 && m_SelectedSubMesh < 0;
+	const bool bSubMesh = !HasElementSelection() && m_SelectedNode >= 0 && m_SelectedSubMesh >= 0;
+	const bool bMesh    = !HasElementSelection() && m_SelectedNode >= 0 && m_SelectedSubMesh < 0;
 	if( !bFace && !bSubMesh && !bMesh )
 		return;
 
@@ -1452,19 +1796,19 @@ void ModelEditor::DrawSelectionOperations()
 			const float      angle          = m_FlatAngle;
 			const float      smoothingAngle = m_AutoSmoothAngle;
 			std::vector<u32> joined;
-			if( ApplyEdit( "Merge Flat Faces", [face, angle, smoothingAngle, &joined]( PolygonMesh& mesh ) { return ModelOperations::MergeFlatFaces( mesh, angle, smoothingAngle, { face }, &joined ) > 0; } ) && !joined.empty() )
+			if( ApplyGeometryEdit( "Merge Flat Faces", m_SelectedNode, [face, angle, smoothingAngle, &joined]( PolygonMesh& mesh ) { return ModelOperations::MergeFlatFaces( mesh, angle, smoothingAngle, { face }, &joined ) > 0; } ) && !joined.empty() )
 			{
 				m_SelectedFace = joined[0];
 			}
 		}
 
 		// Note: The first triangle stays selected, a triangle has nothing to cut
-		ImGui::BeginDisabled( m_Model.GetMesh().polygons[m_SelectedFace].cornerCount <= 3 );
+		ImGui::BeginDisabled( GetSelectedGeometry()->polygons[m_SelectedFace].cornerCount <= 3 );
 		if( ToolButton( "Triangulate", "Cuts this face into triangles, like Blender's Triangulate Faces, the same way drawing already does, so nothing on screen moves" ) )
 		{
 			const u32        face = m_SelectedFace;
 			std::vector<u32> firstTriangles;
-			if( ApplyEdit( "Triangulate", [face, &firstTriangles]( PolygonMesh& mesh ) { return ModelOperations::Triangulate( mesh, { face }, &firstTriangles ) > 0; } ) && !firstTriangles.empty() )
+			if( ApplyGeometryEdit( "Triangulate", m_SelectedNode, [face, &firstTriangles]( PolygonMesh& mesh ) { return ModelOperations::Triangulate( mesh, { face }, &firstTriangles ) > 0; } ) && !firstTriangles.empty() )
 			{
 				m_SelectedFace = firstTriangles[0];
 			}
@@ -1474,15 +1818,15 @@ void ModelEditor::DrawSelectionOperations()
 
 	// Note: As the Asset tab's Auto Smooth, the same angle, but only for this mesh or sub-mesh, for a part whose file
 	// normals are wrong while the rest are fine
-	if( bMesh || bSubMesh )
+	if( ( bMesh || bSubMesh ) && GetSelectedGeometry() != nullptr )
 	{
 		Inspector::EditSlider( "Smooth angle", m_AutoSmoothAngle, 0.0f, 180.0f, "%.0f deg" );
 		ShowTooltip( "Faces meeting at up to this angle look smooth, sharper edges stay hard. 0 gives flat faces, 180 smooths everything. Shared with the Asset tab and the edits that smooth again" );
 		if( ToolButton( "Auto Smooth", bMesh ? "Works out this mesh's normals from its faces with the smooth angle, replacing the ones it has, like Blender's Auto Smooth" : "Works out this sub-mesh's normals from its faces with the smooth angle, replacing the ones it has, like Blender's Auto Smooth" ) )
 		{
 			const float            angle    = m_AutoSmoothAngle;
-			const std::vector<u32> polygons = ModelSelection::GetMeshPolygons( m_Model.GetMesh(), static_cast<u32>( m_SelectedMesh ), m_SelectedSubMesh );
-			ApplyEdit( "Auto Smooth", [angle, &polygons]( PolygonMesh& mesh ) {
+			const std::vector<u32> polygons = ModelSelection::GetMeshPolygons( *GetSelectedGeometry(), m_SelectedSubMesh );
+			ApplyGeometryEdit( "Auto Smooth", m_SelectedNode, [angle, &polygons]( PolygonMesh& mesh ) {
 				ModelOperations::AutoSmooth( mesh, angle, polygons );
 				return !polygons.empty();
 			} );
@@ -1496,14 +1840,14 @@ void ModelEditor::DrawSelectionOperations()
 		{
 			const float            flatAngle      = m_FlatAngle;
 			const float            smoothingAngle = m_AutoSmoothAngle;
-			const std::vector<u32> polygons       = ModelSelection::GetMeshPolygons( m_Model.GetMesh(), static_cast<u32>( m_SelectedMesh ), m_SelectedSubMesh );
-			ApplyEdit( "Merge Flat Faces", [flatAngle, smoothingAngle, &polygons]( PolygonMesh& mesh ) { return !polygons.empty() && ModelOperations::MergeFlatFaces( mesh, flatAngle, smoothingAngle, polygons ) > 0; } );
+			const std::vector<u32> polygons       = ModelSelection::GetMeshPolygons( *GetSelectedGeometry(), m_SelectedSubMesh );
+			ApplyGeometryEdit( "Merge Flat Faces", m_SelectedNode, [flatAngle, smoothingAngle, &polygons]( PolygonMesh& mesh ) { return !polygons.empty() && ModelOperations::MergeFlatFaces( mesh, flatAngle, smoothingAngle, polygons ) > 0; } );
 		}
 	}
 
 	if( bSubMesh )
 	{
-		const int meshIndex    = m_SelectedMesh;
+		const int meshIndex    = m_SelectedNode;
 		const int subMeshIndex = m_SelectedSubMesh;
 		ImGui::BeginDisabled( m_Model.GetDrawData().meshes[meshIndex].subMeshes.size() < 2 );
 		if( ToolButton( "Split into its own mesh", "Moves the sub-mesh into a new mesh placed after this one. Needs at least two sub-meshes" ) )
@@ -1515,15 +1859,7 @@ void ModelEditor::DrawSelectionOperations()
 
 	if( bMesh )
 	{
-		const int  meshIndex  = m_SelectedMesh;
-		const bool bMergeOpen = ImGui::BeginCombo( "Merge into", "Choose a mesh" );
-		ShowTooltip( "Moves this mesh's faces into the chosen mesh, joining sub-meshes that use the same material" );
-		if( bMergeOpen )
-		{
-			DrawMergeTargets( meshIndex );
-			ImGui::EndCombo();
-		}
-
+		const int meshIndex = m_SelectedNode;
 		if( ToolButton( "Delete mesh", "Removes the mesh's faces, and the vertices only they used" ) )
 		{
 			DeleteMesh( meshIndex );
@@ -1613,8 +1949,8 @@ void ModelEditor::DrawAssetTools()
 	// Note: Presets change the vertices straight away, each as its own undo step
 	auto bake = [this]( std::string_view label, const Transform& preset ) {
 		const Matrix44 matrix = preset.ToMatrix44();
-		ApplyEdit( label, [&matrix]( PolygonMesh& mesh ) {
-			ModelOperations::Transform( mesh, matrix );
+		ApplyEdit( label, [&matrix]( ModelAsset& asset ) {
+			ModelOperations::Transform( asset, matrix );
 			return true;
 		} );
 	};
@@ -1663,16 +1999,16 @@ void ModelEditor::DrawAssetTools()
 	if( ToolButton( "Auto Smooth", "Works out every normal of the model from its faces with the smooth angle, replacing the file's normals, like Blender's Auto Smooth" ) )
 	{
 		const float angle = m_AutoSmoothAngle;
-		ApplyEdit( "Auto Smooth", [angle]( PolygonMesh& mesh ) {
-			ModelOperations::AutoSmooth( mesh, angle );
+		ApplyEdit( "Auto Smooth", [angle]( ModelAsset& asset ) {
+			ModelOperations::AutoSmooth( asset, angle );
 			return true;
 		} );
 	}
 
 	if( ToolButton( "Flip faces", "Turns every face around, for models that show their inside" ) )
 	{
-		ApplyEdit( "Flip Faces", []( PolygonMesh& mesh ) {
-			ModelOperations::FlipFaces( mesh );
+		ApplyEdit( "Flip Faces", []( ModelAsset& asset ) {
+			ModelOperations::FlipFaces( asset );
 			return true;
 		} );
 	}
@@ -1684,12 +2020,12 @@ void ModelEditor::DrawAssetTools()
 	{
 		const float angle          = m_FlatAngle;
 		const float smoothingAngle = m_AutoSmoothAngle;
-		ApplyEdit( "Merge Flat Faces", [angle, smoothingAngle]( PolygonMesh& mesh ) { return ModelOperations::MergeFlatFaces( mesh, angle, smoothingAngle ) > 0; } );
+		ApplyEdit( "Merge Flat Faces", [angle, smoothingAngle]( ModelAsset& asset ) { return ModelOperations::MergeFlatFaces( asset, angle, smoothingAngle ) > 0; } );
 	}
 
 	if( ToolButton( "Triangulate faces", "Cuts every face with more than three corners into triangles, like Blender's Triangulate Faces, the same way drawing already does, so nothing on screen moves" ) )
 	{
-		ApplyEdit( "Triangulate Faces", []( PolygonMesh& mesh ) { return ModelOperations::Triangulate( mesh ) > 0; } );
+		ApplyEdit( "Triangulate Faces", []( ModelAsset& asset ) { return ModelOperations::Triangulate( asset ) > 0; } );
 	}
 
 	ImGui::Separator();
@@ -1701,12 +2037,12 @@ void ModelEditor::DrawAssetTools()
 	{
 		const float distance = m_MergeDistance;
 		const float angle    = m_AutoSmoothAngle;
-		ApplyEdit( "Merge by Distance", [distance, angle]( PolygonMesh& mesh ) { return ModelOperations::MergeByDistance( mesh, distance, angle ) > 0; } );
+		ApplyEdit( "Merge by Distance", [distance, angle]( ModelAsset& asset ) { return ModelOperations::MergeByDistance( asset, distance, angle ) > 0; } );
 	}
 
 	if( ToolButton( "Remove unused", "Drops the vertices, UVs and normals no face uses" ) )
 	{
-		ApplyEdit( "Remove Unused", []( PolygonMesh& mesh ) { return ModelOperations::RemoveUnused( mesh ) > 0; } );
+		ApplyEdit( "Remove Unused", []( ModelAsset& asset ) { return ModelOperations::RemoveUnused( asset ) > 0; } );
 	}
 }
 
@@ -1729,12 +2065,19 @@ void ModelEditor::DrawStatistics()
 
 		// Note: Counted as Blender does: vertices are the shared positions and faces the polygons, the GPU draws more
 		// vertices where corners differ in normal or UV
-		const PolygonMesh& mesh = m_Model.GetMesh();
-		const Vec3         size = data.GetBoundingVolume().GetSize();
+		const ModelAsset& asset         = m_Model.GetAsset();
+		u64               positionCount = 0;
+		u64               polygonCount  = 0;
+		for( const PolygonMesh& geometry : asset.geometries )
+		{
+			positionCount += geometry.positions.size();
+			polygonCount += geometry.polygons.size();
+		}
+		const Vec3 size = data.GetBoundingVolume().GetSize();
 		ImGui::Text( "%llu vertices   %llu edges   %llu faces   %llu triangles   %llu meshes   %llu sub-meshes   %llu materials   size %.3f x %.3f x %.3f",
-		             static_cast<unsigned long long>( mesh.positions.size() ),
+		             static_cast<unsigned long long>( positionCount ),
 		             static_cast<unsigned long long>( m_Model.GetEdgeCount() ),
-		             static_cast<unsigned long long>( mesh.polygons.size() ),
+		             static_cast<unsigned long long>( polygonCount ),
 		             static_cast<unsigned long long>( data.GetTriangleCount() ),
 		             static_cast<unsigned long long>( data.meshes.size() ),
 		             static_cast<unsigned long long>( subMeshCount ),
@@ -1759,7 +2102,7 @@ void ModelEditor::DrawImportPopup()
 			ImGui::SetKeyboardFocusHere();
 		}
 
-		ImGui::TextDisabled( "Full path of an .obj file" );
+		ImGui::TextDisabled( "Full path of an .obj or .fbx file" );
 		ImGui::SetNextItemWidth( 600.0f * GetDisplayScale() );
 		const bool bConfirmed = ImGui::InputText( "##Path", m_ImportPath, sizeof( m_ImportPath ), ImGuiInputTextFlags_EnterReturnsTrue );
 

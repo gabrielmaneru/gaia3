@@ -1,6 +1,6 @@
 #include "modelSelection.h"
 
-#include <gfx/polygonMesh.h>
+#include <gfx/model/polygonMesh.h>
 #include <math/mathHelpers.h>
 #include <math/matrix.h>
 #include <math/quaternionTransforms.h>
@@ -15,12 +15,11 @@
 
 namespace
 {
-void AddPolygon( PolygonMesh& mesh, std::initializer_list<u32> positions, u32 meshIndex, const std::string& slot )
+void AddPolygon( PolygonMesh& mesh, std::initializer_list<u32> positions, const std::string& slot )
 {
 	Polygon polygon;
 	polygon.firstCorner  = static_cast<u32>( mesh.corners.size() );
 	polygon.cornerCount  = static_cast<u32>( positions.size() );
-	polygon.mesh         = meshIndex;
 	polygon.materialSlot = slot;
 	for( const u32 position : positions )
 	{
@@ -34,9 +33,8 @@ PolygonMesh MakeQuadAndTriangle()
 {
 	PolygonMesh mesh;
 	mesh.positions = { Vec3( -0.5f, -0.5f, 0.0f ), Vec3( 0.5f, -0.5f, 0.0f ), Vec3( 0.5f, 0.5f, 0.0f ), Vec3( -0.5f, 0.5f, 0.0f ), Vec3( 0.9f, 0.9f, 0.0f ) };
-	mesh.meshNames = { "panel" };
-	AddPolygon( mesh, { 0, 1, 2, 3 }, 0, "wood" );
-	AddPolygon( mesh, { 1, 4, 2 }, 0, "metal" );
+	AddPolygon( mesh, { 0, 1, 2, 3 }, "wood" );
+	AddPolygon( mesh, { 1, 4, 2 }, "metal" );
 	return mesh;
 }
 
@@ -123,7 +121,7 @@ TEST( ModelSelectionTests, VerticesCountTheFacesTheyAreIn )
 TEST( ModelSelectionTests, AFaceCoversItsCornersOnce )
 {
 	PolygonMesh mesh = MakeQuadAndTriangle();
-	AddPolygon( mesh, { 0, 1, 1, 2 }, 0, "wood" );
+	AddPolygon( mesh, { 0, 1, 1, 2 }, "wood" );
 
 	EXPECT_EQ( ModelSelection::GetPolygonPositions( mesh, 0 ), ( std::vector<u32>{ 0, 1, 2, 3 } ) );
 	EXPECT_EQ( ModelSelection::GetPolygonPositions( mesh, 2 ), ( std::vector<u32>{ 0, 1, 2 } ) );
@@ -133,23 +131,21 @@ TEST( ModelSelectionTests, AMeshOrSubMeshCoversItsFacesPositions )
 {
 	const PolygonMesh mesh = MakeQuadAndTriangle();
 
-	EXPECT_EQ( ModelSelection::GetMeshPositions( mesh, 0, -1 ), ( std::vector<u32>{ 0, 1, 2, 3, 4 } ) );
-	EXPECT_EQ( ModelSelection::GetMeshPositions( mesh, 0, 1 ), ( std::vector<u32>{ 1, 4, 2 } ) );
-	EXPECT_TRUE( ModelSelection::GetMeshPositions( mesh, 0, 5 ).empty() );
+	EXPECT_EQ( ModelSelection::GetMeshPositions( mesh, -1 ), ( std::vector<u32>{ 0, 1, 2, 3, 4 } ) );
+	EXPECT_EQ( ModelSelection::GetMeshPositions( mesh, 1 ), ( std::vector<u32>{ 1, 4, 2 } ) );
+	EXPECT_TRUE( ModelSelection::GetMeshPositions( mesh, 5 ).empty() );
 }
 
-TEST( ModelSelectionTests, AMeshOrSubMeshListsItsFaces )
+TEST( ModelSelectionTests, AGeometryOrSubMeshListsItsFaces )
 {
 	PolygonMesh mesh = MakeQuadAndTriangle();
-	mesh.meshNames.push_back( "other" );
-	AddPolygon( mesh, { 0, 1, 2 }, 1, "stone" );
+	AddPolygon( mesh, { 0, 1, 2 }, "wood" );
 
-	EXPECT_EQ( ModelSelection::GetMeshPolygons( mesh, 0, -1 ), ( std::vector<u32>{ 0, 1 } ) );
-	EXPECT_EQ( ModelSelection::GetMeshPolygons( mesh, 0, 1 ), ( std::vector<u32>{ 1 } ) );
-	EXPECT_EQ( ModelSelection::GetMeshPolygons( mesh, 1, -1 ), ( std::vector<u32>{ 2 } ) );
-	EXPECT_TRUE( ModelSelection::GetMeshPolygons( mesh, 0, 5 ).empty() );
+	EXPECT_EQ( ModelSelection::GetMeshPolygons( mesh, -1 ), ( std::vector<u32>{ 0, 1, 2 } ) );
+	EXPECT_EQ( ModelSelection::GetMeshPolygons( mesh, 0 ), ( std::vector<u32>{ 0, 2 } ) );
+	EXPECT_EQ( ModelSelection::GetMeshPolygons( mesh, 1 ), ( std::vector<u32>{ 1 } ) );
+	EXPECT_TRUE( ModelSelection::GetMeshPolygons( mesh, 5 ).empty() );
 }
-
 TEST( ModelSelectionTests, MovingAPositionTouchesTheFacesAroundIt )
 {
 	const PolygonMesh mesh = MakeQuadAndTriangle();

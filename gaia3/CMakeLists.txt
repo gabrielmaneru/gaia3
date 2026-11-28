@@ -17,10 +17,13 @@ add_library(gaia3 STATIC
     src/gfx/framebuffer.cpp
     src/gfx/material.cpp
     src/gfx/model.cpp
-    src/gfx/modelData.cpp
-    src/gfx/objFile.cpp
+    src/gfx/model/modelData.cpp
+    src/gfx/model/fbxDocument.cpp
+    src/gfx/model/fbxFile.cpp
+    src/gfx/model/modelAsset.cpp
+    src/gfx/model/objFile.cpp
     src/gfx/pickBuffer.cpp
-    src/gfx/polygonMesh.cpp
+    src/gfx/model/polygonMesh.cpp
     src/gfx/renderer.cpp
     src/gfx/rendererTypes.cpp
     src/gfx/shader.cpp

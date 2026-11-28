@@ -202,6 +202,7 @@ TEST( ShaderTests, TheEngineDefaultShaderHasBothStages )
 	EXPECT_NE( fragment.find( "const int kDrawRoughness = " + std::to_string( static_cast<int>( DrawMode::Roughness ) ) + ";" ), std::string::npos );
 	EXPECT_NE( fragment.find( "const int kDrawMetallic  = " + std::to_string( static_cast<int>( DrawMode::Metallic ) ) + ";" ), std::string::npos );
 	EXPECT_NE( fragment.find( "const int kDrawUVs       = " + std::to_string( static_cast<int>( DrawMode::UVs ) ) + ";" ), std::string::npos );
+	EXPECT_NE( fragment.find( "const int kDrawEmissive  = " + std::to_string( static_cast<int>( DrawMode::Emissive ) ) + ";" ), std::string::npos );
 
 	// Note: The names MaterialEntry::Bind sets for PBR
 	EXPECT_NE( fragment.find( "u_CameraPosition" ), std::string::npos );

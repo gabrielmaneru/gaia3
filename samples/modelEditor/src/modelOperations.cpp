@@ -288,21 +288,7 @@ void KeepPolygons( PolygonMesh& mesh, const std::function<bool( const Polygon& )
 	mesh.corners  = std::move( corners );
 }
 
-// Note: Drops the name of a mesh with no polygons left and moves the later meshes down one
-void RemoveEmptyMeshes( PolygonMesh& mesh )
-{
-	std::vector<bool> bUsed( mesh.meshNames.size(), false );
-	for( const Polygon& polygon : mesh.polygons )
-	{
-		bUsed[polygon.mesh] = true;
-	}
 
-	const std::vector<u32> newIndex = Compact( mesh.meshNames, bUsed );
-	for( Polygon& polygon : mesh.polygons )
-	{
-		polygon.mesh = newIndex[polygon.mesh];
-	}
-}
 
 // Note: The 3D cell a point falls in, on a grid size wide
 std::array<i64, 3> GetCell( const Vec3& position, float size )
@@ -318,33 +304,7 @@ struct CellHasher
 
 void ModelOperations::Transform( PolygonMesh& mesh, const Matrix44& transform )
 {
-	const Matrix33 linear( Vec3( transform.col[0] ), Vec3( transform.col[1] ), Vec3( transform.col[2] ) );
-	const float    determinant = linear.Determinant();
-
-	for( Vec3& position : mesh.positions )
-	{
-		position = Vec3( transform * Vec4( position, 1.0f ) );
-	}
-
-	// Note: A flattening transform has no inverse, the normals are left as they were
-	if( fabsf( determinant ) > 1e-12f )
-	{
-		// Note: The inverse transpose, the inverse's rows used as columns
-		const Matrix33 inverse = linear.Inverse();
-		const Matrix33 normalMatrix( inverse.GetRow( 0 ), inverse.GetRow( 1 ), inverse.GetRow( 2 ) );
-		for( Vec3& normal : mesh.normals )
-		{
-			normal = NormalizedOr( normalMatrix * normal, normal );
-		}
-	}
-
-	if( determinant < 0.0f )
-	{
-		for( const Polygon& polygon : mesh.polygons )
-		{
-			std::reverse( mesh.corners.begin() + polygon.firstCorner, mesh.corners.begin() + polygon.firstCorner + polygon.cornerCount );
-		}
-	}
+	mesh.Transform( transform );
 }
 
 void ModelOperations::FlipFaces( PolygonMesh& mesh )
@@ -532,7 +492,6 @@ u64 ModelOperations::MergeByDistance( PolygonMesh& mesh, float distance, float s
 	}
 
 	KeepPolygons( mesh, []( const Polygon& polygon ) { return polygon.cornerCount >= 3; } );
-	RemoveEmptyMeshes( mesh );
 
 	// Note: The polygons around merged positions get new normals, the seam they closed may now be smooth
 	std::vector<u32> touchedPolygons;
@@ -681,7 +640,7 @@ u64 ModelOperations::MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float s
 	auto        canJoin       = [&]( u32 polygon, u32 corner, u32 other, u32 otherCorner ) {
         const Polygon& a = mesh.polygons[polygon];
         const Polygon& b = mesh.polygons[other];
-        if( a.mesh != b.mesh || a.materialSlot != b.materialSlot )
+        if( a.materialSlot != b.materialSlot )
             return false;
         if( Dot( polygonNormals[polygon], polygonNormals[other] ) < minimumCosine )
             return false;
@@ -801,98 +760,169 @@ u64 ModelOperations::MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float s
 	return joinedAway;
 }
 
-std::vector<std::string> ModelOperations::GetSubMeshSlots( const PolygonMesh& mesh, u64 meshIndex )
+bool ModelOperations::SetMaterialSlot( PolygonMesh& mesh, u64 subMeshIndex, std::string_view materialSlot )
 {
-	std::vector<std::string> slots;
-	for( const Polygon& polygon : mesh.polygons )
-	{
-		if( polygon.mesh == meshIndex && std::find( slots.begin(), slots.end(), polygon.materialSlot ) == slots.end() )
-		{
-			slots.push_back( polygon.materialSlot );
-		}
-	}
-	return slots;
-}
-
-bool ModelOperations::RenameMesh( PolygonMesh& mesh, u64 meshIndex, std::string_view name )
-{
-	if( meshIndex >= mesh.meshNames.size() || mesh.meshNames[meshIndex] == name )
-		return false;
-
-	mesh.meshNames[meshIndex] = std::string( name );
-	return true;
-}
-
-bool ModelOperations::DeleteMesh( PolygonMesh& mesh, u64 meshIndex )
-{
-	if( meshIndex >= mesh.meshNames.size() )
-		return false;
-
-	KeepPolygons( mesh, [meshIndex]( const Polygon& polygon ) { return polygon.mesh != meshIndex; } );
-	RemoveEmptyMeshes( mesh );
-	RemoveUnused( mesh );
-	return true;
-}
-
-bool ModelOperations::MergeMeshes( PolygonMesh& mesh, u64 targetMeshIndex, u64 sourceMeshIndex )
-{
-	if( targetMeshIndex >= mesh.meshNames.size() || sourceMeshIndex >= mesh.meshNames.size() || targetMeshIndex == sourceMeshIndex )
-		return false;
-
-	for( Polygon& polygon : mesh.polygons )
-	{
-		if( polygon.mesh == sourceMeshIndex )
-		{
-			polygon.mesh = static_cast<u32>( targetMeshIndex );
-		}
-	}
-	RemoveEmptyMeshes( mesh );
-	return true;
-}
-
-bool ModelOperations::SplitSubMesh( PolygonMesh& mesh, u64 meshIndex, u64 subMeshIndex )
-{
-	if( meshIndex >= mesh.meshNames.size() )
-		return false;
-
-	const std::vector<std::string> slots = GetSubMeshSlots( mesh, meshIndex );
-	if( subMeshIndex >= slots.size() || slots.size() < 2 )
-		return false;
-
-	const std::string& slot     = slots[subMeshIndex];
-	const u32          newIndex = static_cast<u32>( meshIndex + 1 );
-	mesh.meshNames.insert( mesh.meshNames.begin() + newIndex, mesh.meshNames[meshIndex] + "_" + ( slot.empty() ? std::string( "default" ) : slot ) );
-
-	for( Polygon& polygon : mesh.polygons )
-	{
-		if( polygon.mesh >= newIndex )
-		{
-			++polygon.mesh;
-		}
-		else if( polygon.mesh == meshIndex && polygon.materialSlot == slot )
-		{
-			polygon.mesh = newIndex;
-		}
-	}
-	return true;
-}
-
-bool ModelOperations::SetMaterialSlot( PolygonMesh& mesh, u64 meshIndex, u64 subMeshIndex, std::string_view materialSlot )
-{
-	if( meshIndex >= mesh.meshNames.size() )
-		return false;
-
-	const std::vector<std::string> slots = GetSubMeshSlots( mesh, meshIndex );
+	const std::vector<std::string> slots = mesh.GetMaterialSlots();
 	if( subMeshIndex >= slots.size() || slots[subMeshIndex] == materialSlot )
 		return false;
 
 	const std::string oldSlot = slots[subMeshIndex];
 	for( Polygon& polygon : mesh.polygons )
 	{
-		if( polygon.mesh == meshIndex && polygon.materialSlot == oldSlot )
+		if( polygon.materialSlot == oldSlot )
 		{
 			polygon.materialSlot = std::string( materialSlot );
 		}
 	}
+	return true;
+}
+
+void ModelOperations::Transform( ModelAsset& asset, const Matrix44& transform )
+{
+	// Note: Leave the node's space, transform in the model's, come back. The node's transform stays as it is
+	for( u32 nodeIndex = 0; nodeIndex < asset.nodes.size(); ++nodeIndex )
+	{
+		const u32 geometry = asset.nodes[nodeIndex].geometry;
+		if( geometry >= asset.geometries.size() )
+			continue;
+
+		const Matrix44 model = asset.GetGeometryMatrix( nodeIndex );
+		asset.geometries[geometry].Transform( model.Inverse() * transform * model );
+	}
+}
+
+void ModelOperations::FlipFaces( ModelAsset& asset )
+{
+	for( PolygonMesh& geometry : asset.geometries )
+	{
+		FlipFaces( geometry );
+	}
+}
+
+void ModelOperations::AutoSmooth( ModelAsset& asset, float smoothingAngle )
+{
+	for( PolygonMesh& geometry : asset.geometries )
+	{
+		AutoSmooth( geometry, smoothingAngle );
+	}
+}
+
+u64 ModelOperations::MergeByDistance( ModelAsset& asset, float distance, float smoothingAngle )
+{
+	u64 merged = 0;
+	for( PolygonMesh& geometry : asset.geometries )
+	{
+		merged += MergeByDistance( geometry, distance, smoothingAngle );
+	}
+	return merged;
+}
+
+u64 ModelOperations::RemoveUnused( ModelAsset& asset )
+{
+	u64 removed = 0;
+	for( PolygonMesh& geometry : asset.geometries )
+	{
+		removed += RemoveUnused( geometry );
+	}
+	return removed;
+}
+
+u64 ModelOperations::Triangulate( ModelAsset& asset )
+{
+	u64 added = 0;
+	for( PolygonMesh& geometry : asset.geometries )
+	{
+		added += Triangulate( geometry );
+	}
+	return added;
+}
+
+u64 ModelOperations::MergeFlatFaces( ModelAsset& asset, float flatAngle, float smoothingAngle )
+{
+	u64 joined = 0;
+	for( PolygonMesh& geometry : asset.geometries )
+	{
+		joined += MergeFlatFaces( geometry, flatAngle, smoothingAngle );
+	}
+	return joined;
+}
+
+bool ModelOperations::RenameNode( ModelAsset& asset, u64 nodeIndex, std::string_view name )
+{
+	if( nodeIndex >= asset.nodes.size() || asset.nodes[nodeIndex].name == name )
+		return false;
+
+	asset.nodes[nodeIndex].name = std::string( name );
+	return true;
+}
+
+bool ModelOperations::DeleteNode( ModelAsset& asset, u64 nodeIndex )
+{
+	if( nodeIndex >= asset.nodes.size() )
+		return false;
+
+	const ModelNode removed = asset.nodes[nodeIndex];
+	asset.nodes.erase( asset.nodes.begin() + static_cast<i64>( nodeIndex ) );
+	for( ModelNode& node : asset.nodes )
+	{
+		// Note: A child takes over its parent's transform, so it stays where it was
+		if( node.parent == nodeIndex )
+		{
+			node.parent    = removed.parent;
+			node.transform = removed.transform * node.transform;
+		}
+		if( node.parent != ModelNode::kNoIndex && node.parent > nodeIndex )
+		{
+			--node.parent;
+		}
+	}
+
+	if( removed.geometry < asset.geometries.size() )
+	{
+		asset.geometries.erase( asset.geometries.begin() + removed.geometry );
+		for( ModelNode& node : asset.nodes )
+		{
+			if( node.geometry != ModelNode::kNoIndex && node.geometry > removed.geometry )
+			{
+				--node.geometry;
+			}
+		}
+	}
+	return true;
+}
+
+bool ModelOperations::SplitSubMesh( ModelAsset& asset, u64 nodeIndex, u64 subMeshIndex )
+{
+	if( nodeIndex >= asset.nodes.size() || asset.nodes[nodeIndex].geometry >= asset.geometries.size() )
+		return false;
+
+	PolygonMesh&                   source = asset.geometries[asset.nodes[nodeIndex].geometry];
+	const std::vector<std::string> slots  = source.GetMaterialSlots();
+	if( subMeshIndex >= slots.size() || slots.size() < 2 )
+		return false;
+
+	// Note: Both keep every stream, then each drops what it no longer uses
+	const std::string slot  = slots[subMeshIndex];
+	PolygonMesh       split = source;
+	KeepPolygons( split, [&slot]( const Polygon& polygon ) { return polygon.materialSlot == slot; } );
+	KeepPolygons( source, [&slot]( const Polygon& polygon ) { return polygon.materialSlot != slot; } );
+	RemoveUnused( split );
+	RemoveUnused( source );
+
+	ModelNode node = asset.nodes[nodeIndex];
+	node.name      = node.name + "_" + ( slot.empty() ? std::string( "default" ) : slot );
+	node.geometry  = static_cast<u32>( asset.geometries.size() );
+	asset.geometries.push_back( std::move( split ) );
+
+	// Note: Inserted right after, so the nodes after it move down one
+	const u32 newIndex = static_cast<u32>( nodeIndex + 1 );
+	for( ModelNode& other : asset.nodes )
+	{
+		if( other.parent != ModelNode::kNoIndex && other.parent >= newIndex )
+		{
+			++other.parent;
+		}
+	}
+	asset.nodes.insert( asset.nodes.begin() + newIndex, node );
 	return true;
 }

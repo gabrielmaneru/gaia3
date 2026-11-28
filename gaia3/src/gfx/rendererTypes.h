@@ -24,7 +24,8 @@ enum class LightType : int
 // colour: x to red, y to green and z to blue, each from -1..1 into 0..1. Shadows shows how much of the sun reaches
 // each pixel, white when lit and black in shadow. Roughness and Metallic show those PBR values in grey, from black at
 // 0 to white at 1. UVs shows U as red and V as green, repeating every whole unit, over a checker that shows stretching
-// and seams. The values must match shaders/default.glsl
+// and seams. Emissive shows the light the materials give off, black where they give none. The values must match
+// shaders/default.glsl
 enum class DrawMode : int
 {
 	Lit       = 0,
@@ -32,7 +33,8 @@ enum class DrawMode : int
 	Shadows   = 2,
 	Roughness = 3,
 	Metallic  = 4,
-	UVs       = 5
+	UVs       = 5,
+	Emissive  = 6
 };
 
 // Note: The sun's shadow map, the area it covers is set on the light. The biases keep a surface from shadowing itself:

@@ -36,6 +36,7 @@ constexpr DrawModeItem kDrawModeItems[] = {
     { "Roughness", DrawMode::Roughness },
     { "Metallic", DrawMode::Metallic },
     { "UVs", DrawMode::UVs },
+    { "Emissive", DrawMode::Emissive },
 };
 
 } // namespace

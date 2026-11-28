@@ -2,9 +2,48 @@
 
 #include <core/log.h>
 #include <gfx/model.h>
-#include <gfx/objFile.h>
+#include <gfx/model/fbxFile.h>
+#include <gfx/model/fbxDocument.h>
+#include <gfx/model/objFile.h>
 
+#include <algorithm>
+#include <cctype>
 #include <filesystem>
+
+namespace
+{
+std::string GetLowerExtension( std::string_view path )
+{
+	std::string extension = std::filesystem::path( path ).extension().string();
+	std::transform( extension.begin(), extension.end(), extension.begin(), []( unsigned char c ) { return static_cast<char>( std::tolower( c ) ); } );
+	return extension;
+}
+} // namespace
+
+void EditableModel::WarnAboutObjLosses() const
+{
+	// Note: OBJ keeps polygons and material names only, its geometry lands where the nodes put it
+	u64 nodesWithoutGeometry = 0;
+	for( const ModelNode& node : m_Asset.nodes )
+	{
+		nodesWithoutGeometry += node.geometry >= m_Asset.geometries.size() ? 1 : 0;
+	}
+
+	bool bHasSkinOrAnimation = false;
+	if( m_Asset.sourceDocument != nullptr )
+	{
+		if( const FbxNode* objects = m_Asset.sourceDocument->FindNode( "Objects" ) )
+		{
+			bHasSkinOrAnimation = objects->FindChild( "Deformer" ) != nullptr || objects->FindChild( "AnimationStack" ) != nullptr;
+		}
+	}
+
+	if( nodesWithoutGeometry > 0 || bHasSkinOrAnimation || !m_Asset.materials.empty() )
+	{
+		GAIA_WARN( "Model Editor: OBJ can't keep {} nodes without a geometry, the hierarchy{}{}, they are left out of the saved file", nodesWithoutGeometry,
+		           bHasSkinOrAnimation ? ", skins and animation" : "", !m_Asset.materials.empty() ? ", and the materials stored in the model, which only keep their names" : "" );
+	}
+}
 
 EditableModel::~EditableModel()
 {
@@ -16,22 +55,28 @@ bool EditableModel::Import( std::string_view pathView )
 	// Note: A copy, as the path may be this model's own, like reopening its file, which is replaced below
 	const std::string path( pathView );
 
-	// Note: Only OBJ for now, the plan adds other formats through Assimp later
-	const std::string extension = std::filesystem::path( path ).extension().string();
-	if( extension != ".obj" && extension != ".OBJ" )
+	const std::string extension = GetLowerExtension( path );
+	ModelAsset        asset;
+	if( extension == ".obj" )
 	{
-		GAIA_ERROR( "Model Editor: can't import {}, only .obj files are supported for now", path );
+		if( !ObjFile::Import( path, asset ) )
+			return false;
+	}
+	else if( extension == ".fbx" )
+	{
+		if( !FbxFile::Import( path, asset ) )
+			return false;
+	}
+	else
+	{
+		GAIA_ERROR( "Model Editor: can't import {}, only .obj and .fbx files are supported", path );
 		return false;
 	}
-
-	PolygonMesh mesh;
-	if( !ObjFile::Import( path, mesh ) )
-		return false;
 
 	// Note: A new GPU model too, it is named after the file it came from
 	ReleaseGpuModel();
 	m_bLiveEditing = false;
-	m_Mesh         = std::move( mesh );
+	m_Asset        = std::move( asset );
 	m_SourcePath   = path;
 	m_Name         = std::filesystem::path( path ).stem().string();
 	m_UndoSteps.clear();
@@ -44,9 +89,9 @@ void EditableModel::Clear()
 {
 	ReleaseGpuModel();
 	m_bLiveEditing = false;
-	m_Mesh      = PolygonMesh();
+	m_Asset     = ModelAsset();
 	m_DrawData  = ModelData();
-	m_Lookups   = PolygonMeshLookups();
+	m_Lookups   = ModelAssetLookups();
 	m_EdgeCount = 0;
 	m_Name.clear();
 	m_SourcePath.clear();
@@ -70,14 +115,25 @@ bool EditableModel::SaveAs( std::string_view path )
 {
 	EndLiveEdit();
 
+	// Note: Without an extension the model keeps the format it came from
 	std::filesystem::path filePath( path );
 	if( !filePath.has_extension() )
 	{
-		filePath.replace_extension( ".obj" );
+		filePath.replace_extension( m_Asset.sourceDocument != nullptr ? ".fbx" : ".obj" );
 	}
 
-	if( !ObjFile::Export( filePath.string(), m_Mesh ) )
-		return false;
+	const std::string extension = GetLowerExtension( filePath.string() );
+	if( extension == ".fbx" )
+	{
+		if( !FbxFile::Export( filePath.string(), m_Asset ) )
+			return false;
+	}
+	else
+	{
+		WarnAboutObjLosses();
+		if( !ObjFile::Export( filePath.string(), m_Asset ) )
+			return false;
+	}
 
 	// Note: The GPU model keeps the old name, it is only a copy to draw
 	m_SourcePath = filePath.string();
@@ -87,12 +143,12 @@ bool EditableModel::SaveAs( std::string_view path )
 	return true;
 }
 
-bool EditableModel::Apply( std::string_view label, const std::function<bool( PolygonMesh& )>& edit )
+bool EditableModel::Apply( std::string_view label, const std::function<bool( ModelAsset& )>& edit )
 {
 	EndLiveEdit();
 
-	PolygonMesh before = m_Mesh;
-	if( !edit( m_Mesh ) )
+	ModelAsset before = m_Asset;
+	if( !edit( m_Asset ) )
 		return false;
 
 	PushUndoStep( Step{ std::string( label ), std::move( before ) } );
@@ -102,16 +158,16 @@ bool EditableModel::Apply( std::string_view label, const std::function<bool( Pol
 void EditableModel::BeginLiveEdit( std::string_view label )
 {
 	EndLiveEdit();
-	m_LiveEditStep = Step{ std::string( label ), m_Mesh };
+	m_LiveEditStep = Step{ std::string( label ), m_Asset };
 	m_bLiveEditing = true;
 }
 
-bool EditableModel::UpdateLiveEdit( const std::function<void( PolygonMesh& )>& edit )
+bool EditableModel::UpdateLiveEdit( const std::function<void( ModelAsset& )>& edit )
 {
 	if( !m_bLiveEditing )
 		return false;
 
-	edit( m_Mesh );
+	edit( m_Asset );
 	return Rebuild( false );
 }
 
@@ -156,10 +212,10 @@ bool EditableModel::Undo()
 	if( m_UndoSteps.empty() )
 		return false;
 
-	// Note: The current polygons become the redo step, under the same label
+	// Note: The current asset becomes the redo step, under the same label
 	Step step = std::move( m_UndoSteps.back() );
 	m_UndoSteps.pop_back();
-	std::swap( m_Mesh, step.mesh );
+	std::swap( m_Asset, step.asset );
 	m_RedoSteps.push_back( std::move( step ) );
 	m_bModified = true;
 	return Rebuild();
@@ -173,7 +229,7 @@ bool EditableModel::Redo()
 
 	Step step = std::move( m_RedoSteps.back() );
 	m_RedoSteps.pop_back();
-	std::swap( m_Mesh, step.mesh );
+	std::swap( m_Asset, step.asset );
 	m_UndoSteps.push_back( std::move( step ) );
 	m_bModified = true;
 	return Rebuild();
@@ -181,10 +237,10 @@ bool EditableModel::Redo()
 
 bool EditableModel::Rebuild( bool bCountEdges )
 {
-	m_Mesh.BuildModelData( m_DrawData, &m_Lookups );
+	m_Asset.BuildModelData( m_DrawData, &m_Lookups );
 	if( bCountEdges )
 	{
-		m_EdgeCount = m_Mesh.GetEdges().size();
+		m_EdgeCount = m_Asset.GetEdgeCount();
 	}
 
 	if( m_GpuModel == nullptr )
@@ -204,4 +260,13 @@ void EditableModel::ReleaseGpuModel()
 		m_GpuModel->UnloadInternal();
 		m_GpuModel.reset();
 	}
+}
+
+const PolygonMesh* EditableModel::GetNodeGeometry( int nodeIndex ) const
+{
+	if( nodeIndex < 0 || nodeIndex >= static_cast<int>( m_Asset.nodes.size() ) )
+		return nullptr;
+
+	const u32 geometry = m_Asset.nodes[nodeIndex].geometry;
+	return geometry < m_Asset.geometries.size() ? &m_Asset.geometries[geometry] : nullptr;
 }

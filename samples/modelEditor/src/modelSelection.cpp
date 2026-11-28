@@ -52,7 +52,7 @@ const char* ModelSelection::GetModeName( SelectionMode mode )
 u32 ModelSelection::GetSubMeshIndex( const PolygonMesh& mesh, u32 polygonIndex )
 {
 	const Polygon&                 polygon = mesh.polygons[polygonIndex];
-	const std::vector<std::string> slots   = ModelOperations::GetSubMeshSlots( mesh, polygon.mesh );
+	const std::vector<std::string> slots   = mesh.GetMaterialSlots();
 	return static_cast<u32>( std::find( slots.begin(), slots.end(), polygon.materialSlot ) - slots.begin() );
 }
 
@@ -122,9 +122,9 @@ std::vector<u32> ModelSelection::GetPolygonPositions( const PolygonMesh& mesh, u
 	return positions;
 }
 
-std::vector<u32> ModelSelection::GetMeshPolygons( const PolygonMesh& mesh, u32 meshIndex, int subMeshIndex )
+std::vector<u32> ModelSelection::GetMeshPolygons( const PolygonMesh& mesh, int subMeshIndex )
 {
-	const std::vector<std::string> slots = ModelOperations::GetSubMeshSlots( mesh, meshIndex );
+	const std::vector<std::string> slots = mesh.GetMaterialSlots();
 	if( subMeshIndex >= static_cast<int>( slots.size() ) )
 		return {};
 
@@ -132,7 +132,7 @@ std::vector<u32> ModelSelection::GetMeshPolygons( const PolygonMesh& mesh, u32 m
 	for( u32 polygonIndex = 0; polygonIndex < mesh.polygons.size(); ++polygonIndex )
 	{
 		const Polygon& polygon = mesh.polygons[polygonIndex];
-		if( polygon.mesh == meshIndex && ( subMeshIndex < 0 || polygon.materialSlot == slots[subMeshIndex] ) )
+		if( subMeshIndex < 0 || polygon.materialSlot == slots[subMeshIndex] )
 		{
 			polygons.push_back( polygonIndex );
 		}
@@ -140,9 +140,9 @@ std::vector<u32> ModelSelection::GetMeshPolygons( const PolygonMesh& mesh, u32 m
 	return polygons;
 }
 
-std::vector<u32> ModelSelection::GetMeshPositions( const PolygonMesh& mesh, u32 meshIndex, int subMeshIndex )
+std::vector<u32> ModelSelection::GetMeshPositions( const PolygonMesh& mesh, int subMeshIndex )
 {
-	const std::vector<std::string> slots = ModelOperations::GetSubMeshSlots( mesh, meshIndex );
+	const std::vector<std::string> slots = mesh.GetMaterialSlots();
 	if( subMeshIndex >= static_cast<int>( slots.size() ) )
 		return {};
 
@@ -150,7 +150,7 @@ std::vector<u32> ModelSelection::GetMeshPositions( const PolygonMesh& mesh, u32 
 	std::vector<u32>  positions;
 	for( const Polygon& polygon : mesh.polygons )
 	{
-		if( polygon.mesh != meshIndex || ( subMeshIndex >= 0 && polygon.materialSlot != slots[subMeshIndex] ) )
+		if( subMeshIndex >= 0 && polygon.materialSlot != slots[subMeshIndex] )
 			continue;
 
 		for( u32 i = 0; i < polygon.cornerCount; ++i )

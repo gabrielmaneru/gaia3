@@ -128,7 +128,7 @@ Matrix33 Matrix33::Inverse() const
 	const Vec3 Inv2( c20, c21, c22 );
 
 	const float det = m00 * c00 + m01 * c01 + m02 * c02;
-	if( fabsf( det ) <= eps_6 )
+	if( fabsf( det ) <= eps_18 )
 	{
 		GAIA_WARN( "Matrix33: inverting a singular matrix, using identity" );
 		return Matrix33();
@@ -320,7 +320,7 @@ Matrix44 Matrix44::Inverse() const
 	Matrix44 inverse( inv0 * signA, inv1 * signB, inv2 * signA, inv3 * signB );
 
 	const float det = Dot( col[0], inverse.GetRow( 0 ) );
-	if( fabsf( det ) <= eps_6 )
+	if( fabsf( det ) <= eps_24 )
 	{
 		GAIA_WARN( "Matrix44: inverting a singular matrix, using identity" );
 		return Matrix44();

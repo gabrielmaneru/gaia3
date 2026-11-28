@@ -2,6 +2,9 @@
 
 #include <gfx/material.h>
 
+#include <fstream>
+#include <sstream>
+
 namespace
 {
 struct ReadResult
@@ -98,6 +101,117 @@ TEST( MaterialTests, ReadsThePbrLines )
 	EXPECT_EQ( result.materials[1].metallicTexture, "stone_metal.tga" );
 	EXPECT_FLOAT_EQ( result.materials[1].GetRoughness(), 1.0f );
 	EXPECT_FLOAT_EQ( result.materials[1].GetMetallic(), 1.0f );
+}
+
+TEST( MaterialTests, ReadsTheEmissiveLines )
+{
+	const ReadResult result = ReadMtlText( "newmtl lamp\nKe 1 0.5 0.25\nnewmtl eyes\nmap_Ke -bm 1 eyes_glow.png\nnewmtl both\nKe 2 2 2\nmap_Ke glow.png\nnewmtl stone\nKd 1 1 1\nnewmtl off\nKe 0 0 0\nmap_Ke glow.png\n" );
+
+	ASSERT_TRUE( result.bRead );
+	ASSERT_EQ( result.materials.size(), 5u );
+	EXPECT_TRUE( result.materials[0].GetEmissiveColor() == Color( 1.0f, 0.5f, 0.25f ) );
+	EXPECT_TRUE( result.materials[0].emissiveTexture.empty() );
+
+	// Note: A texture alone shows as painted, a colour with it scales it, even above 1
+	EXPECT_EQ( result.materials[1].emissiveTexture, "eyes_glow.png" );
+	EXPECT_TRUE( result.materials[1].GetEmissiveColor() == Color::V_White );
+	EXPECT_TRUE( result.materials[2].GetEmissiveColor() == Color( 2.0f, 2.0f, 2.0f ) );
+
+	// Note: Without either it gives off nothing, and a black Ke turns its texture off, as the file says
+	EXPECT_TRUE( result.materials[3].GetEmissiveColor() == Color::V_Black );
+	EXPECT_FALSE( result.materials[3].emissiveColor.has_value() );
+	EXPECT_TRUE( result.materials[4].GetEmissiveColor() == Color::V_Black );
+}
+
+TEST( MaterialTests, InvalidEmissiveColoursFail )
+{
+	EXPECT_FALSE( ReadMtlText( "newmtl bad\nKe bright\n" ).bRead );
+}
+
+TEST( MaterialTests, WritingKeepsWhatDidntChange )
+{
+	// Note: Lines this doesn't read and the texture's options stay, the changed colour is replaced where it was and
+	// the new emissive colour goes after the material's last line
+	ScopedTempDir     directory;
+	const std::string path = directory.Write( "library.mtl", "# made by hand\nnewmtl bricks\nKa 0.1 0.1 0.1\nKd 0.5 0.5 0.5\nmap_Kd -bm 1 bricks.png\nillum 2\n\nnewmtl stone\nKd 1 1 1\n" );
+
+	std::vector<MaterialData> materials;
+	ASSERT_TRUE( Material::ReadMtl( path, materials ) );
+	materials[0].diffuseColor  = Color( 1.0f, 0.0f, 0.0f );
+	materials[0].emissiveColor = Color( 0.0f, 0.25f, 0.0f );
+	ASSERT_TRUE( Material::WriteMtl( path, materials ) );
+
+	std::ifstream     file( path );
+	std::stringstream text;
+	text << file.rdbuf();
+	EXPECT_EQ( text.str(), "# made by hand\nnewmtl bricks\nKa 0.1 0.1 0.1\nKd 1 0 0\nmap_Kd -bm 1 bricks.png\nillum 2\nKe 0 0.25 0\n\nnewmtl stone\nKd 1 1 1\n" );
+}
+
+TEST( MaterialTests, WrittenMaterialsReadBackTheSame )
+{
+	MaterialData glow;
+	glow.name             = "glow";
+	glow.diffuseColor     = Color( 0.25f, 0.5f, 1.0f );
+	glow.emissiveColor    = Color( 2.0f, 1.0f, 0.0f );
+	glow.emissiveTexture  = "glow.png";
+	glow.diffuseTexture   = "base.png";
+	glow.opacityTexture   = "mask.png";
+	glow.normalTexture    = "base_ddn.png";
+	glow.roughness        = 0.3f;
+	glow.metallic         = 1.0f;
+	glow.roughnessTexture = "rough.png";
+	glow.metallicTexture  = "metal.png";
+	glow.shininess        = 12.0f;
+	glow.shader           = "lit";
+	glow.bTwoSided        = true;
+	MaterialData plain;
+	plain.name = "plain";
+
+	// Note: A new file, then a second material added to it
+	ScopedTempDir     directory;
+	const std::string path = directory.PathTo( "new.mtl" );
+	ASSERT_TRUE( Material::WriteMtl( path, { glow } ) );
+	ASSERT_TRUE( Material::WriteMtl( path, { glow, plain } ) );
+
+	std::vector<MaterialData> read;
+	ASSERT_TRUE( Material::ReadMtl( path, read ) );
+	ASSERT_EQ( read.size(), 2u );
+	EXPECT_EQ( read[0].name, "glow" );
+	EXPECT_TRUE( read[0].diffuseColor == glow.diffuseColor );
+	EXPECT_TRUE( read[0].GetEmissiveColor() == Color( 2.0f, 1.0f, 0.0f ) );
+	EXPECT_EQ( read[0].emissiveTexture, "glow.png" );
+	EXPECT_EQ( read[0].diffuseTexture, "base.png" );
+	EXPECT_EQ( read[0].opacityTexture, "mask.png" );
+	EXPECT_EQ( read[0].normalTexture, "base_ddn.png" );
+	EXPECT_FLOAT_EQ( read[0].roughness, 0.3f );
+	EXPECT_FLOAT_EQ( read[0].metallic, 1.0f );
+	EXPECT_EQ( read[0].roughnessTexture, "rough.png" );
+	EXPECT_EQ( read[0].metallicTexture, "metal.png" );
+	EXPECT_FLOAT_EQ( read[0].shininess, 12.0f );
+	EXPECT_EQ( read[0].shader, "lit" );
+	EXPECT_TRUE( read[0].bTwoSided );
+	EXPECT_EQ( read[1].name, "plain" );
+	EXPECT_FALSE( read[1].emissiveColor.has_value() );
+}
+
+TEST( MaterialTests, RemovedValuesLoseTheirLines )
+{
+	ScopedTempDir     directory;
+	const std::string path = directory.Write( "library.mtl", "newmtl leaf\nmap_Kd leaf.png\nmap_d leaf_mask.png\ntwo_sided\nKe 1 1 1\n" );
+
+	std::vector<MaterialData> materials;
+	ASSERT_TRUE( Material::ReadMtl( path, materials ) );
+	materials[0].opacityTexture.clear();
+	materials[0].bTwoSided = false;
+	materials[0].emissiveColor.reset();
+	ASSERT_TRUE( Material::WriteMtl( path, materials ) );
+
+	std::vector<MaterialData> read;
+	ASSERT_TRUE( Material::ReadMtl( path, read ) );
+	EXPECT_EQ( read[0].diffuseTexture, "leaf.png" );
+	EXPECT_TRUE( read[0].opacityTexture.empty() );
+	EXPECT_FALSE( read[0].bTwoSided );
+	EXPECT_FALSE( read[0].emissiveColor.has_value() );
 }
 
 TEST( MaterialTests, OldMaterialsGetRoughnessFromTheirShininess )

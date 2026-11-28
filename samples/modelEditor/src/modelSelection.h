@@ -1,7 +1,7 @@
 #pragma once
 
 #include <core/types.h>
-#include <gfx/polygonMesh.h>
+#include <gfx/model/polygonMesh.h>
 #include <math/matrix.h>
 #include <math/vector.h>
 
@@ -35,7 +35,7 @@ namespace ModelSelection
 {
 const char* GetModeName( SelectionMode mode );
 
-// Note: The sub-mesh the polygon draws in, counted as ModelOperations::GetSubMeshSlots counts them
+// Note: The sub-mesh the polygon draws in, counted as PolygonMesh::GetMaterialSlots counts them
 u32 GetSubMeshIndex( const PolygonMesh& mesh, u32 polygonIndex );
 
 // Note: The position of the polygon's corner that lands nearest pixel, kNoIndex when every corner is behind the camera
@@ -50,11 +50,11 @@ u32 CountFacesAtVertex( const PolygonMesh& mesh, u32 positionIndex );
 // Note: The positions a polygon's corners use, each once
 std::vector<u32> GetPolygonPositions( const PolygonMesh& mesh, u32 polygonIndex );
 
-// Note: The positions a mesh's polygons use, or only its sub-mesh's when subMeshIndex isn't -1, each once
-std::vector<u32> GetMeshPositions( const PolygonMesh& mesh, u32 meshIndex, int subMeshIndex );
+// Note: The positions a geometry's polygons use, or only its sub-mesh's when subMeshIndex isn't -1, each once
+std::vector<u32> GetMeshPositions( const PolygonMesh& mesh, int subMeshIndex );
 
-// Note: A mesh's polygons, or only its sub-mesh's when subMeshIndex isn't -1, in order
-std::vector<u32> GetMeshPolygons( const PolygonMesh& mesh, u32 meshIndex, int subMeshIndex );
+// Note: All of a geometry's polygons, or only its sub-mesh's when subMeshIndex isn't -1, in order
+std::vector<u32> GetMeshPolygons( const PolygonMesh& mesh, int subMeshIndex );
 
 // Note: The polygons that use any of the positions, whose normals change when they move
 std::vector<u32> GetPolygonsAtPositions( const PolygonMesh& mesh, const std::vector<u32>& positions );

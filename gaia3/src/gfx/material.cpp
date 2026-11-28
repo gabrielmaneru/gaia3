@@ -9,6 +9,8 @@
 #include <glad/glad.h>
 
 #include <algorithm>
+#include <charconv>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -24,6 +26,7 @@ constexpr u32 kNormalTextureUnit  = 2;
 constexpr u32 kShadowMapUnit      = 3;
 constexpr u32 kRoughnessUnit      = 4;
 constexpr u32 kMetallicUnit       = 5;
+constexpr u32 kEmissiveUnit       = 6;
 
 // Note: Optional textures that leave the material without them rather than using the error texture, which would only
 // bend or tint the result in a checker pattern
@@ -95,6 +98,99 @@ bool ParseFloat( std::istringstream& stream, float& outValue )
 	return static_cast<bool>( stream >> outValue );
 }
 
+// Note: Which value of a material a .mtl line sets, the bump keywords all set the normal map. Empty for lines this
+// doesn't read, which writing keeps as they are
+std::string GetValueKey( std::string_view keyword )
+{
+	if( keyword == "map_Bump" || keyword == "map_bump" || keyword == "bump" || keyword == "norm" )
+		return "map_Bump";
+
+	for( const char* known : { "Kd", "Ke", "Ns", "Pr", "Pm", "map_Kd", "map_d", "map_Pr", "map_Pm", "map_Ke", "shader", "two_sided" } )
+	{
+		if( keyword == known )
+			return known;
+	}
+	return "";
+}
+
+bool HaveSameValue( std::string_view key, const MaterialData& a, const MaterialData& b )
+{
+	if( key == "Kd" )
+		return a.diffuseColor == b.diffuseColor;
+	if( key == "Ke" )
+		return a.emissiveColor.has_value() == b.emissiveColor.has_value() && ( !a.emissiveColor.has_value() || *a.emissiveColor == *b.emissiveColor );
+	if( key == "Ns" )
+		return a.shininess == b.shininess;
+	if( key == "Pr" )
+		return a.roughness == b.roughness;
+	if( key == "Pm" )
+		return a.metallic == b.metallic;
+	if( key == "map_Kd" )
+		return a.diffuseTexture == b.diffuseTexture;
+	if( key == "map_d" )
+		return a.opacityTexture == b.opacityTexture;
+	if( key == "map_Bump" )
+		return a.normalTexture == b.normalTexture;
+	if( key == "map_Pr" )
+		return a.roughnessTexture == b.roughnessTexture;
+	if( key == "map_Pm" )
+		return a.metallicTexture == b.metallicTexture;
+	if( key == "map_Ke" )
+		return a.emissiveTexture == b.emissiveTexture;
+	if( key == "shader" )
+		return a.shader == b.shader;
+	return a.bTwoSided == b.bTwoSided;
+}
+
+// Note: The shortest text that reads back as exactly the same number
+std::string FormatNumber( float value )
+{
+	char buffer[32];
+	const auto [end, errorCode] = std::to_chars( buffer, buffer + sizeof( buffer ), value );
+	return std::string( buffer, errorCode == std::errc() ? end : buffer );
+}
+
+std::string FormatColor( const char* keyword, const Color& color )
+{
+	return std::string( keyword ) + " " + FormatNumber( color.r ) + " " + FormatNumber( color.g ) + " " + FormatNumber( color.b );
+}
+
+// Note: The line each value the material has is written as, in the order a new material lists them. Values at their
+// defaults have none
+std::vector<std::pair<std::string, std::string>> GetValueLines( const MaterialData& material )
+{
+	std::vector<std::pair<std::string, std::string>> lines = { { "Kd", FormatColor( "Kd", material.diffuseColor ) } };
+	auto addIf = [&lines]( bool bHas, const char* key, const std::string& line ) {
+		if( bHas )
+		{
+			lines.push_back( { key, line } );
+		}
+	};
+	addIf( material.emissiveColor.has_value(), "Ke", material.emissiveColor.has_value() ? FormatColor( "Ke", *material.emissiveColor ) : "" );
+	addIf( material.shininess > 0.0f, "Ns", "Ns " + FormatNumber( material.shininess ) );
+	addIf( material.roughness >= 0.0f, "Pr", "Pr " + FormatNumber( material.roughness ) );
+	addIf( material.metallic >= 0.0f, "Pm", "Pm " + FormatNumber( material.metallic ) );
+	addIf( !material.diffuseTexture.empty(), "map_Kd", "map_Kd " + material.diffuseTexture );
+	addIf( !material.opacityTexture.empty(), "map_d", "map_d " + material.opacityTexture );
+	addIf( !material.normalTexture.empty(), "map_Bump", "map_Bump " + material.normalTexture );
+	addIf( !material.roughnessTexture.empty(), "map_Pr", "map_Pr " + material.roughnessTexture );
+	addIf( !material.metallicTexture.empty(), "map_Pm", "map_Pm " + material.metallicTexture );
+	addIf( !material.emissiveTexture.empty(), "map_Ke", "map_Ke " + material.emissiveTexture );
+	addIf( material.shader != "default", "shader", "shader " + material.shader );
+	addIf( material.bTwoSided, "two_sided", "two_sided" );
+	return lines;
+}
+
+const MaterialData* FindData( const std::vector<MaterialData>& materials, std::string_view name )
+{
+	for( const MaterialData& material : materials )
+	{
+		if( material.name == name )
+			return &material;
+	}
+	return nullptr;
+}
+
 // Note: Options like "-s 1 1 1" come before the file name, so the file is the last word
 std::string ReadTextureName( std::istringstream& stream )
 {
@@ -129,6 +225,14 @@ float MaterialData::GetMetallic() const
 		return metallic;
 
 	return metallicTexture.empty() ? 0.0f : 1.0f;
+}
+
+Color MaterialData::GetEmissiveColor() const
+{
+	if( emissiveColor.has_value() )
+		return *emissiveColor;
+
+	return emissiveTexture.empty() ? Color::V_Black : Color::V_White;
 }
 
 void MaterialEntry::Bind( const DrawContext& context ) const
@@ -174,6 +278,9 @@ void MaterialEntry::Bind( const DrawContext& context ) const
 	shader->SetFloat( "u_Metallic", data.GetMetallic() );
 	BindOptionalTexture( *shader, roughnessTexture, kRoughnessUnit, "u_UseRoughnessTexture", "u_RoughnessTexture" );
 	BindOptionalTexture( *shader, metallicTexture, kMetallicUnit, "u_UseMetallicTexture", "u_MetallicTexture" );
+
+	shader->SetColorRGB( "u_EmissiveColor", data.GetEmissiveColor() );
+	BindOptionalTexture( *shader, emissiveTexture, kEmissiveUnit, "u_UseEmissiveTexture", "u_EmissiveTexture" );
 
 	shader->SetInt( "u_ShadowMap", kShadowMapUnit );
 	shader->SetInt( "u_ShadowLight", context.shadowLight );
@@ -253,6 +360,20 @@ bool Material::ReadMtl( std::string_view path, std::vector<MaterialData>& outMat
 				return false;
 			}
 		}
+		else if( keyword == "Ke" )
+		{
+			Color color;
+			if( !ParseColor( lineStream, color ) )
+			{
+				GAIA_ERROR( "Material: invalid colour at {}:{}", path, lineNumber );
+				return false;
+			}
+			currentMaterial().emissiveColor = color;
+		}
+		else if( keyword == "map_Ke" )
+		{
+			currentMaterial().emissiveTexture = ReadTextureName( lineStream );
+		}
 		else if( keyword == "map_Kd" )
 		{
 			currentMaterial().diffuseTexture = ReadTextureName( lineStream );
@@ -297,6 +418,141 @@ bool Material::ReadMtl( std::string_view path, std::vector<MaterialData>& outMat
 	return true;
 }
 
+bool Material::WriteMtl( std::string_view path, const std::vector<MaterialData>& materials )
+{
+	// Note: The file as it is, split into the lines before the first material and each material's lines
+	std::vector<std::string>              header;
+	std::vector<std::vector<std::string>> blocks;
+	std::vector<MaterialData>             before;
+	if( std::filesystem::exists( std::string( path ) ) )
+	{
+		if( !ReadMtl( path, before ) )
+			return false;
+
+		std::ifstream file{ std::string( path ) };
+		std::string   line;
+		while( std::getline( file, line ) )
+		{
+			if( !line.empty() && line.back() == '\r' )
+			{
+				line.pop_back();
+			}
+
+			std::istringstream lineStream( line );
+			std::string        keyword;
+			lineStream >> keyword;
+			if( keyword == "newmtl" )
+			{
+				blocks.emplace_back();
+			}
+			( blocks.empty() ? header : blocks.back() ).push_back( line );
+		}
+	}
+
+	std::string              text;
+	std::vector<std::string> written;
+	for( const std::string& line : header )
+	{
+		text += line + "\n";
+	}
+
+	for( const std::vector<std::string>& block : blocks )
+	{
+		std::istringstream nameStream( block[0] );
+		std::string        keyword;
+		std::string        name;
+		nameStream >> keyword >> name;
+
+		const MaterialData* after    = FindData( materials, name );
+		const MaterialData* original = FindData( before, name );
+		if( after == nullptr || original == nullptr || std::find( written.begin(), written.end(), name ) != written.end() )
+		{
+			for( const std::string& line : block )
+			{
+				text += line + "\n";
+			}
+			continue;
+		}
+		written.push_back( name );
+
+		// Note: Lines of unchanged values stay word for word, changed ones are replaced once, removed ones dropped
+		const std::vector<std::pair<std::string, std::string>> valueLines = GetValueLines( *after );
+		std::vector<std::string>                               lines;
+		std::vector<std::string>                               doneKeys;
+		for( const std::string& line : block )
+		{
+			std::istringstream lineStream( line );
+			std::string        lineKeyword;
+			lineStream >> lineKeyword;
+			const std::string key = GetValueKey( lineKeyword );
+			if( key.empty() || HaveSameValue( key, *original, *after ) )
+			{
+				lines.push_back( line );
+				continue;
+			}
+
+			if( std::find( doneKeys.begin(), doneKeys.end(), key ) != doneKeys.end() )
+				continue;
+			doneKeys.push_back( key );
+
+			for( const auto& [valueKey, valueLine] : valueLines )
+			{
+				if( valueKey == key )
+				{
+					lines.push_back( valueLine );
+				}
+			}
+		}
+
+		// Note: Values that changed and had no line yet go after the material's last line, before any blank ones
+		u64 insertAt = lines.size();
+		while( insertAt > 1 && lines[insertAt - 1].find_first_not_of( " \t" ) == std::string::npos )
+		{
+			--insertAt;
+		}
+		for( const auto& [valueKey, valueLine] : valueLines )
+		{
+			if( !HaveSameValue( valueKey, *original, *after ) && std::find( doneKeys.begin(), doneKeys.end(), valueKey ) == doneKeys.end() )
+			{
+				lines.insert( lines.begin() + static_cast<i64>( insertAt++ ), valueLine );
+			}
+		}
+
+		for( const std::string& line : lines )
+		{
+			text += line + "\n";
+		}
+	}
+
+	// Note: Materials the file doesn't have yet, each with all its values
+	for( const MaterialData& material : materials )
+	{
+		if( FindData( before, material.name ) != nullptr )
+			continue;
+
+		text += ( text.empty() || text.ends_with( "\n\n" ) ? "" : "\n" ) + std::string( "newmtl " ) + material.name + "\n";
+		for( const auto& [valueKey, valueLine] : GetValueLines( material ) )
+		{
+			text += valueLine + "\n";
+		}
+	}
+
+	std::ofstream file( std::string( path ), std::ios::binary );
+	if( !file.is_open() )
+	{
+		GAIA_ERROR( "Material: failed to open {} for writing", path );
+		return false;
+	}
+
+	file << text;
+	if( !file.good() )
+	{
+		GAIA_ERROR( "Material: failed to write {}", path );
+		return false;
+	}
+	return true;
+}
+
 shared<Material> Material::FindOrError( std::string_view libraryName, std::string_view requester )
 {
 	ResourceManager& manager = App::GetSession().GetResourceManager();
@@ -327,50 +583,88 @@ const MaterialEntry* Material::FindErrorEntry( std::string_view requester )
 	return errorEntry;
 }
 
+bool Material::MakeEntry( MaterialData data, std::string_view owner, MaterialEntry& outEntry )
+{
+	ResourceManager& manager = App::GetSession().GetResourceManager();
+
+	outEntry        = MaterialEntry();
+	outEntry.shader = manager.FindResource<Shader>( data.shader, true );
+	if( outEntry.shader == nullptr )
+	{
+		GAIA_ERROR( "Material {}: shader {} of {} is not available", owner, data.shader, data.name );
+		return false;
+	}
+
+	if( !data.diffuseTexture.empty() )
+	{
+		outEntry.diffuseTexture = Texture::FindOrError( data.diffuseTexture, "Material " + std::string( owner ) );
+	}
+
+	// Note: A missing mask falls back to the diffuse texture's alpha rather than the error texture, which as a mask would
+	// only punch a checker pattern of holes
+	if( !data.opacityTexture.empty() )
+	{
+		outEntry.opacityTexture = manager.FindResource<Texture>( data.opacityTexture, true );
+		if( outEntry.opacityTexture == nullptr )
+		{
+			GAIA_WARN( "Material {}: opacity texture {} of {} is not available, using the alpha of its colour texture", owner, data.opacityTexture, data.name );
+		}
+	}
+
+	outEntry.normalTexture    = FindOptionalTexture( manager, data.normalTexture, "normal map", data.name, owner );
+	outEntry.roughnessTexture = FindOptionalTexture( manager, data.roughnessTexture, "roughness texture", data.name, owner );
+	outEntry.metallicTexture  = FindOptionalTexture( manager, data.metallicTexture, "metallic texture", data.name, owner );
+	outEntry.emissiveTexture  = FindOptionalTexture( manager, data.emissiveTexture, "emissive texture", data.name, owner );
+
+	outEntry.data = std::move( data );
+	return true;
+}
+
 bool Material::LoadInternal()
 {
 	std::vector<MaterialData> materials;
 	if( !ReadMtl( GetPath(), materials ) )
 		return false;
 
-	ResourceManager& manager = App::GetSession().GetResourceManager();
-
 	for( MaterialData& data : materials )
 	{
 		MaterialEntry entry;
-		entry.shader = manager.FindResource<Shader>( data.shader, true );
-		if( entry.shader == nullptr )
+		if( !MakeEntry( std::move( data ), GetName(), entry ) )
 		{
-			GAIA_ERROR( "Material {}: shader {} of {} is not available", GetName(), data.shader, data.name );
 			m_Entries.clear();
 			return false;
 		}
-
-		if( !data.diffuseTexture.empty() )
-		{
-			entry.diffuseTexture = Texture::FindOrError( data.diffuseTexture, "Material " + std::string( GetName() ) );
-		}
-
-		// Note: A missing mask falls back to the diffuse texture's alpha rather than the error texture, which as a
-		// mask would only punch a checker pattern of holes
-		if( !data.opacityTexture.empty() )
-		{
-			entry.opacityTexture = manager.FindResource<Texture>( data.opacityTexture, true );
-			if( entry.opacityTexture == nullptr )
-			{
-				GAIA_WARN( "Material {}: opacity texture {} of {} is not available, using the alpha of its colour texture", GetName(), data.opacityTexture, data.name );
-			}
-		}
-
-		entry.normalTexture    = FindOptionalTexture( manager, data.normalTexture, "normal map", data.name, GetName() );
-		entry.roughnessTexture = FindOptionalTexture( manager, data.roughnessTexture, "roughness texture", data.name, GetName() );
-		entry.metallicTexture  = FindOptionalTexture( manager, data.metallicTexture, "metallic texture", data.name, GetName() );
-
-		entry.data = std::move( data );
 		m_Entries.push_back( std::move( entry ) );
 	}
 
 	return true;
+}
+bool Material::UpdateEntry( const MaterialData& data )
+{
+	for( MaterialEntry& entry : m_Entries )
+	{
+		if( entry.data.name != data.name )
+			continue;
+
+		// Note: Replaced where it is, so pointers to it stay valid
+		MaterialEntry updated;
+		if( !MakeEntry( data, GetName(), updated ) )
+			return false;
+
+		entry = std::move( updated );
+		return true;
+	}
+	return false;
+}
+
+bool Material::SaveEntries() const
+{
+	std::vector<MaterialData> materials;
+	for( const MaterialEntry& entry : m_Entries )
+	{
+		materials.push_back( entry.data );
+	}
+	return WriteMtl( GetPath(), materials );
 }
 
 bool Material::UnloadInternal()

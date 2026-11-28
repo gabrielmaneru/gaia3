@@ -3,18 +3,20 @@
 #include <core/app.h>
 #include <core/log.h>
 #include <gfx/material.h>
-#include <gfx/objFile.h>
+#include <gfx/model/fbxFile.h>
+#include <gfx/model/objFile.h>
 #include <gfx/shader.h>
 
 #include <glad/glad.h>
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <unordered_map>
 
 RTTI_DEFINE_RESOURCE( Model,
                       RTTI_RESOURCE_FOLDER( "models" ),
-                      RTTI_RESOURCE_EXTENSIONS( ".obj" ) )
+                      RTTI_RESOURCE_EXTENSIONS( ".obj", ".fbx" ) )
 
 namespace
 {
@@ -39,19 +41,23 @@ u32 CreateAttributeBuffer( u32 attribute, const std::vector<T>& data )
 	return buffer;
 }
 
-// Note: Picks the importer from the file extension, glTF and FBX importers will be added here
+// Note: Picks the importer from the file extension
 bool ImportModel( std::string_view path, ModelData& outData )
 {
-	const std::string extension = std::filesystem::path( path ).extension().string();
-	if( extension == ".obj" || extension == ".OBJ" )
+	std::string extension = std::filesystem::path( path ).extension().string();
+	std::transform( extension.begin(), extension.end(), extension.begin(), []( unsigned char c ) { return static_cast<char>( std::tolower( c ) ); } );
+	if( extension == ".obj" )
 		return ObjFile::Import( path, outData );
+	if( extension == ".fbx" )
+		return FbxFile::Import( path, outData );
 
 	GAIA_ERROR( "Model: no importer for {}", path );
 	return false;
 }
 
-// Note: Faces without a material use the default library, named ones are looked up in the model's own libraries
-const MaterialEntry* FindSlotMaterial( const std::vector<shared<Material>>& libraries, const Material* defaultLibrary, const std::string& slot, std::string_view requester )
+// Note: Faces without a material use the default library, named ones are looked up in the materials the model holds,
+// then in its own libraries
+const MaterialEntry* FindSlotMaterial( const std::vector<MaterialEntry>& ownMaterials, const std::vector<shared<Material>>& libraries, const Material* defaultLibrary, const std::string& slot, std::string_view requester )
 {
 	if( slot.empty() )
 	{
@@ -61,6 +67,12 @@ const MaterialEntry* FindSlotMaterial( const std::vector<shared<Material>>& libr
 			GAIA_ERROR( "{}: the {} material is not available, so faces without a material won't draw", requester, Material::kDefaultName );
 		}
 		return defaultMaterial;
+	}
+
+	for( const MaterialEntry& material : ownMaterials )
+	{
+		if( material.data.name == slot )
+			return &material;
 	}
 
 	for( const shared<Material>& library : libraries )
@@ -146,6 +158,16 @@ bool Model::Build( ModelData data )
 		}
 	}
 
+	// Note: All made before the sub-meshes point into the list, so it never moves
+	for( MaterialData& materialData : data.materials )
+	{
+		MaterialEntry entry;
+		if( Material::MakeEntry( std::move( materialData ), requester, entry ) )
+		{
+			m_OwnMaterials.push_back( std::move( entry ) );
+		}
+	}
+
 	shared<Material> defaultLibrary = manager.FindResource<Material>( Material::kDefaultName, true );
 
 	// Note: Each slot is looked up once, many meshes usually share a material
@@ -157,7 +179,7 @@ bool Model::Build( ModelData data )
 			const auto [slotIt, bNewSlot] = slotMaterials.try_emplace( subMeshData.materialSlot );
 			if( bNewSlot )
 			{
-				slotIt->second = FindSlotMaterial( m_Libraries, defaultLibrary.get(), subMeshData.materialSlot, requester );
+				slotIt->second = FindSlotMaterial( m_OwnMaterials, m_Libraries, defaultLibrary.get(), subMeshData.materialSlot, requester );
 			}
 
 			SubMesh subMesh;
@@ -195,6 +217,7 @@ bool Model::UnloadInternal()
 
 	m_SubMeshes.clear();
 	m_Libraries.clear();
+	m_OwnMaterials.clear();
 
 	return true;
 }

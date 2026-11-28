@@ -3,7 +3,7 @@
 #include "scene/testComponents.h"
 
 #include <core/session.h>
-#include <gfx/objFile.h>
+#include <gfx/model/objFile.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/transform.h>

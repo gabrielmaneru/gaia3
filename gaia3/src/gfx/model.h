@@ -1,6 +1,6 @@
 #pragma once
 
-#include <gfx/modelData.h>
+#include <gfx/model/modelData.h>
 #include <gfx/rendererTypes.h>
 #include <system/resource.h>
 
@@ -68,4 +68,8 @@ private:
 
 	// Note: The libraries the sub-meshes' materials come from, which also keeps them loaded
 	std::vector<shared<Material>> m_Libraries;
+
+	// Note: The materials the model holds itself, like an FBX file's, the sub-meshes point into it, so it isn't changed
+	// once built
+	std::vector<MaterialEntry> m_OwnMaterials;
 };

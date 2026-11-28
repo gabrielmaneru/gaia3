@@ -50,7 +50,10 @@ public:
 	void       SetCameraMode( CameraMode mode );
 
 	// Note: Runs an edit as one undo step, then shows the result. Selection that no longer exists is cleared
-	bool ApplyEdit( std::string_view label, const std::function<bool( PolygonMesh& )>& edit );
+	bool ApplyEdit( std::string_view label, const std::function<bool( ModelAsset& )>& edit );
+
+	// Note: An edit of one node's geometry, false without changing anything for a node without one
+	bool ApplyGeometryEdit( std::string_view label, int nodeIndex, const std::function<bool( PolygonMesh& )>& edit );
 	bool Undo();
 	bool Redo();
 
@@ -96,31 +99,56 @@ private:
 	void ClearElementSelection();
 	bool HasElementSelection() const;
 
-	// Note: Where the model's own points land on the render target, through the camera and the pending transform
+	// Note: The selected node's geometry, nullptr when no node with one is selected
+	const PolygonMesh* GetSelectedGeometry() const;
+
+	// Note: From the selected node's geometry's space to the world: its place in the model, then the pending transform
+	Matrix44 GetSelectedNodeMatrix() const;
+
+	// Note: Where the selected node's own points land on the render target, through the camera and GetSelectedNodeMatrix
 	ScreenProjection GetScreenProjection() const;
 
-	// Note: The shared positions the selection covers, which the gizmo moves, empty when nothing is selected
+	// Note: The shared positions of the selected node's geometry the selection covers, which the gizmo moves, empty when
+	// nothing is selected
 	std::vector<u32> GetSelectedPositions() const;
 
 	// Note: What the Model panel's menus and the Inspector both do, keeping the selection on what the edit leaves
 	bool RenameMesh( int meshIndex, const std::string& name );
-	bool MergeMeshInto( int meshIndex, int targetIndex );
 	bool DeleteMesh( int meshIndex );
 	bool SetSubMeshMaterial( int meshIndex, int subMeshIndex, const std::string& materialSlot );
 	bool SplitSubMesh( int meshIndex, int subMeshIndex );
 	void RequestRename( int meshIndex );
 
 	// Note: Menu items shared by the right-click menus and the Inspector's lists. True once one of them made an edit
-	bool DrawMergeTargets( int meshIndex );
 	bool DrawMaterialChoices( int meshIndex, int subMeshIndex );
 	bool DrawMeshContextMenu( int meshIndex );
 	bool DrawSubMeshContextMenu( int meshIndex, int subMeshIndex );
 
+	// Note: The Model panel's row of a node, its sub-meshes and its children below it
+	void DrawNodeRow( int nodeIndex, bool& bEdited );
 	void DrawModelPanel();
 	void DrawStatistics();
 	void DrawImportPopup();
 	void DrawSaveAsPopup();
 	void DrawRenamePopup();
+
+	// Note: Opens the material editor on a copy of the named material, wherever it is: the model's own or one of its
+	// .mtl libraries. The engine's default and error materials can't be edited
+	void RequestMaterialEdit( const std::string& materialName );
+	void DrawMaterialEditor();
+
+	// Note: Model materials change as an undo step of the model, saved with it. Library ones are updated where they are
+	// loaded and written to their .mtl straight away, every model using them sees it
+	bool ApplyMaterialEdit();
+
+	// Note: A new library material in the project's materials folder, in a .mtl of its own named after it, given to the
+	// sub-mesh and opened in the material editor
+	void RequestNewMaterial( int meshIndex, int subMeshIndex );
+	void DrawNewMaterialPopup();
+	bool CreateMaterial( const std::string& name, int meshIndex, int subMeshIndex );
+
+	// Note: A list of the project's textures to pick from, none included. True when the choice changed
+	bool DrawTexturePicker( const char* label, std::string& textureName, const char* tooltip );
 
 	// Note: The Inspector shows the selection's properties, then Transform, then its operations. The Asset tab next to
 	// it has the tools for the whole model
@@ -149,13 +177,15 @@ private:
 	u64 m_SunId    = 0;
 	u64 m_GroundId = 0;
 
-	// Note: -1 when nothing is selected, a mesh alone selects all its sub-meshes. A selected vertex, edge or face also
-	// selects the mesh and sub-mesh it is in, so the Model panel shows where it is
+	// Note: -1 when nothing is selected. The node is a node of the asset, and the index of its mesh in the draw data, a
+	// node alone selects all its sub-meshes. A selected vertex, edge or face also selects the node and sub-mesh it is in,
+	// so the Model panel shows where it is
 	SelectionMode m_SelectionMode   = SelectionMode::Face;
-	int           m_SelectedMesh    = -1;
+	int           m_SelectedNode    = -1;
 	int           m_SelectedSubMesh = -1;
 
-	// Note: kNoIndex when none. The vertex is a shared position, the face a polygon
+	// Note: kNoIndex when none, all within the selected node's geometry. The vertex is a shared position, the face a
+	// polygon
 	u32         m_SelectedVertex = PolygonCorner::kNoIndex;
 	u32         m_SelectedFace   = PolygonCorner::kNoIndex;
 	PolygonEdge m_SelectedEdge;
@@ -188,6 +218,17 @@ private:
 	char  m_SaveAsPath[512]     = {};
 	bool  m_bRenameRequested    = false;
 	int   m_RenameMeshIndex     = -1;
+
+	// Note: The material editor's copy, and where the material lives: the model, or the library named here
+	bool         m_bMaterialEditRequested = false;
+	MaterialData m_EditedMaterial;
+	bool         m_bEditingModelMaterial = false;
+	std::string  m_EditedLibrary;
+
+	bool m_bNewMaterialRequested  = false;
+	char m_NewMaterialName[64]    = {};
+	int  m_NewMaterialMeshIndex   = -1;
+	int  m_NewMaterialSubMesh     = -1;
 	bool  m_bShowInspectorTab   = true;
 	char  m_RenameName[128]     = {};
 	char  m_MeshName[128]       = {};

@@ -298,6 +298,41 @@ TEST( MatrixTests, Matrix33InverseProducesIdentityWhenMultiplied )
 	EXPECT_NEAR( right.GetRow( 2 ).z, 1.0f, 1e-5f );
 }
 
+TEST( MatrixTests, SmallScalesStillInvert )
+{
+	// Note: A model in millimetres is scaled by a thousandth, its determinant a billionth, and still has an inverse
+	Matrix44 m;
+	m.SetRow( 0, Vec4( 0.001f, 0.0f, 0.0f, 2.0f ) );
+	m.SetRow( 1, Vec4( 0.0f, 0.0f, -0.001f, 0.0f ) );
+	m.SetRow( 2, Vec4( 0.0f, 0.001f, 0.0f, 0.0f ) );
+	m.SetRow( 3, Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
+
+	const Vec4 point( 1000.0f, 2000.0f, 3000.0f, 1.0f );
+	const Vec4 back = m.Inverse() * ( m * point );
+	EXPECT_NEAR( back.x, point.x, 1e-2f );
+	EXPECT_NEAR( back.y, point.y, 1e-2f );
+	EXPECT_NEAR( back.z, point.z, 1e-2f );
+
+	const Matrix33 linear( Vec3( m.col[0] ), Vec3( m.col[1] ), Vec3( m.col[2] ) );
+	const Vec3     turned = linear.Inverse() * ( linear * Vec3( 1.0f, 2.0f, 3.0f ) );
+	EXPECT_NEAR( turned.x, 1.0f, 1e-4f );
+	EXPECT_NEAR( turned.y, 2.0f, 1e-4f );
+	EXPECT_NEAR( turned.z, 3.0f, 1e-4f );
+}
+
+TEST( MatrixTests, FlatMatricesAreStillSingular )
+{
+	// Note: Squashed flat along Z, nothing can undo it, the identity comes back
+	const Matrix33 flat( Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ), Vec3( 0.0f, 0.0f, 0.0f ) );
+	const Matrix33 inverse = flat.Inverse();
+	EXPECT_FLOAT_EQ( inverse.GetRow( 2 ).z, 1.0f );
+	EXPECT_FLOAT_EQ( inverse.GetRow( 0 ).x, 1.0f );
+
+	// Note: Values just above a millionth still invert, their determinant is above eps_18. At a millionth it is the limit
+	const Matrix33 tiny( Vec3( 2e-6f, 0.0f, 0.0f ), Vec3( 0.0f, 2e-6f, 0.0f ), Vec3( 0.0f, 0.0f, 2e-6f ) );
+	EXPECT_NEAR( tiny.Inverse().GetRow( 2 ).z, 5e5f, 1.0f );
+}
+
 TEST( MatrixTests, Matrix44InverseProducesIdentityWhenMultiplied )
 {
 	Matrix44 m;

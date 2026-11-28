@@ -1,5 +1,6 @@
 // Note: Draws a material's colour, multiplied by its texture when it has one, lit by the scene's lights with
-// metallic-roughness PBR and shadowed by the sun's shadow map. Lighting is done in linear colour, then tone mapped
+// metallic-roughness PBR and shadowed by the sun's shadow map, plus the light the material gives off itself. Lighting is
+// done in linear colour, then tone mapped
 
 #type vertex
 #version 460 core
@@ -52,6 +53,7 @@ const int kDrawShadows   = 2;
 const int kDrawRoughness = 3;
 const int kDrawMetallic  = 4;
 const int kDrawUVs       = 5;
+const int kDrawEmissive  = 6;
 
 uniform int u_DrawMode;
 
@@ -94,6 +96,11 @@ uniform sampler2D u_RoughnessTexture;
 uniform float     u_Metallic;
 uniform bool      u_UseMetallicTexture;
 uniform sampler2D u_MetallicTexture;
+
+// Note: The light the surface gives off, its colour multiplied by its texture when there is one
+uniform vec3      u_EmissiveColor;
+uniform bool      u_UseEmissiveTexture;
+uniform sampler2D u_EmissiveTexture;
 
 out vec4 FragColor;
 
@@ -227,6 +234,15 @@ void main()
 		return;
 	}
 
+	// Note: Emissive textures are colours, stored for the eye like the colour texture. The light is added after the
+	// lights, so it shows the same in the dark and isn't shadowed
+	vec3 emission = u_EmissiveColor * ( u_UseEmissiveTexture ? SrgbToLinear( texture( u_EmissiveTexture, vUV ).rgb ) : vec3( 1.0 ) );
+	if( u_DrawMode == kDrawEmissive )
+	{
+		FragColor = vec4( LinearToSrgb( clamp( emission, 0.0, 1.0 ) ), 1.0 );
+		return;
+	}
+
 	vec3 toEye = normalize( u_CameraPosition - vWorldPosition );
 	vec3 color = albedo * kAmbient;
 
@@ -255,5 +271,6 @@ void main()
 		color += GetPbrLighting( normal, toEye, toLight, albedo, roughness, metallic ) * u_LightColor[i] * attenuation;
 	}
 
+	color += emission;
 	FragColor = vec4( LinearToSrgb( ToneMap( color ) ), 1.0 );
 }

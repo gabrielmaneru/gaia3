@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/types.h>
+#include <gfx/material.h>
 #include <math/boundingBox.h>
 #include <math/vector.h>
 
@@ -39,6 +40,9 @@ struct ModelData
 
 	// Note: Material files the model names, the materials themselves are found by name in every scanned .mtl
 	std::vector<std::string> materialLibraries;
+
+	// Note: Materials the model holds itself, as FBX files keep them, found by name before the libraries
+	std::vector<MaterialData> materials;
 
 	// Note: Works out tangents from positions, normals and UVs, for normal maps. Needs every other stream filled
 	void ComputeTangents();

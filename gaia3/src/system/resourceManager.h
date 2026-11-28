@@ -23,6 +23,13 @@ public:
 	std::vector<std::string> GetResourceNames() const;
 	std::vector<std::string> GetResourceNamesByTypeId( u64 typeId ) const;
 
+	// Note: Registers a file made while running, like a material the editor created, named as a scan would name it.
+	// Returns its name, empty for a file of no known type or whose name is already taken
+	std::string AddFile( std::string_view filePath );
+
+	// Note: The app's own folder, where new project files go, empty without one
+	const std::string& GetAppPath() const { return m_AppPath; }
+
 private:
 	using ResourceMap = std::unordered_map<std::string, shared<Resource>>;
 

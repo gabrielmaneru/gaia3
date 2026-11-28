@@ -2,7 +2,9 @@
 
 #include <math/vector.h>
 
-#define eps_6 1e-6f
+#define eps_6 1e-6f   // Smallest valid stored float
+#define eps_18 1e-18f // 3×3: (1e-6)^3
+#define eps_24 1e-24f // 4×4: (1e-6)^4
 
 float ToRadians( float degrees );
 float ToDegrees( float radians );

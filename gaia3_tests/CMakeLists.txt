@@ -11,10 +11,13 @@ add_executable(gaia3_tests
     src/editor/editorGizmo_tests.cpp
     src/gfx/color_tests.cpp
     src/gfx/material_tests.cpp
-    src/gfx/modelData_tests.cpp
-    src/gfx/objFile_tests.cpp
+    src/gfx/model/fbxDocument_tests.cpp
+    src/gfx/model/fbxFile_tests.cpp
+    src/gfx/model/modelData_tests.cpp
+    src/gfx/model/modelAsset_tests.cpp
+    src/gfx/model/objFile_tests.cpp
     src/gfx/pickBuffer_tests.cpp
-    src/gfx/polygonMesh_tests.cpp
+    src/gfx/model/polygonMesh_tests.cpp
     src/gfx/shader_tests.cpp
     src/gfx/shadowMap_tests.cpp
     src/gfx/texture_tests.cpp
@@ -45,9 +48,10 @@ target_include_directories(gaia3_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-# Note: Lets tests check the engine's own assets
+# Note: Lets tests check the engine's own assets, and the sandbox's where they are, which aren't in the repository
 target_compile_definitions(gaia3_tests PRIVATE
     GAIA3_ASSETS_PATH="${CMAKE_SOURCE_DIR}/gaia3/assets/"
+    GAIA3_SAMPLE_ASSETS_PATH="${CMAKE_SOURCE_DIR}/samples/sandbox/assets/"
 )
 
 # Find vcpkg packages
