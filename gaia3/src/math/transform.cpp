@@ -2,6 +2,8 @@
 
 #include <core/log.h>
 #include <math/mathHelpers.h>
+#include <math/quaternionTransforms.h>
+#include <math/vectorTransforms.h>
 
 #include <math.h>
 
@@ -41,6 +43,24 @@ Transform Transform::Inverse() const
 	const Vec3 inversePosition = inverseScale * inverseRotation.Rotate( -position );
 
 	return Transform( inversePosition, inverseRotation, inverseScale );
+}
+
+Transform Transform::FromMatrix44( const Matrix44& matrix )
+{
+	Vec3 columns[3] = { Vec3( matrix.col[0] ), Vec3( matrix.col[1] ), Vec3( matrix.col[2] ) };
+	Vec3 scale( sqrtf( columns[0].LengthSq() ), sqrtf( columns[1].LengthSq() ), sqrtf( columns[2].LengthSq() ) );
+	if( Dot( Cross( columns[0], columns[1] ), columns[2] ) < 0.0f )
+	{
+		scale.x = -scale.x;
+	}
+
+	for( int i = 0; i < 3; ++i )
+	{
+		const float length = i == 0 ? scale.x : ( i == 1 ? scale.y : scale.z );
+		columns[i]         = fabsf( length ) > 1e-20f ? columns[i] * Scalar( 1.0f / length ) : Vec3::V_Zero;
+	}
+
+	return Transform( Vec3( matrix.col[3] ), QuatFromMatrix33( Matrix33( columns[0], columns[1], columns[2] ) ).Normalized(), scale );
 }
 
 Matrix44 Transform::ToMatrix44() const

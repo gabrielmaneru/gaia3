@@ -22,6 +22,26 @@ enum class CameraMode
 	Free
 };
 
+// Note: One curve of a clip, by its layer, its channel in the layer and its x, y or z. -1 for none
+struct CurveRef
+{
+	int layer   = -1;
+	int channel = -1;
+	int axis    = -1;
+
+	bool operator==( const CurveRef& rhs ) const = default;
+};
+
+// Note: What a drag in the Curves panel's graph moves: a key, one of the selected key's slope handles, or the time
+enum class CurveDrag
+{
+	None,
+	Key,
+	ArrivingHandle,
+	LeavingHandle,
+	Time
+};
+
 // Note: An editor for one model at a time instead of levels. It draws the model in a hidden preview level the user
 // never sees: an orbit camera, the model, a sun and a ground plane. Its panels list the model's meshes and sub-meshes,
 // the viewport outlines the selected one, and the Inspector edits the model, a mesh or a sub-mesh. Clicks select a
@@ -125,7 +145,7 @@ private:
 	bool DrawSubMeshContextMenu( int meshIndex, int subMeshIndex );
 
 	// Note: The Model panel's row of a node, its sub-meshes and its children below it
-	void DrawNodeRow( int nodeIndex, bool& bEdited );
+	void DrawNodeRow( int nodeIndex, bool& bEdited, bool bSkeleton );
 	void DrawModelPanel();
 	void DrawStatistics();
 	void DrawImportPopup();
@@ -158,10 +178,71 @@ private:
 	void DrawSelectionOperations();
 	void DrawAssetPanel();
 	void DrawAssetTools();
+	void DrawAnimationTools();
+
+	// Note: Moves the playing clip on by the frame time and hands the preview its pose, once a frame
+	void UpdateAnimation();
+
+	// Note: The Timeline panel: the clip and playing and keying it, then two tabs, Keys and Curves. Keys shows the keys
+	// of the selected node, or of every node, along the frames: clicking or dragging the track picks a frame, dragging
+	// a key moves it there
+	void DrawTimeline();
+	void DrawKeyTrack( const AnimationClip& clip, u32 keyNode );
+
+	// Note: Where the time is on a track or graph, a line from top to bottom at x with the current frame in a box at
+	// the top, over the frame numbers
+	void DrawTimeHandle( float top, float bottom, float x ) const;
+
+	// Note: The Timeline's Curves tab, the selected node's curves in the shown clip: which ones show, the graph of their
+	// values over the frames, and the selected key's frame, value, interpolation and slopes. In the graph, dragging a
+	// key moves it, dragging a handle of the selected key sets its slope, dragging anywhere else picks the frame
+	void DrawCurvesTab( const AnimationClip& shownClip );
+	void DrawCurveList( const AnimationClip& clip, u32 node );
+	void DrawSelectedKeyTools( const AnimationClip& clip );
+	void DrawCurveGraph( const AnimationClip& clip, u32 node );
+
+	// Note: Changes the selected curve of the shown clip, as one live edit while a field or handle is dragged, or one
+	// undo step. edit returns false when it changed nothing
+	void EditSelectedCurve( const char* label, bool bLive, const std::function<bool( AnimationCurve& )>& edit );
+
+	// Note: The shown clip's frame the time is on, and that frame's time in ticks, where keys are set
+	double GetTicksPerFrame() const;
+	int    GetCurrentFrame() const;
+	i64    GetCurrentKeyTime() const;
+
+	// Note: The clip shown, nullptr at rest
+	const AnimationClip* GetShownClip() const;
+
+	// Note: Moves the selected bone or group to modelMatrix, see ModelOperations::SetNodeModelMatrix, as one live edit
+	// named verb and what it is, like "Rotate Bone"
+	void MoveSelectedNode( const Matrix44& modelMatrix, const char* verb );
+
+	// Note: The Transform section of a selected bone or group, its place inside its parent
+	void DrawNodeTransformTools();
+
+	// Note: The Weights section, the bones moving the selected vertices and how much, to change, add and normalize
+	void DrawWeightTools();
+
+	// Note: Colours every skinned mesh by how much the weight view's bone moves it, blue for none to red for all, like
+	// Blender's weight paint view
+	void DrawWeights( const Matrix44& transform );
+
+	// Note: Adds a bone under parent, kNoIndex for a root at the model's origin, and selects it. A child carries on from
+	// its parent the way the parent's own bone points, or along the parent's Y
+	void AddBoneUnder( u32 parent );
+
+	// Note: Where a node is in the model, in the shown clip's pose when one is shown, or else where it was bound when the
+	// file has its bind pose
+	Matrix44 GetPosedModelMatrix( u32 nodeIndex ) const;
 
 	// Note: Logs this frame's outlines, highlights and normals to the debug draw
 	void DrawDebugShapes();
 	void DrawMeshDebug( const Matrix44& transform );
+
+	// Note: The skeleton's bones over the model, the engine's bone shape between each joint and its child joints, the
+	// selected bone in the selection's blue
+	void DrawSkeleton( const Matrix44& transform );
+	void DrawBoneShape( const Vec3& from, const Vec3& to, bool bSelected );
 	void DrawElementHighlight( const Matrix44& transform );
 	void DrawNormals( const Matrix44& transform );
 
@@ -203,6 +284,9 @@ private:
 		std::vector<u32>  positions;
 		std::vector<Vec3> startPositions;
 		std::vector<u32>  polygons;
+
+		// Note: For a bone or group, where it was in the model when the drag started
+		Matrix44 startNodeMatrix;
 	};
 	SelectionDrag m_SelectionDrag;
 
@@ -210,6 +294,48 @@ private:
 	bool  m_bShowBoundingVolume = false;
 	bool  m_bShowNormals        = false;
 	bool  m_bDebugDrawMesh      = false;
+	bool  m_bDrawSkeleton       = true;
+
+	// Note: The weight view, and the bone it shows, the last bone selected or picked in the Weights section, -1 for none.
+	// m_AssignWeight is what the Weights section's Assign gives a bone
+	bool  m_bShowWeights = false;
+	int   m_WeightBone   = -1;
+	float m_AssignWeight = 1.0f;
+	int   m_SkeletonOpenRequest = 0; // 1 opens every bone row next frame, -1 closes them
+
+	// Note: The bone shape, read from the engine's bone model the first time a skeleton is drawn
+	bool                     m_bBoneShapeLoaded = false;
+	PolygonMesh              m_BoneShape;
+	std::vector<PolygonEdge> m_BoneShapeEdges;
+
+	// Note: The clip of the asset shown, -1 shows the model at rest as it is edited. A shown clip poses the model and
+	// skeleton at m_AnimationTime seconds, moving on while it plays. m_PoseMatrices are its nodes' model matrices
+	int                   m_AnimationClip    = -1;
+	bool                  m_bAnimationPlays  = false;
+	bool                  m_bLoopAnimation   = true;
+	double                m_AnimationTime    = 0.0;
+	std::vector<Matrix44> m_PoseMatrices;
+
+	// Note: Moving a bone or group while a clip is shown keys it at the current frame, like 3ds Max's Auto Key. A key
+	// dragged along the track is m_DraggedKeyTime, landing on m_DragFrame
+	bool m_bAutoKey       = true;
+	bool m_bDraggingKey   = false;
+	i64  m_DraggedKeyTime = 0;
+	int  m_DragFrame      = 0;
+
+	// Note: The Curves tab: which of translation, rotation and scale's x, y and z show, the selected curve and key,
+	// -1 for none, what is being dragged, and the values the graph spans, kept still while dragging
+	bool      m_ShowCurves[3][3] = { { true, true, true }, { true, true, true }, { true, true, true } };
+	CurveRef  m_SelectedCurve;
+	int       m_SelectedKey   = -1;
+	CurveDrag m_CurveDrag     = CurveDrag::None;
+	float     m_CurveRangeMin = 0.0f;
+	float     m_CurveRangeMax = 1.0f;
+
+	// Note: The Timeline's End field while it is being typed in
+	bool m_bEditingEndFrame = false;
+	int  m_EndFrameEdit     = 0;
+	std::vector<Matrix44> m_PosePalette;
 	bool  m_bFrameOnOpen        = true;
 	float m_NormalLength        = 0.02f; // share of the model's size
 	bool  m_bImportRequested    = false;

@@ -112,6 +112,68 @@ FbxDocument MakeSmallFbx( bool bConnectWood = true )
 	return document;
 }
 
+FbxProperty MakeInt64s( std::vector<i64> values )
+{
+	FbxProperty property;
+	property.type   = FbxProperty::Type::Int64Array;
+	property.int64s = std::move( values );
+	return property;
+}
+
+FbxProperty MakeFloats( std::vector<float> values )
+{
+	FbxProperty property;
+	property.type   = FbxProperty::Type::FloatArray;
+	property.floats = std::move( values );
+	return property;
+}
+
+std::vector<double> MakeTranslationValues( double x, double y, double z )
+{
+	return { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1 };
+}
+
+// Note: The small file with a bone under the group, the square skinned to it, its corners at full, full, half and a
+// quarter weight, a bind pose for the bone, and a one second clip moving the bone 2 along X with a linear curve
+FbxDocument MakeSkinnedFbx()
+{
+	FbxDocument document = MakeSmallFbx();
+	FbxNode&    objects  = *document.FindNode( "Objects" );
+	FbxNode&    links    = *document.FindNode( "Connections" );
+
+	objects.children.push_back( MakeNode( "Model", { FbxProperty::MakeInt64( 12 ), FbxProperty::MakeString( MakeName( "Bone", "Model" ) ), FbxProperty::MakeString( "LimbNode" ) } ) );
+	objects.children.push_back( MakeNode( "Deformer", { FbxProperty::MakeInt64( 50 ), FbxProperty::MakeString( MakeName( "", "Deformer" ) ), FbxProperty::MakeString( "Skin" ) } ) );
+	objects.children.push_back( MakeNode( "Deformer", { FbxProperty::MakeInt64( 51 ), FbxProperty::MakeString( MakeName( "", "SubDeformer" ) ), FbxProperty::MakeString( "Cluster" ) },
+	                                      { MakeNode( "Indexes", { MakeInts( { 0, 1, 2, 3 } ) } ), MakeNode( "Weights", { MakeDoubles( { 1, 1, 0.5, 0.25 } ) } ),
+	                                        MakeNode( "Transform", { MakeDoubles( MakeTranslationValues( 0, 0, 0 ) ) } ), MakeNode( "TransformLink", { MakeDoubles( MakeTranslationValues( 0, 3, 0 ) ) } ) } ) );
+	objects.children.push_back( MakeNode( "Pose", { FbxProperty::MakeInt64( 60 ), FbxProperty::MakeString( MakeName( "BIND_POSES", "Pose" ) ), FbxProperty::MakeString( "BindPose" ) },
+	                                      { MakeNode( "NbPoseNodes", { FbxProperty::MakeInt32( 1 ) } ),
+	                                        MakeNode( "PoseNode", {}, { MakeNode( "Node", { FbxProperty::MakeInt64( 12 ) } ), MakeNode( "Matrix", { MakeDoubles( MakeTranslationValues( 0, 3, 0 ) ) } ) } ) } ) );
+
+	FbxNode stopTime = MakeP( "LocalStop", "KTime", { FbxProperty::MakeInt64( AnimationClip::kTicksPerSecond ) } );
+	objects.children.push_back( MakeNode( "AnimationStack", { FbxProperty::MakeInt64( 70 ), FbxProperty::MakeString( MakeName( "Fly", "AnimStack" ) ), FbxProperty::MakeString( "" ) },
+	                                      { MakeNode( "Properties70", {}, { stopTime } ) } ) );
+	objects.children.push_back( MakeNode( "AnimationLayer", { FbxProperty::MakeInt64( 71 ), FbxProperty::MakeString( MakeName( "BaseLayer", "AnimLayer" ) ), FbxProperty::MakeString( "" ) } ) );
+	objects.children.push_back( MakeNode( "AnimationCurveNode", { FbxProperty::MakeInt64( 72 ), FbxProperty::MakeString( MakeName( "T", "AnimCurveNode" ) ), FbxProperty::MakeString( "" ) },
+	                                      { MakeNode( "Properties70", {}, { MakeP( "d|X", "Number", { FbxProperty::MakeDouble( 0.0 ) } ), MakeP( "d|Y", "Number", { FbxProperty::MakeDouble( 3.0 ) } ),
+	                                                                        MakeP( "d|Z", "Number", { FbxProperty::MakeDouble( 0.0 ) } ) } ) } ) );
+	objects.children.push_back( MakeNode( "AnimationCurve", { FbxProperty::MakeInt64( 73 ), FbxProperty::MakeString( MakeName( "", "AnimCurve" ) ), FbxProperty::MakeString( "" ) },
+	                                      { MakeNode( "Default", { FbxProperty::MakeDouble( 0.0 ) } ), MakeNode( "KeyTime", { MakeInt64s( { 0, AnimationClip::kTicksPerSecond } ) } ),
+	                                        MakeNode( "KeyValueFloat", { MakeFloats( { 0.0f, 2.0f } ) } ), MakeNode( "KeyAttrFlags", { MakeInts( { 260 } ) } ),
+	                                        MakeNode( "KeyAttrDataFloat", { MakeFloats( { 0.0f, 0.0f, 0.0f, 0.0f } ) } ), MakeNode( "KeyAttrRefCount", { MakeInts( { 2 } ) } ) } ) );
+
+	// Note: Definitions count the third model, as a file the FBX SDK wrote would. Kinds it doesn't list aren't counted
+	FbxNode& definitions = *document.FindNode( "Definitions" );
+	definitions.FindChild( "Count" )->properties[0].integer = 7;
+	definitions.children[1].FindChild( "Count" )->properties[0].integer = 3;
+
+	for( FbxNode link : { MakeLink( "OO", 12, 11 ), MakeLink( "OO", 50, 20 ), MakeLink( "OO", 51, 50 ), MakeLink( "OO", 12, 51 ), MakeLink( "OO", 71, 70 ), MakeLink( "OO", 72, 71 ),
+	                      MakeLink( "OP", 72, 12, "Lcl Translation" ), MakeLink( "OP", 73, 72, "d|X" ) } )
+	{
+		links.children.push_back( link );
+	}
+	return document;
+}
 ModelAsset ImportDocument( const FbxDocument& document, const ScopedTempDir& directory, const std::string& name = "small.fbx" )
 {
 	const std::string path = directory.PathTo( name );
@@ -200,6 +262,129 @@ TEST( FbxFileTests, TransformsFollowTheFbxFormula )
 	const u32        square = FindNode( asset, "Square" );
 
 	EXPECT_TRUE( IsClose( Apply( asset.GetModelMatrix( square ), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( -1.0f, 0.0f, -1.0f ), 1e-5f ) );
+}
+
+TEST( FbxFileTests, NodesKeepTheirTransformParts )
+{
+	// Note: The square's pre-rotation stays apart from its rotation, so animating the rotation keeps it
+	ScopedTempDir    directory;
+	const ModelAsset asset  = ImportDocument( MakeSmallFbx(), directory );
+	const u32        square = FindNode( asset, "Square" );
+	ASSERT_TRUE( asset.nodes[square].transformParts.has_value() );
+	EXPECT_TRUE( IsClose( asset.nodes[square].transformParts->preRotation, Vec3( -90.0f, 0.0f, 0.0f ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( Apply( asset.nodes[square].transformParts->ToMatrix44(), Vec3::V_Zero ), asset.nodes[square].transform.position, 1e-5f ) );
+}
+
+TEST( FbxFileTests, AnimatedBonesMoveTheirVertices )
+{
+	// Note: The bone's X goes from 0 to 2 over the second, inside the group, which takes X to -Z
+	ScopedTempDir    directory;
+	const ModelAsset asset = ImportDocument( MakeSkinnedFbx(), directory );
+	ModelData        data;
+	asset.BuildModelData( data );
+	ASSERT_FALSE( data.skeleton.IsEmpty() );
+
+	std::vector<Matrix44> start;
+	std::vector<Matrix44> end;
+	std::vector<Matrix44> matrices;
+	data.skeleton.EvaluateNodes( &data.skeleton.clips[0], 0.0, matrices );
+	data.skeleton.BuildPalette( matrices, start );
+	data.skeleton.EvaluateNodes( &data.skeleton.clips[0], 1.0, matrices );
+	data.skeleton.BuildPalette( matrices, end );
+
+	const Vec3 moved = Vec3( asset.GetModelMatrix( FindNode( asset, "Group" ) ) * Vec4( 2.0f, 0.0f, 0.0f, 0.0f ) );
+	for( u64 vertex = 0; vertex < data.positions.size(); ++vertex )
+	{
+		const u32  entry = data.boneIndices[vertex][0];
+		const Vec3 from  = Apply( start[entry], data.positions[vertex] );
+		const Vec3 to    = Apply( end[entry], data.positions[vertex] );
+		EXPECT_FLOAT_EQ( data.boneWeights[vertex].x, 1.0f );
+		EXPECT_TRUE( IsClose( to - from, moved, 1e-4f ) ) << vertex;
+	}
+}
+
+TEST( FbxFileTests, MovedNodesAreSavedKeepingTheirPreRotation )
+{
+	// Note: The square moved and turned in its group, the group left alone
+	ScopedTempDir directory;
+	ModelAsset    asset  = ImportDocument( MakeSmallFbx(), directory );
+	const u32     square = FindNode( asset, "Square" );
+	const Transform moved( Vec3( 3.0f, 4.0f, 5.0f ), Transform::FromMatrix44( TransformParts::MakeEulerRotation( Vec3( 0.0f, 45.0f, 0.0f ), 0 ) ).rotation, Vec3::V_One );
+	asset.nodes[square].SetTransform( moved );
+
+	const FbxDocument saved = ExportAndRead( asset, directory );
+	ModelAsset        loaded;
+	ASSERT_TRUE( FbxFile::Import( directory.PathTo( "saved.fbx" ), loaded ) );
+	const ModelNode& node = loaded.nodes[FindNode( loaded, "Square" )];
+	EXPECT_TRUE( IsClose( node.transform.position, moved.position, 1e-4f ) );
+	EXPECT_TRUE( IsClose( Apply( node.transform.ToMatrix44(), Vec3( 1.0f, 0.0f, 0.0f ) ), Apply( moved.ToMatrix44(), Vec3( 1.0f, 0.0f, 0.0f ) ), 1e-4f ) );
+	EXPECT_TRUE( IsClose( node.transformParts->preRotation, Vec3( -90.0f, 0.0f, 0.0f ), 1e-6f ) );
+
+	// Note: The group's own values, and the parts nothing changed, are written as the file had them
+	const FbxDocument original = MakeSmallFbx();
+	EXPECT_TRUE( *FindObject( saved, 11 ) == *FindObject( original, 11 ) );
+}
+
+TEST( FbxFileTests, AddedBonesAreSavedAsBonesInTheBindPose )
+{
+	// Note: A bone added under the skinned file's bone, bound where it is
+	ScopedTempDir directory;
+	ModelAsset    asset = ImportDocument( MakeSkinnedFbx(), directory );
+	ModelNode     tip;
+	tip.name               = "Tip";
+	tip.type               = "LimbNode";
+	tip.parent             = FindNode( asset, "Bone" );
+	tip.transform.position = Vec3( 0.0f, 2.0f, 0.0f );
+	tip.bindPose           = asset.fileToModel.Inverse() * asset.GetModelMatrix( tip.parent ) * tip.transform.ToMatrix44();
+	asset.nodes.push_back( tip );
+
+	const FbxDocument saved = ExportAndRead( asset, directory );
+	EXPECT_EQ( CountObjects( saved, "NodeAttribute" ), CountObjects( MakeSkinnedFbx(), "NodeAttribute" ) + 1 );
+	EXPECT_EQ( FindObject( saved, 60 )->FindChild( "NbPoseNodes" )->properties[0].integer, 2 );
+
+	ModelAsset loaded;
+	ASSERT_TRUE( FbxFile::Import( directory.PathTo( "saved.fbx" ), loaded ) );
+	const u32 loadedTip = FindNode( loaded, "Tip" );
+	ASSERT_NE( loadedTip, ModelNode::kNoIndex );
+	EXPECT_TRUE( loaded.nodes[loadedTip].IsBone() );
+	EXPECT_EQ( loaded.nodes[loadedTip].parent, FindNode( loaded, "Bone" ) );
+	ASSERT_TRUE( loaded.nodes[loadedTip].bindPose.has_value() );
+	EXPECT_TRUE( IsClose( Vec3( loaded.nodes[loadedTip].bindPose->col[3] ), Vec3( tip.bindPose->col[3] ), 1e-5f ) );
+}
+
+TEST( FbxFileTests, NewChannelsAndCurvesAreAddedToTheirLayer )
+{
+	// Note: The square's rotation keyed around Z, a channel the file doesn't have, and a Y curve added to the bone's
+	ScopedTempDir directory;
+	ModelAsset    asset  = ImportDocument( MakeSkinnedFbx(), directory );
+	const u32     square = FindNode( asset, "Square" );
+	AnimationChannel rotation;
+	rotation.node      = square;
+	rotation.property  = "Lcl Rotation";
+	rotation.curves[2] = AnimationCurve{ 0.0f, { AnimationKey{ 0, 0.0f, 0x108 }, AnimationKey{ AnimationClip::kTicksPerSecond, 90.0f, 0x108 } } };
+	asset.clips[0].layers[0].channels.push_back( rotation );
+	asset.clips[0].layers[0].channels[0].curves[1] = AnimationCurve{ 3.0f, { AnimationKey{ 0, 3.0f, 0x104 }, AnimationKey{ AnimationClip::kTicksPerSecond, 5.0f, 0x104 } } };
+
+	const FbxDocument saved = ExportAndRead( asset, directory );
+	EXPECT_EQ( CountObjects( saved, "AnimationCurveNode" ), 2 );
+	EXPECT_EQ( CountObjects( saved, "AnimationCurve" ), 3 );
+
+	ModelAsset loaded;
+	ASSERT_TRUE( FbxFile::Import( directory.PathTo( "saved.fbx" ), loaded ) );
+	const std::vector<AnimationChannel>& channels = loaded.clips[0].layers[0].channels;
+	ASSERT_EQ( channels.size(), 2u );
+	const auto rotationIt = std::find_if( channels.begin(), channels.end(), []( const AnimationChannel& channel ) { return channel.property == "Lcl Rotation"; } );
+	ASSERT_NE( rotationIt, channels.end() );
+	EXPECT_EQ( rotationIt->node, FindNode( loaded, "Square" ) );
+	ASSERT_TRUE( rotationIt->curves[2].has_value() );
+	EXPECT_EQ( rotationIt->curves[2]->keys.size(), 2u );
+	EXPECT_FLOAT_EQ( rotationIt->curves[2]->keys[1].value, 90.0f );
+	EXPECT_EQ( rotationIt->curves[2]->keys[1].flags, 0x108 );
+	EXPECT_FALSE( rotationIt->curves[0].has_value() );
+
+	const auto translationIt = std::find_if( channels.begin(), channels.end(), []( const AnimationChannel& channel ) { return channel.property == "Lcl Translation"; } );
+	ASSERT_TRUE( translationIt->curves[1].has_value() );
+	EXPECT_FLOAT_EQ( translationIt->curves[1]->keys[1].value, 5.0f );
 }
 
 TEST( FbxFileTests, GeometryKeepsItsCornersNormalsUVsAndMaterials )
@@ -466,4 +651,194 @@ TEST( FbxFileTests, ThePhoenixReadsAndSavesUnchanged )
 	EXPECT_EQ( glowing.materials[0].emissiveTexture, "Tex_Ride_FengHuang_01a_E.tga" );
 	EXPECT_TRUE( glowing.materials[0].GetEmissiveColor() == Color::V_White );
 	EXPECT_EQ( CountObjects( *glowing.sourceDocument, "Texture" ), CountObjects( *asset.sourceDocument, "Texture" ) );
+}
+
+TEST( FbxFileTests, SkinsBindPosesAndAnimationsAreRead )
+{
+	ScopedTempDir    directory;
+	const ModelAsset asset  = ImportDocument( MakeSkinnedFbx(), directory );
+	const u32        bone   = FindNode( asset, "Bone" );
+	const u32        square = FindNode( asset, "Square" );
+	ASSERT_NE( bone, ModelNode::kNoIndex );
+	EXPECT_TRUE( asset.nodes[bone].IsBone() );
+	EXPECT_EQ( asset.nodes[square].type, "Mesh" );
+
+	ASSERT_EQ( asset.skins.size(), 1u );
+	const ModelSkin& skin = asset.skins[0];
+	EXPECT_EQ( skin.geometry, asset.nodes[square].geometry );
+	ASSERT_EQ( skin.bones.size(), 1u );
+	EXPECT_EQ( skin.bones[0].node, bone );
+	EXPECT_TRUE( IsClose( Vec3( skin.bones[0].boneBindMatrix.col[3] ), Vec3( 0.0f, 3.0f, 0.0f ), 1e-6f ) );
+
+	const PolygonMesh& mesh = asset.geometries[skin.geometry];
+	ASSERT_EQ( mesh.weights.size(), 4u );
+	EXPECT_FLOAT_EQ( mesh.weights[3][0].weight, 0.25f );
+	ASSERT_TRUE( asset.nodes[bone].bindPose.has_value() );
+	EXPECT_FALSE( asset.nodes[square].bindPose.has_value() );
+
+	ASSERT_EQ( asset.clips.size(), 1u );
+	const AnimationClip& clip = asset.clips[0];
+	EXPECT_EQ( clip.name, "Fly" );
+	EXPECT_DOUBLE_EQ( clip.GetLength(), 1.0 );
+	ASSERT_EQ( clip.layers.size(), 1u );
+	ASSERT_EQ( clip.layers[0].channels.size(), 1u );
+	const AnimationChannel& channel = clip.layers[0].channels[0];
+	EXPECT_EQ( channel.node, bone );
+	EXPECT_EQ( channel.property, "Lcl Translation" );
+	EXPECT_FLOAT_EQ( channel.defaultValue.y, 3.0f );
+	ASSERT_TRUE( channel.curves[0].has_value() );
+	EXPECT_FALSE( channel.curves[1].has_value() );
+	ASSERT_EQ( channel.curves[0]->keys.size(), 2u );
+	EXPECT_EQ( channel.curves[0]->keys[1].time, AnimationClip::kTicksPerSecond );
+	EXPECT_FLOAT_EQ( channel.curves[0]->keys[1].value, 2.0f );
+	EXPECT_EQ( channel.curves[0]->keys[1].flags, 260 );
+}
+
+TEST( FbxFileTests, SavingKeepsSkinsAndAnimationsExactly )
+{
+	ScopedTempDir     directory;
+	const FbxDocument original = MakeSkinnedFbx();
+	EXPECT_TRUE( ExportAndRead( ImportDocument( original, directory ), directory ) == original );
+}
+
+TEST( FbxFileTests, EditedWeightsBindsAndKeysAreSaved )
+{
+	ScopedTempDir directory;
+	ModelAsset    asset  = ImportDocument( MakeSkinnedFbx(), directory );
+	PolygonMesh&  mesh   = asset.geometries[asset.skins[0].geometry];
+	mesh.weights[1]      = {};
+	mesh.weights[2][0].weight = 0.75f;
+	asset.skins[0].bones[0].boneBindMatrix.col[3] = Vec4( 0.0f, 4.0f, 0.0f, 1.0f );
+	AnimationCurve& curve = *asset.clips[0].layers[0].channels[0].curves[0];
+	curve.keys[1].value   = 5.0f;
+	curve.keys.push_back( AnimationKey{ AnimationClip::kTicksPerSecond * 2, 1.0f, 8456, { 1.0f, 0.0f, 0.0f, 0.0f } } );
+	asset.clips[0].stop = AnimationClip::kTicksPerSecond * 2;
+
+	const std::string path = directory.PathTo( "saved.fbx" );
+	ASSERT_TRUE( FbxFile::Export( path, asset ) );
+	ModelAsset loaded;
+	ASSERT_TRUE( FbxFile::Import( path, loaded ) );
+
+	const PolygonMesh& loadedMesh = loaded.geometries[loaded.skins[0].geometry];
+	EXPECT_TRUE( loadedMesh.weights[1].empty() );
+	EXPECT_FLOAT_EQ( loadedMesh.weights[2][0].weight, 0.75f );
+	EXPECT_FLOAT_EQ( loaded.skins[0].bones[0].boneBindMatrix.col[3].y, 4.0f );
+	EXPECT_DOUBLE_EQ( loaded.clips[0].GetLength(), 2.0 );
+	const AnimationCurve& loadedCurve = *loaded.clips[0].layers[0].channels[0].curves[0];
+	ASSERT_EQ( loadedCurve.keys.size(), 3u );
+	EXPECT_FLOAT_EQ( loadedCurve.keys[1].value, 5.0f );
+	EXPECT_EQ( loadedCurve.keys[1].flags, 260 );
+	EXPECT_EQ( loadedCurve.keys[2].flags, 8456 );
+	EXPECT_FLOAT_EQ( loadedCurve.keys[2].data[0], 1.0f );
+}
+
+TEST( FbxFileTests, RemovingTheSkinnedMeshTakesItsSkinAndRemovingTheBoneItsCurves )
+{
+	ScopedTempDir directory;
+	ModelAsset    asset  = ImportDocument( MakeSkinnedFbx(), directory );
+	const u32     square = FindNode( asset, "Square" );
+	const u32     bone   = FindNode( asset, "Bone" );
+
+	// Note: As the Model Editor deletes nodes, the square with its geometry and skin, the bone with its channel
+	asset.geometries.clear();
+	asset.skins.clear();
+	asset.clips[0].layers[0].channels.clear();
+	asset.nodes.erase( asset.nodes.begin() + std::max( square, bone ) );
+	asset.nodes.erase( asset.nodes.begin() + std::min( square, bone ) );
+	for( ModelNode& node : asset.nodes )
+	{
+		node.geometry = ModelNode::kNoIndex;
+	}
+
+	const FbxDocument saved = ExportAndRead( asset, directory );
+	EXPECT_EQ( CountObjects( saved, "Deformer" ), 0 );
+	EXPECT_EQ( CountObjects( saved, "AnimationCurveNode" ), 0 );
+	EXPECT_EQ( CountObjects( saved, "AnimationCurve" ), 0 );
+	EXPECT_EQ( CountObjects( saved, "AnimationStack" ), 1 );
+	EXPECT_EQ( FindObject( saved, 60 )->FindChild( "PoseNode" ), nullptr );
+	EXPECT_EQ( FindObject( saved, 60 )->FindChild( "NbPoseNodes" )->properties[0].integer, 0 );
+}
+
+TEST( FbxFileTests, ThePhoenixHasItsSkinAndFlight )
+{
+	const std::string path = std::string( GAIA3_SAMPLE_ASSETS_PATH ) + "phoenix-bird/source/fly.fbx";
+	if( !std::filesystem::exists( path ) )
+	{
+		GTEST_SKIP() << "The phoenix sample isn't here";
+	}
+
+	ModelAsset asset;
+	ASSERT_TRUE( FbxFile::Import( path, asset ) );
+
+	// Note: One skin on its 88 bones, every vertex fully weighted, and one clip of 101 keys at 30 frames a second
+	ASSERT_EQ( asset.skins.size(), 1u );
+	EXPECT_EQ( asset.skins[0].bones.size(), 88u );
+	const PolygonMesh& mesh = asset.geometries[asset.skins[0].geometry];
+	ASSERT_EQ( mesh.weights.size(), mesh.positions.size() );
+	for( u64 position = 0; position < mesh.weights.size(); ++position )
+	{
+		float total = 0.0f;
+		for( const VertexWeight& weight : mesh.weights[position] )
+		{
+			total += weight.weight;
+		}
+		ASSERT_NEAR( total, 1.0f, 1e-3f ) << "position " << position;
+	}
+
+	u64 bones = 0;
+	for( const ModelNode& node : asset.nodes )
+	{
+		bones += node.IsBone() ? 1 : 0;
+		EXPECT_TRUE( node.bindPose.has_value() ) << node.name;
+	}
+	EXPECT_EQ( bones, 88u );
+
+	ASSERT_EQ( asset.clips.size(), 1u );
+	EXPECT_EQ( asset.clips[0].name, "Take 001" );
+	EXPECT_DOUBLE_EQ( asset.frameRate, 30.0 );
+	EXPECT_NEAR( asset.clips[0].GetLength(), 3.333, 1e-3 );
+	ASSERT_FALSE( asset.clips[0].layers.empty() );
+	EXPECT_GT( asset.clips[0].layers[0].channels.size(), 88u );
+	const std::optional<AnimationCurve>& curve = asset.clips[0].layers[0].channels[0].curves[0];
+	ASSERT_TRUE( curve.has_value() );
+	EXPECT_EQ( curve->keys.size(), 101u );
+}
+TEST( FbxFileTests, ThePhoenixFlies )
+{
+	const std::string path = std::string( GAIA3_SAMPLE_ASSETS_PATH ) + "phoenix-bird/source/fly.fbx";
+	if( !std::filesystem::exists( path ) )
+	{
+		GTEST_SKIP() << "The phoenix sample isn't here";
+	}
+
+	ModelAsset asset;
+	ASSERT_TRUE( FbxFile::Import( path, asset ) );
+	ModelData data;
+	asset.BuildModelData( data );
+
+	// Note: The mesh's own entry and one per bone
+	ASSERT_EQ( data.skeleton.palette.size(), 89u );
+	ASSERT_EQ( data.boneIndices.size(), data.positions.size() );
+
+	// Note: A tenth in, the wings are somewhere else than at the start, and nothing flew off. The clip flaps four times,
+	// so a quarter in is where it started
+	std::vector<Matrix44> matrices;
+	std::vector<Matrix44> start;
+	std::vector<Matrix44> later;
+	data.skeleton.EvaluateNodes( &data.skeleton.clips[0], 0.0, matrices );
+	data.skeleton.BuildPalette( matrices, start );
+	data.skeleton.EvaluateNodes( &data.skeleton.clips[0], data.skeleton.clips[0].GetLength() * 0.1, matrices );
+	data.skeleton.BuildPalette( matrices, later );
+
+	const AABB bounds = data.GetBoundingVolume();
+	float      moved  = 0.0f;
+	for( u64 vertex = 0; vertex < data.positions.size(); ++vertex )
+	{
+		const u32  entry = data.boneIndices[vertex][0];
+		const Vec3 from  = Apply( start[entry], data.positions[vertex] );
+		const Vec3 to    = Apply( later[entry], data.positions[vertex] );
+		moved            = std::max( moved, sqrtf( ( to - from ).LengthSq() ) );
+		ASSERT_LT( sqrtf( ( to - bounds.GetCenter() ).LengthSq() ), bounds.GetRadius() * 4.0f ) << vertex;
+	}
+	EXPECT_GT( moved, bounds.GetRadius() * 0.05f );
 }

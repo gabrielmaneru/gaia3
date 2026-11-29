@@ -13,6 +13,7 @@
 #include <gfx/color.h>
 #include <gfx/material.h>
 #include <gfx/model.h>
+#include <gfx/model/objFile.h>
 #include <gfx/shader.h>
 #include <gfx/texture.h>
 #include <math/mathHelpers.h>
@@ -24,6 +25,7 @@
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -44,9 +46,13 @@ constexpr const char* kImportPopup      = "Import Model";
 constexpr const char* kSaveAsPopup      = "Save Model As";
 constexpr const char* kRenamePopup      = "Rename Mesh";
 constexpr const char* kAssetWindow       = "Asset";
+constexpr const char* kTimelineWindow    = "Timeline";
 
 // Note: The engine's plane, which faces up, stretched under the model
 constexpr const char* kGroundModel = "plane";
+
+// Note: The engine's bone shape, drawn between joints to show skeletons
+constexpr const char* kBoneModel = "bone";
 
 // Note: The sun comes from high up and to one side, so shapes read well
 const Vec3 kSunDirection = Vec3( -0.4f, -0.8f, -0.6f ).Normalized();
@@ -135,6 +141,45 @@ bool ToolButton( const char* label, const char* tooltip )
 	const bool bPressed = ImGui::Button( label, ImVec2( -1.0f, 0.0f ) );
 	ShowTooltip( tooltip );
 	return bPressed;
+}
+
+// Note: The properties the Curves panel shows, as animation names them and as it labels them
+const char* const kCurveProperties[3]     = { "Lcl Translation", "Lcl Rotation", "Lcl Scaling" };
+const char* const kCurvePropertyLabels[3] = { "Translation", "Rotation", "Scale" };
+const char* const kAxisLabels[3]          = { "X", "Y", "Z" };
+
+int GetCurvePropertyIndex( const std::string& property )
+{
+	for( int i = 0; i < 3; ++i )
+	{
+		if( property == kCurveProperties[i] )
+			return i;
+	}
+	return -1;
+}
+
+// Note: X red, Y green and Z blue, as Blender draws them, dimmer for curves that aren't selected
+ImU32 GetAxisColour( int axis, bool bSelected )
+{
+	const int alpha = bSelected ? 255 : 150;
+	return axis == 0 ? IM_COL32( 235, 85, 85, alpha ) : ( axis == 1 ? IM_COL32( 110, 205, 95, alpha ) : IM_COL32( 90, 140, 245, alpha ) );
+}
+
+AnimationCurve* FindCurve( AnimationClip& clip, const CurveRef& ref )
+{
+	if( ref.layer < 0 || ref.layer >= static_cast<int>( clip.layers.size() ) )
+		return nullptr;
+
+	std::vector<AnimationChannel>& channels = clip.layers[ref.layer].channels;
+	if( ref.channel < 0 || ref.channel >= static_cast<int>( channels.size() ) || ref.axis < 0 || ref.axis > 2 || !channels[ref.channel].curves[ref.axis].has_value() )
+		return nullptr;
+
+	return &*channels[ref.channel].curves[ref.axis];
+}
+
+const AnimationCurve* FindCurve( const AnimationClip& clip, const CurveRef& ref )
+{
+	return FindCurve( const_cast<AnimationClip&>( clip ), ref );
 }
 } // namespace
 
@@ -353,6 +398,17 @@ bool ModelEditor::GetGizmoTarget( Transform& outTransform ) const
 		return true;
 	}
 
+	// Note: A bone or group sits where it is shown, turned with it. While a clip is shown it moves only to set keys
+	if( m_SelectedNode >= 0 && GetSelectedGeometry() == nullptr )
+	{
+		if( GetShownClip() != nullptr && !m_bAutoKey )
+			return false;
+
+		const Matrix44 world = GetPendingTransform().ToMatrix44() * GetPosedModelMatrix( static_cast<u32>( m_SelectedNode ) );
+		outTransform         = Transform( Vec3( world.col[3] ), Transform::FromMatrix44( world ).rotation, Vec3::V_One );
+		return true;
+	}
+
 	// Note: The selection's centre in the world, or the whole model's pending transform when nothing is selected
 	const std::vector<u32> positions = GetSelectedPositions();
 	if( positions.empty() )
@@ -368,6 +424,24 @@ bool ModelEditor::GetGizmoTarget( Transform& outTransform ) const
 
 void ModelEditor::SetGizmoTarget( const Transform& transform )
 {
+	// Note: A bone or group moves as the gizmo does, from where both were when the drag started
+	if( m_SelectedNode >= 0 && GetSelectedGeometry() == nullptr )
+	{
+		if( !m_Model.IsLiveEditing() )
+		{
+			GetGizmoTarget( m_SelectionDrag.start );
+			m_SelectionDrag.startNodeMatrix = GetPosedModelMatrix( static_cast<u32>( m_SelectedNode ) );
+		}
+
+		const Transform& start   = m_SelectionDrag.start;
+		const char*      verb    = !IsSameRotation( transform.rotation, start.rotation ) ? "Rotate" : !( transform.scale == start.scale ) ? "Scale" : "Move";
+		const Matrix44   pending = GetPendingTransform().ToMatrix44();
+		const Matrix44   world   = transform.ToMatrix44() * start.ToMatrix44().Inverse() * pending * m_SelectionDrag.startNodeMatrix;
+		MoveSelectedNode( pending.Inverse() * world, verb );
+		m_SelectionDrag.current = transform;
+		return;
+	}
+
 	if( !m_Model.IsLiveEditing() )
 	{
 		const std::vector<u32> positions = GetSelectedPositions();
@@ -410,6 +484,38 @@ void ModelEditor::SetGizmoTarget( const Transform& transform )
 		// Note: The faces around the moved vertices are smoothed again, like Blender's Auto Smooth
 		ModelOperations::AutoSmooth( mesh, angle, m_SelectionDrag.polygons );
 	} );
+}
+
+void ModelEditor::MoveSelectedNode( const Matrix44& modelMatrix, const char* verb )
+{
+	const int  nodeIndex = m_SelectedNode;
+	const bool bKey      = GetShownClip() != nullptr;
+	if( !m_Model.IsLiveEditing() )
+	{
+		const bool bBone = m_Model.GetAsset().nodes[nodeIndex].IsBone();
+		m_Model.BeginLiveEdit( std::string( verb ) + ( bBone ? " Bone" : " Node" ) + ( bKey ? ", Auto Key" : "" ) );
+	}
+
+	// Note: Where the gizmo follows it, as GetGizmoTarget places it
+	const Matrix44 world    = GetPendingTransform().ToMatrix44() * modelMatrix;
+	m_SelectionDrag.current = Transform( Vec3( world.col[3] ), Transform::FromMatrix44( world ).rotation, Vec3::V_One );
+
+	if( !bKey )
+	{
+		m_Model.UpdateLiveEdit( [nodeIndex, &modelMatrix]( ModelAsset& asset ) { ModelOperations::SetNodeModelMatrix( asset, nodeIndex, modelMatrix ); } );
+		return;
+	}
+
+	// Note: Keyed on the frame the time is on, inside its parent as it is posed there
+	m_bAnimationPlays = false;
+	m_AnimationTime   = static_cast<double>( GetCurrentFrame() ) / m_Model.GetAsset().frameRate;
+	const ModelAsset& asset     = m_Model.GetAsset();
+	const u32         parent    = asset.nodes[nodeIndex].parent;
+	const Matrix44    parentPose = parent < asset.nodes.size() ? GetPosedModelMatrix( parent ) : asset.fileToModel;
+	const ::Transform local     = Transform::FromMatrix44( parentPose.Inverse() * modelMatrix );
+	const u64         clipIndex = static_cast<u64>( m_AnimationClip );
+	const i64         time      = GetCurrentKeyTime();
+	m_Model.UpdateLiveEdit( [clipIndex, nodeIndex, time, &local]( ModelAsset& edited ) { ModelOperations::KeyNodeTransform( edited, clipIndex, nodeIndex, time, local ); } );
 }
 
 void ModelEditor::CreatePreviewScene()
@@ -740,8 +846,10 @@ void ModelEditor::DrawMenus()
 		ShowTooltip( "Draws each vertex normal as a short line, of the selection or of the whole model" );
 
 		ImGui::BeginDisabled( !m_bShowNormals );
-		ImGui::SetNextItemWidth( 120.0f * GetDisplayScale() );
-		ImGui::SliderFloat( "Normal length", &m_NormalLength, 0.001f, 0.1f, "%.3f", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp );
+		ImGui::PushItemWidth( 120.0f * GetDisplayScale() );
+		Inspector::PropertyLabel( "Normal length" );
+		ImGui::SliderFloat( "##NormalLength", &m_NormalLength, 0.001f, 0.1f, "%.3f", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp );
+		ImGui::PopItemWidth();
 		ShowTooltip( "How long the normal lines are, as a share of the model's size" );
 		ImGui::EndDisabled();
 
@@ -812,10 +920,12 @@ bool ModelEditor::DrawViewportOverlay( Vec2 position, Vec2 size )
 
 void ModelEditor::DrawPanels()
 {
+	UpdateAnimation();
 	DrawModelPanel();
 	DrawInspector();
 	DrawAssetPanel();
 	DrawStatistics();
+	DrawTimeline();
 	DrawImportPopup();
 	DrawSaveAsPopup();
 	DrawRenamePopup();
@@ -883,13 +993,24 @@ void ModelEditor::BuildDockLayout( u32& viewportNode )
 	ImGuiID remainingNode = 0;
 	ImGui::DockBuilderSplitNode( viewportNode, ImGuiDir_Left, 0.2f, &modelNode, &remainingNode );
 
+	// Note: The Timeline runs along the bottom, under both the Viewport and the Inspector
+	ImGuiID timelineNode = 0;
+	ImGuiID topNode      = 0;
+	ImGui::DockBuilderSplitNode( remainingNode, ImGuiDir_Down, 0.28f, &timelineNode, &topNode );
+	ImGui::DockBuilderDockWindow( kTimelineWindow, timelineNode );
+
 	ImGuiID inspectorNode = 0;
 	ImGuiID middleNode    = 0;
-	ImGui::DockBuilderSplitNode( remainingNode, ImGuiDir_Right, 0.25f, &inspectorNode, &middleNode );
+	ImGui::DockBuilderSplitNode( topNode, ImGuiDir_Right, 0.25f, &inspectorNode, &middleNode );
 
-	ImGuiID statisticsNode = 0;
-	ImGuiID centerNode     = 0;
-	ImGui::DockBuilderSplitNode( middleNode, ImGuiDir_Down, 0.06f, &statisticsNode, &centerNode );
+	// Note: Statistics sits just under the Viewport, tall enough for its tab and one line of text
+	const ImGuiStyle&   style           = ImGui::GetStyle();
+	const float         statisticsHeight = ImGui::GetFrameHeight() * 2.0f + style.WindowPadding.y * 2.0f + style.ItemSpacing.y;
+	const ImGuiDockNode* middle          = ImGui::DockBuilderGetNode( middleNode );
+	const float          statisticsShare = middle != nullptr && middle->Size.y > 0.0f ? Clamp( statisticsHeight / middle->Size.y, 0.02f, 0.5f ) : 0.08f;
+	ImGuiID              statisticsNode  = 0;
+	ImGuiID              centerNode      = 0;
+	ImGui::DockBuilderSplitNode( middleNode, ImGuiDir_Down, statisticsShare, &statisticsNode, &centerNode );
 
 	ImGui::DockBuilderDockWindow( kModelWindow, modelNode );
 	// Note: The Asset tab shares the Inspector's place
@@ -908,6 +1029,22 @@ void ModelEditor::DrawDebugShapes()
 	if( m_bShowBoundingVolume )
 	{
 		debugDraw::DrawBox( data.GetBoundingVolume(), matrix, ToColor( kColorTextDisabled ), false );
+	}
+
+	// Note: The weight view follows the bone last selected
+	const ModelAsset& asset = m_Model.GetAsset();
+	if( m_SelectedNode >= 0 && asset.nodes[m_SelectedNode].IsBone() )
+	{
+		m_WeightBone = m_SelectedNode;
+	}
+	if( m_bShowWeights )
+	{
+		DrawWeights( matrix );
+	}
+
+	if( m_bDrawSkeleton )
+	{
+		DrawSkeleton( matrix );
 	}
 
 	// Note: Before the selection, so the selection is drawn on top of it
@@ -929,6 +1066,85 @@ void ModelEditor::DrawDebugShapes()
 	if( m_bShowNormals )
 	{
 		DrawNormals( matrix );
+	}
+}
+
+void ModelEditor::DrawBoneShape( const Vec3& from, const Vec3& to, bool bSelected )
+{
+	// Note: The engine's bone model, read once. A plain line without it
+	if( !m_bBoneShapeLoaded )
+	{
+		m_bBoneShapeLoaded = true;
+		ModelAsset          shape;
+		const shared<Model> model = App::GetSession().GetResourceManager().FindResource<Model>( kBoneModel );
+		if( model != nullptr && ObjFile::Import( model->GetPath(), shape ) && !shape.geometries.empty() )
+		{
+			m_BoneShape      = shape.geometries[0];
+			m_BoneShapeEdges = m_BoneShape.GetEdges();
+		}
+	}
+
+	const Color edge = bSelected ? ToColor( kColorAccentBright ) : Color::FromHexRGB( 0xD8D8D8 );
+	const Color fill = edge.WithAlpha( bSelected ? 0.45f : 0.25f );
+	const Vec3  along = to - from;
+	const float length = sqrtf( along.LengthSq() );
+	if( length < 1e-6f )
+		return;
+	if( m_BoneShape.positions.empty() )
+	{
+		debugDraw::DrawLine( from, to, edge, false );
+		return;
+	}
+
+	// Note: The shape's Y runs from joint to joint, X and Z around it, all scaled by the bone's length
+	const Vec3 y      = along * Scalar( 1.0f / length );
+	const Vec3 helper = fabsf( y.y ) < 0.99f ? Vec3::V_Up : Vec3( 1.0f, 0.0f, 0.0f );
+	const Vec3 x      = Cross( helper, y ).Normalized();
+	const Vec3 z      = Cross( x, y );
+	const Matrix44 matrix( Vec4( x * Scalar( length ), 0.0f ), Vec4( y * Scalar( length ), 0.0f ), Vec4( z * Scalar( length ), 0.0f ), Vec4( from, 1.0f ) );
+	auto toWorld = [&]( u32 position ) { return Vec3( matrix * Vec4( m_BoneShape.positions[position], 1.0f ) ); };
+
+	for( const Polygon& polygon : m_BoneShape.polygons )
+	{
+		const Vec3 first = toWorld( m_BoneShape.corners[polygon.firstCorner].position );
+		for( u32 i = 1; i + 1 < polygon.cornerCount; ++i )
+		{
+			debugDraw::DrawTriangle( first, toWorld( m_BoneShape.corners[polygon.firstCorner + i].position ), toWorld( m_BoneShape.corners[polygon.firstCorner + i + 1].position ), fill, false );
+		}
+	}
+	for( const PolygonEdge& shapeEdge : m_BoneShapeEdges )
+	{
+		debugDraw::DrawLine( toWorld( shapeEdge.a ), toWorld( shapeEdge.b ), edge, false );
+	}
+}
+
+void ModelEditor::DrawSkeleton( const Matrix44& transform )
+{
+	// Note: Each bone is drawn from its joint to each child bone's, over the model so the whole skeleton shows. A bone
+	// with no child bone points on along its parent's bone for half its length, so it can still be seen and picked
+	const ModelAsset& asset = m_Model.GetAsset();
+	auto              joint = [&]( u32 node ) { return Vec3( transform * GetPosedModelMatrix( node ) * Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) ); };
+	for( u32 node = 0; node < asset.nodes.size(); ++node )
+	{
+		if( !asset.nodes[node].IsBone() )
+			continue;
+
+		bool bHasChildBone = false;
+		for( u32 child = 0; child < asset.nodes.size(); ++child )
+		{
+			if( asset.nodes[child].parent == node && asset.nodes[child].IsBone() )
+			{
+				DrawBoneShape( joint( node ), joint( child ), static_cast<int>( node ) == m_SelectedNode );
+				bHasChildBone = true;
+			}
+		}
+
+		const u32 parent = asset.nodes[node].parent;
+		if( !bHasChildBone && parent < asset.nodes.size() && asset.nodes[parent].IsBone() )
+		{
+			const Vec3 position = joint( node );
+			DrawBoneShape( position, position + ( position - joint( parent ) ) * Scalar( 0.5f ), static_cast<int>( node ) == m_SelectedNode );
+		}
 	}
 }
 
@@ -1181,20 +1397,26 @@ bool ModelEditor::DrawSubMeshContextMenu( int meshIndex, int subMeshIndex )
 	return bEdited;
 }
 
-void ModelEditor::DrawNodeRow( int nodeIndex, bool& bEdited )
+void ModelEditor::DrawNodeRow( int nodeIndex, bool& bEdited, bool bSkeleton )
 {
 	const ModelAsset&            asset  = m_Model.GetAsset();
 	const std::vector<MeshData>& meshes = m_Model.GetDrawData().meshes;
 	const MeshData&              mesh   = meshes[nodeIndex];
 
-	// Note: A node opens onto its sub-meshes, then its children. One with neither is a leaf
+	// Note: A node opens onto its sub-meshes, then its children of the same section, bones in the skeleton and the rest
+	// with the meshes. One with neither is a leaf
 	std::vector<int> children;
 	for( int child = 0; child < static_cast<int>( asset.nodes.size() ); ++child )
 	{
-		if( asset.nodes[child].parent == static_cast<u32>( nodeIndex ) )
+		if( asset.nodes[child].parent == static_cast<u32>( nodeIndex ) && asset.nodes[child].IsBone() == bSkeleton )
 		{
 			children.push_back( child );
 		}
+	}
+
+	if( bSkeleton && m_SkeletonOpenRequest != 0 )
+	{
+		ImGui::SetNextItemOpen( m_SkeletonOpenRequest > 0 );
 	}
 
 	ImGuiTreeNodeFlags nodeFlags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
@@ -1207,13 +1429,31 @@ void ModelEditor::DrawNodeRow( int nodeIndex, bool& bEdited )
 		nodeFlags |= ImGuiTreeNodeFlags_Selected;
 	}
 
-	const std::string nodeLabel = ( mesh.name.empty() ? std::string( "(unnamed)" ) : mesh.name ) + "  " + std::to_string( GetMeshTriangleCount( mesh ) ) + " tris";
+	// Note: Bones and groups have no triangles, a bone says so, a skinned mesh says it is
+	const ModelNode&  node      = asset.nodes[nodeIndex];
+	const bool        bSkinned  = asset.FindSkin( node.geometry ) != nullptr;
+	const std::string details   = node.geometry < asset.geometries.size() ? std::to_string( GetMeshTriangleCount( mesh ) ) + " tris" + ( bSkinned ? ", skinned" : "" ) : ( node.IsBone() ? "bone" : "" );
+	const std::string nodeLabel = ( mesh.name.empty() ? std::string( "(unnamed)" ) : mesh.name ) + "  " + details;
 
 	// Note: After a click in the Viewport, the picked node opens to show its sub-mesh and scrolls into view
 	const bool bRevealHere = m_bRevealSelection && nodeIndex == m_SelectedNode;
 	if( bRevealHere && m_SelectedSubMesh >= 0 )
 	{
 		ImGui::SetNextItemOpen( true );
+	}
+
+	// Note: The selected node's parents open too, so a bone deep in the skeleton shows
+	if( m_bRevealSelection && m_SelectedNode >= 0 && nodeIndex != m_SelectedNode )
+	{
+		u64 steps = 0;
+		for( u32 parent = asset.nodes[m_SelectedNode].parent; parent < asset.nodes.size() && steps++ <= asset.nodes.size(); parent = asset.nodes[parent].parent )
+		{
+			if( parent == static_cast<u32>( nodeIndex ) )
+			{
+				ImGui::SetNextItemOpen( true );
+				break;
+			}
+		}
 	}
 
 	const bool bOpen = ImGui::TreeNodeEx( reinterpret_cast<void*>( static_cast<intptr_t>( nodeIndex ) ), nodeFlags, "%s", nodeLabel.c_str() );
@@ -1276,7 +1516,7 @@ void ModelEditor::DrawNodeRow( int nodeIndex, bool& bEdited )
 
 	for( u64 i = 0; i < children.size() && !bEdited; ++i )
 	{
-		DrawNodeRow( children[i], bEdited );
+		DrawNodeRow( children[i], bEdited, bSkeleton );
 	}
 
 	ImGui::TreePop();
@@ -1297,23 +1537,83 @@ void ModelEditor::DrawModelPanel()
 			ImGui::TextDisabled( "%s", m_Model.GetSourcePath().c_str() );
 			ImGui::Separator();
 
-			// Note: The hierarchy from its roots. An edit from a row's menu rebuilds it, so drawing stops there for this
-			// frame
-			bool                   bEdited = false;
-			const ModelAsset&      asset   = m_Model.GetAsset();
-			for( int nodeIndex = 0; nodeIndex < static_cast<int>( asset.nodes.size() ) && !bEdited; ++nodeIndex )
-			{
-				if( asset.nodes[nodeIndex].parent >= asset.nodes.size() )
+			// Note: Two sections, the meshes and groups, then the skeleton when there are bones, each a hierarchy from
+			// its roots. A node whose parent is in the other section starts its own tree. An edit from a row's menu
+			// rebuilds it, so drawing stops there for this frame
+			const ModelAsset& asset  = m_Model.GetAsset();
+			const bool        bBones = std::any_of( asset.nodes.begin(), asset.nodes.end(), []( const ModelNode& node ) { return node.IsBone(); } );
+			bool              bEdited = false;
+			auto drawSection = [&]( bool bSkeleton ) {
+				for( int nodeIndex = 0; nodeIndex < static_cast<int>( asset.nodes.size() ) && !bEdited; ++nodeIndex )
 				{
-					DrawNodeRow( nodeIndex, bEdited );
+					const ModelNode& node    = asset.nodes[nodeIndex];
+					const bool       bIsRoot = node.parent >= asset.nodes.size() || asset.nodes[node.parent].IsBone() != bSkeleton;
+					if( node.IsBone() == bSkeleton && bIsRoot )
+					{
+						DrawNodeRow( nodeIndex, bEdited, bSkeleton );
+					}
 				}
-			}
-			// Note: Clicking empty space clears the selection
-			if( ImGui::IsWindowHovered() && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && !ImGui::IsAnyItemHovered() )
+
+				// Note: Clicking empty space clears the selection
+				if( ImGui::IsWindowHovered() && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && !ImGui::IsAnyItemHovered() )
+				{
+					m_SelectedNode    = -1;
+					m_SelectedSubMesh = -1;
+					ClearElementSelection();
+				}
+			};
+
+			ImGui::SeparatorText( "Meshes" );
+			// Note: With a skeleton below, the meshes take the height of their rows, up to half the panel
+			if( bBones )
 			{
-				m_SelectedNode    = -1;
-				m_SelectedSubMesh = -1;
-				ClearElementSelection();
+				ImGui::SetNextWindowSizeConstraints( ImVec2( 0.0f, ImGui::GetFrameHeightWithSpacing() ), ImVec2( FLT_MAX, ImGui::GetContentRegionAvail().y * 0.5f ) );
+			}
+			if( ImGui::BeginChild( "##Meshes", ImVec2( 0.0f, 0.0f ), bBones ? ImGuiChildFlags_AutoResizeY : ImGuiChildFlags_None ) )
+			{
+				drawSection( false );
+			}
+			ImGui::EndChild();
+
+			if( bBones && !bEdited )
+			{
+				ImGui::SeparatorText( "Skeleton" );
+
+				// Note: The toolbar, the first button lit while the bones are drawn
+				ImGui::PushStyleColor( ImGuiCol_Button, m_bDrawSkeleton ? kColorAccent : ImGui::GetStyleColorVec4( ImGuiCol_Button ) );
+				if( ImGui::SmallButton( "Draw bones" ) )
+				{
+					m_bDrawSkeleton = !m_bDrawSkeleton;
+				}
+				ImGui::PopStyleColor();
+				ShowTooltip( "Draws the skeleton over the model, a bone from each joint to its children, the selected one in blue" );
+				ImGui::SameLine();
+				if( ImGui::SmallButton( "Expand all" ) )
+				{
+					m_SkeletonOpenRequest = 1;
+				}
+				ShowTooltip( "Opens every bone of the list" );
+				ImGui::SameLine();
+				if( ImGui::SmallButton( "Collapse all" ) )
+				{
+					m_SkeletonOpenRequest = -1;
+				}
+				ShowTooltip( "Closes every bone of the list" );
+				ImGui::SameLine();
+				ImGui::PushStyleColor( ImGuiCol_Button, m_bShowWeights ? kColorAccent : ImGui::GetStyleColorVec4( ImGuiCol_Button ) );
+				if( ImGui::SmallButton( "Weights" ) )
+				{
+					m_bShowWeights = !m_bShowWeights;
+				}
+				ImGui::PopStyleColor();
+				ShowTooltip( "Colours the skinned meshes by how much the last selected bone moves them, blue for none to red for all. Shown at rest" );
+
+				if( ImGui::BeginChild( "##Skeleton" ) )
+				{
+					drawSection( true );
+				}
+				ImGui::EndChild();
+				m_SkeletonOpenRequest = 0;
 			}
 		}
 	}
@@ -1372,7 +1672,8 @@ void ModelEditor::RequestMaterialEdit( const std::string& materialName )
 bool ModelEditor::DrawTexturePicker( const char* label, std::string& textureName, const char* tooltip )
 {
 	bool bChanged = false;
-	if( ImGui::BeginCombo( label, textureName.empty() ? "(none)" : textureName.c_str(), ImGuiComboFlags_HeightLarge ) )
+	Inspector::PropertyLabel( label );
+	if( ImGui::BeginCombo( Inspector::HiddenLabel( label ).c_str(), textureName.empty() ? "(none)" : textureName.c_str(), ImGuiComboFlags_HeightLarge ) )
 	{
 		if( ImGui::Selectable( "(none)", textureName.empty() ) && !textureName.empty() )
 		{
@@ -1419,7 +1720,8 @@ void ModelEditor::DrawMaterialEditor()
 	ImGui::PushItemWidth( fieldWidth );
 
 	ImGui::SeparatorText( "Colour" );
-	ImGui::ColorEdit3( "Colour", &material.diffuseColor.r );
+	Inspector::PropertyLabel( "Colour" );
+	ImGui::ColorEdit3( "##Colour", &material.diffuseColor.r );
 	ShowTooltip( "The surface's colour, multiplied by the colour texture when there is one" );
 	DrawTexturePicker( "Colour texture", material.diffuseTexture, "The surface's colour, its alpha the cut-out when there is no mask" );
 	DrawTexturePicker( "Cut-out mask", material.opacityTexture, "Pixels the mask marks as see-through aren't drawn, like the gaps between leaves. Its alpha, or its red channel for a grey mask" );
@@ -1427,13 +1729,15 @@ void ModelEditor::DrawMaterialEditor()
 
 	ImGui::SeparatorText( "Emissive" );
 	bool bEmissiveColor = material.emissiveColor.has_value();
-	if( ImGui::Checkbox( "Emissive colour", &bEmissiveColor ) )
+	Inspector::PropertyLabel( "Emissive colour" );
+	if( ImGui::Checkbox( "##EmissiveColorOn", &bEmissiveColor ) )
 	{
 		material.emissiveColor = bEmissiveColor ? std::optional<Color>( material.GetEmissiveColor() ) : std::nullopt;
 	}
 	ShowTooltip( "Without it the emissive texture glows as painted, and nothing glows without a texture" );
 	if( material.emissiveColor.has_value() )
 	{
+		ImGui::SameLine();
 		ImGui::ColorEdit3( "##EmissiveColor", &material.emissiveColor->r, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
 		ShowTooltip( "Light the surface gives off whatever lights the scene has, above 1 for a stronger glow. It multiplies the emissive texture" );
 	}
@@ -1443,7 +1747,8 @@ void ModelEditor::DrawMaterialEditor()
 	ImGui::SeparatorText( "Surface" );
 	ImGui::BeginDisabled( m_bEditingModelMaterial );
 	bool bRoughness = material.roughness >= 0.0f;
-	if( ImGui::Checkbox( "Roughness", &bRoughness ) )
+	Inspector::PropertyLabel( "Roughness" );
+	if( ImGui::Checkbox( "##RoughnessOn", &bRoughness ) )
 	{
 		material.roughness = bRoughness ? material.GetRoughness() : -1.0f;
 	}
@@ -1456,7 +1761,8 @@ void ModelEditor::DrawMaterialEditor()
 	DrawTexturePicker( "Roughness texture", material.roughnessTexture, "Roughness per pixel, from the texture's red channel, multiplied by the value above" );
 
 	bool bMetallic = material.metallic >= 0.0f;
-	if( ImGui::Checkbox( "Metallic", &bMetallic ) )
+	Inspector::PropertyLabel( "Metallic" );
+	if( ImGui::Checkbox( "##MetallicOn", &bMetallic ) )
 	{
 		material.metallic = bMetallic ? material.GetMetallic() : -1.0f;
 	}
@@ -1469,13 +1775,16 @@ void ModelEditor::DrawMaterialEditor()
 	DrawTexturePicker( "Metallic texture", material.metallicTexture, "Metallic per pixel, from the texture's red channel, multiplied by the value above" );
 	ImGui::EndDisabled();
 
-	ImGui::DragFloat( "Shininess", &material.shininess, 1.0f, 0.0f, 1000.0f, "%.1f" );
+	Inspector::PropertyLabel( "Shininess" );
+	ImGui::DragFloat( "##Shininess", &material.shininess, 1.0f, 0.0f, 1000.0f, "%.1f" );
 	ShowTooltip( "The classic shininess exponent, only used for roughness when there is no roughness value or texture" );
 
 	ImGui::BeginDisabled( m_bEditingModelMaterial );
-	ImGui::Checkbox( "Two-sided", &material.bTwoSided );
+	Inspector::PropertyLabel( "Two-sided" );
+	ImGui::Checkbox( "##TwoSided", &material.bTwoSided );
 	ShowTooltip( "Draws both sides of each face, for single sheets like leaves" );
-	if( ImGui::BeginCombo( "Shader", material.shader.c_str() ) )
+	Inspector::PropertyLabel( "Shader" );
+	if( ImGui::BeginCombo( "##Shader", material.shader.c_str() ) )
 	{
 		for( const std::string& name : App::GetSession().GetResourceManager().GetResourceNames<Shader>() )
 		{
@@ -1648,6 +1957,10 @@ void ModelEditor::DrawInspector()
 			DrawTransformTools();
 			ImGui::PopID();
 
+			ImGui::PushID( "Weights" );
+			DrawWeightTools();
+			ImGui::PopID();
+
 			ImGui::PushID( "Operations" );
 			DrawSelectionOperations();
 			ImGui::PopID();
@@ -1669,7 +1982,8 @@ void ModelEditor::DrawSelectionProperties()
 	}
 	else if( m_SelectedNode >= 0 )
 	{
-		title = m_SelectedSubMesh >= 0 ? "Sub-mesh" : "Mesh";
+		const ModelNode& node = m_Model.GetAsset().nodes[m_SelectedNode];
+		title                 = m_SelectedSubMesh >= 0 ? "Sub-mesh" : ( node.geometry != ModelNode::kNoIndex ? "Mesh" : ( node.IsBone() ? "Bone" : "Node" ) );
 	}
 	else
 	{
@@ -1690,6 +2004,14 @@ void ModelEditor::DrawSelectionProperties()
 		ImGui::Text( "Vertex %u", m_SelectedVertex );
 		ImGui::Text( "Position %.4f, %.4f, %.4f", position.x, position.y, position.z );
 		ImGui::Text( "In %u faces", ModelSelection::CountFacesAtVertex( mesh, m_SelectedVertex ) );
+
+		// Note: The bones moving it and how much, from its geometry's skin
+		const ModelAsset& asset = m_Model.GetAsset();
+		const ModelSkin*  skin  = asset.FindSkin( asset.nodes[m_SelectedNode].geometry );
+		if( skin != nullptr && m_SelectedVertex < mesh.weights.size() )
+		{
+			ImGui::Text( "Moved by %llu bones", static_cast<unsigned long long>( mesh.weights[m_SelectedVertex].size() ) );
+		}
 		return;
 	}
 
@@ -1760,13 +2082,54 @@ void ModelEditor::DrawSelectionProperties()
 		m_MeshName[sizeof( m_MeshName ) - 1] = '\0';
 	}
 
-	ImGui::InputText( "Name", m_MeshName, sizeof( m_MeshName ) );
+	Inspector::PropertyLabel( "Name" );
+	ImGui::InputText( "##Name", m_MeshName, sizeof( m_MeshName ) );
 	ShowTooltip( "Renames the mesh once you press Enter or click away, F2 and the Model panel's menu rename it too" );
 	if( ImGui::IsItemDeactivatedAfterEdit() )
 	{
 		RenameMesh( meshIndex, m_MeshName );
 	}
-	ImGui::Text( "%llu sub-meshes, %llu triangles", static_cast<unsigned long long>( meshData.subMeshes.size() ), static_cast<unsigned long long>( GetMeshTriangleCount( meshData ) ) );
+	if( m_Model.GetAsset().nodes[meshIndex].geometry != ModelNode::kNoIndex )
+	{
+		ImGui::Text( "%llu sub-meshes, %llu triangles", static_cast<unsigned long long>( meshData.subMeshes.size() ), static_cast<unsigned long long>( GetMeshTriangleCount( meshData ) ) );
+	}
+
+	// Note: What the file says the node is, and how it takes part in skinning, read only for now
+	const ModelAsset& asset = m_Model.GetAsset();
+	const ModelNode&  node  = asset.nodes[meshIndex];
+	if( !node.type.empty() )
+	{
+		ImGui::Text( "Type %s%s", node.type.c_str(), node.IsBone() ? " (bone)" : "" );
+	}
+	if( const ModelSkin* skin = asset.FindSkin( node.geometry ) )
+	{
+		ImGui::Text( "Skinned to %llu bones", static_cast<unsigned long long>( skin->bones.size() ) );
+	}
+
+	u64 movedVertices = 0;
+	u64 movedMeshes   = 0;
+	for( const ModelSkin& skin : asset.skins )
+	{
+		for( u32 bone = 0; bone < skin.bones.size(); ++bone )
+		{
+			if( skin.bones[bone].node != static_cast<u32>( meshIndex ) || skin.geometry >= asset.geometries.size() )
+				continue;
+
+			++movedMeshes;
+			for( const std::vector<VertexWeight>& weights : asset.geometries[skin.geometry].weights )
+			{
+				movedVertices += std::any_of( weights.begin(), weights.end(), [bone]( const VertexWeight& weight ) { return weight.bone == bone && weight.weight > 0.0f; } ) ? 1 : 0;
+			}
+		}
+	}
+	if( movedMeshes > 0 )
+	{
+		ImGui::Text( "Moves %llu vertices of %llu meshes", static_cast<unsigned long long>( movedVertices ), static_cast<unsigned long long>( movedMeshes ) );
+	}
+	if( node.bindPose.has_value() )
+	{
+		ImGui::TextDisabled( "In the bind pose" );
+	}
 }
 
 void ModelEditor::DrawSelectionOperations()
@@ -1860,9 +2223,225 @@ void ModelEditor::DrawSelectionOperations()
 	if( bMesh )
 	{
 		const int meshIndex = m_SelectedNode;
-		if( ToolButton( "Delete mesh", "Removes the mesh's faces, and the vertices only they used" ) )
+		// Note: A bone or group goes the same way, its children move up to its parent
+		const ModelNode& node = m_Model.GetAsset().nodes[meshIndex];
+		const bool       bHasGeometry = node.geometry != ModelNode::kNoIndex;
+		const char*      label        = bHasGeometry ? "Delete mesh" : ( node.IsBone() ? "Delete bone" : "Delete node" );
+		const char*      tooltip      = bHasGeometry ? "Removes the mesh's faces, and the vertices only they used"
+		                                             : ( node.IsBone() ? "Removes the bone, its children move up to its parent. The vertices it moved keep their other bones, their weights scaled back to a whole, and its animation goes"
+		                                                               : "Removes the node, its children move up to its parent" );
+		if( ToolButton( label, tooltip ) )
 		{
 			DeleteMesh( meshIndex );
+		}
+
+		// Note: Bones are added at rest, where the skeleton is shown as bound
+		if( !bHasGeometry )
+		{
+			ImGui::BeginDisabled( GetShownClip() != nullptr );
+			if( ToolButton( "Add child bone", "Adds a bone under this one, carrying on the way it points, and selects it. Pick Rest in the Asset tab to add bones" ) )
+			{
+				AddBoneUnder( static_cast<u32>( meshIndex ) );
+			}
+			ImGui::EndDisabled();
+		}
+	}
+}
+
+void ModelEditor::AddBoneUnder( u32 parent )
+{
+	const ModelAsset& asset       = m_Model.GetAsset();
+	Matrix44          modelMatrix = Matrix44();
+	if( parent < asset.nodes.size() )
+	{
+		// Note: As long as the parent's own bone, the way it points, or a tenth of a metre along its Y
+		modelMatrix          = GetPosedModelMatrix( parent );
+		const Vec3 joint     = Vec3( modelMatrix.col[3] );
+		const u32  grandpa   = asset.nodes[parent].parent;
+		Vec3       along     = Vec3( modelMatrix.col[1] ).Normalized() * Scalar( 0.1f );
+		if( grandpa < asset.nodes.size() && asset.nodes[grandpa].IsBone() )
+		{
+			const Vec3 fromGrandpa = joint - Vec3( GetPosedModelMatrix( grandpa ).col[3] );
+			along                  = fromGrandpa.LengthSq() > 1e-12f ? fromGrandpa : along;
+		}
+		modelMatrix.col[3] = Vec4( joint + along, 1.0f );
+	}
+
+	u32 added = ModelNode::kNoIndex;
+	if( ApplyEdit( "Add Bone", [parent, &modelMatrix, &added]( ModelAsset& edited ) {
+		    added = ModelOperations::AddBone( edited, parent, modelMatrix );
+		    return added != ModelNode::kNoIndex;
+	    } ) )
+	{
+		m_SelectedNode    = static_cast<int>( added );
+		m_SelectedSubMesh = -1;
+		ClearElementSelection();
+		m_bRevealSelection = true;
+	}
+}
+
+void ModelEditor::DrawWeightTools()
+{
+	// Note: For selected vertices of a mesh, in a model with bones
+	const PolygonMesh* geometry = GetSelectedGeometry();
+	const ModelAsset&  asset    = m_Model.GetAsset();
+	const bool         bBones   = std::any_of( asset.nodes.begin(), asset.nodes.end(), []( const ModelNode& node ) { return node.IsBone(); } );
+	if( geometry == nullptr || !bBones )
+		return;
+
+	const std::vector<u32> positions = GetSelectedPositions();
+	if( positions.empty() )
+		return;
+
+	PushGreyHeaders();
+	const bool bOpen = ImGui::CollapsingHeader( "Weights", ImGuiTreeNodeFlags_DefaultOpen );
+	PopGreyHeaders();
+	if( !bOpen )
+		return;
+
+	// Note: Each bone moving any of them, with its average weight over them
+	const int        nodeIndex = m_SelectedNode;
+	const ModelSkin* skin      = asset.FindSkin( asset.nodes[nodeIndex].geometry );
+	std::vector<float> totals( skin != nullptr ? skin->bones.size() : 0, 0.0f );
+	for( const u32 position : positions )
+	{
+		for( const VertexWeight& weight : position < geometry->weights.size() ? geometry->weights[position] : std::vector<VertexWeight>() )
+		{
+			if( weight.bone < totals.size() )
+			{
+				totals[weight.bone] += weight.weight;
+			}
+		}
+	}
+
+	ShowWrappedNote( positions.size() == 1 ? "The bones moving the vertex. Changing one scales the others to make up the rest"
+	                                       : "The bones moving the selected vertices, each weight their average. Changing one sets it on every vertex, the others scaled to make up the rest" );
+	bool bAny = false;
+	for( u32 bone = 0; bone < totals.size(); ++bone )
+	{
+		const u32 boneNode = skin->bones[bone].node;
+		if( totals[bone] <= 0.0f || boneNode >= asset.nodes.size() )
+			continue;
+
+		bAny = true;
+		ImGui::PushID( static_cast<int>( bone ) );
+		float weight = totals[bone] / static_cast<float>( positions.size() );
+		ImGui::SetNextItemWidth( ImGui::GetContentRegionAvail().x * 0.5f );
+		if( ImGui::SliderFloat( "##weight", &weight, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ) )
+		{
+			if( !m_Model.IsLiveEditing() )
+			{
+				m_Model.BeginLiveEdit( "Set Weight" );
+			}
+			m_Model.UpdateLiveEdit( [nodeIndex, &positions, boneNode, weight]( ModelAsset& edited ) { ModelOperations::SetBoneWeight( edited, nodeIndex, positions, boneNode, weight ); } );
+		}
+		ImGui::SameLine();
+		if( ImGui::SmallButton( "x" ) )
+		{
+			ApplyEdit( "Remove Weight", [nodeIndex, &positions, boneNode]( ModelAsset& edited ) { return ModelOperations::SetBoneWeight( edited, nodeIndex, positions, boneNode, 0.0f ); } );
+		}
+		ShowTooltip( "Takes the bone off these vertices, the other bones make up the rest" );
+		ImGui::SameLine();
+		if( ImGui::Selectable( asset.nodes[boneNode].name.c_str(), static_cast<int>( boneNode ) == m_WeightBone ) )
+		{
+			m_WeightBone = static_cast<int>( boneNode );
+		}
+		ShowTooltip( "Shows this bone in the weight view" );
+		ImGui::PopID();
+	}
+	if( !bAny )
+	{
+		ImGui::TextDisabled( positions.size() == 1 ? "No bone moves it, it follows its mesh" : "No bone moves them, they follow their mesh" );
+	}
+
+	// Note: Assigning puts a bone on every selected vertex at the weight, like Blender's Assign
+	ImGui::Separator();
+	Inspector::EditSlider( "Weight", m_AssignWeight, 0.0f, 1.0f, "%.3f" );
+	ShowTooltip( "What Assign gives the bone" );
+	Inspector::PropertyLabel( "Assign to" );
+	if( ImGui::BeginCombo( "##Assign to", "Pick a bone" ) )
+	{
+		for( u32 boneNode = 0; boneNode < asset.nodes.size(); ++boneNode )
+		{
+			if( !asset.nodes[boneNode].IsBone() )
+				continue;
+
+			ImGui::PushID( static_cast<int>( boneNode ) );
+			if( ImGui::Selectable( asset.nodes[boneNode].name.c_str() ) )
+			{
+				const float weight = m_AssignWeight;
+				ApplyEdit( "Assign Weight", [nodeIndex, &positions, boneNode, weight]( ModelAsset& edited ) { return ModelOperations::SetBoneWeight( edited, nodeIndex, positions, boneNode, weight ); } );
+				m_WeightBone = static_cast<int>( boneNode );
+			}
+			ImGui::PopID();
+		}
+		ImGui::EndCombo();
+	}
+	ShowTooltip( "Gives the selected vertices that bone at the weight, the other bones scaled to make up the rest. The mesh gets a skin when it has none" );
+
+	if( ToolButton( "Normalize", "Scales each selected vertex's weights to add up to 1" ) )
+	{
+		ApplyEdit( "Normalize Weights", [nodeIndex, &positions]( ModelAsset& edited ) { return ModelOperations::NormalizeWeights( edited, nodeIndex, positions ); } );
+	}
+}
+
+void ModelEditor::DrawWeights( const Matrix44& transform )
+{
+	// Note: At rest only, the meshes are drawn posed while a clip is shown
+	const ModelAsset& asset = m_Model.GetAsset();
+	if( GetShownClip() != nullptr || m_WeightBone < 0 || m_WeightBone >= static_cast<int>( asset.nodes.size() ) )
+		return;
+
+	// Note: Each face is drawn a little out from the model's own, a thousandth of its size, so the two don't fight
+	const float lift = m_Model.GetDrawData().GetBoundingVolume().GetRadius() * 0.001f;
+
+	for( const ModelSkin& skin : asset.skins )
+	{
+		const u32 meshNode = asset.FindGeometryNode( skin.geometry );
+		u32       bone     = ~0u;
+		for( u32 i = 0; i < skin.bones.size(); ++i )
+		{
+			bone = skin.bones[i].node == static_cast<u32>( m_WeightBone ) ? i : bone;
+		}
+		if( meshNode >= asset.nodes.size() || skin.geometry >= asset.geometries.size() )
+			continue;
+
+		const PolygonMesh& mesh   = asset.geometries[skin.geometry];
+		const Matrix44     matrix = transform * asset.GetGeometryMatrix( meshNode );
+		auto weightAt = [&]( u32 position ) {
+			float weight = 0.0f;
+			for( const VertexWeight& entry : position < mesh.weights.size() ? mesh.weights[position] : std::vector<VertexWeight>() )
+			{
+				weight += entry.bone == bone ? entry.weight : 0.0f;
+			}
+			return weight;
+		};
+		auto colourOf = []( float weight ) {
+			// Note: Blue, green then red, as Blender shows weights
+			const Color blue( 0.1f, 0.2f, 0.9f );
+			const Color green( 0.1f, 0.85f, 0.2f );
+			const Color red( 0.95f, 0.15f, 0.1f );
+			const Color from = weight < 0.5f ? blue : green;
+			const Color to   = weight < 0.5f ? green : red;
+			const float t    = weight < 0.5f ? weight * 2.0f : weight * 2.0f - 1.0f;
+			return Color( from.r + ( to.r - from.r ) * t, from.g + ( to.g - from.g ) * t, from.b + ( to.b - from.b ) * t, 0.75f );
+		};
+
+		for( const Polygon& polygon : mesh.polygons )
+		{
+			const u32  firstPosition = mesh.corners[polygon.firstCorner].position;
+			const Vec3 first         = Vec3( matrix * Vec4( mesh.positions[firstPosition], 1.0f ) );
+			for( u32 i = 1; i + 1 < polygon.cornerCount; ++i )
+			{
+				const u32   b      = mesh.corners[polygon.firstCorner + i].position;
+				const u32   c      = mesh.corners[polygon.firstCorner + i + 1].position;
+				const float weight = ( weightAt( firstPosition ) + weightAt( b ) + weightAt( c ) ) / 3.0f;
+				const Vec3  second = Vec3( matrix * Vec4( mesh.positions[b], 1.0f ) );
+				const Vec3  third  = Vec3( matrix * Vec4( mesh.positions[c], 1.0f ) );
+				const Vec3  normal = Cross( second - first, third - first );
+				const Vec3  out    = normal.LengthSq() > 0.0f ? normal.Normalized() * Scalar( lift ) : Vec3::V_Zero;
+				debugDraw::DrawTriangle( first + out, second + out, third + out, colourOf( weight ) );
+			}
 		}
 	}
 }
@@ -1874,6 +2453,12 @@ void ModelEditor::DrawTransformTools()
 	PopGreyHeaders();
 	if( !bOpen )
 		return;
+
+	if( m_SelectedNode >= 0 && GetSelectedGeometry() == nullptr )
+	{
+		DrawNodeTransformTools();
+		return;
+	}
 
 	// Note: The same target as the gizmo: the selection around its centre, its vertices moving as the fields change, or
 	// the whole model's pending transform with nothing selected, which only changes the model once applied
@@ -1925,6 +2510,67 @@ void ModelEditor::DrawTransformTools()
 	}
 	ShowTooltip( "Drops the position, rotation and scale without changing the vertices" );
 	ImGui::EndDisabled();
+}
+
+void ModelEditor::DrawNodeTransformTools()
+{
+	// Note: Its place inside its parent as both are shown, in the file's units, so a bound bone shows where it was bound
+	const ModelAsset& asset       = m_Model.GetAsset();
+	const u32         nodeIndex   = static_cast<u32>( m_SelectedNode );
+	const ModelNode&  node        = asset.nodes[nodeIndex];
+	const Matrix44    parentModel = node.parent < asset.nodes.size() ? GetPosedModelMatrix( node.parent ) : asset.fileToModel;
+	Transform         local       = Transform::FromMatrix44( parentModel.Inverse() * GetPosedModelMatrix( nodeIndex ) );
+	const bool        bReadOnly   = GetShownClip() != nullptr && !m_bAutoKey;
+
+	if( GetShownClip() != nullptr )
+	{
+		const std::string note = bReadOnly ? std::string( "Where it is in the clip's pose, inside its parent. Turn Auto Key on in the Timeline to key it, or pick Rest to move it" )
+		                                   : "Where it is in the clip's pose, inside its parent. Changing it keys it at frame " + std::to_string( GetCurrentFrame() ) + ", Auto Key";
+		ShowWrappedNote( note.c_str() );
+	}
+	else if( node.bindPose.has_value() )
+	{
+		ShowWrappedNote( "Where the bone was bound, inside its parent, in the file's units. Moving it moves its children and ties the skin to it where it now is, the mesh stays as it is" );
+	}
+	else
+	{
+		ShowWrappedNote( "Where the node sits inside its parent, in the file's units, its children moving with it" );
+	}
+
+	if( !IsSameRotation( local.rotation, m_EulerSource ) )
+	{
+		m_EulerSource = local.rotation;
+		m_EulerAngles = EulerFromQuat( local.rotation );
+	}
+
+	ImGui::BeginDisabled( bReadOnly );
+	const char* verb = nullptr;
+	if( Inspector::EditVec3( "Position", local.position ) )
+	{
+		verb = "Move";
+	}
+	if( Inspector::EditVec3( "Rotation", m_EulerAngles, 0.5f ) )
+	{
+		local.rotation = QuatFromEuler( m_EulerAngles );
+		m_EulerSource  = local.rotation;
+		verb           = "Rotate";
+	}
+	ShowTooltip( "In degrees around X, Y and Z" );
+	if( Inspector::EditVec3( "Scale", local.scale, 0.01f ) )
+	{
+		verb = "Scale";
+	}
+	ImGui::EndDisabled();
+
+	// Note: Each change of a field is one undo step, kept once the field is let go
+	if( verb != nullptr )
+	{
+		MoveSelectedNode( parentModel * local.ToMatrix44(), verb );
+	}
+
+	// Note: In metres, through the file's axes and units, the model as it is drawn
+	const Vec3 world = Vec3( GetPendingTransform().ToMatrix44() * GetPosedModelMatrix( nodeIndex ) * Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
+	ImGui::TextDisabled( "In the model at %.3f, %.3f, %.3f m", world.x, world.y, world.z );
 }
 
 void ModelEditor::DrawAssetPanel()
@@ -2044,6 +2690,855 @@ void ModelEditor::DrawAssetTools()
 	{
 		ApplyEdit( "Remove Unused", []( ModelAsset& asset ) { return ModelOperations::RemoveUnused( asset ) > 0; } );
 	}
+
+	// Note: A root bone at the model's origin, bones under it come from the Inspector
+	ImGui::SeparatorText( "Bones" );
+	ImGui::BeginDisabled( GetShownClip() != nullptr );
+	if( ToolButton( "Add bone", "Adds a root bone at the model's origin and selects it, to move it and add bones under it. Pick Rest to add bones" ) )
+	{
+		AddBoneUnder( ModelNode::kNoIndex );
+	}
+	ImGui::EndDisabled();
+
+	DrawAnimationTools();
+}
+
+void ModelEditor::DrawAnimationTools()
+{
+	const ModelAsset& asset = m_Model.GetAsset();
+	if( asset.clips.empty() && asset.skins.empty() )
+		return;
+
+	ImGui::SeparatorText( "Animation" );
+	ShowWrappedNote( "Clips are played and keyed in the Timeline along the bottom" );
+
+	for( const ModelSkin& skin : asset.skins )
+	{
+		const u32 node = asset.FindGeometryNode( skin.geometry );
+		ImGui::Text( "Skin of %s, %llu bones", node < asset.nodes.size() ? asset.nodes[node].name.c_str() : "(no node)", static_cast<unsigned long long>( skin.bones.size() ) );
+	}
+	for( const AnimationClip& clip : asset.clips )
+	{
+		u64 channels = 0;
+		u64 keys     = 0;
+		for( const AnimationLayer& layer : clip.layers )
+		{
+			channels += layer.channels.size();
+			for( const AnimationChannel& channel : layer.channels )
+			{
+				for( const std::optional<AnimationCurve>& curve : channel.curves )
+				{
+					keys += curve.has_value() ? curve->keys.size() : 0;
+				}
+			}
+		}
+		ImGui::Text( "%s  %.2f s", clip.name.empty() ? "(unnamed clip)" : clip.name.c_str(), clip.GetLength() );
+		ImGui::TextDisabled( "%llu layers, %llu animated values, %llu keys", static_cast<unsigned long long>( clip.layers.size() ), static_cast<unsigned long long>( channels ), static_cast<unsigned long long>( keys ) );
+	}
+}
+
+double ModelEditor::GetTicksPerFrame() const
+{
+	return static_cast<double>( AnimationClip::kTicksPerSecond ) / m_Model.GetAsset().frameRate;
+}
+
+int ModelEditor::GetCurrentFrame() const
+{
+	return static_cast<int>( std::lround( m_AnimationTime * m_Model.GetAsset().frameRate ) );
+}
+
+i64 ModelEditor::GetCurrentKeyTime() const
+{
+	const AnimationClip* clip = GetShownClip();
+	return ( clip != nullptr ? clip->start : 0 ) + std::llround( static_cast<double>( GetCurrentFrame() ) * GetTicksPerFrame() );
+}
+
+void ModelEditor::DrawTimeline()
+{
+	if( !ImGui::Begin( kTimelineWindow ) )
+	{
+		ImGui::End();
+		return;
+	}
+
+	const ModelAsset& asset = m_Model.GetAsset();
+	if( asset.clips.empty() )
+	{
+		ImGui::TextDisabled( "The model has no animation clips" );
+		ImGui::End();
+		return;
+	}
+
+	// Note: The clip, Rest shows the model as it is edited
+	const AnimationClip* shown = GetShownClip();
+	ImGui::SetNextItemWidth( 160.0f );
+	if( ImGui::BeginCombo( "##Clip", shown != nullptr ? shown->name.c_str() : "Rest" ) )
+	{
+		if( ImGui::Selectable( "Rest", shown == nullptr ) )
+		{
+			m_AnimationClip   = -1;
+			m_bAnimationPlays = false;
+		}
+		for( int i = 0; i < static_cast<int>( asset.clips.size() ); ++i )
+		{
+			ImGui::PushID( i );
+			if( ImGui::Selectable( asset.clips[i].name.empty() ? "(unnamed clip)" : asset.clips[i].name.c_str(), i == m_AnimationClip ) && i != m_AnimationClip )
+			{
+				m_AnimationClip = i;
+				m_AnimationTime = 0.0;
+			}
+			ImGui::PopID();
+		}
+		ImGui::EndCombo();
+	}
+	ShowTooltip( "Rest shows the model as it is edited, its skeleton where it was bound. A clip poses the model and its skeleton. Picking and the selection's outlines stay at rest" );
+	if( shown == nullptr )
+	{
+		ImGui::SameLine();
+		ImGui::TextDisabled( "Pick a clip to play and key it" );
+		ImGui::End();
+		return;
+	}
+
+	const u64  clipIndex = static_cast<u64>( m_AnimationClip );
+	const int  endFrame  = static_cast<int>( std::lround( static_cast<double>( shown->stop - shown->start ) / GetTicksPerFrame() ) );
+	ImGui::SameLine();
+	if( ImGui::Button( m_bAnimationPlays ? "Pause" : "Play" ) )
+	{
+		m_bAnimationPlays = !m_bAnimationPlays;
+	}
+	ImGui::SameLine();
+	ImGui::TextUnformatted( "Loop" );
+	ImGui::SameLine();
+	ImGui::Checkbox( "##Loop", &m_bLoopAnimation );
+
+	// Note: Each label before its field, along the row
+	ImGui::SameLine();
+	ImGui::TextUnformatted( "Frame" );
+	ImGui::SameLine();
+	int frame = GetCurrentFrame();
+	// Note: Room for five digits beside the - and + buttons, which take a square each
+	const ImGuiStyle& style = ImGui::GetStyle();
+	ImGui::SetNextItemWidth( ImGui::CalcTextSize( "00000" ).x + style.FramePadding.x * 2.0f + ( ImGui::GetFrameHeight() + style.ItemInnerSpacing.x ) * 2.0f );
+	if( ImGui::InputInt( "##Frame", &frame ) )
+	{
+		m_AnimationTime   = static_cast<double>( std::clamp( frame, 0, endFrame ) ) / asset.frameRate;
+		m_bAnimationPlays = false;
+	}
+
+	ImGui::SameLine();
+	ImGui::TextUnformatted( "End" );
+	ImGui::SameLine();
+	// Note: The field keeps what is typed while it is in use, and sets the end once let go
+	if( !m_bEditingEndFrame )
+	{
+		m_EndFrameEdit = endFrame;
+	}
+	ImGui::SetNextItemWidth( ImGui::CalcTextSize( "00000" ).x + style.FramePadding.x * 2.0f );
+	ImGui::InputInt( "##End", &m_EndFrameEdit, 0 );
+	m_bEditingEndFrame = ImGui::IsItemActive();
+	ShowTooltip( "The clip's last frame, set once you press Enter or click away. Keys after it stay but don't play" );
+	if( ImGui::IsItemDeactivatedAfterEdit() && m_EndFrameEdit != endFrame && m_EndFrameEdit > 0 )
+	{
+		const i64 stop = shown->start + std::llround( static_cast<double>( m_EndFrameEdit ) * GetTicksPerFrame() );
+		ApplyEdit( "Set Clip End", [clipIndex, stop]( ModelAsset& edited ) {
+			edited.clips[clipIndex].stop = stop;
+			return true;
+		} );
+	}
+
+	// Note: Keys of the selected node, or of every node with nothing selected
+	const u32  keyNode = m_SelectedNode >= 0 ? static_cast<u32>( m_SelectedNode ) : ModelNode::kNoIndex;
+	const i64  now     = GetCurrentKeyTime();
+	const auto times   = ModelOperations::GetKeyTimes( *shown, keyNode );
+	const bool bKeyNow = std::find( times.begin(), times.end(), now ) != times.end();
+
+	ImGui::SameLine();
+	ImGui::TextUnformatted( "Auto Key" );
+	ImGui::SameLine();
+	ImGui::Checkbox( "##AutoKey", &m_bAutoKey );
+	ShowTooltip( "Moving, turning or scaling a bone or group while a clip is shown keys it at the current frame, only what changed" );
+	ImGui::SameLine();
+	ImGui::BeginDisabled( keyNode == ModelNode::kNoIndex );
+	if( ImGui::Button( "Key" ) )
+	{
+		const u32         parent     = asset.nodes[keyNode].parent;
+		const Matrix44    parentPose = parent < asset.nodes.size() ? GetPosedModelMatrix( parent ) : asset.fileToModel;
+		const ::Transform local      = Transform::FromMatrix44( parentPose.Inverse() * GetPosedModelMatrix( keyNode ) );
+		ApplyEdit( "Set Key", [clipIndex, keyNode, now, &local]( ModelAsset& edited ) { return ModelOperations::KeyNodeTransform( edited, clipIndex, keyNode, now, local, true ); } );
+	}
+	ImGui::EndDisabled();
+	ShowTooltip( "Keys the selected node's translation, rotation and scaling at the current frame, as it is now" );
+	ImGui::SameLine();
+	ImGui::BeginDisabled( !bKeyNow );
+	if( ImGui::Button( "Delete Key" ) )
+	{
+		ApplyEdit( "Delete Keys", [clipIndex, keyNode, now]( ModelAsset& edited ) { return ModelOperations::DeleteKeys( edited, clipIndex, keyNode, now ); } );
+	}
+	ImGui::EndDisabled();
+	ShowTooltip( keyNode == ModelNode::kNoIndex ? "Removes every node's keys at the current frame" : "Removes the selected node's keys at the current frame" );
+
+	ImGui::SameLine();
+	ImGui::TextDisabled( keyNode == ModelNode::kNoIndex ? "Keys of every node" : "Keys of %s", keyNode < asset.nodes.size() ? asset.nodes[keyNode].name.c_str() : "" );
+
+	// Note: Under the controls, the keys along the frames or the selected node's curves. Tabs like the docked windows'
+	// ones: on a dark strip, the selected tab in the panel's colour with the accent line over it
+	const ImVec2 stripStart = ImGui::GetCursorScreenPos();
+	ImGui::GetWindowDrawList()->AddRectFilled( stripStart, ImVec2( stripStart.x + ImGui::GetContentRegionAvail().x, stripStart.y + ImGui::GetFrameHeight() ), ImGui::GetColorU32( kColorStrip ) );
+	if( ImGui::BeginTabBar( "##TimelineViews", ImGuiTabBarFlags_DrawSelectedOverline ) )
+	{
+		if( ImGui::BeginTabItem( "Keys" ) )
+		{
+			DrawKeyTrack( *shown, keyNode );
+			ImGui::EndTabItem();
+		}
+		if( ImGui::BeginTabItem( "Curves" ) )
+		{
+			DrawCurvesTab( *shown );
+			ImGui::EndTabItem();
+		}
+		ImGui::EndTabBar();
+	}
+	ImGui::End();
+}
+
+void ModelEditor::DrawKeyTrack( const AnimationClip& clip, u32 keyNode )
+{
+	const ModelAsset&      asset     = m_Model.GetAsset();
+	const u64              clipIndex = static_cast<u64>( m_AnimationClip );
+	const double           perFrame  = GetTicksPerFrame();
+	const int              endFrame  = Max( 1, static_cast<int>( std::lround( static_cast<double>( clip.stop - clip.start ) / perFrame ) ) );
+	const std::vector<i64> times     = ModelOperations::GetKeyTimes( clip, keyNode );
+
+	// Note: Frames run across the track, with room at the ends for the keys there
+	const float  padding = 10.0f;
+	const ImVec2 origin  = ImGui::GetCursorScreenPos();
+	const ImVec2 size( Max( ImGui::GetContentRegionAvail().x, 100.0f ), Max( ImGui::GetContentRegionAvail().y, 36.0f ) );
+	ImGui::InvisibleButton( "##Track", size );
+	const float left    = origin.x + padding;
+	const float width   = size.x - padding * 2.0f;
+	const float middleY = origin.y + size.y * 0.6f;
+	auto        xOf     = [&]( double frame ) { return left + static_cast<float>( frame / endFrame ) * width; };
+	auto        frameAt = [&]( float x ) { return std::clamp( static_cast<int>( std::lround( ( x - left ) / width * endFrame ) ), 0, endFrame ); };
+	auto        frameOf = [&]( i64 time ) { return static_cast<double>( time - clip.start ) / perFrame; };
+
+	// Note: A click on a key starts dragging it, anywhere else picks the frame. The frame numbers along the top always
+	// pick the frame, and so does the time's line away from the keys, so it can be dragged off a key it is on
+	const float  radius      = 5.0f;
+	const ImVec2 mouse       = ImGui::GetIO().MousePos;
+	const float  mouseX      = mouse.x;
+	const float  rulerBottom = origin.y + ImGui::GetFontSize() + 2.0f;
+	const float  timeX       = xOf( m_AnimationTime * asset.frameRate );
+	if( ImGui::IsItemActivated() )
+	{
+		m_bDraggingKey        = false;
+		const bool bOnRuler   = mouse.y <= rulerBottom;
+		const bool bOnKeyRow  = fabsf( mouse.y - middleY ) <= radius + 2.0f;
+		const bool bOnTime    = fabsf( mouseX - timeX ) <= 4.0f && !bOnKeyRow;
+		for( const i64 time : times )
+		{
+			if( !bOnRuler && !bOnTime && fabsf( xOf( frameOf( time ) ) - mouseX ) <= 6.0f && bOnKeyRow )
+			{
+				m_bDraggingKey   = true;
+				m_DraggedKeyTime = time;
+			}
+		}
+	}
+	if( ImGui::IsItemActive() )
+	{
+		m_DragFrame       = frameAt( mouseX );
+		m_bAnimationPlays = false;
+		if( !m_bDraggingKey )
+		{
+			m_AnimationTime = static_cast<double>( m_DragFrame ) / asset.frameRate;
+		}
+	}
+	if( ImGui::IsItemDeactivated() && m_bDraggingKey )
+	{
+		m_bDraggingKey   = false;
+		const i64 from   = m_DraggedKeyTime;
+		const i64 to     = clip.start + std::llround( static_cast<double>( m_DragFrame ) * perFrame );
+		ApplyEdit( "Move Keys", [clipIndex, keyNode, from, to]( ModelAsset& edited ) { return ModelOperations::MoveKeys( edited, clipIndex, keyNode, from, to ); } );
+		m_AnimationTime = static_cast<double>( m_DragFrame ) / asset.frameRate;
+	}
+
+	ImDrawList* drawList = ImGui::GetWindowDrawList();
+	drawList->AddRectFilled( origin, ImVec2( origin.x + size.x, origin.y + size.y ), ImGui::GetColorU32( ImGuiCol_FrameBg ) );
+
+	// Note: A numbered line every few frames, as many as fit
+	int step = 1;
+	for( const int candidate : { 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000 } )
+	{
+		step = candidate;
+		if( width / static_cast<float>( endFrame ) * static_cast<float>( candidate ) >= 40.0f )
+			break;
+	}
+	for( int frame = 0; frame <= endFrame; frame += step )
+	{
+		const float x = xOf( frame );
+		drawList->AddLine( ImVec2( x, origin.y ), ImVec2( x, origin.y + size.y ), ImGui::GetColorU32( ImGuiCol_Border ) );
+		drawList->AddText( ImVec2( x + 2.0f, origin.y ), ImGui::GetColorU32( ImGuiCol_TextDisabled ), std::to_string( frame ).c_str() );
+	}
+
+	// Note: Each key a diamond, the ones on the current frame in the selection's blue, a dragged one where it would land
+	const i64 now     = GetCurrentKeyTime();
+	auto      drawKey = [&]( float x, ImU32 colour ) {
+		drawList->AddQuadFilled( ImVec2( x, middleY - radius ), ImVec2( x + radius, middleY ), ImVec2( x, middleY + radius ), ImVec2( x - radius, middleY ), colour );
+	};
+	for( const i64 time : times )
+	{
+		const bool bDragged = m_bDraggingKey && time == m_DraggedKeyTime && ImGui::IsItemActive();
+		drawKey( xOf( frameOf( time ) ), bDragged ? ImGui::GetColorU32( ImGuiCol_TextDisabled ) : ( time == now ? ImGui::GetColorU32( kColorAccentBright ) : IM_COL32( 230, 230, 230, 255 ) ) );
+	}
+	if( m_bDraggingKey && ImGui::IsItemActive() )
+	{
+		drawKey( xOf( m_DragFrame ), ImGui::GetColorU32( kColorAccentBright ) );
+	}
+
+	DrawTimeHandle( origin.y, origin.y + size.y, timeX );
+}
+
+void ModelEditor::DrawTimeHandle( float top, float bottom, float x ) const
+{
+	// Note: The line, and on the frame numbers a box with the current frame, which can be grabbed
+	ImDrawList*       drawList = ImGui::GetWindowDrawList();
+	const std::string frame    = std::to_string( GetCurrentFrame() );
+	const ImVec2      textSize = ImGui::CalcTextSize( frame.c_str() );
+	const ImVec2      boxMin( x - textSize.x * 0.5f - 4.0f, top );
+	const ImVec2      boxMax( x + textSize.x * 0.5f + 4.0f, top + textSize.y + 2.0f );
+	drawList->AddLine( ImVec2( x, top ), ImVec2( x, bottom ), ImGui::GetColorU32( kColorAccentBright ), 2.0f );
+	drawList->AddRectFilled( boxMin, boxMax, ImGui::GetColorU32( kColorAccentBright ), 2.0f );
+	drawList->AddText( ImVec2( boxMin.x + 4.0f, top + 1.0f ), ImGui::GetColorU32( ImGuiCol_Text ), frame.c_str() );
+}
+
+void ModelEditor::EditSelectedCurve( const char* label, bool bLive, const std::function<bool( AnimationCurve& )>& edit )
+{
+	const CurveRef ref       = m_SelectedCurve;
+	const u64      clipIndex = static_cast<u64>( m_AnimationClip );
+	auto           apply     = [ref, clipIndex, &edit]( ModelAsset& asset ) {
+        AnimationCurve* curve = clipIndex < asset.clips.size() ? FindCurve( asset.clips[clipIndex], ref ) : nullptr;
+        return curve != nullptr && edit( *curve );
+	};
+
+	if( !bLive )
+	{
+		ApplyEdit( label, apply );
+		return;
+	}
+	if( !m_Model.IsLiveEditing() )
+	{
+		m_Model.BeginLiveEdit( label );
+	}
+	m_Model.UpdateLiveEdit( [&apply]( ModelAsset& asset ) { apply( asset ); } );
+}
+
+void ModelEditor::DrawCurvesTab( const AnimationClip& shownClip )
+{
+	const AnimationClip* clip  = &shownClip;
+	const ModelAsset&    asset = m_Model.GetAsset();
+	if( m_SelectedNode < 0 || m_SelectedNode >= static_cast<int>( asset.nodes.size() ) )
+	{
+		ImGui::TextDisabled( "Select a bone or node to see its curves" );
+		return;
+	}
+
+	// Note: The selection is dropped when its curve or key is gone, or belongs to another node
+	const u32             node     = static_cast<u32>( m_SelectedNode );
+	const AnimationCurve* selected = FindCurve( *clip, m_SelectedCurve );
+	if( selected == nullptr || clip->layers[m_SelectedCurve.layer].channels[m_SelectedCurve.channel].node != node )
+	{
+		m_SelectedCurve = CurveRef();
+		m_SelectedKey   = -1;
+	}
+	else if( m_SelectedKey >= static_cast<int>( selected->keys.size() ) )
+	{
+		m_SelectedKey = -1;
+	}
+
+	// Note: The list and the key on the left, the graph filling the rest
+	const float listWidth = ImGui::GetFontSize() * 16.0f;
+	if( ImGui::BeginChild( "##CurveList", ImVec2( listWidth, 0.0f ), ImGuiChildFlags_Borders ) )
+	{
+		DrawCurveList( *clip, node );
+		DrawSelectedKeyTools( *clip );
+	}
+	ImGui::EndChild();
+	ImGui::SameLine();
+	if( ImGui::BeginChild( "##CurveGraph", ImVec2( 0.0f, 0.0f ), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse ) )
+	{
+		DrawCurveGraph( *clip, node );
+	}
+	ImGui::EndChild();
+}
+
+void ModelEditor::DrawCurveList( const AnimationClip& clip, u32 node )
+{
+	// Note: Each curve of the node, a box to show it and its name to select it
+	bool bAny = false;
+	for( int layer = 0; layer < static_cast<int>( clip.layers.size() ); ++layer )
+	{
+		const std::vector<AnimationChannel>& channels = clip.layers[layer].channels;
+		for( int channel = 0; channel < static_cast<int>( channels.size() ); ++channel )
+		{
+			const int property = GetCurvePropertyIndex( channels[channel].property );
+			if( channels[channel].node != node || property < 0 )
+				continue;
+
+			bAny = true;
+			ImGui::TextDisabled( "%s", kCurvePropertyLabels[property] );
+			for( int axis = 0; axis < 3; ++axis )
+			{
+				const std::optional<AnimationCurve>& curve = channels[channel].curves[axis];
+				if( !curve.has_value() )
+					continue;
+
+				const CurveRef ref{ layer, channel, axis };
+				ImGui::PushID( layer * 100000 + channel * 3 + axis );
+				ImGui::Checkbox( "##Show", &m_ShowCurves[property][axis] );
+				ShowTooltip( "Shows the curve in the graph" );
+				ImGui::SameLine();
+				ImGui::PushStyleColor( ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4( GetAxisColour( axis, true ) ) );
+				const std::string label = std::string( kAxisLabels[axis] ) + "  " + std::to_string( curve->keys.size() ) + " keys";
+				if( ImGui::Selectable( label.c_str(), ref == m_SelectedCurve ) )
+				{
+					m_SelectedCurve                 = ref;
+					m_SelectedKey                   = -1;
+					m_ShowCurves[property][axis]    = true;
+				}
+				ImGui::PopStyleColor();
+				ImGui::PopID();
+			}
+		}
+	}
+	if( !bAny )
+	{
+		ImGui::TextDisabled( "Nothing of it is animated. Move it with Auto Key on, or press Key in the Timeline" );
+	}
+}
+
+void ModelEditor::DrawSelectedKeyTools( const AnimationClip& clip )
+{
+	const AnimationCurve* curve = FindCurve( clip, m_SelectedCurve );
+	if( curve == nullptr )
+		return;
+
+	ImGui::SeparatorText( "Key" );
+	const double perFrame = GetTicksPerFrame();
+	if( ImGui::Button( "Insert Key" ) )
+	{
+		const i64 time  = GetCurrentKeyTime();
+		u64       added = 0;
+		EditSelectedCurve( "Insert Key", false, [time, &added]( AnimationCurve& edited ) {
+			const u64 count = edited.keys.size();
+			added           = edited.InsertKey( time );
+			return edited.keys.size() != count;
+		} );
+		m_SelectedKey = static_cast<int>( added );
+	}
+	ShowTooltip( "Adds a key to the selected curve at the current frame, where the curve already is, so its shape stays" );
+	ImGui::SameLine();
+	ImGui::BeginDisabled( m_SelectedKey < 0 );
+	if( ImGui::Button( "Delete" ) )
+	{
+		const u64 index = static_cast<u64>( m_SelectedKey );
+		EditSelectedCurve( "Delete Key", false, [index]( AnimationCurve& edited ) {
+			edited.keys.erase( edited.keys.begin() + static_cast<i64>( index ) );
+			return true;
+		} );
+		m_SelectedKey = -1;
+	}
+	ImGui::EndDisabled();
+	ShowTooltip( "Removes the selected key" );
+
+	if( m_SelectedKey < 0 )
+	{
+		ImGui::TextDisabled( "Click a key in the graph" );
+		return;
+	}
+
+	// Note: Fields change the key as one undo step once let go
+	const u64           index = static_cast<u64>( m_SelectedKey );
+	const AnimationKey& key   = curve->keys[index];
+	int                 frame = static_cast<int>( std::lround( static_cast<double>( key.time - clip.start ) / perFrame ) );
+	float               value = key.value;
+	Inspector::PropertyLabel( "Frame" );
+	if( ImGui::InputInt( "##Frame", &frame ) )
+	{
+		const i64 time = clip.start + std::llround( static_cast<double>( frame ) * perFrame );
+		EditSelectedCurve( "Move Key", true, [index, time]( AnimationCurve& edited ) { return edited.MoveKey( index, time, edited.keys[index].value ); } );
+	}
+	ShowTooltip( "Moves the key to another frame, between the keys either side" );
+	Inspector::PropertyLabel( "Value" );
+	if( ImGui::DragFloat( "##Value", &value, 0.01f ) )
+	{
+		EditSelectedCurve( "Set Key Value", true, [index, value]( AnimationCurve& edited ) { return edited.MoveKey( index, edited.keys[index].time, value ); } );
+	}
+
+	// Note: How the curve leaves the key
+	static const char* kInterpolations[3] = { "Constant", "Linear", "Cubic" };
+	static const i32   kFlags[3]          = { AnimationKey::kConstant, AnimationKey::kLinear, AnimationKey::kCubic };
+	const i32          interpolation      = curve->GetInterpolation( index );
+	const int          current            = interpolation == AnimationKey::kConstant ? 0 : ( interpolation == AnimationKey::kLinear ? 1 : 2 );
+	Inspector::PropertyLabel( "Leaves" );
+	if( ImGui::BeginCombo( "##Leaves", kInterpolations[current] ) )
+	{
+		for( int i = 0; i < 3; ++i )
+		{
+			if( ImGui::Selectable( kInterpolations[i], i == current ) && i != current )
+			{
+				const i32 flags = kFlags[i];
+				EditSelectedCurve( "Set Interpolation", false, [index, flags]( AnimationCurve& edited ) {
+					edited.SetInterpolation( index, flags );
+					return true;
+				} );
+			}
+		}
+		ImGui::EndCombo();
+	}
+	ShowTooltip( "How the curve goes on to the next key: holding the value, in a straight line, or a smooth curve following the slopes" );
+
+	// Note: The slopes the curve arrives and leaves with, in value per second, together unless broken
+	const bool bUser   = ( key.flags & AnimationKey::kTangentUser ) != 0;
+	const bool bBroken = ( key.flags & AnimationKey::kTangentBreak ) != 0;
+	ImGui::TextDisabled( bUser ? "Its own slopes" : "Slopes worked out from the keys around" );
+	float arriving = static_cast<float>( curve->GetArrivingSlope( index ) );
+	float leaving  = static_cast<float>( curve->GetLeavingSlope( index ) );
+	Inspector::PropertyLabel( "In" );
+	bool  bSlopes  = ImGui::DragFloat( "##In", &arriving, 0.05f );
+	ShowTooltip( "The slope the curve arrives with, in value per second" );
+	if( bSlopes && !bBroken )
+	{
+		leaving = arriving;
+	}
+	Inspector::PropertyLabel( "Out" );
+	if( ImGui::DragFloat( "##Out", &leaving, 0.05f ) )
+	{
+		bSlopes  = true;
+		arriving = bBroken ? arriving : leaving;
+	}
+	ShowTooltip( "The slope the curve leaves with, in value per second" );
+	if( bSlopes )
+	{
+		EditSelectedCurve( "Set Slopes", true, [index, arriving, leaving]( AnimationCurve& edited ) {
+			edited.SetSlopes( index, arriving, leaving );
+			return true;
+		} );
+	}
+
+	bool bBreak = bBroken;
+	Inspector::PropertyLabel( "Broken" );
+	if( ImGui::Checkbox( "##Broken", &bBreak ) )
+	{
+		EditSelectedCurve( bBreak ? "Break Slopes" : "Join Slopes", false, [index, bBreak]( AnimationCurve& edited ) {
+			edited.keys[index].flags = bBreak ? edited.keys[index].flags | AnimationKey::kTangentBreak : edited.keys[index].flags & ~AnimationKey::kTangentBreak;
+			return true;
+		} );
+	}
+	ShowTooltip( "Lets the slopes in and out differ, so the curve can turn a corner at the key" );
+	ImGui::SameLine();
+	ImGui::BeginDisabled( !bUser );
+	if( ImGui::Button( "Auto" ) )
+	{
+		EditSelectedCurve( "Auto Slopes", false, [index]( AnimationCurve& edited ) {
+			edited.SetAutoSlopes( index );
+			return true;
+		} );
+	}
+	ImGui::EndDisabled();
+	ShowTooltip( "Goes back to slopes worked out from the keys around" );
+}
+
+void ModelEditor::DrawCurveGraph( const AnimationClip& clip, u32 node )
+{
+	const ModelAsset& asset    = m_Model.GetAsset();
+	const double      perFrame = GetTicksPerFrame();
+	const int         endFrame = Max( 1, static_cast<int>( std::lround( static_cast<double>( clip.stop - clip.start ) / perFrame ) ) );
+
+	// Note: The curves shown, the selected one last so it is drawn on top
+	std::vector<std::pair<CurveRef, const AnimationCurve*>> shown;
+	for( int layer = 0; layer < static_cast<int>( clip.layers.size() ); ++layer )
+	{
+		for( int channel = 0; channel < static_cast<int>( clip.layers[layer].channels.size() ); ++channel )
+		{
+			const AnimationChannel& animated = clip.layers[layer].channels[channel];
+			const int               property = GetCurvePropertyIndex( animated.property );
+			for( int axis = 0; property >= 0 && animated.node == node && axis < 3; ++axis )
+			{
+				const CurveRef ref{ layer, channel, axis };
+				if( animated.curves[axis].has_value() && m_ShowCurves[property][axis] && !( ref == m_SelectedCurve ) )
+				{
+					shown.push_back( { ref, &*animated.curves[axis] } );
+				}
+			}
+		}
+	}
+	if( const AnimationCurve* selected = FindCurve( clip, m_SelectedCurve ) )
+	{
+		shown.push_back( { m_SelectedCurve, selected } );
+	}
+
+	auto tickOf = [&]( double frame ) { return clip.start + std::llround( frame * perFrame ); };
+
+	// Note: The values the curves reach, and a tenth more either way, kept still while something is dragged
+	if( m_CurveDrag == CurveDrag::None )
+	{
+		float low  = FLT_MAX;
+		float high = -FLT_MAX;
+		for( const auto& [ref, curve] : shown )
+		{
+			for( int frame = 0; frame <= endFrame; ++frame )
+			{
+				const float value = curve->Sample( tickOf( frame ) );
+				low               = Min( low, value );
+				high              = Max( high, value );
+			}
+			for( const AnimationKey& key : curve->keys )
+			{
+				low  = Min( low, key.value );
+				high = Max( high, key.value );
+			}
+		}
+		if( low > high )
+		{
+			low  = 0.0f;
+			high = 1.0f;
+		}
+		const float margin = Max( ( high - low ) * 0.1f, 0.5f );
+		m_CurveRangeMin    = low - margin;
+		m_CurveRangeMax    = high + margin;
+	}
+
+	// Note: Values down the left, frames along the top
+	const ImVec2 origin = ImGui::GetCursorScreenPos();
+	const ImVec2 size( Max( ImGui::GetContentRegionAvail().x, 100.0f ), Max( ImGui::GetContentRegionAvail().y, 60.0f ) );
+	ImGui::InvisibleButton( "##Graph", size );
+	const float left       = origin.x + ImGui::GetFontSize() * 4.0f;
+	const float right      = origin.x + size.x - 10.0f;
+	const float top        = origin.y + ImGui::GetFontSize() + 6.0f;
+	const float bottom     = origin.y + size.y - 6.0f;
+	const float range      = m_CurveRangeMax - m_CurveRangeMin;
+	auto        xOf        = [&]( double frame ) { return left + static_cast<float>( frame / endFrame ) * ( right - left ); };
+	auto        yOf        = [&]( float value ) { return bottom - ( value - m_CurveRangeMin ) / range * ( bottom - top ); };
+	auto        frameAt    = [&]( float x ) { return static_cast<double>( x - left ) / ( right - left ) * endFrame; };
+	auto        valueAt    = [&]( float y ) { return m_CurveRangeMin + ( bottom - y ) / ( bottom - top ) * range; };
+	auto        frameOfKey = [&]( const AnimationKey& key ) { return static_cast<double>( key.time - clip.start ) / perFrame; };
+
+	// Note: How far a slope handle reaches, and where it is for a slope in value per second
+	const float pixelsPerSecond = ( right - left ) / static_cast<float>( endFrame / asset.frameRate );
+	const float pixelsPerValue  = ( bottom - top ) / range;
+	auto        handleOf        = [&]( const ImVec2& at, double slope, float side ) {
+        const ImVec2 along( pixelsPerSecond, -static_cast<float>( slope ) * pixelsPerValue );
+        const float  length = sqrtf( along.x * along.x + along.y * along.y );
+        return ImVec2( at.x + side * along.x / length * 40.0f, at.y + side * along.y / length * 40.0f );
+	};
+
+	const AnimationCurve* selected = FindCurve( clip, m_SelectedCurve );
+	const bool            bKey     = selected != nullptr && m_SelectedKey >= 0;
+	const AnimationKey*   key      = bKey ? &selected->keys[m_SelectedKey] : nullptr;
+	const ImVec2          keyAt    = bKey ? ImVec2( xOf( frameOfKey( *key ) ), yOf( key->value ) ) : ImVec2();
+	const bool            bArriving = bKey && m_SelectedKey > 0 && selected->GetInterpolation( m_SelectedKey - 1 ) == AnimationKey::kCubic;
+	const bool            bLeaving  = bKey && m_SelectedKey + 1 < static_cast<int>( selected->keys.size() ) && selected->GetInterpolation( m_SelectedKey ) == AnimationKey::kCubic;
+	const ImVec2          arrivingAt = bArriving ? handleOf( keyAt, selected->GetArrivingSlope( m_SelectedKey ), -1.0f ) : ImVec2();
+	const ImVec2          leavingAt  = bLeaving ? handleOf( keyAt, selected->GetLeavingSlope( m_SelectedKey ), 1.0f ) : ImVec2();
+
+	// Note: A press on a handle sets its slope, on a key selects and moves it, anywhere else picks the frame. The frame
+	// numbers along the top always pick the frame
+	const ImVec2 mouse = ImGui::GetIO().MousePos;
+	auto         near  = []( const ImVec2& a, const ImVec2& b, float distance ) { return fabsf( a.x - b.x ) <= distance && fabsf( a.y - b.y ) <= distance; };
+	if( ImGui::IsItemActivated() )
+	{
+		m_CurveDrag = CurveDrag::Time;
+		if( mouse.y < top )
+		{
+			m_CurveDrag = CurveDrag::Time;
+		}
+		else if( bArriving && near( mouse, arrivingAt, 7.0f ) )
+		{
+			m_CurveDrag = CurveDrag::ArrivingHandle;
+		}
+		else if( bLeaving && near( mouse, leavingAt, 7.0f ) )
+		{
+			m_CurveDrag = CurveDrag::LeavingHandle;
+		}
+		else
+		{
+			for( const auto& [ref, curve] : shown )
+			{
+				for( u64 i = 0; i < curve->keys.size(); ++i )
+				{
+					if( near( mouse, ImVec2( xOf( frameOfKey( curve->keys[i] ) ), yOf( curve->keys[i].value ) ), 6.0f ) )
+					{
+						m_SelectedCurve = ref;
+						m_SelectedKey   = static_cast<int>( i );
+						m_CurveDrag     = CurveDrag::Key;
+					}
+				}
+			}
+		}
+	}
+
+	if( ImGui::IsItemActive() )
+	{
+		m_bAnimationPlays = false;
+		const int frame   = std::clamp( static_cast<int>( std::lround( frameAt( mouse.x ) ) ), 0, endFrame );
+		if( m_CurveDrag == CurveDrag::Time )
+		{
+			m_AnimationTime = static_cast<double>( frame ) / asset.frameRate;
+		}
+		else if( m_CurveDrag == CurveDrag::Key && m_SelectedKey >= 0 )
+		{
+			const u64   index = static_cast<u64>( m_SelectedKey );
+			const i64   time  = tickOf( frame );
+			const float value = valueAt( mouse.y );
+			EditSelectedCurve( "Move Key", true, [index, time, value]( AnimationCurve& edited ) { return edited.MoveKey( index, time, value ); } );
+			m_AnimationTime = static_cast<double>( frame ) / asset.frameRate;
+		}
+		else if( ( m_CurveDrag == CurveDrag::ArrivingHandle || m_CurveDrag == CurveDrag::LeavingHandle ) && bKey )
+		{
+			// Note: The handle stays on its own side of the key
+			const bool  bArrivingSide = m_CurveDrag == CurveDrag::ArrivingHandle;
+			const float across        = bArrivingSide ? Min( mouse.x - keyAt.x, -1.0f ) : Max( mouse.x - keyAt.x, 1.0f );
+			const float slope         = ( keyAt.y - mouse.y ) / pixelsPerValue / ( across / pixelsPerSecond );
+			const bool  bBroken       = ( key->flags & AnimationKey::kTangentBreak ) != 0;
+			const float arriving      = bArrivingSide || !bBroken ? slope : static_cast<float>( selected->GetArrivingSlope( m_SelectedKey ) );
+			const float leaving       = !bArrivingSide || !bBroken ? slope : static_cast<float>( selected->GetLeavingSlope( m_SelectedKey ) );
+			const u64   index         = static_cast<u64>( m_SelectedKey );
+			EditSelectedCurve( "Set Slopes", true, [index, arriving, leaving]( AnimationCurve& edited ) {
+				edited.SetSlopes( index, arriving, leaving );
+				return true;
+			} );
+		}
+	}
+	if( ImGui::IsItemDeactivated() )
+	{
+		m_CurveDrag = CurveDrag::None;
+	}
+
+	ImDrawList* drawList = ImGui::GetWindowDrawList();
+	drawList->AddRectFilled( origin, ImVec2( origin.x + size.x, origin.y + size.y ), ImGui::GetColorU32( ImGuiCol_FrameBg ) );
+	drawList->PushClipRect( origin, ImVec2( origin.x + size.x, origin.y + size.y ), true );
+
+	// Note: A numbered line every few frames, and five across for values
+	int step = 1;
+	for( const int candidate : { 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000 } )
+	{
+		step = candidate;
+		if( ( right - left ) / static_cast<float>( endFrame ) * static_cast<float>( candidate ) >= 40.0f )
+			break;
+	}
+	for( int frame = 0; frame <= endFrame; frame += step )
+	{
+		drawList->AddLine( ImVec2( xOf( frame ), top ), ImVec2( xOf( frame ), bottom ), ImGui::GetColorU32( ImGuiCol_Border ) );
+		drawList->AddText( ImVec2( xOf( frame ) + 2.0f, origin.y + 2.0f ), ImGui::GetColorU32( ImGuiCol_TextDisabled ), std::to_string( frame ).c_str() );
+	}
+	for( int line = 0; line <= 4; ++line )
+	{
+		const float value = m_CurveRangeMin + range * static_cast<float>( line ) / 4.0f;
+		char        label[32] = {};
+		std::snprintf( label, sizeof( label ), "%.3g", value );
+		drawList->AddLine( ImVec2( left, yOf( value ) ), ImVec2( right, yOf( value ) ), ImGui::GetColorU32( ImGuiCol_Border ) );
+		drawList->AddText( ImVec2( origin.x + 4.0f, yOf( value ) - ImGui::GetFontSize() * 0.5f ), ImGui::GetColorU32( ImGuiCol_TextDisabled ), label );
+	}
+
+	// Note: Each curve sampled every few pixels, its keys as squares, the selected key filled
+	for( const auto& [ref, curve] : shown )
+	{
+		const bool         bSelected = ref == m_SelectedCurve;
+		std::vector<ImVec2> points;
+		for( float x = left; x <= right; x += 3.0f )
+		{
+			points.push_back( ImVec2( x, yOf( curve->Sample( tickOf( frameAt( x ) ) ) ) ) );
+		}
+		drawList->AddPolyline( points.data(), static_cast<int>( points.size() ), GetAxisColour( ref.axis, bSelected ), ImDrawFlags_None, bSelected ? 2.0f : 1.0f );
+		for( u64 i = 0; i < curve->keys.size(); ++i )
+		{
+			const ImVec2 at( xOf( frameOfKey( curve->keys[i] ) ), yOf( curve->keys[i].value ) );
+			const bool   bThisKey = bSelected && static_cast<int>( i ) == m_SelectedKey;
+			drawList->AddRectFilled( ImVec2( at.x - 3.0f, at.y - 3.0f ), ImVec2( at.x + 3.0f, at.y + 3.0f ), bThisKey ? ImGui::GetColorU32( kColorAccentBright ) : GetAxisColour( ref.axis, bSelected ) );
+		}
+	}
+
+	// Note: The selected key's slope handles, lines out to a dot
+	for( const auto& [bShow, at] : { std::pair<bool, ImVec2>{ bArriving, arrivingAt }, std::pair<bool, ImVec2>{ bLeaving, leavingAt } } )
+	{
+		if( !bShow )
+			continue;
+		drawList->AddLine( keyAt, at, ImGui::GetColorU32( kColorAccentBright ) );
+		drawList->AddCircleFilled( at, 4.0f, ImGui::GetColorU32( kColorAccentBright ) );
+	}
+
+	DrawTimeHandle( origin.y, bottom, xOf( m_AnimationTime * asset.frameRate ) );
+	drawList->PopClipRect();
+}
+
+void ModelEditor::UpdateAnimation()
+{
+	// Note: An edit can drop the clip shown
+	if( m_AnimationClip >= static_cast<int>( m_Model.GetAsset().clips.size() ) )
+	{
+		m_AnimationClip   = -1;
+		m_bAnimationPlays = false;
+	}
+
+	const ModelSkeleton& skeleton = m_Model.GetDrawData().skeleton;
+	const AnimationClip* clip     = GetShownClip();
+	if( clip == nullptr || skeleton.IsEmpty() || static_cast<u64>( m_AnimationClip ) >= skeleton.clips.size() )
+	{
+		m_PoseMatrices.clear();
+		m_PosePalette.clear();
+	}
+	else
+	{
+		const double length = clip->GetLength();
+		if( m_bAnimationPlays )
+		{
+			m_AnimationTime += static_cast<double>( App::GetFrameTime() );
+			if( m_AnimationTime > length )
+			{
+				if( m_bLoopAnimation && length > 0.0 )
+				{
+					m_AnimationTime = std::fmod( m_AnimationTime, length );
+				}
+				else
+				{
+					m_AnimationTime   = length;
+					m_bAnimationPlays = false;
+				}
+			}
+		}
+		m_AnimationTime = std::clamp( m_AnimationTime, 0.0, length );
+
+		// Note: The draw data's clips are the asset's, copied when it was built
+		skeleton.EvaluateNodes( &skeleton.clips[m_AnimationClip], m_AnimationTime, m_PoseMatrices );
+		skeleton.BuildPalette( m_PoseMatrices, m_PosePalette );
+	}
+
+	if( Entity* modelEntity = FindPreviewEntity( m_ModelId ) )
+	{
+		if( PreviewModelComponent* preview = modelEntity->GetComponent<PreviewModelComponent>() )
+		{
+			preview->SetPose( m_PosePalette );
+		}
+	}
+}
+
+const AnimationClip* ModelEditor::GetShownClip() const
+{
+	const ModelAsset& asset = m_Model.GetAsset();
+	return m_AnimationClip >= 0 && m_AnimationClip < static_cast<int>( asset.clips.size() ) ? &asset.clips[m_AnimationClip] : nullptr;
+}
+
+Matrix44 ModelEditor::GetPosedModelMatrix( u32 nodeIndex ) const
+{
+	if( nodeIndex < m_PoseMatrices.size() )
+		return m_PoseMatrices[nodeIndex];
+
+	// Note: At rest a skinned model is drawn as it was bound, so its bones are shown where they were bound too
+	const ModelAsset& asset = m_Model.GetAsset();
+	if( nodeIndex < asset.nodes.size() && asset.nodes[nodeIndex].bindPose.has_value() )
+		return asset.fileToModel * *asset.nodes[nodeIndex].bindPose;
+
+	return asset.GetModelMatrix( nodeIndex );
 }
 
 void ModelEditor::DrawStatistics()

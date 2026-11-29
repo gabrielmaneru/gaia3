@@ -78,6 +78,47 @@ bool RenameNode( ModelAsset& asset, u64 nodeIndex, std::string_view name );
 // Note: Removes the node and its geometry. Its children move up to its parent, staying where they are in the model
 bool DeleteNode( ModelAsset& asset, u64 nodeIndex );
 
+// Note: Puts a node at modelMatrix, its place in the model, fileToModel included, its children moving along. A bone
+// the file bound a skin to is moved like in Blender's armature edit mode: its bind pose and its skins' bind matrices
+// move with it and its children, so the mesh stays where it is and is tied to the bones where they now are. Its own
+// transform follows when it matched the bind pose, and is otherwise left as the animation's rest. Any other node just
+// takes its new transform inside its parent
+bool SetNodeModelMatrix( ModelAsset& asset, u64 nodeIndex, const Matrix44& modelMatrix );
+
+// Note: Adds a bone at modelMatrix, its place in the model, under parent, or as a root for kNoIndex, and returns its
+// index. It is named Bone, then Bone.001 and on, like Blender. Its transform places it inside its parent as the parent
+// is shown: where it was bound when it has a bind pose. In a model with a bind pose the bone gets one too, where it is
+// added, so skins can be tied to it
+u32 AddBone( ModelAsset& asset, u32 parent, const Matrix44& modelMatrix );
+
+// Note: Sets how much boneNode moves each of the positions of nodeIndex's geometry, from 0 to 1. Each position's other
+// bones are scaled to make up the rest, so they still add up to 1, like Blender's auto normalize; weight 0 takes the
+// bone off. A bone the geometry's skin doesn't have yet is added to it, tied where the bone and mesh are bound, or
+// are now without a bind pose, and a geometry without a skin gets one. False when nothing changed
+bool SetBoneWeight( ModelAsset& asset, u32 nodeIndex, const std::vector<u32>& positions, u32 boneNode, float weight );
+
+// Note: Scales each position's weights to add up to 1, dropping the ones at 0. False when nothing changed
+bool NormalizeWeights( ModelAsset& asset, u32 nodeIndex, const std::vector<u32>& positions );
+
+// Note: Auto key, like 3ds Max's: keys a node's place inside its parent, local, at time in ticks, in the clip's first
+// layer. Only the translation, rotation or scaling that changed get keys, on all three of their curves. A curve made
+// for it first gets a key at the clip's start holding the value it had, so the rest of the clip keeps it. Rotations
+// take the turn nearest the one they had, so a key doesn't spin the long way round. A key already at that time is
+// changed, new ones take their neighbour's interpolation. bKeyAll keys all three even when they didn't change, like
+// Set Key. False when nothing changed
+bool KeyNodeTransform( ModelAsset& asset, u64 clipIndex, u32 nodeIndex, i64 time, const ::Transform& local, bool bKeyAll = false );
+
+// Note: The times of the clip's keys, of one node's channels, or every node's for kNoIndex, each once and in order
+std::vector<i64> GetKeyTimes( const AnimationClip& clip, u32 nodeIndex );
+
+// Note: Removes the keys at time, of one node or every node for kNoIndex. A curve left without keys holds its default.
+// False when there were none
+bool DeleteKeys( ModelAsset& asset, u64 clipIndex, u32 nodeIndex, i64 time );
+
+// Note: Moves the keys at from to to, of one node or every node for kNoIndex, replacing keys already there. False when
+// there were none to move
+bool MoveKeys( ModelAsset& asset, u64 clipIndex, u32 nodeIndex, i64 from, i64 to );
+
 // Note: Moves one sub-mesh into a new node of its own, with the same parent and transform, placed right after its old
 // node and named after both. A geometry with a single sub-mesh is already on its own
 bool SplitSubMesh( ModelAsset& asset, u64 nodeIndex, u64 subMeshIndex );

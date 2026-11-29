@@ -17,6 +17,7 @@ add_library(gaia3 STATIC
     src/gfx/framebuffer.cpp
     src/gfx/material.cpp
     src/gfx/model.cpp
+    src/gfx/model/animation.cpp
     src/gfx/model/modelData.cpp
     src/gfx/model/fbxDocument.cpp
     src/gfx/model/fbxFile.cpp

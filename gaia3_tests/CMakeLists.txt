@@ -11,6 +11,7 @@ add_executable(gaia3_tests
     src/editor/editorGizmo_tests.cpp
     src/gfx/color_tests.cpp
     src/gfx/material_tests.cpp
+    src/gfx/model/animation_tests.cpp
     src/gfx/model/fbxDocument_tests.cpp
     src/gfx/model/fbxFile_tests.cpp
     src/gfx/model/modelData_tests.cpp

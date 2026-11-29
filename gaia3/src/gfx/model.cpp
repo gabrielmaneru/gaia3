@@ -10,6 +10,7 @@
 #include <glad/glad.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <filesystem>
 #include <unordered_map>
@@ -24,6 +25,12 @@ constexpr u32 kPositionAttribute = 0;
 constexpr u32 kNormalAttribute   = 1;
 constexpr u32 kUVAttribute       = 2;
 constexpr u32 kTangentAttribute  = 3;
+constexpr u32 kBoneIndexAttribute  = 4;
+constexpr u32 kBoneWeightAttribute = 5;
+
+// Note: Must match the pose buffer binding in the shaders, which read each matrix as a mat4
+constexpr u32 kPoseBinding = 0;
+static_assert( sizeof( Matrix44 ) == 16 * sizeof( float ), "The pose buffer holds plain 4x4 float matrices" );
 
 template <typename T>
 u32 CreateAttributeBuffer( u32 attribute, const std::vector<T>& data )
@@ -36,6 +43,20 @@ u32 CreateAttributeBuffer( u32 attribute, const std::vector<T>& data )
 	glBufferData( GL_ARRAY_BUFFER, data.size() * sizeof( T ), data.data(), GL_STATIC_DRAW );
 
 	glVertexAttribPointer( attribute, sizeof( T ) / sizeof( float ), GL_FLOAT, GL_FALSE, sizeof( T ), nullptr );
+	glEnableVertexAttribArray( attribute );
+
+	return buffer;
+}
+
+// Note: Four whole numbers per vertex, read as a uvec4 by the shaders
+u32 CreateIndexAttributeBuffer( u32 attribute, const std::vector<std::array<u32, 4>>& data )
+{
+	u32 buffer = 0;
+	glGenBuffers( 1, &buffer );
+	glBindBuffer( GL_ARRAY_BUFFER, buffer );
+	glBufferData( GL_ARRAY_BUFFER, data.size() * sizeof( std::array<u32, 4> ), data.data(), GL_STATIC_DRAW );
+
+	glVertexAttribIPointer( attribute, 4, GL_UNSIGNED_INT, sizeof( std::array<u32, 4> ), nullptr );
 	glEnableVertexAttribArray( attribute );
 
 	return buffer;
@@ -133,6 +154,15 @@ bool Model::Build( ModelData data )
 		m_UVBuffer       = CreateAttributeBuffer( kUVAttribute, data.uvs );
 		m_TangentBuffer  = CreateAttributeBuffer( kTangentAttribute, data.tangents );
 
+		// Note: Without bones for every vertex the model is drawn as built
+		if( !data.skeleton.IsEmpty() && data.boneIndices.size() == data.positions.size() && data.boneWeights.size() == data.positions.size() )
+		{
+			m_BoneIndexBuffer  = CreateIndexAttributeBuffer( kBoneIndexAttribute, data.boneIndices );
+			m_BoneWeightBuffer = CreateAttributeBuffer( kBoneWeightAttribute, data.boneWeights );
+			glGenBuffers( 1, &m_PoseBuffer );
+			m_Skeleton = std::move( data.skeleton );
+		}
+
 		glGenBuffers( 1, &m_IndexBuffer );
 		glBindBuffer( GL_ELEMENT_ARRAY_BUFFER, m_IndexBuffer );
 		glBufferData( GL_ELEMENT_ARRAY_BUFFER, data.indices.size() * sizeof( u32 ), data.indices.data(), GL_STATIC_DRAW );
@@ -204,8 +234,8 @@ bool Model::Build( ModelData data )
 
 bool Model::UnloadInternal()
 {
-	const u32 buffers[] = { m_PositionBuffer, m_NormalBuffer, m_UVBuffer, m_TangentBuffer, m_IndexBuffer };
-	glDeleteBuffers( 5, buffers );
+	const u32 buffers[] = { m_PositionBuffer, m_NormalBuffer, m_UVBuffer, m_TangentBuffer, m_IndexBuffer, m_BoneIndexBuffer, m_BoneWeightBuffer, m_PoseBuffer };
+	glDeleteBuffers( 8, buffers );
 	glDeleteVertexArrays( 1, &m_VertexArray );
 
 	m_VertexArray    = 0;
@@ -214,6 +244,11 @@ bool Model::UnloadInternal()
 	m_UVBuffer       = 0;
 	m_TangentBuffer  = 0;
 	m_IndexBuffer    = 0;
+
+	m_BoneIndexBuffer  = 0;
+	m_BoneWeightBuffer = 0;
+	m_PoseBuffer       = 0;
+	m_Skeleton         = ModelSkeleton();
 
 	m_SubMeshes.clear();
 	m_Libraries.clear();
@@ -254,9 +289,23 @@ std::vector<const MaterialEntry*> Model::FindMaterials( const Material& library 
 	return materials;
 }
 
-void Model::Draw( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials ) const
+bool Model::BindPose( const std::vector<Matrix44>* pose ) const
+{
+	if( pose == nullptr || m_PoseBuffer == 0 || pose->empty() || pose->size() != m_Skeleton.palette.size() )
+		return false;
+
+	// Note: A new buffer each draw, the pose changes every frame and the model can be drawn in several poses
+	glBindBuffer( GL_SHADER_STORAGE_BUFFER, m_PoseBuffer );
+	glBufferData( GL_SHADER_STORAGE_BUFFER, pose->size() * sizeof( Matrix44 ), pose->data(), GL_STREAM_DRAW );
+	glBindBufferBase( GL_SHADER_STORAGE_BUFFER, kPoseBinding, m_PoseBuffer );
+	glBindBuffer( GL_SHADER_STORAGE_BUFFER, 0 );
+	return true;
+}
+
+void Model::Draw( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const std::vector<Matrix44>* pose ) const
 {
 	const bool bOverride = overrideMaterials.size() == m_SubMeshes.size();
+	const bool bPosed    = BindPose( pose );
 
 	glBindVertexArray( m_VertexArray );
 
@@ -268,6 +317,10 @@ void Model::Draw( const DrawContext& context, const std::vector<const MaterialEn
 			continue;
 
 		material->Bind( context );
+		if( material->shader != nullptr )
+		{
+			material->shader->SetInt( "u_Posed", bPosed ? 1 : 0 );
+		}
 
 		const u64 byteOffset = static_cast<u64>( subMesh.indexOffset ) * sizeof( u32 );
 		glDrawElements( GL_TRIANGLES, subMesh.indexCount, GL_UNSIGNED_INT, reinterpret_cast<const void*>( byteOffset ) );
@@ -276,19 +329,20 @@ void Model::Draw( const DrawContext& context, const std::vector<const MaterialEn
 	glBindVertexArray( 0 );
 }
 
-void Model::DrawShadow( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shadowShader ) const
+void Model::DrawShadow( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shadowShader, const std::vector<Matrix44>* pose ) const
 {
-	DrawSurface( context, overrideMaterials, shadowShader, context.shadowMatrix, false );
+	DrawSurface( context, overrideMaterials, shadowShader, context.shadowMatrix, false, pose );
 }
 
-void Model::DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader ) const
+void Model::DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader, const std::vector<Matrix44>* pose ) const
 {
-	DrawSurface( context, overrideMaterials, pickShader, context.projection * context.view, true );
+	DrawSurface( context, overrideMaterials, pickShader, context.projection * context.view, true, pose );
 }
 
-void Model::DrawSurface( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shader, const Matrix44& viewProjection, bool bFirstTriangle ) const
+void Model::DrawSurface( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shader, const Matrix44& viewProjection, bool bFirstTriangle, const std::vector<Matrix44>* pose ) const
 {
 	const bool bOverride = overrideMaterials.size() == m_SubMeshes.size();
+	const bool bPosed    = BindPose( pose );
 
 	glBindVertexArray( m_VertexArray );
 
@@ -300,6 +354,7 @@ void Model::DrawSurface( const DrawContext& context, const std::vector<const Mat
 			continue;
 
 		material->BindSurface( context, viewProjection, shader );
+		shader.SetInt( "u_Posed", bPosed ? 1 : 0 );
 		if( bFirstTriangle )
 		{
 			shader.SetUInt( "u_FirstTriangle", subMesh.indexOffset / 3 );

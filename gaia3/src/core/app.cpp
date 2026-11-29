@@ -3,12 +3,16 @@
 #include <core/log.h>
 #include <editor/levelEditor.h>
 
+#include <algorithm>
+#include <chrono>
+
 Window         App::m_Window;
 Input          App::m_Input;
 Renderer       App::m_Renderer;
 Session        App::m_Session;
 unique<EditorShell> App::m_Editor;
 u64            App::m_MaxFrames = 0;
+float          App::m_FrameTime = 0.0f;
 
 bool App::Init( const AppConfig& config )
 {
@@ -50,9 +54,16 @@ bool App::Init( const AppConfig& config )
 
 void App::Run()
 {
-	u64 frameCount = 0;
+	using Clock = std::chrono::steady_clock;
+
+	u64               frameCount = 0;
+	Clock::time_point lastFrame  = Clock::now();
 	do
 	{
+		const Clock::time_point now = Clock::now();
+		m_FrameTime                 = std::min( std::chrono::duration<float>( now - lastFrame ).count(), kMaxFrameTime );
+		lastFrame                   = now;
+
 		if( !m_Window.IsMinimized() )
 		{
 			if( m_Editor != nullptr )

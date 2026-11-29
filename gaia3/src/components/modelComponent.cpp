@@ -7,9 +7,14 @@
 #include <gfx/model.h>
 #include <scene/entity.h>
 
+#include <cmath>
+
 RTTI_DEFINE_COMP( ModelComponent,
                   RTTI_PROPERTY( m_Model ),
-                  RTTI_PROPERTY( m_MaterialOverride ) )
+                  RTTI_PROPERTY( m_MaterialOverride ),
+                  RTTI_PROPERTY( m_Animation ),
+                  RTTI_PROPERTY( m_bLoopAnimation ),
+                  RTTI_PROPERTY( m_AnimationSpeed ) )
 
 void ModelComponent::OnAddComponent()
 {
@@ -25,11 +30,50 @@ void ModelComponent::OnRemoveComponent()
 	m_Model.Release();
 	m_MaterialOverride.Release();
 	m_SubMeshOverrides.clear();
+	m_Pose.clear();
 }
 
 void ModelComponent::OnPropertyChanged( std::string_view propertyName )
 {
+	if( propertyName == "m_Animation" )
+	{
+		m_AnimationTime = 0.0;
+	}
+
 	ResolveResources();
+}
+
+void ModelComponent::Update()
+{
+	const shared<Model>& model = m_Model.Get();
+	if( model == nullptr || model->GetSkeleton().IsEmpty() )
+	{
+		m_Pose.clear();
+		return;
+	}
+
+	const ModelSkeleton& skeleton = model->GetSkeleton();
+	const AnimationClip* clip     = m_Animation.empty() ? nullptr : skeleton.FindClip( m_Animation );
+	if( clip != nullptr )
+	{
+		const double length = clip->GetLength();
+		m_AnimationTime += static_cast<double>( App::GetFrameTime() ) * static_cast<double>( m_AnimationSpeed );
+		if( m_bLoopAnimation && length > 0.0 )
+		{
+			m_AnimationTime = std::fmod( m_AnimationTime, length );
+			if( m_AnimationTime < 0.0 )
+			{
+				m_AnimationTime += length;
+			}
+		}
+		else
+		{
+			m_AnimationTime = m_AnimationTime < 0.0 ? 0.0 : ( m_AnimationTime > length ? length : m_AnimationTime );
+		}
+	}
+
+	skeleton.EvaluateNodes( clip, m_AnimationTime, m_NodeMatrices );
+	skeleton.BuildPalette( m_NodeMatrices, m_Pose );
 }
 
 void ModelComponent::DrawInspector()
@@ -50,6 +94,30 @@ void ModelComponent::DrawInspector()
 	{
 		SetMaterialOverride( overrideName );
 	}
+
+	// Note: Only models with clips can play one
+	if( model == nullptr || model->GetSkeleton().clips.empty() )
+		return;
+
+	std::vector<std::string> clipNames;
+	for( const AnimationClip& clip : model->GetSkeleton().clips )
+	{
+		clipNames.push_back( clip.name );
+	}
+
+	std::string animation = m_Animation;
+	if( Inspector::EditChoice( "Animation", animation, clipNames ) )
+	{
+		SetAnimation( animation );
+	}
+	Inspector::EditBool( "Loop", m_bLoopAnimation );
+	Inspector::EditFloat( "Speed", m_AnimationSpeed, 0.01f );
+}
+
+void ModelComponent::SetAnimation( std::string_view clipName )
+{
+	m_Animation     = clipName;
+	m_AnimationTime = 0.0;
 }
 
 void ModelComponent::ResolveResources()
@@ -133,7 +201,7 @@ void ModelComponent::Draw( const DrawContext& context ) const
 {
 	if( m_Model.Get() != nullptr )
 	{
-		m_Model.Get()->Draw( context, m_SubMeshOverrides );
+		m_Model.Get()->Draw( context, m_SubMeshOverrides, &m_Pose );
 	}
 }
 
@@ -141,7 +209,7 @@ void ModelComponent::DrawShadow( const DrawContext& context, const Shader& shado
 {
 	if( m_Model.Get() != nullptr )
 	{
-		m_Model.Get()->DrawShadow( context, m_SubMeshOverrides, shadowShader );
+		m_Model.Get()->DrawShadow( context, m_SubMeshOverrides, shadowShader, &m_Pose );
 	}
 }
 
@@ -149,6 +217,6 @@ void ModelComponent::DrawPick( const DrawContext& context, const Shader& pickSha
 {
 	if( m_Model.Get() != nullptr )
 	{
-		m_Model.Get()->DrawPick( context, m_SubMeshOverrides, pickShader );
+		m_Model.Get()->DrawPick( context, m_SubMeshOverrides, pickShader, &m_Pose );
 	}
 }

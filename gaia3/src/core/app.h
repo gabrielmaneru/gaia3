@@ -44,11 +44,17 @@ public:
 	// Note: Null without an editor
 	static EditorShell* GetEditor() { return m_Editor.get(); }
 
+	// Note: Seconds since the frame before, for things that move over time like animation. At most kMaxFrameTime, so a
+	// long stall, like a breakpoint or loading a level, doesn't jump them ahead. Zero on the first frame
+	static constexpr float kMaxFrameTime = 0.1f;
+	static float           GetFrameTime() { return m_FrameTime; }
+
 private:
 	static Window              m_Window;
 	static Input               m_Input;
 	static Renderer            m_Renderer;
 	static Session             m_Session;
 	static unique<EditorShell> m_Editor;
-	static u64            m_MaxFrames;
+	static u64                 m_MaxFrames;
+	static float               m_FrameTime;
 };

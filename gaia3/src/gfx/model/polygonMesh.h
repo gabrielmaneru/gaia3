@@ -28,6 +28,15 @@ struct Polygon
 	std::string materialSlot;
 };
 
+// Note: How much a bone of the geometry's skin moves a position, the bone counted in its ModelSkin's bones
+struct VertexWeight
+{
+	u32   bone   = 0;
+	float weight = 0.0f;
+
+	bool operator==( const VertexWeight& rhs ) const = default;
+};
+
 // Note: Two positions joined by a polygon's side, the lower index first
 struct PolygonEdge
 {
@@ -57,6 +66,10 @@ struct PolygonMesh
 
 	std::vector<PolygonCorner> corners;
 	std::vector<Polygon>       polygons;
+
+	// Note: The bones each position follows, one list per position, empty for a geometry nothing skins. Edits that drop
+	// or merge positions keep them in step
+	std::vector<std::vector<VertexWeight>> weights;
 
 	// Note: Every side of every polygon, each once even when polygons share it, in the order they first appear
 	std::vector<PolygonEdge> GetEdges() const;

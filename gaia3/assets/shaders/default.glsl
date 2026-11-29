@@ -10,6 +10,29 @@ layout( location = 1 ) in vec3 aNormal;
 layout( location = 2 ) in vec2 aUV;
 layout( location = 3 ) in vec4 aTangent;
 
+// Note: Must match the attribute locations and the pose binding in gfx/model.cpp. An animated model's vertices each
+// follow up to four matrices of the pose, weighed, when u_Posed is on
+layout( location = 4 ) in uvec4 aBoneIndices;
+layout( location = 5 ) in vec4  aBoneWeights;
+
+layout( std430, binding = 0 ) readonly buffer Pose
+{
+	mat4 u_PoseMatrices[];
+};
+
+uniform bool u_Posed;
+
+mat4 GetPoseMatrix()
+{
+	if( !u_Posed )
+	{
+		return mat4( 1.0 );
+	}
+
+	return u_PoseMatrices[aBoneIndices.x] * aBoneWeights.x + u_PoseMatrices[aBoneIndices.y] * aBoneWeights.y +
+	       u_PoseMatrices[aBoneIndices.z] * aBoneWeights.z + u_PoseMatrices[aBoneIndices.w] * aBoneWeights.w;
+}
+
 uniform mat4 u_Model;
 uniform mat4 u_View;
 uniform mat4 u_Projection;
@@ -22,11 +45,12 @@ out vec2  vUV;
 
 void main()
 {
-	vec4 worldPosition = u_Model * vec4( aPosition, 1.0 );
+	mat4 model         = u_Model * GetPoseMatrix();
+	vec4 worldPosition = model * vec4( aPosition, 1.0 );
 
 	vWorldPosition = worldPosition.xyz;
-	vNormal        = mat3( u_Model ) * aNormal;
-	vTangent       = mat3( u_Model ) * aTangent.xyz;
+	vNormal        = mat3( model ) * aNormal;
+	vTangent       = mat3( model ) * aTangent.xyz;
 	vBitangentSign = aTangent.w;
 	vUV            = aUV;
 	gl_Position    = u_Projection * u_View * worldPosition;

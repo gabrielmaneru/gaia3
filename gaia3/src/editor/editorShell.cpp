@@ -4,6 +4,7 @@
 #include <core/app.h>
 #include <core/log.h>
 #include <editor/editorStyle.h>
+#include <editor/inspector.h>
 #include <gfx/framebuffer.h>
 #include <gfx/renderer.h>
 #include <math/mathHelpers.h>
@@ -182,7 +183,8 @@ bool EditorShell::DrawNamePrompt( const char* confirmLabel, char* name, u64 name
 		ImGui::SetKeyboardFocusHere();
 	}
 
-	const bool bConfirmed = ImGui::InputText( "Name", name, nameSize, ImGuiInputTextFlags_EnterReturnsTrue );
+	Inspector::PropertyLabel( "Name" );
+	const bool bConfirmed = ImGui::InputText( "##Name", name, nameSize, ImGuiInputTextFlags_EnterReturnsTrue );
 	const bool bHasName   = name[0] != '\0';
 
 	ImGui::BeginDisabled( !bHasName );
@@ -256,10 +258,12 @@ void EditorShell::DrawShadowSettings()
 
 	Renderer&      renderer = App::GetRenderer();
 	ShadowSettings settings = renderer.GetShadowSettings();
-	bool           bChanged = ImGui::Checkbox( "Sun shadows", &settings.bEnabled );
+	Inspector::PropertyLabel( "Sun shadows" );
+	bool           bChanged = ImGui::Checkbox( "##SunShadows", &settings.bEnabled );
 
 	// Note: Square maps, each step doubles the detail and quadruples the memory
-	if( ImGui::BeginCombo( "Map size", std::to_string( settings.mapSize ).c_str() ) )
+	Inspector::PropertyLabel( "Map size" );
+	if( ImGui::BeginCombo( "##Map size", std::to_string( settings.mapSize ).c_str() ) )
 	{
 		for( const u32 size : { 1024u, 2048u, 4096u } )
 		{
@@ -272,8 +276,10 @@ void EditorShell::DrawShadowSettings()
 		ImGui::EndCombo();
 	}
 
-	bChanged |= ImGui::DragFloat( "Depth bias", &settings.depthBias, 0.00001f, 0.0f, 0.01f, "%.5f", ImGuiSliderFlags_AlwaysClamp );
-	bChanged |= ImGui::DragFloat( "Normal bias", &settings.normalBias, 0.05f, 0.0f, 10.0f, "%.2f texels", ImGuiSliderFlags_AlwaysClamp );
+	Inspector::PropertyLabel( "Depth bias" );
+	bChanged |= ImGui::DragFloat( "##Depth bias", &settings.depthBias, 0.00001f, 0.0f, 0.01f, "%.5f", ImGuiSliderFlags_AlwaysClamp );
+	Inspector::PropertyLabel( "Normal bias" );
+	bChanged |= ImGui::DragFloat( "##Normal bias", &settings.normalBias, 0.05f, 0.0f, 10.0f, "%.2f texels", ImGuiSliderFlags_AlwaysClamp );
 
 	ImGui::PopItemWidth();
 
@@ -295,13 +301,15 @@ void EditorShell::DrawCameraSettings()
 	ImGui::PushItemWidth( 120.0f * m_DisplayScale );
 
 	float linearSpeed = FreeCameraComponent::GetLinearSpeed();
-	if( ImGui::DragFloat( "Linear speed", &linearSpeed, 0.001f, 0.001f, 10.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ) )
+	Inspector::PropertyLabel( "Linear speed" );
+	if( ImGui::DragFloat( "##Linear speed", &linearSpeed, 0.001f, 0.001f, 10.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp ) )
 	{
 		FreeCameraComponent::SetLinearSpeed( linearSpeed );
 	}
 
 	float angularSpeed = FreeCameraComponent::GetAngularSpeed();
-	if( ImGui::DragFloat( "Angular speed", &angularSpeed, 0.005f, 0.01f, 5.0f, "%.2f deg", ImGuiSliderFlags_AlwaysClamp ) )
+	Inspector::PropertyLabel( "Angular speed" );
+	if( ImGui::DragFloat( "##Angular speed", &angularSpeed, 0.005f, 0.01f, 5.0f, "%.2f deg", ImGuiSliderFlags_AlwaysClamp ) )
 	{
 		FreeCameraComponent::SetAngularSpeed( angularSpeed );
 	}

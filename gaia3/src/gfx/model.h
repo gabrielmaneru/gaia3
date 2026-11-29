@@ -34,20 +34,27 @@ public:
 	// libraries. Sub-meshes without a name use the library's first material, and missing names use the error one
 	std::vector<const MaterialEntry*> FindMaterials( const Material& library ) const;
 
-	// Note: Draws each sub-mesh with its own material, or with overrideMaterials when it holds one per sub-mesh
-	void Draw( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials ) const;
+	// Note: What moves the model's vertices, its nodes, palette and clips. Empty for a model nothing moves
+	const ModelSkeleton& GetSkeleton() const { return m_Skeleton; }
+
+	// Note: Draws each sub-mesh with its own material, or with overrideMaterials when it holds one per sub-mesh. pose
+	// is the palette of an animated model, see ModelSkeleton::BuildPalette, null or another size draws it as built
+	void Draw( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const std::vector<Matrix44>* pose = nullptr ) const;
 
 	// Note: Draws depth only into the shadow map, using each sub-mesh's material for culling and cut-outs
-	void DrawShadow( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shadowShader ) const;
+	void DrawShadow( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shadowShader, const std::vector<Matrix44>* pose = nullptr ) const;
 
 	// Note: Draws into the pick pass, seen through the camera, with each triangle's index in the whole model. The
 	// renderer sets which object it is
-	void DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader ) const;
+	void DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader, const std::vector<Matrix44>* pose = nullptr ) const;
 
 private:
 	// Note: What the shadow and pick passes share, the shape of every sub-mesh seen through viewProjection.
 	// bFirstTriangle tells the shader where each sub-mesh starts, for the pick pass
-	void DrawSurface( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shader, const Matrix44& viewProjection, bool bFirstTriangle ) const;
+	void DrawSurface( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shader, const Matrix44& viewProjection, bool bFirstTriangle, const std::vector<Matrix44>* pose ) const;
+
+	// Note: Uploads pose for the shaders to move the vertices with, true when it fits the model and they should
+	bool BindPose( const std::vector<Matrix44>* pose ) const;
 
 	struct SubMesh
 	{
@@ -63,6 +70,13 @@ private:
 	u32 m_UVBuffer       = 0;
 	u32 m_TangentBuffer  = 0;
 	u32 m_IndexBuffer    = 0;
+
+	// Note: Only made for a model something moves, the bones of each vertex and the pose palette
+	u32 m_BoneIndexBuffer  = 0;
+	u32 m_BoneWeightBuffer = 0;
+	u32 m_PoseBuffer       = 0;
+
+	ModelSkeleton m_Skeleton;
 
 	std::vector<SubMesh> m_SubMeshes;
 

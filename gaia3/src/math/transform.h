@@ -22,4 +22,7 @@ struct Transform
 
 	Transform Inverse() const;
 	Matrix44  ToMatrix44() const;
+
+	// Note: Position, rotation and scale of a matrix without shear, a negative determinant flips the X scale
+	static Transform FromMatrix44( const Matrix44& matrix );
 };

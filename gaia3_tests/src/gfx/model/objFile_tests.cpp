@@ -2,7 +2,9 @@
 
 #include <gfx/model/objFile.h>
 #include <gfx/model/polygonMesh.h>
+#include <math/vectorTransforms.h>
 
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -507,7 +509,7 @@ TEST( ObjFileExportTests, NodesAreWrittenWhereTheyArePlaced )
 TEST( ObjFileExportTests, TheEngineModelsComeBackTheSame )
 {
 	ScopedTempDir directory;
-	for( const char* name : { "cube", "dodecahedron", "icosahedron", "octahedron", "plane", "quad", "tetrahedron", "triangle" } )
+	for( const char* name : { "bone", "cube", "dodecahedron", "icosahedron", "octahedron", "plane", "quad", "tetrahedron", "triangle" } )
 	{
 		ModelAsset original;
 		ASSERT_TRUE( ObjFile::Import( std::string( GAIA3_ASSETS_PATH "models/" ) + name + ".obj", original ) ) << name;
@@ -521,4 +523,36 @@ TEST( ObjFileExportTests, AMissingFolderFails )
 {
 	ModelAsset asset;
 	EXPECT_FALSE( ObjFile::Export( "this/folder/does/not/exist/model.obj", asset ) );
+}
+
+TEST( ObjFileImportTests, TheBoneShapeRunsFromJointToJointFacingOut )
+{
+	// Note: The Model Editor draws skeletons with it, scaled from one joint at the origin to the next at 0 1 0
+	ModelAsset asset;
+	ASSERT_TRUE( ObjFile::Import( GAIA3_ASSETS_PATH "models/bone.obj", asset ) );
+	ASSERT_EQ( asset.geometries.size(), 1u );
+	const PolygonMesh& bone = asset.geometries[0];
+	ASSERT_EQ( bone.polygons.size(), 8u );
+
+	float lowest  = 1.0f;
+	float highest = 0.0f;
+	for( const Vec3& position : bone.positions )
+	{
+		lowest  = std::min( lowest, position.y );
+		highest = std::max( highest, position.y );
+	}
+	EXPECT_FLOAT_EQ( lowest, 0.0f );
+	EXPECT_FLOAT_EQ( highest, 1.0f );
+
+	// Note: Each face winds counter-clockwise seen from outside, and its normal agrees
+	for( const Polygon& polygon : bone.polygons )
+	{
+		const Vec3& a       = bone.positions[bone.corners[polygon.firstCorner].position];
+		const Vec3& b       = bone.positions[bone.corners[polygon.firstCorner + 1].position];
+		const Vec3& c       = bone.positions[bone.corners[polygon.firstCorner + 2].position];
+		const Vec3  winding = Cross( b - a, c - a ).Normalized();
+		const Vec3  outward = ( a + b + c ) * Scalar( 1.0f / 3.0f ) - Vec3( 0.0f, 0.1f, 0.0f );
+		EXPECT_GT( Dot( winding, outward ), 0.0f );
+		EXPECT_GT( Dot( winding, bone.normals[bone.corners[polygon.firstCorner].normal] ), 0.999f );
+	}
 }

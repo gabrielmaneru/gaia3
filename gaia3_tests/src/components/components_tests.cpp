@@ -430,6 +430,37 @@ TEST( ModelComponentTests, DrawWithoutAResourceDoesNothing )
 	renderable.Draw( DrawContext() );
 }
 
+TEST( ModelComponentTests, TheAnimationIsSaved )
+{
+	Level                  level;
+	Entity*                entity = level.CreateEntity( "Model" );
+	shared<ModelComponent> model  = entity->AddComponent<ModelComponent>();
+	model->SetAnimation( "fly" );
+	model->SetLoopAnimation( false );
+	model->SetAnimationSpeed( 2.0f );
+
+	Json::Value json;
+	ASSERT_TRUE( entity->SerializeComponents( json ) );
+	EXPECT_EQ( json[0]["m_Data"]["m_Animation"].asString(), "fly" );
+	EXPECT_FALSE( json[0]["m_Data"]["m_bLoopAnimation"].asBool() );
+	EXPECT_FLOAT_EQ( json[0]["m_Data"]["m_AnimationSpeed"].asFloat(), 2.0f );
+}
+
+TEST( ModelComponentTests, AnAnimationWithoutAModelStaysAtItsStart )
+{
+	Level                  level;
+	Entity*                entity = level.CreateEntity( "Model" );
+	shared<ModelComponent> model  = entity->AddComponent<ModelComponent>();
+	model->SetModel( "missing" );
+	model->SetAnimation( "fly" );
+
+	entity->Update();
+	EXPECT_EQ( model->GetAnimationTime(), 0.0 );
+
+	const Renderable& renderable = *model;
+	renderable.Draw( DrawContext() );
+}
+
 TEST( ModelComponentTests, ModelIsSavedAsAResourceName )
 {
 	Level   level;

@@ -3,6 +3,7 @@
 #include <gfx/model/modelData.h>
 #include <gfx/model/polygonMesh.h>
 #include <math/mathHelpers.h>
+#include <math/quaternionTransforms.h>
 #include <math/transform.h>
 #include <math/vectorTransforms.h>
 
@@ -834,4 +835,441 @@ TEST( ModelOperationsTests, TransformingTheModelMovesEveryNodeWhereverItIs )
 	EXPECT_TRUE( IsClose( GetModelPosition( asset, 0, 1 ), Vec3( 2.0f, 0.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( GetModelPosition( asset, 1, 1 ), Vec3( 42.0f, 10.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( asset.nodes[1].transform.position == Vec3( 0.0f, 5.0f, 0.0f ) );
+}
+
+namespace
+{
+// Note: The three nodes with a bone added under the first, the first's two triangles skinned to the first node and the
+// bone, and a clip animating the bone and the third node
+ModelAsset MakeSkinnedNodes()
+{
+	ModelAsset asset = MakeThreeNodes();
+	ModelNode  bone;
+	bone.name   = "bone";
+	bone.type   = "LimbNode";
+	bone.parent = 0;
+	asset.nodes.push_back( bone );
+
+	ModelSkin skin;
+	skin.geometry = 0;
+	skin.sourceId = 5;
+	skin.bones    = { SkinBone{ 0, Matrix44(), Matrix44(), 6 }, SkinBone{ 3, Matrix44(), Matrix44(), 7 } };
+	asset.skins.push_back( skin );
+
+	PolygonMesh& first = asset.geometries[0];
+	first.weights.assign( first.positions.size(), { VertexWeight{ 0, 0.5f }, VertexWeight{ 1, 0.5f } } );
+	first.weights[5] = { VertexWeight{ 1, 1.0f } };
+
+	AnimationClip  clip;
+	AnimationLayer layer;
+	AnimationChannel boneChannel;
+	boneChannel.node     = 3;
+	boneChannel.property = "Lcl Rotation";
+	AnimationChannel thirdChannel;
+	thirdChannel.node     = 2;
+	thirdChannel.property = "Lcl Translation";
+	layer.channels        = { boneChannel, thirdChannel };
+	clip.layers           = { layer };
+	asset.clips           = { clip };
+	return asset;
+}
+} // namespace
+
+TEST( ModelOperationsTests, RemovingUnusedPositionsKeepsTheirWeights )
+{
+	PolygonMesh mesh = MakeTriangleGeometry( 0.0f, "" );
+	mesh.positions.insert( mesh.positions.begin(), Vec3( 9.0f, 9.0f, 9.0f ) );
+	for( PolygonCorner& corner : mesh.corners )
+	{
+		++corner.position;
+	}
+	mesh.weights = { { VertexWeight{ 0, 1.0f } }, { VertexWeight{ 1, 1.0f } }, { VertexWeight{ 2, 1.0f } }, { VertexWeight{ 3, 1.0f } } };
+
+	EXPECT_EQ( ModelOperations::RemoveUnused( mesh ), 1u );
+	ASSERT_EQ( mesh.weights.size(), 3u );
+	EXPECT_EQ( mesh.weights[0][0].bone, 1u );
+	EXPECT_EQ( mesh.weights[2][0].bone, 3u );
+}
+
+TEST( ModelOperationsTests, DeletingABoneLeavesItsSkinAndAnimation )
+{
+	// Note: Positions shared half and half keep the first node at full weight, one only the bone moved keeps nothing
+	ModelAsset asset = MakeSkinnedNodes();
+	ASSERT_TRUE( ModelOperations::DeleteNode( asset, 3 ) );
+
+	ASSERT_EQ( asset.skins[0].bones.size(), 1u );
+	EXPECT_EQ( asset.skins[0].bones[0].node, 0u );
+	EXPECT_EQ( asset.skins[0].bones[0].sourceId, 6 );
+	ASSERT_EQ( asset.geometries[0].weights[0].size(), 1u );
+	EXPECT_FLOAT_EQ( asset.geometries[0].weights[0][0].weight, 1.0f );
+	EXPECT_TRUE( asset.geometries[0].weights[5].empty() );
+
+	ASSERT_EQ( asset.clips[0].layers[0].channels.size(), 1u );
+	EXPECT_EQ( asset.clips[0].layers[0].channels[0].node, 2u );
+}
+
+TEST( ModelOperationsTests, DeletingASkinnedNodeTakesItsSkin )
+{
+	// Note: The second node goes first, the skin's geometry and the channels' nodes move down one. Then the skinned one
+	ModelAsset asset = MakeSkinnedNodes();
+	ASSERT_TRUE( ModelOperations::DeleteNode( asset, 1 ) );
+	EXPECT_EQ( asset.skins[0].geometry, 0u );
+	EXPECT_EQ( asset.skins[0].bones[1].node, 2u );
+	EXPECT_EQ( asset.clips[0].layers[0].channels[1].node, 1u );
+
+	ASSERT_TRUE( ModelOperations::DeleteNode( asset, 0 ) );
+	EXPECT_TRUE( asset.skins.empty() );
+}
+
+TEST( ModelOperationsTests, SplittingASkinnedNodeSkinsBothParts )
+{
+	ModelAsset asset        = MakeSkinnedNodes();
+	asset.nodes[0].sourceId = 10;
+	ASSERT_TRUE( ModelOperations::SplitSubMesh( asset, 0, 1 ) );
+
+	// Note: The wood triangle's node is new, with no file ids, and a skin of its own on the same bones, its positions'
+	// weights with it. The nodes after it moved down one
+	const ModelNode& split = asset.nodes[1];
+	EXPECT_EQ( split.sourceId, 0 );
+	EXPECT_EQ( split.sourceGeometryId, 0 );
+	ASSERT_EQ( asset.skins.size(), 2u );
+	const ModelSkin* splitSkin = asset.FindSkin( split.geometry );
+	ASSERT_NE( splitSkin, nullptr );
+	EXPECT_EQ( splitSkin->sourceId, 0 );
+	EXPECT_EQ( splitSkin->bones[1].node, 4u );
+	EXPECT_EQ( splitSkin->bones[1].sourceId, 0 );
+	EXPECT_EQ( asset.skins[0].bones[1].node, 4u );
+
+	const PolygonMesh& splitMesh = asset.geometries[split.geometry];
+	ASSERT_EQ( splitMesh.weights.size(), 3u );
+	EXPECT_EQ( splitMesh.weights[2].size(), 1u );
+	EXPECT_EQ( asset.geometries[0].weights.size(), 3u );
+	EXPECT_EQ( asset.clips[0].layers[0].channels[0].node, 4u );
+	EXPECT_EQ( asset.clips[0].layers[0].channels[1].node, 3u );
+}
+namespace
+{
+// Note: The skinned nodes with a second bone under the bone, every node bound where it is, the skin's matrices to match
+ModelAsset MakeBoundNodes()
+{
+	ModelAsset asset = MakeSkinnedNodes();
+	ModelNode  tip;
+	tip.name               = "tip";
+	tip.type               = "LimbNode";
+	tip.parent             = 3;
+	tip.transform.position = Vec3( 0.0f, 1.0f, 0.0f );
+	asset.nodes.push_back( tip );
+	asset.nodes[3].transform.position = Vec3( 1.0f, 2.0f, 0.0f );
+
+	for( u32 node = 0; node < asset.nodes.size(); ++node )
+	{
+		asset.nodes[node].bindPose = asset.GetModelMatrix( node );
+	}
+	for( SkinBone& bone : asset.skins[0].bones )
+	{
+		bone.boneBindMatrix = *asset.nodes[bone.node].bindPose;
+		bone.meshBindMatrix = bone.boneBindMatrix.Inverse() * asset.GetModelMatrix( 0 );
+	}
+	return asset;
+}
+
+Matrix44 MakeTranslation( const Vec3& offset )
+{
+	return Transform( offset, Quat(), Vec3::V_One ).ToMatrix44();
+}
+
+bool IsCloseMatrix( const Matrix44& a, const Matrix44& b )
+{
+	for( int column = 0; column < 4; ++column )
+	{
+		if( !IsClose( a.col[column], b.col[column], 1e-4f ) )
+			return false;
+	}
+	return true;
+}
+} // namespace
+
+TEST( ModelOperationsTests, MovingAGroupMovesItsChildrenAlong )
+{
+	// Note: In a file in half metres, the group moved to 5, 3, 0 of the file, its child 1 above it
+	ModelAsset asset  = MakeThreeNodes();
+	asset.fileToModel = Transform( Vec3::V_Zero, Quat(), Vec3( 0.5f, 0.5f, 0.5f ) ).ToMatrix44();
+	ModelNode group;
+	group.name = "group";
+	asset.nodes.push_back( group );
+	asset.nodes[2].parent             = 3;
+	asset.nodes[2].transform.position = Vec3( 0.0f, 1.0f, 0.0f );
+
+	ASSERT_TRUE( ModelOperations::SetNodeModelMatrix( asset, 3, asset.fileToModel * MakeTranslation( Vec3( 5.0f, 3.0f, 0.0f ) ) ) );
+	EXPECT_TRUE( IsClose( asset.nodes[3].transform.position, Vec3( 5.0f, 3.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( Vec3( asset.GetModelMatrix( 2 ).col[3] ), Vec3( 2.5f, 2.0f, 0.0f ), 1e-5f ) );
+	EXPECT_FALSE( ModelOperations::SetNodeModelMatrix( asset, 9, Matrix44() ) );
+}
+
+TEST( ModelOperationsTests, MovingABoundBoneMovesItsBindAndKeepsTheMesh )
+{
+	// Note: The bone goes 2 up, its tip with it, like Blender's armature edit mode
+	ModelAsset asset = MakeBoundNodes();
+	ModelData  before;
+	asset.BuildModelData( before );
+	const SkinBone oldBone   = asset.skins[0].bones[1];
+	const Matrix44 oldMesh   = asset.skins[0].bones[0].boneBindMatrix;
+	const Matrix44 oldTip    = *asset.nodes[4].bindPose;
+	const Matrix44 target    = MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ) * asset.GetModelMatrix( 3 );
+
+	ASSERT_TRUE( ModelOperations::SetNodeModelMatrix( asset, 3, target ) );
+	EXPECT_TRUE( IsCloseMatrix( *asset.nodes[3].bindPose, target ) );
+	EXPECT_TRUE( IsCloseMatrix( *asset.nodes[4].bindPose, MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ) * oldTip ) );
+	EXPECT_TRUE( IsCloseMatrix( asset.skins[0].bones[0].boneBindMatrix, oldMesh ) );
+
+	// Note: The skin is tied to the bone where it now is, from where the mesh was bound
+	const SkinBone& bone = asset.skins[0].bones[1];
+	EXPECT_TRUE( IsCloseMatrix( bone.boneBindMatrix, target ) );
+	EXPECT_TRUE( IsCloseMatrix( bone.boneBindMatrix * bone.meshBindMatrix, oldBone.boneBindMatrix * oldBone.meshBindMatrix ) );
+
+	// Note: Its rest matched its bind, so it still does, and the mesh drawn in the rest pose hasn't moved
+	EXPECT_TRUE( IsCloseMatrix( asset.GetModelMatrix( 3 ), target ) );
+	ModelData after;
+	asset.BuildModelData( after );
+	std::vector<Matrix44> matrices;
+	std::vector<Matrix44> pose;
+	after.skeleton.EvaluateNodes( nullptr, 0.0, matrices );
+	after.skeleton.BuildPalette( matrices, pose );
+	ASSERT_EQ( after.positions.size(), before.positions.size() );
+	for( u64 vertex = 0; vertex < after.positions.size(); ++vertex )
+	{
+		EXPECT_TRUE( IsClose( after.positions[vertex], before.positions[vertex], 1e-5f ) ) << vertex;
+		Vec3 posed = Vec3::V_Zero;
+		for( int i = 0; i < 4; ++i )
+		{
+			const float weight = ( &after.boneWeights[vertex].x )[i];
+			posed += Vec3( pose[after.boneIndices[vertex][i]] * Vec4( after.positions[vertex], 1.0f ) ) * Scalar( weight );
+		}
+		EXPECT_TRUE( IsClose( posed, after.positions[vertex], 1e-4f ) ) << vertex;
+	}
+}
+
+TEST( ModelOperationsTests, MovingABoneBoundElsewhereKeepsItsRest )
+{
+	// Note: The bone's rest is an animation's first frame, away from where it was bound, so only the bind moves
+	ModelAsset asset = MakeBoundNodes();
+	asset.nodes[3].bindPose = MakeTranslation( Vec3( 0.0f, 9.0f, 0.0f ) );
+	const Transform rest    = asset.nodes[3].transform;
+
+	ASSERT_TRUE( ModelOperations::SetNodeModelMatrix( asset, 3, MakeTranslation( Vec3( 0.0f, 10.0f, 0.0f ) ) ) );
+	EXPECT_TRUE( asset.nodes[3].transform.position == rest.position );
+	EXPECT_TRUE( IsCloseMatrix( *asset.nodes[3].bindPose, MakeTranslation( Vec3( 0.0f, 10.0f, 0.0f ) ) ) );
+}
+
+TEST( ModelOperationsTests, DeletingANodeKeepsItsChildrensFbxPartsInStep )
+{
+	ModelAsset asset = MakeThreeNodes();
+	ModelNode  group;
+	group.name               = "group";
+	group.transform.position = Vec3( 5.0f, 0.0f, 0.0f );
+	asset.nodes.push_back( group );
+	asset.nodes[2].parent         = 3;
+	asset.nodes[2].transformParts = TransformParts();
+
+	ASSERT_TRUE( ModelOperations::DeleteNode( asset, 3 ) );
+	ASSERT_TRUE( asset.nodes[2].transformParts.has_value() );
+	EXPECT_TRUE( IsClose( asset.nodes[2].transformParts->translation, Vec3( 5.0f, 0.0f, 0.0f ), 1e-5f ) );
+}
+TEST( ModelOperationsTests, AddedBonesAreNamedLikeBlenderAndSitInTheirParent )
+{
+	ModelAsset asset = MakeBoundNodes();
+	const u32  root  = ModelOperations::AddBone( asset, ModelNode::kNoIndex, MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ) );
+	const u32  child = ModelOperations::AddBone( asset, root, MakeTranslation( Vec3( 1.0f, 2.0f, 0.0f ) ) );
+	ASSERT_EQ( child, root + 1 );
+	EXPECT_EQ( asset.nodes[root].name, "Bone" );
+	EXPECT_EQ( asset.nodes[child].name, "Bone.001" );
+	EXPECT_TRUE( asset.nodes[child].IsBone() );
+	EXPECT_EQ( asset.nodes[child].parent, root );
+	EXPECT_TRUE( IsClose( asset.nodes[child].transform.position, Vec3( 0.0f, 2.0f, 0.0f ), 1e-5f ) );
+	ASSERT_TRUE( asset.nodes[child].transformParts.has_value() );
+	EXPECT_TRUE( IsClose( asset.nodes[child].transformParts->translation, Vec3( 0.0f, 2.0f, 0.0f ), 1e-5f ) );
+
+	// Note: The model has a bind pose, so the new bones are bound where they are added
+	ASSERT_TRUE( asset.nodes[child].bindPose.has_value() );
+	EXPECT_TRUE( IsCloseMatrix( *asset.nodes[child].bindPose, MakeTranslation( Vec3( 1.0f, 2.0f, 0.0f ) ) ) );
+	EXPECT_EQ( ModelOperations::AddBone( asset, 99, Matrix44() ), ModelNode::kNoIndex );
+}
+
+TEST( ModelOperationsTests, ABoneAddedToAModelWithoutABindPoseHasNone )
+{
+	ModelAsset asset = MakeThreeNodes();
+	const u32  bone  = ModelOperations::AddBone( asset, 0, MakeTranslation( Vec3( 3.0f, 0.0f, 0.0f ) ) );
+	EXPECT_FALSE( asset.nodes[bone].bindPose.has_value() );
+	EXPECT_TRUE( IsCloseMatrix( asset.GetModelMatrix( bone ), MakeTranslation( Vec3( 3.0f, 0.0f, 0.0f ) ) ) );
+}
+
+TEST( ModelOperationsTests, SettingAWeightScalesTheOtherBonesToMakeUpTheRest )
+{
+	// Note: The vertices start half on the first node and half on the bone
+	ModelAsset asset = MakeBoundNodes();
+	ASSERT_TRUE( ModelOperations::SetBoneWeight( asset, 0, { 0, 1 }, 3, 0.8f ) );
+	const std::vector<VertexWeight>& weights = asset.geometries[0].weights[0];
+	ASSERT_EQ( weights.size(), 2u );
+	EXPECT_FLOAT_EQ( weights[0].weight, 0.2f );
+	EXPECT_EQ( weights[1].bone, 1u );
+	EXPECT_FLOAT_EQ( weights[1].weight, 0.8f );
+	EXPECT_FALSE( ModelOperations::SetBoneWeight( asset, 0, { 0, 1 }, 3, 0.8f ) );
+
+	// Note: Weight 0 takes the bone off, the other makes up the whole
+	ASSERT_TRUE( ModelOperations::SetBoneWeight( asset, 0, { 0 }, 3, 0.0f ) );
+	ASSERT_EQ( asset.geometries[0].weights[0].size(), 1u );
+	EXPECT_FLOAT_EQ( asset.geometries[0].weights[0][0].weight, 1.0f );
+	EXPECT_FALSE( ModelOperations::SetBoneWeight( asset, 0, { 0 }, 9, 1.0f ) );
+}
+
+TEST( ModelOperationsTests, AssigningANewBoneAddsItToTheSkinBoundWhereItIs )
+{
+	ModelAsset     asset    = MakeBoundNodes();
+	const SkinBone existing = asset.skins[0].bones[0];
+	ASSERT_TRUE( ModelOperations::SetBoneWeight( asset, 0, { 5 }, 4, 1.0f ) );
+	ASSERT_EQ( asset.skins[0].bones.size(), 3u );
+	const SkinBone& tip = asset.skins[0].bones[2];
+	EXPECT_EQ( tip.node, 4u );
+	EXPECT_TRUE( IsCloseMatrix( tip.boneBindMatrix, *asset.nodes[4].bindPose ) );
+	EXPECT_TRUE( IsCloseMatrix( tip.boneBindMatrix * tip.meshBindMatrix, existing.boneBindMatrix * existing.meshBindMatrix ) );
+	ASSERT_EQ( asset.geometries[0].weights[5].size(), 1u );
+	EXPECT_EQ( asset.geometries[0].weights[5][0].bone, 2u );
+
+	// Note: Putting a bone on nothing doesn't add it
+	EXPECT_FALSE( ModelOperations::SetBoneWeight( asset, 0, { 5 }, 2, 0.0f ) );
+	EXPECT_EQ( asset.skins[0].bones.size(), 3u );
+}
+
+TEST( ModelOperationsTests, AssigningABoneToAnUnskinnedMeshGivesItASkin )
+{
+	ModelAsset asset = MakeBoundNodes();
+	ASSERT_TRUE( ModelOperations::SetBoneWeight( asset, 1, { 0 }, 3, 1.0f ) );
+	const ModelSkin* skin = asset.FindSkin( asset.nodes[1].geometry );
+	ASSERT_NE( skin, nullptr );
+	ASSERT_EQ( skin->bones.size(), 1u );
+	EXPECT_TRUE( IsCloseMatrix( skin->bones[0].boneBindMatrix * skin->bones[0].meshBindMatrix, asset.GetModelMatrix( 1 ) ) );
+	EXPECT_EQ( asset.geometries[asset.nodes[1].geometry].weights.size(), asset.geometries[asset.nodes[1].geometry].positions.size() );
+
+	// Note: The rest pose still leaves the mesh where it is
+	ModelData data;
+	asset.BuildModelData( data );
+	std::vector<Matrix44> matrices;
+	std::vector<Matrix44> pose;
+	data.skeleton.EvaluateNodes( nullptr, 0.0, matrices );
+	data.skeleton.BuildPalette( matrices, pose );
+	for( const Matrix44& matrix : pose )
+	{
+		EXPECT_TRUE( IsCloseMatrix( matrix, Matrix44() ) );
+	}
+}
+
+TEST( ModelOperationsTests, NormalizingMakesWeightsAddUpToOne )
+{
+	ModelAsset asset              = MakeBoundNodes();
+	asset.geometries[0].weights[0] = { VertexWeight{ 0, 0.2f }, VertexWeight{ 1, 0.2f }, VertexWeight{ 1, 0.0f } };
+	ASSERT_TRUE( ModelOperations::NormalizeWeights( asset, 0, { 0, 1 } ) );
+	ASSERT_EQ( asset.geometries[0].weights[0].size(), 2u );
+	EXPECT_FLOAT_EQ( asset.geometries[0].weights[0][0].weight, 0.5f );
+	EXPECT_FALSE( ModelOperations::NormalizeWeights( asset, 0, { 0, 1 } ) );
+}
+namespace
+{
+constexpr i64 kSecond = AnimationClip::kTicksPerSecond;
+
+// Note: The three nodes with a one second clip that animates nothing yet
+ModelAsset MakeClipNodes()
+{
+	ModelAsset    asset = MakeThreeNodes();
+	AnimationClip clip;
+	clip.name = "wave";
+	clip.stop = kSecond;
+	clip.layers.push_back( AnimationLayer{ "BaseLayer" } );
+	asset.clips.push_back( clip );
+	return asset;
+}
+
+Vec3 GetPosedPosition( const ModelAsset& asset, u32 node, double seconds )
+{
+	ModelData data;
+	asset.BuildModelData( data );
+	std::vector<Matrix44> matrices;
+	data.skeleton.EvaluateNodes( &data.skeleton.clips[0], seconds, matrices );
+	return Vec3( matrices[node].col[3] );
+}
+} // namespace
+
+TEST( ModelOperationsTests, AutoKeyKeysOnlyWhatChangedAndKeepsTheStart )
+{
+	ModelAsset asset   = MakeClipNodes();
+	const Vec3 rest    = asset.nodes[1].transform.position;
+	Transform  local   = asset.nodes[1].transform;
+	local.position     = rest + Vec3( 0.0f, 3.0f, 0.0f );
+	ASSERT_TRUE( ModelOperations::KeyNodeTransform( asset, 0, 1, kSecond / 2, local ) );
+
+	const std::vector<AnimationChannel>& channels = asset.clips[0].layers[0].channels;
+	ASSERT_EQ( channels.size(), 1u );
+	EXPECT_EQ( channels[0].property, "Lcl Translation" );
+	ASSERT_TRUE( channels[0].curves[1].has_value() );
+	ASSERT_EQ( channels[0].curves[1]->keys.size(), 2u );
+	EXPECT_EQ( channels[0].curves[1]->keys[0].time, 0 );
+	EXPECT_EQ( channels[0].curves[1]->keys[1].time, kSecond / 2 );
+
+	// Note: The start keeps where it was, the keyed time is where it was put
+	EXPECT_TRUE( IsClose( GetPosedPosition( asset, 1, 0.0 ), Vec3( asset.GetModelMatrix( 1 ).col[3] ), 1e-4f ) );
+	EXPECT_TRUE( IsClose( GetPosedPosition( asset, 1, 0.5 ), Vec3( asset.GetModelMatrix( 1 ).col[3] ) + Vec3( 0.0f, 3.0f, 0.0f ), 1e-4f ) );
+
+	// Note: Keying again at the same time changes that key, keying the same place changes nothing
+	local.position = rest + Vec3( 0.0f, 4.0f, 0.0f );
+	ASSERT_TRUE( ModelOperations::KeyNodeTransform( asset, 0, 1, kSecond / 2, local ) );
+	EXPECT_EQ( asset.clips[0].layers[0].channels[0].curves[1]->keys.size(), 2u );
+	EXPECT_FALSE( ModelOperations::KeyNodeTransform( asset, 0, 1, kSecond / 2, local ) );
+	EXPECT_FALSE( ModelOperations::KeyNodeTransform( asset, 3, 1, 0, local ) );
+}
+
+TEST( ModelOperationsTests, SetKeyKeysEverythingAsItIs )
+{
+	ModelAsset asset = MakeClipNodes();
+	ASSERT_TRUE( ModelOperations::KeyNodeTransform( asset, 0, 2, kSecond, asset.nodes[2].transform, true ) );
+	EXPECT_EQ( asset.clips[0].layers[0].channels.size(), 3u );
+	EXPECT_EQ( ModelOperations::GetKeyTimes( asset.clips[0], 2 ), ( std::vector<i64>{ 0, kSecond } ) );
+	EXPECT_TRUE( ModelOperations::GetKeyTimes( asset.clips[0], 1 ).empty() );
+}
+
+TEST( ModelOperationsTests, KeyedRotationsTakeTheNearestTurn )
+{
+	// Note: The node turned 350 degrees around Y at the start, keyed to -5, which is stored as 355 so it turns 5
+	ModelAsset asset = MakeClipNodes();
+	Transform  local = asset.nodes[1].transform;
+	local.rotation   = QuatFromEuler( Vec3( 0.0f, 350.0f, 0.0f ) );
+	ASSERT_TRUE( ModelOperations::KeyNodeTransform( asset, 0, 1, 0, local ) );
+	local.rotation = QuatFromEuler( Vec3( 0.0f, -5.0f, 0.0f ) );
+	ASSERT_TRUE( ModelOperations::KeyNodeTransform( asset, 0, 1, kSecond, local ) );
+
+	const AnimationChannel& rotation = asset.clips[0].layers[0].channels[0];
+	ASSERT_EQ( rotation.property, "Lcl Rotation" );
+	const AnimationCurve& yCurve = *rotation.curves[1];
+	ASSERT_EQ( yCurve.keys.size(), 2u );
+	EXPECT_NEAR( yCurve.keys[1].value - yCurve.keys[0].value, 5.0f, 1e-2f );
+}
+
+TEST( ModelOperationsTests, KeysCanBeDeletedAndMoved )
+{
+	ModelAsset asset = MakeClipNodes();
+	ASSERT_TRUE( ModelOperations::KeyNodeTransform( asset, 0, 1, kSecond / 2, asset.nodes[1].transform, true ) );
+	ASSERT_TRUE( ModelOperations::KeyNodeTransform( asset, 0, 2, kSecond / 2, asset.nodes[2].transform, true ) );
+
+	// Note: Moving one node's keys leaves the other's
+	ASSERT_TRUE( ModelOperations::MoveKeys( asset, 0, 1, kSecond / 2, kSecond / 4 ) );
+	EXPECT_EQ( ModelOperations::GetKeyTimes( asset.clips[0], 1 ), ( std::vector<i64>{ 0, kSecond / 4 } ) );
+	EXPECT_EQ( ModelOperations::GetKeyTimes( asset.clips[0], 2 ), ( std::vector<i64>{ 0, kSecond / 2 } ) );
+	EXPECT_EQ( ModelOperations::GetKeyTimes( asset.clips[0], ModelNode::kNoIndex ), ( std::vector<i64>{ 0, kSecond / 4, kSecond / 2 } ) );
+
+	// Note: Moving onto a key replaces it
+	ASSERT_TRUE( ModelOperations::MoveKeys( asset, 0, 1, kSecond / 4, 0 ) );
+	EXPECT_EQ( ModelOperations::GetKeyTimes( asset.clips[0], 1 ), ( std::vector<i64>{ 0 } ) );
+	EXPECT_FALSE( ModelOperations::MoveKeys( asset, 0, 1, kSecond / 4, 0 ) );
+
+	ASSERT_TRUE( ModelOperations::DeleteKeys( asset, 0, ModelNode::kNoIndex, 0 ) );
+	EXPECT_EQ( ModelOperations::GetKeyTimes( asset.clips[0], ModelNode::kNoIndex ), ( std::vector<i64>{ kSecond / 2 } ) );
+	EXPECT_FALSE( ModelOperations::DeleteKeys( asset, 0, ModelNode::kNoIndex, 0 ) );
 }

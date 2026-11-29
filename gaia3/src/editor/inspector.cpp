@@ -5,7 +5,9 @@
 
 #include <glad/glad.h>
 #include <imgui.h>
+#include <imgui_internal.h>
 
+#include <cfloat>
 #include <cstdint>
 #include <cstring>
 
@@ -68,7 +70,8 @@ bool EditVector( const char* label, Json::Value& value )
 		components[i] = value[kMembers[i]].asFloat();
 	}
 
-	if( !ImGui::DragScalarN( label, ImGuiDataType_Float, components, count, 0.1f ) )
+	Inspector::PropertyLabel( label );
+	if( !ImGui::DragScalarN( Inspector::HiddenLabel( label ).c_str(), ImGuiDataType_Float, components, count, 0.1f ) )
 		return false;
 
 	for( int i = 0; i < count; ++i )
@@ -98,7 +101,8 @@ bool IsColor( const Json::Value& value )
 bool EditColor( const char* label, Json::Value& value )
 {
 	float components[4] = { value["r"].asFloat(), value["g"].asFloat(), value["b"].asFloat(), value["a"].asFloat() };
-	if( !ImGui::ColorEdit4( label, components, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR ) )
+	Inspector::PropertyLabel( label );
+	if( !ImGui::ColorEdit4( Inspector::HiddenLabel( label ).c_str(), components, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR ) )
 		return false;
 
 	value["r"] = components[0];
@@ -156,7 +160,7 @@ bool EditJson( const std::string& label, Json::Value& value )
 	{
 	case Json::booleanValue: {
 		bool boolValue = value.asBool();
-		if( !ImGui::Checkbox( label.c_str(), &boolValue ) )
+		if( !Inspector::EditBool( label.c_str(), boolValue ) )
 			return false;
 
 		value = boolValue;
@@ -172,7 +176,8 @@ bool EditJson( const std::string& label, Json::Value& value )
 	}
 	case Json::intValue: {
 		Json::Int64 intValue = value.asInt64();
-		if( !ImGui::DragScalar( label.c_str(), ImGuiDataType_S64, &intValue ) )
+		Inspector::PropertyLabel( label.c_str() );
+		if( !ImGui::DragScalar( Inspector::HiddenLabel( label.c_str() ).c_str(), ImGuiDataType_S64, &intValue ) )
 			return false;
 
 		value = intValue;
@@ -180,7 +185,8 @@ bool EditJson( const std::string& label, Json::Value& value )
 	}
 	case Json::uintValue: {
 		Json::UInt64 uintValue = value.asUInt64();
-		if( !ImGui::DragScalar( label.c_str(), ImGuiDataType_U64, &uintValue ) )
+		Inspector::PropertyLabel( label.c_str() );
+		if( !ImGui::DragScalar( Inspector::HiddenLabel( label.c_str() ).c_str(), ImGuiDataType_U64, &uintValue ) )
 			return false;
 
 		value = uintValue;
@@ -211,13 +217,34 @@ bool EditResourceValue( const std::string& label, u64 resourceTypeId, Json::Valu
 }
 } // namespace
 
+void Inspector::PropertyLabel( const char* label )
+{
+	// Note: A window sized by its contents has no width to share out, there the column is fixed and the widget keeps
+	// the width pushed for it, filling the window would grow it every frame
+	const bool  bAutoSize   = ( ImGui::GetCurrentWindow()->Flags & ImGuiWindowFlags_AlwaysAutoResize ) != 0;
+	const float itemWidth   = ImGui::CalcItemWidth();
+	const float startX      = ImGui::GetCursorPosX();
+	const float columnWidth = bAutoSize ? ImGui::GetFontSize() * 9.0f : Clamp( ImGui::GetContentRegionAvail().x * 0.35f, ImGui::GetFontSize() * 5.0f, ImGui::GetFontSize() * 9.0f );
+	ImGui::AlignTextToFramePadding();
+	ImGui::TextUnformatted( label );
+	const float labelEnd = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x + ImGui::GetScrollX() + ImGui::GetStyle().ItemSpacing.x;
+	ImGui::SameLine( Max( startX + columnWidth, labelEnd ) );
+	ImGui::SetNextItemWidth( bAutoSize ? itemWidth : -FLT_MIN );
+}
+
+std::string Inspector::HiddenLabel( const char* label )
+{
+	return std::string( "##" ) + label;
+}
+
 bool Inspector::EditResource( const char* label, u64 resourceTypeId, std::string& resourceName, const std::function<bool( std::string_view )>& isDisabled )
 {
 	const std::string currentName = resourceName;
 	const char*       preview     = currentName.empty() ? kNoResourceLabel : currentName.c_str();
 
 	bool bChanged = false;
-	if( ImGui::BeginCombo( label, preview ) )
+	PropertyLabel( label );
+	if( ImGui::BeginCombo( HiddenLabel( label ).c_str(), preview ) )
 	{
 		if( ImGui::Selectable( kNoResourceLabel, currentName.empty() ) && !currentName.empty() )
 		{
@@ -243,17 +270,55 @@ bool Inspector::EditResource( const char* label, u64 resourceTypeId, std::string
 
 bool Inspector::EditFloat( const char* label, float& value, float speed )
 {
-	return ImGui::DragFloat( label, &value, speed );
+	PropertyLabel( label );
+	return ImGui::DragFloat( HiddenLabel( label ).c_str(), &value, speed );
 }
 
 bool Inspector::EditSlider( const char* label, float& value, float minValue, float maxValue, const char* format )
 {
-	return ImGui::SliderFloat( label, &value, minValue, maxValue, format, ImGuiSliderFlags_AlwaysClamp );
+	PropertyLabel( label );
+	return ImGui::SliderFloat( HiddenLabel( label ).c_str(), &value, minValue, maxValue, format, ImGuiSliderFlags_AlwaysClamp );
 }
 
 bool Inspector::EditVec3( const char* label, Vec3& value, float speed )
 {
-	return ImGui::DragFloat3( label, &value.x, speed );
+	PropertyLabel( label );
+	return ImGui::DragFloat3( HiddenLabel( label ).c_str(), &value.x, speed );
+}
+
+bool Inspector::EditBool( const char* label, bool& value )
+{
+	PropertyLabel( label );
+	return ImGui::Checkbox( HiddenLabel( label ).c_str(), &value );
+}
+
+bool Inspector::EditChoice( const char* label, std::string& value, const std::vector<std::string>& choices )
+{
+	const std::string current = value;
+
+	bool bChanged = false;
+	PropertyLabel( label );
+	if( ImGui::BeginCombo( HiddenLabel( label ).c_str(), current.empty() ? kNoResourceLabel : current.c_str() ) )
+	{
+		if( ImGui::Selectable( kNoResourceLabel, current.empty() ) && !current.empty() )
+		{
+			value    = "";
+			bChanged = true;
+		}
+
+		for( const std::string& choice : choices )
+		{
+			if( ImGui::Selectable( choice.c_str(), choice == current ) && choice != current )
+			{
+				value    = choice;
+				bChanged = true;
+			}
+		}
+
+		ImGui::EndCombo();
+	}
+
+	return bChanged;
 }
 
 bool Inspector::EditString( const char* label, std::string& value )
@@ -261,7 +326,8 @@ bool Inspector::EditString( const char* label, std::string& value )
 	char buffer[256] = {};
 	std::strncpy( buffer, value.c_str(), sizeof( buffer ) - 1 );
 
-	if( !ImGui::InputText( label, buffer, sizeof( buffer ) ) )
+	PropertyLabel( label );
+	if( !ImGui::InputText( HiddenLabel( label ).c_str(), buffer, sizeof( buffer ) ) )
 		return false;
 
 	value = buffer;
