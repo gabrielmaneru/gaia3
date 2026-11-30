@@ -51,9 +51,9 @@
 - Wavefront `.obj` models, where each object or group becomes a mesh with one sub-mesh per material
 - `ModelAsset` keeps a whole model for editing, whatever file it came from: a hierarchy of nodes, each placed by a transform inside its parent and drawing its own geometry, and the `.mtl` libraries its materials are in. Every format reads into one and writes from one; an OBJ object becomes a root node. Draw data has one mesh per node, so mesh and node indices match
 - `FbxDocument` reads and writes binary FBX files (7.4, and the 64-bit 7.5 and later) as a tree of nodes, every value kept with its type, so writing gives back the same file. Arrays are inflated when read and compressed again when written, and the text form can be written for reading and comparing. `FbxFile` turns them into a `ModelAsset` and back, keeping the document so saving writes everything the asset doesn't hold as it was
-- `FbxFile` reads FBX models: every Model becomes a node with its whole FBX transform (pre and post rotations and pivots included), meshes their geometry with normals and UVs per corner, and materials become the model's own, with their diffuse, transparency, emissive and normal textures found by file name. Values stay in the file's axes and units, `ModelAsset::fileToModel` turns them into the engine's Y up and metres. Skins become each geometry's weights, one list of bones per position, with the bones' bind matrices; the bind pose is kept on the nodes; and animation stacks become clips with their layers, the animated values of each node and every key as the file stores it. Saving updates the file with node names, geometry, materials, skin weights, bind matrices, the bind pose and animation keys, removes deleted nodes with their skins and curves, and adds new nodes and skins. Unchanged values are left exactly as they were, doubles included. Edited node transforms are written as their translation, rotation and scaling, in each node's rotation order, keeping pivots and pre and post rotations, and keys made in the editor go into their curves, new curves and curve nodes added to their layer
-- `PolygonMesh` is one geometry as the file has it: shared positions and polygons with any number of corners, cut into triangles only for drawing, with each polygon naming its material
-- Skeletal animation on the GPU: a model with skins or clips is drawn with a palette of matrices, each vertex following up to four of them, weighed, in the default, shadow and pick shaders. Each skin bone gets one, and each node one for its vertices no bone moves, so meshes tied to a node move with it too. `ModelSkeleton` evaluates a clip's curves at a time (constant, linear and cubic keys, with the file's slopes or slopes worked out from the keys around), using the FBX parts of each node's transform so rotation orders, pivots and pre-rotations stay right, and builds the palette. `ModelComponent` plays a clip by name, looping or once, at any speed, and `App::GetFrameTime` gives the seconds each frame takes
+- `FbxFile` reads FBX models: every Model becomes a node with its whole FBX transform (pre and post rotations and pivots included), meshes their geometry with normals and UVs per vertex, and materials become the model's own, with their diffuse, transparency, emissive and normal textures found by file name. Values stay in the file's axes and units, `ModelAsset::fileToModel` turns them into the engine's Y up and metres. Skins become each geometry's weights, one list of bones per position, with the bones' bind matrices; the bind pose is kept on the nodes; and animation stacks become clips with their layers, the animated values of each node and every key as the file stores it. Saving updates the file with node names, geometry, materials, skin weights, bind matrices, the bind pose and animation keys, removes deleted nodes with their skins and curves, and adds new nodes and skins. Unchanged values are left exactly as they were, doubles included. Edited node transforms are written as their translation, rotation and scaling, in each node's rotation order, keeping pivots and pre and post rotations, and keys made in the editor go into their curves, new curves and curve nodes added to their layer
+- `PolygonMesh` is one geometry as the file has it: shared positions and polygons with any number of vertices, cut into triangles only for drawing, with each polygon naming its material
+- Skeletal animation on the GPU: a model with skins or clips is drawn with a palette of matrices, each vertex following up to four of them, weighed, in the default, shadow and pick shaders. Each skin bone gets one, and each node one for its vertices no bone moves, so meshes tied to a node move with it too. `AnimationLibrary::Sample` evaluates a clip's curves at a time (constant, linear and cubic keys, with the file's slopes or slopes worked out from the keys around), using the FBX parts of each node's transform so rotation orders, pivots and pre-rotations stay right, and builds the palette. `ModelComponent` plays a clip by name, looping or once, at any speed, and `Time::GetFrameTime` gives the seconds each frame takes (`Time` also counts frames, the frame rate and the time since start, and `Input` is reached the same way, through static calls like `Input::IsKeyDown`)
 - Material libraries from `.mtl` files, each material with a colour, textures, a cut-out mask, a normal map, metallic-roughness PBR values or textures, a shader and an optional two-sided flag
 - Metallic-roughness PBR lighting (GGX) in linear colour, tone mapped for the screen
 - Shaders in `.glsl` files, with both stages in one file
@@ -137,15 +137,15 @@ Two dropdowns float over the Viewport's top left corner, like Unity's and Blende
 
 | Key | Mode | A click selects |
 |---|---|---|
-| `1` | Vertex | The corner of the clicked face nearest the mouse, a shared vertex as in Blender |
+| `1` | Vertex | The vertex of the clicked face nearest the mouse, a shared vertex as in Blender |
 | `2` | Edge | The side of the clicked face nearest the mouse, never a diagonal of its triangles |
 | `3` | Face | The whole clicked polygon, like a cylinder's cap |
 | `4` | Sub-mesh | The clicked face's sub-mesh |
 | `5` | Mesh | The clicked face's mesh |
 
-The selection is highlighted over the model, the **Model** panel opens to it, and the Inspector shows a vertex's position, an edge's length or a face's corners. Clicking empty space clears it.
+The selection is highlighted over the model, the **Model** panel opens to it, and the Inspector shows a vertex's position, an edge's length or a face's vertices. Clicking empty space clears it.
 
-The gizmo sits at the selection's centre and moves, turns or scales its vertices, so moving a cube's corner stretches the three faces around it. The faces around the moved vertices are smoothed again with the Auto Smooth angle as they move, and each drag is one undo step. With nothing selected, the gizmo moves the whole model instead, through the pending transform.
+The gizmo sits at the selection's centre and moves, turns or scales its vertices, so moving a cube's vertex stretches the three faces around it. The faces around the moved vertices are smoothed again with the Auto Smooth angle as they move, and each drag is one undo step. With nothing selected, the gizmo moves the whole model instead, through the pending transform.
 
 A mesh is an object or group of the file, with a name. A sub-mesh is the part of a mesh drawn with one material, so it is known by its material rather than a name of its own. Right clicking a mesh in the **Model** panel renames it (also `F2`), merges it into another mesh or deletes it, and right clicking a sub-mesh changes its material or splits it into its own mesh.
 
@@ -154,7 +154,7 @@ The **Inspector** follows the selection: what it is, then **Transform**, then wh
 | Selected | Properties | Operations |
 |---|---|---|
 | **Vertex**, **Edge** | Its position, or its vertices and length | None, they only move |
-| **Face** | Its corners and material, with **Edit** to change the material | **Merge flat neighbours**, which joins it with the faces lying flat against it into one polygon, and **Triangulate**, which cuts it into triangles |
+| **Face** | Its vertices and material, with **Edit** to change the material | **Merge flat neighbours**, which joins it with the faces lying flat against it into one polygon, and **Triangulate**, which cuts it into triangles |
 | **Sub-mesh** | Its mesh, and its material, from the model's own (FBX) or its `.mtl` libraries, with **Edit** to change it and **New** to make one | **Auto Smooth** or **Merge flat faces** only within it, split it into its own mesh |
 | **Mesh** | Its name | **Auto Smooth** or **Merge flat faces** only within it, for a part whose file normals are wrong like Sponza's outer walls, delete |
 
@@ -305,7 +305,7 @@ A model uses the libraries its `mtllib` lines name, found by file name wherever 
 
 A `ModelComponent` can set a material override, a library used instead of the model's own, with `SetMaterialOverride` or the Inspector's MaterialOverride field. Each sub-mesh then looks up its name in that library, and sub-meshes without a name take its first material, so a cube drawn with the `error` library shows the error texture. The libraries the model already uses can't be chosen, they're greyed out in the Inspector, and changing the model clears the override.
 
-A model with animation clips can play one: set its name with `SetAnimation` or the Inspector's Animation dropdown, with `SetLoopAnimation` and `SetAnimationSpeed` (negative plays backwards). The component moves the clip on by the frame time in `Update` and draws the model in that pose, shadows and picking included.
+A `ModelComponent` holds its model's `Skeleton`, at rest until something poses it, and draws it in that pose, shadows and picking included: the renderer calls `Renderable::PrepareDraw` once a frame before any pass, where the component builds the skeleton's `SkeletonPose` for the draws. To play a clip, add an `AnimationComponent` to the same entity and set its name with `SetAnimation` or the Inspector's Animation dropdown, with `SetLoopAnimation` and `SetAnimationSpeed` (negative plays backwards). It moves the clip on by the frame time in `Update` and poses the `ModelComponent`'s skeleton. Without a `ModelComponent`, in either order in a level file, it does nothing until one is there.
 
 Shaders are `.glsl` files holding both stages, each one after a `#type vertex` or `#type fragment` line. The default shader draws the material's colour, texture and normal map, lit by the level's directional and point lights with metallic-roughness PBR. Colour textures are turned from sRGB into linear values, lighting adds up in linear, and the result is tone mapped back to sRGB for the screen.
 
@@ -359,9 +359,11 @@ graph TD
     CameraComponent --> FreeCameraComponent
     CameraComponent --> OrbitCameraComponent
     Component --> ModelComponent
+    Component --> AnimationComponent
 
     CameraComponent -. registers with .-> Renderer
     ModelComponent -. registers with .-> Renderer
+    AnimationComponent -. poses the skeleton of .-> ModelComponent
     ModelComponent -. references .-> Model
     ModelComponent -. material override .-> Material
     Model -. mtllib .-> Material
@@ -396,12 +398,13 @@ gaia3/
 ├── gaia3/                 Engine static library
 │   ├── assets/            Common assets: models, materials, shaders, textures and the editor font
 │   └── src/
-│       ├── components/    Cameras (FreeCameraComponent, OrbitCameraComponent), ModelComponent, lights (DirectionalLightComponent, PointLightComponent)
+│       ├── components/    Cameras (FreeCameraComponent, OrbitCameraComponent), ModelComponent, AnimationComponent, lights (DirectionalLightComponent, PointLightComponent)
 │       ├── core/          App, Session, logging, type aliases
 │       ├── editor/        EditorShell, LevelEditor, EditorGizmo, Inspector widgets, editor style, debug draw
 │       ├── gfx/           Renderer, Framebuffer, Model (the GPU resource), Material, Shader, Texture, pick buffer
 │       │   └── model/     The model as an asset: ModelAsset, PolygonMesh, ModelData, animation, ObjFile, FbxDocument, FbxFile
 │       ├── math/          Vectors, matrices, quaternions, transforms
+│       │   └── utils/     Shape topology tables, like BoxTopology's edges and triangles
 │       ├── platform/      Window and Input
 │       ├── scene/         Level, Entity, Component
 │       └── system/        RTTI, Resource, ResourceManager, ResourceRef

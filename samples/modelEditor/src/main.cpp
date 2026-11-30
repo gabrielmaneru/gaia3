@@ -60,7 +60,6 @@ int main( int argc, char** argv )
 	config.commonPath = GAIA3_ASSETS_PATH;
 	config.maxFrames  = options.maxFrames;
 
-	// Note: Always the docked editor, it is the whole app
 	config.editor.enabled = true;
 	config.editor.docked  = true;
 	config.createEditor   = []( const EditorConfig& editorConfig ) -> unique<EditorShell> {

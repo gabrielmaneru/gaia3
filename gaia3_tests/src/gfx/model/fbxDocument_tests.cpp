@@ -47,8 +47,6 @@ FbxProperty MakeValue( FbxProperty::Type type, i64 integer, double number = 0.0 
 	return property;
 }
 
-// Note: A small file with a value of every type, arrays compressed and not, a node closed by an empty record without
-// children, and a model's name with the separator FBX puts between a name and its class
 FbxDocument MakeEveryType( u32 version )
 {
 	FbxDocument document;
@@ -56,7 +54,7 @@ FbxDocument MakeEveryType( u32 version )
 	document.footerCode = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
 
 	FbxNode header;
-	header.name       = "FBXHeaderExtension";
+	header.name = "FBXHeaderExtension";
 	FbxNode headerVersion;
 	headerVersion.name       = "FBXHeaderVersion";
 	headerVersion.properties = { FbxProperty::MakeInt32( 1003 ) };
@@ -64,9 +62,7 @@ FbxDocument MakeEveryType( u32 version )
 
 	FbxNode values;
 	values.name       = "Values";
-	values.properties = { MakeValue( FbxProperty::Type::Int16, -12 ), MakeValue( FbxProperty::Type::Bool, 1 ), FbxProperty::MakeInt32( -70000 ),
-		                  FbxProperty::MakeInt64( 1234567890123ll ), MakeValue( FbxProperty::Type::Float, 0, 0.25 ), FbxProperty::MakeDouble( 1.0 / 3.0 ),
-		                  FbxProperty::MakeString( std::string( "Body\x00\x01Model", 11 ) ) };
+	values.properties = { MakeValue( FbxProperty::Type::Int16, -12 ), MakeValue( FbxProperty::Type::Bool, 1 ), FbxProperty::MakeInt32( -70000 ), FbxProperty::MakeInt64( 1234567890123ll ), MakeValue( FbxProperty::Type::Float, 0, 0.25 ), FbxProperty::MakeDouble( 1.0 / 3.0 ), FbxProperty::MakeString( std::string( "Body\x00\x01Model", 11 ) ) };
 	FbxProperty raw;
 	raw.type  = FbxProperty::Type::Raw;
 	raw.bytes = std::string( "\x00\xff\x10", 3 );
@@ -129,7 +125,6 @@ TEST( FbxDocumentTests, EveryValueComesBackTheSame )
 
 TEST( FbxDocumentTests, LongOffsetFilesComeBackTheSame )
 {
-	// Note: 7.5 and later store offsets and counts in 64 bits
 	const FbxDocument document = MakeEveryType( 7700 );
 	EXPECT_TRUE( RoundTrip( document ) == document );
 	EXPECT_GT( document.WriteBytes().size(), MakeEveryType( 7400 ).WriteBytes().size() );
@@ -160,9 +155,9 @@ TEST( FbxDocumentTests, CompressedArraysAreSmaller )
 	node.properties = { zeros };
 	document.nodes  = { node };
 
-	const u64 plainSize                            = document.WriteBytes().size();
+	const u64 plainSize                         = document.WriteBytes().size();
 	document.nodes[0].properties[0].bCompressed = true;
-	const u64 packedSize                           = document.WriteBytes().size();
+	const u64 packedSize                        = document.WriteBytes().size();
 
 	EXPECT_GT( plainSize, 32000u );
 	EXPECT_LT( packedSize, 2000u );
@@ -173,14 +168,14 @@ TEST( FbxDocumentTests, AnEmptyListIsOnlyWrittenWhenTheFileHadOne )
 {
 	FbxDocument document;
 	FbxNode     node;
-	node.name      = "Leaf";
-	document.nodes = { node };
+	node.name         = "Leaf";
+	document.nodes    = { node };
 	const u64 without = document.WriteBytes().size();
 
 	document.nodes[0].bEndsWithNullRecord = true;
 	const u64 with                        = document.WriteBytes().size();
 
-	// Note: The empty record adds 13 bytes, padding before the footer can take up to 16 of them back
+	// Note: The empty record adds 13 bytes, padding before the footer can take up to 16 back
 	EXPECT_NE( with, without );
 	EXPECT_TRUE( RoundTrip( document ).nodes[0].bEndsWithNullRecord );
 }
@@ -189,7 +184,6 @@ TEST( FbxDocumentTests, BrokenFilesFailWithoutAPartialDocument )
 {
 	const std::vector<u8> bytes = MakeEveryType( 7400 ).WriteBytes();
 
-	// Note: Cut inside the header, inside a node, and inside the arrays
 	for( const u64 size : { u64( 10 ), u64( 40 ), bytes.size() / 2 } )
 	{
 		FbxDocument document;
@@ -232,8 +226,8 @@ TEST( FbxDocumentTests, TheTextFormReadsLikeATextFbxFile )
 	FbxNode vertices;
 	vertices.name = "Vertices";
 	FbxProperty values;
-	values.type    = FbxProperty::Type::DoubleArray;
-	values.doubles = { 0.5, -1.0, 2.0 };
+	values.type         = FbxProperty::Type::DoubleArray;
+	values.doubles      = { 0.5, -1.0, 2.0 };
 	vertices.properties = { values };
 	FbxNode shading;
 	shading.name       = "Shading";
@@ -255,8 +249,7 @@ TEST( FbxDocumentTests, TheTextFormReadsLikeATextFbxFile )
 
 TEST( FbxDocumentTests, ThePhoenixComesBackTheSame )
 {
-	// Note: The sample's FBX, written by the FBX SDK from 3ds Max. The sample assets aren't in the repository, so this
-	// only runs where the file is
+	// Note: The sample assets aren't in the repository, so this only runs where the file is
 	const std::string path = std::string( GAIA3_SAMPLE_ASSETS_PATH ) + "phoenix-bird/source/fly.fbx";
 	if( !std::filesystem::exists( path ) )
 	{
@@ -271,7 +264,6 @@ TEST( FbxDocumentTests, ThePhoenixComesBackTheSame )
 		EXPECT_NE( document.FindNode( name ), nullptr ) << name;
 	}
 
-	// Note: Its one geometry has whole positions, three numbers each, in a compressed array
 	const FbxNode* geometry = document.FindNode( "Objects" )->FindChild( "Geometry" );
 	ASSERT_NE( geometry, nullptr );
 	const FbxNode* vertices = geometry->FindChild( "Vertices" );

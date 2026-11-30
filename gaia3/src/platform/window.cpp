@@ -23,7 +23,7 @@ bool Window::Init( std::string_view title, rect canvas )
 	glfwWindowHint( GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE );
 
 #if !defined( NDEBUG )
-	// Note: The driver checks more and reports more through debug output, at some cost, so only in Debug builds
+	// Note: The driver checks and reports more at some cost, so only in Debug builds
 	glfwWindowHint( GLFW_OPENGL_DEBUG_CONTEXT, GLFW_TRUE );
 #endif
 

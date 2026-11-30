@@ -55,11 +55,39 @@ TEST( LogTests, GetLoggerAlwaysReturnsTheSameLogger )
 
 TEST( LogDeathTests, FailedAssertLogsACriticalMessageAndStops )
 {
-	// Note: Death tests only read stderr, while the engine logger writes to stdout
+	// Note: Death tests only read stderr, the engine logger writes to stdout
+	// Note: The tests' own handler never stops, the default one does
 	auto failAssert = []() {
+		Log::SetAssertHandler( nullptr );
 		Log::GetLogger().sinks().push_back( new_shared<spdlog::sinks::ostream_sink_mt>( std::cerr, true ) );
 		GAIA_ASSERT( 1 + 1 == 3 );
 	};
 
 	EXPECT_DEATH( failAssert(), "Assertion failed: 1 \\+ 1 == 3 \\(.*log_tests\\.cpp:\\d+\\)" );
+}
+
+TEST( LogTests, AnExpectedAssertIsSkippedAndTheCodeCarriesOn )
+{
+	bool bCarriedOn = false;
+	{
+		ExpectAsserts expected( 1 );
+		GAIA_ASSERT( 1 + 1 == 3 );
+		bCarriedOn = true;
+	}
+	EXPECT_TRUE( bCarriedOn );
+}
+
+TEST( LogTests, AnAssertHandlerCanLetTheProgramCarryOn )
+{
+	static int failures = 0;
+	Log::SetAssertHandler( []( const char*, const char*, int ) {
+		++failures;
+		return false;
+	} );
+
+	GAIA_ASSERT( 1 + 1 == 3 );
+	GAIA_ASSERT( 1 + 1 == 2 );
+
+	Log::SetAssertHandler( &HandleTestAssert );
+	EXPECT_EQ( failures, 1 );
 }

@@ -1,3 +1,5 @@
+#include "testAsserts.h"
+
 #include <gtest/gtest.h>
 
 #include <math/mathHelpers.h>
@@ -96,10 +98,14 @@ TEST( Vec2Tests, NormalizeAndNormalized )
 
 	v.Normalize();
 	EXPECT_NEAR( v.LengthSq(), 1.0f, 1e-5f );
+}
 
-	Vec2 zero = Vec2::V_Zero;
+TEST( Vec2Tests, NormalizingAZeroVectorAsserts )
+{
+	ExpectAsserts expected( 2 );
+	Vec2          zero = Vec2::V_Zero;
 	zero.Normalize();
-	EXPECT_TRUE( zero == Vec2::V_Zero );
+	Vec2::V_Zero.Normalized();
 }
 
 TEST( Vec2Tests, IsClose )
@@ -177,10 +183,20 @@ TEST( Vec3Tests, NormalizeAndNormalized )
 
 	v.Normalize();
 	EXPECT_NEAR( v.LengthSq(), 1.0f, 1e-5f );
+}
 
-	Vec3 zero = Vec3::V_Zero;
+TEST( Vec3Tests, NormalizingAZeroVectorAsserts )
+{
+	ExpectAsserts expected( 2 );
+	Vec3          zero = Vec3::V_Zero;
 	zero.Normalize();
-	EXPECT_TRUE( zero == Vec3::V_Zero );
+	Vec3::V_Zero.Normalized();
+}
+
+TEST( Vec4Tests, NormalizingAZeroVectorAsserts )
+{
+	ExpectAsserts expected( 1 );
+	Vec4::V_Zero.Normalized();
 }
 
 TEST( Vec4Tests, BasicOperationsAndNormalize )

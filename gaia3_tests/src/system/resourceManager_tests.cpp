@@ -6,7 +6,7 @@
 
 namespace
 {
-// Note: Files named "broken" fail to load, so tests can trigger a load failure from disk
+// Note: Files named "broken" fail to load
 class ManagedResource : public Resource
 {
 	RTTI_DECLARE_RESOURCE( ManagedResource )
@@ -83,7 +83,6 @@ TEST( ResourceManagerTests, ResourcesInTheirFolderAreNamedWithoutIt )
 
 TEST( ResourceManagerTests, FilesMadeWhileRunningCanBeAdded )
 {
-	// Note: Like a material the Model Editor creates, written after the scan and named as the scan would name it
 	ScopedTempDir directory;
 	directory.Write( "managed/old.managed", "" );
 
@@ -96,7 +95,6 @@ TEST( ResourceManagerTests, FilesMadeWhileRunningCanBeAdded )
 	EXPECT_EQ( manager.AddFile( path ), "made/new" );
 	EXPECT_NE( manager.FindResource<ManagedResource>( "made/new", true ), nullptr );
 
-	// Note: Taken names and unknown types are refused
 	EXPECT_EQ( manager.AddFile( path ), "" );
 	EXPECT_EQ( manager.AddFile( directory.Write( "notes.txt", "" ) ), "" );
 }

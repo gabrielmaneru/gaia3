@@ -38,3 +38,7 @@ AllowShortFunctionsOnASingleLine: Inline
 BreakBeforeBinaryOperators: NonAssignment
 BinPackParameters: false
 BinPackArguments: false
+
+# Files
+LineEnding: CRLF
+InsertNewlineAtEOF: true

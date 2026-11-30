@@ -22,9 +22,9 @@ std::string GetLowerExtension( std::string_view path )
 
 void EditableModel::WarnAboutObjLosses() const
 {
-	// Note: OBJ keeps polygons and material names only, its geometry lands where the nodes put it
+	// Note: OBJ keeps polygons and material names only
 	u64 nodesWithoutGeometry = 0;
-	for( const ModelNode& node : m_Asset.nodes )
+	for( const ModelAsset::Node& node : m_Asset.nodes )
 	{
 		nodesWithoutGeometry += node.geometry >= m_Asset.geometries.size() ? 1 : 0;
 	}
@@ -40,8 +40,7 @@ void EditableModel::WarnAboutObjLosses() const
 
 	if( nodesWithoutGeometry > 0 || bHasSkinOrAnimation || !m_Asset.materials.empty() )
 	{
-		GAIA_WARN( "Model Editor: OBJ can't keep {} nodes without a geometry, the hierarchy{}{}, they are left out of the saved file", nodesWithoutGeometry,
-		           bHasSkinOrAnimation ? ", skins and animation" : "", !m_Asset.materials.empty() ? ", and the materials stored in the model, which only keep their names" : "" );
+		GAIA_WARN( "Model Editor: OBJ can't keep {} nodes without a geometry, the hierarchy{}{}, they are left out of the saved file", nodesWithoutGeometry, bHasSkinOrAnimation ? ", skins and animation" : "", !m_Asset.materials.empty() ? ", and the materials stored in the model, which only keep their names" : "" );
 	}
 }
 
@@ -52,7 +51,7 @@ EditableModel::~EditableModel()
 
 bool EditableModel::Import( std::string_view pathView )
 {
-	// Note: A copy, as the path may be this model's own, like reopening its file, which is replaced below
+	// Note: A copy, the path may be this model's own and is replaced below
 	const std::string path( pathView );
 
 	const std::string extension = GetLowerExtension( path );
@@ -73,7 +72,6 @@ bool EditableModel::Import( std::string_view pathView )
 		return false;
 	}
 
-	// Note: A new GPU model too, it is named after the file it came from
 	ReleaseGpuModel();
 	m_bLiveEditing = false;
 	m_Asset        = std::move( asset );
@@ -89,10 +87,10 @@ void EditableModel::Clear()
 {
 	ReleaseGpuModel();
 	m_bLiveEditing = false;
-	m_Asset     = ModelAsset();
-	m_DrawData  = ModelData();
-	m_Lookups   = ModelAssetLookups();
-	m_EdgeCount = 0;
+	m_Asset        = ModelAsset();
+	m_DrawData     = ModelData();
+	m_Lookups      = ModelAsset::Lookups();
+	m_EdgeCount    = 0;
 	m_Name.clear();
 	m_SourcePath.clear();
 	m_UndoSteps.clear();
@@ -183,7 +181,6 @@ void EditableModel::EndLiveEdit()
 
 void EditableModel::PushUndoStep( Step step )
 {
-	// Note: The oldest step goes once the history is full
 	if( m_UndoSteps.size() >= kMaxUndoSteps )
 	{
 		m_UndoSteps.erase( m_UndoSteps.begin() );
@@ -212,7 +209,6 @@ bool EditableModel::Undo()
 	if( m_UndoSteps.empty() )
 		return false;
 
-	// Note: The current asset becomes the redo step, under the same label
 	Step step = std::move( m_UndoSteps.back() );
 	m_UndoSteps.pop_back();
 	std::swap( m_Asset, step.asset );
@@ -245,7 +241,7 @@ bool EditableModel::Rebuild( bool bCountEdges )
 
 	if( m_GpuModel == nullptr )
 	{
-		// Note: Made from data rather than loaded, so it isn't one of the ResourceManager's models
+		// Note: Made from data, so it isn't one of the ResourceManager's models
 		m_GpuModel = new_shared<Model>( m_SourcePath, ResourceState::New );
 	}
 

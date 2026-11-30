@@ -4,6 +4,7 @@
 #include <core/log.h>
 #include <editor/editorShell.h>
 #include <gfx/shader.h>
+#include <math/utils/box.h>
 
 #include <glad/glad.h>
 
@@ -11,30 +12,12 @@
 
 namespace
 {
-constexpr const char* kDebugDrawShaderName = "debugDraw";
-
-// Note: Must match the attribute locations in shaders/debugDraw.glsl
-constexpr u32 kPositionAttribute = 0;
-constexpr u32 kColorAttribute    = 1;
-
 struct DebugVertex
 {
-	Vec3 position;
+	Vec3  position;
 	Color color;
 };
 static_assert( sizeof( DebugVertex ) == 7 * sizeof( float ), "DebugVertex is uploaded as seven floats" );
-
-// Note: Corner pairs of the box's edges, in the order AABB::GetCorners gives them: the min z face, the max z face,
-// then the four along z
-constexpr int kBoxEdges[12][2] = {
-    { 0, 1 }, { 1, 2 }, { 2, 3 }, { 3, 0 }, { 4, 5 }, { 5, 6 }, { 6, 7 }, { 7, 4 }, { 0, 4 }, { 1, 5 }, { 2, 6 }, { 3, 7 },
-};
-
-// Note: The box's faces as two triangles each: min z, max z, min x, max x, min y, max y
-constexpr int kBoxTriangles[12][3] = {
-    { 0, 2, 1 }, { 0, 3, 2 }, { 4, 5, 6 }, { 4, 6, 7 }, { 0, 4, 7 }, { 0, 7, 3 },
-    { 1, 2, 6 }, { 1, 6, 5 }, { 0, 1, 5 }, { 0, 5, 4 }, { 3, 7, 6 }, { 3, 6, 2 },
-};
 
 void Upload( u32 vertexBuffer, const std::vector<DebugVertex>& vertices )
 {
@@ -60,25 +43,25 @@ void EditorDebugDraw::AddBox( const AABB& box, const Matrix44& transform, const 
 	if( box.IsEmpty() )
 		return;
 
-	Vec3 corners[8];
-	box.GetCorners( corners );
-	for( Vec3& corner : corners )
+	Vec3 vertices[BoxTopology::kVertexCount];
+	BoxTopology::GetVertices( box.min, box.max, vertices );
+	for( Vec3& vertex : vertices )
 	{
-		corner = Vec3( transform * Vec4( corner, 1.0f ) );
+		vertex = Vec3( transform * Vec4( vertex, 1.0f ) );
 	}
 
 	if( bSolid )
 	{
-		for( const auto& triangle : kBoxTriangles )
+		for( const auto& triangle : BoxTopology::kTriangles )
 		{
-			AddTriangle( corners[triangle[0]], corners[triangle[1]], corners[triangle[2]], color, bDepthTest );
+			AddTriangle( vertices[triangle[0]], vertices[triangle[1]], vertices[triangle[2]], color, bDepthTest );
 		}
 		return;
 	}
 
-	for( const auto& edge : kBoxEdges )
+	for( const auto& edge : BoxTopology::kEdges )
 	{
-		AddLine( corners[edge[0]], corners[edge[1]], color, bDepthTest );
+		AddLine( vertices[edge[0]], vertices[edge[1]], color, bDepthTest );
 	}
 }
 
@@ -97,10 +80,11 @@ void EditorDebugDraw::Render( const Matrix44& viewProjection )
 
 	if( m_Shader == nullptr )
 	{
-		m_Shader = App::GetSession().GetResourceManager().FindResource<Shader>( kDebugDrawShaderName, true );
+		constexpr const char* kDebugDrawShaderName = "debugDraw";
+		m_Shader                                   = App::GetSession().GetResourceManager().FindResource<Shader>( kDebugDrawShaderName, true );
 		if( m_Shader == nullptr )
 		{
-			// Note: Reported once, it is looked up again every frame in case it becomes available
+			// Note: Looked up again every frame in case it becomes available, but reported once
 			if( !m_bReportedShader )
 			{
 				GAIA_ERROR( "EditorDebugDraw: the {} shader is not available, debug shapes are not drawn", kDebugDrawShaderName );
@@ -113,6 +97,10 @@ void EditorDebugDraw::Render( const Matrix44& viewProjection )
 
 	if( m_VertexArray == 0 )
 	{
+		// Note: Must match the attribute locations in shaders/debugDraw.glsl
+		constexpr u32 kPositionAttribute = 0;
+		constexpr u32 kColorAttribute    = 1;
+
 		glGenVertexArrays( 1, &m_VertexArray );
 		glGenBuffers( 1, &m_VertexBuffer );
 
@@ -128,13 +116,12 @@ void EditorDebugDraw::Render( const Matrix44& viewProjection )
 	m_Shader->SetMatrix44( "u_ViewProjection", viewProjection );
 	glBindVertexArray( m_VertexArray );
 
-	// Note: Shapes read the scene's depth but don't write their own, so they never hide each other. LEQUAL keeps a shape
-	// lying on a surface, like a normal's first pixel. Triangles show both sides, whichever way they wind
+	// Note: LEQUAL keeps a shape lying on a surface, like a normal's first pixel
 	glDepthMask( GL_FALSE );
 	glDepthFunc( GL_LEQUAL );
 	glDisable( GL_CULL_FACE );
 
-	// Note: Colours blend by their alpha. The target's own alpha is kept, or the Viewport image would turn see-through
+	// Note: The target's own alpha is kept, or the Viewport image would turn see-through
 	glEnable( GL_BLEND );
 	glBlendFuncSeparate( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE );
 	DrawTriangles( m_DepthTestedTriangles );

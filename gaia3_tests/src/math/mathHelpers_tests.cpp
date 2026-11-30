@@ -1,3 +1,5 @@
+#include "testAsserts.h"
+
 #include <gtest/gtest.h>
 
 #include <core/types.h>
@@ -47,10 +49,11 @@ TEST( MathHelpersTests, RampClampsOutsideTheRange )
 	EXPECT_FLOAT_EQ( Ramp( 10.0f, 2.0f, 6.0f ), 1.0f );
 }
 
-TEST( MathHelpersTests, RampReturnsZeroForEmptyOrInvertedRanges )
+TEST( MathHelpersTests, RampAssertsForEmptyOrInvertedRanges )
 {
-	EXPECT_FLOAT_EQ( Ramp( 5.0f, 2.0f, 2.0f ), 0.0f );
-	EXPECT_FLOAT_EQ( Ramp( 5.0f, 6.0f, 2.0f ), 0.0f );
+	ExpectAsserts expected( 2 );
+	Ramp( 5.0f, 2.0f, 2.0f );
+	Ramp( 5.0f, 6.0f, 2.0f );
 }
 
 TEST( MathHelpersTests, IsCloseChecksEveryComponent )
@@ -73,7 +76,6 @@ TEST( MathHelpersTests, MinAndMaxPickTheSmallerAndLarger )
 	EXPECT_FLOAT_EQ( Min( -1.5f, -2.5f ), -2.5f );
 	EXPECT_FLOAT_EQ( Max( -1.5f, -2.5f ), -1.5f );
 
-	// Note: Mixed types name the type to compare in
 	const u64 count = 12;
 	const u32 limit = 8;
 	EXPECT_EQ( Min<u64>( count, limit ), 8u );

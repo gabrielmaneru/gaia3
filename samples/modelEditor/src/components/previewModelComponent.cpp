@@ -14,7 +14,25 @@ void PreviewModelComponent::OnRemoveComponent()
 {
 	Renderable::Unregister();
 	m_Model.reset();
-	m_Pose.clear();
+	m_Skeleton = nullptr;
+	m_Pose.Clear();
+}
+
+void PreviewModelComponent::PrepareDraw()
+{
+	if( m_Model == nullptr || m_Skeleton == nullptr || m_Skeleton->IsEmpty() )
+	{
+		m_Pose.Clear();
+		return;
+	}
+
+	const std::vector<MatrixPaletteData::Entry>& entries = m_Model->GetMatrixPalette().entries;
+	m_Pose.matrices.resize( entries.size() );
+	for( u64 i = 0; i < entries.size(); ++i )
+	{
+		const MatrixPaletteData::Entry& entry = entries[i];
+		m_Pose.matrices[i]                    = entry.bone < m_Skeleton->GetBoneCount() ? m_Skeleton->GetObjectMatrix( entry.bone ) * entry.offset : Matrix44();
+	}
 }
 
 Matrix44 PreviewModelComponent::GetModelMatrix() const

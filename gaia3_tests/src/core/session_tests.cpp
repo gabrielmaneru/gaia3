@@ -160,7 +160,6 @@ TEST( SessionTests, MaterialLibrariesAreNamedAfterTheirFile )
 	Session session;
 	ASSERT_TRUE( session.Init( "", "", directory.GetPath() ) );
 
-	// Note: The materials inside a library are not resources, so the two floors don't clash
 	ResourceManager& manager = session.GetResourceManager();
 	EXPECT_EQ( manager.GetResourceNames<Material>(), ( std::vector<std::string>{ "castle", "sponza" } ) );
 	EXPECT_EQ( manager.FindResource<Material>( "floor" ), nullptr );

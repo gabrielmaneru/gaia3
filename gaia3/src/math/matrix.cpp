@@ -109,8 +109,15 @@ float Matrix33::Determinant() const
 	return m00 * c00 + m01 * c01 + m02 * c02;
 }
 
+bool Matrix33::IsInvertible() const
+{
+	return fabsf( Determinant() ) > eps_18;
+}
+
 Matrix33 Matrix33::Inverse() const
 {
+	GAIA_ASSERT( IsInvertible() );
+
 	const float c00 = m11 * m22 - m12 * m21;
 	const float c01 = m12 * m20 - m10 * m22;
 	const float c02 = m10 * m21 - m11 * m20;
@@ -128,11 +135,6 @@ Matrix33 Matrix33::Inverse() const
 	const Vec3 Inv2( c20, c21, c22 );
 
 	const float det = m00 * c00 + m01 * c01 + m02 * c02;
-	if( fabsf( det ) <= eps_18 )
-	{
-		GAIA_WARN( "Matrix33: inverting a singular matrix, using identity" );
-		return Matrix33();
-	}
 
 	Matrix33 inverse( Inv0, Inv1, Inv2 );
 
@@ -275,8 +277,15 @@ float Matrix44::Determinant() const
 	return Dot( col[0], Vec4( inv00, -inv01, inv02, -inv03 ) );
 }
 
+bool Matrix44::IsInvertible() const
+{
+	return fabsf( Determinant() ) > eps_24;
+}
+
 Matrix44 Matrix44::Inverse() const
 {
+	GAIA_ASSERT( IsInvertible() );
+
 	const float c00 = m22 * m33 - m23 * m32;
 	const float c02 = m21 * m33 - m23 * m31;
 	const float c03 = m21 * m32 - m22 * m31;
@@ -319,13 +328,7 @@ Matrix44 Matrix44::Inverse() const
 
 	Matrix44 inverse( inv0 * signA, inv1 * signB, inv2 * signA, inv3 * signB );
 
-	const float det = Dot( col[0], inverse.GetRow( 0 ) );
-	if( fabsf( det ) <= eps_24 )
-	{
-		GAIA_WARN( "Matrix44: inverting a singular matrix, using identity" );
-		return Matrix44();
-	}
-
+	const float  det = Dot( col[0], inverse.GetRow( 0 ) );
 	const Scalar invDet( 1.0f / det );
 
 	return inverse * invDet;

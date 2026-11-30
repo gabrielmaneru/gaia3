@@ -136,7 +136,7 @@ bool Texture2D::Create( rect size, const TextureProperties& properties, const vo
 	glGenTextures( 1, &m_Id );
 	glBindTexture( GL_TEXTURE_2D, m_Id );
 
-	// Note: RGB rows aren't always a multiple of 4 bytes, so pixels are read without row padding
+	// Note: RGB rows aren't always a multiple of 4 bytes
 	glPixelStorei( GL_UNPACK_ALIGNMENT, 1 );
 	glTexImage2D( GL_TEXTURE_2D, 0, ToGL( properties.internalFormat ), size.x, size.y, 0, ToGL( properties.pixelFormat ), ToGL( properties.dataType ), pixels );
 

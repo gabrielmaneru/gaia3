@@ -23,7 +23,7 @@ Quat& Quat::operator*=( const Quat& rhs )
 {
 	const Quat lhs( *this );
 
-	// Note: Hamilton product, so ( a * b ).Rotate( v ) applies b first, matching matrix multiplication
+	// Note: Hamilton product, ( a * b ).Rotate( v ) applies b first like matrices
 	x = lhs.w * rhs.x + lhs.x * rhs.w + lhs.y * rhs.z - lhs.z * rhs.y;
 	y = lhs.w * rhs.y + lhs.y * rhs.w + lhs.z * rhs.x - lhs.x * rhs.z;
 	z = lhs.w * rhs.z + lhs.z * rhs.w + lhs.x * rhs.y - lhs.y * rhs.x;
@@ -54,16 +54,10 @@ float Quat::LengthSq() const
 void Quat::Normalize()
 {
 	const float lengthSq = LengthSq();
-	if( lengthSq <= 0.0f )
-	{
-		GAIA_WARN( "Quat: normalizing a zero quaternion, using identity" );
-		*this = Quat::V_Identity;
-	}
-	else
-	{
-		const Scalar invLength( 1.0f / sqrtf( lengthSq ) );
-		*this *= invLength;
-	}
+	GAIA_ASSERT( lengthSq > 0.0f );
+
+	const Scalar invLength( 1.0f / sqrtf( lengthSq ) );
+	*this *= invLength;
 }
 
 Quat Quat::Normalized() const

@@ -53,7 +53,7 @@ public:
 
 	bool RemoveComponent( Component* component ) { return RemoveComponentInternal( component ); }
 
-	// Note: An entity holds at most one component of each type
+	// Note: At most one component of each type
 	Component* AddComponentByName( std::string_view typeName );
 	bool       HasComponent( std::string_view typeName ) const;
 

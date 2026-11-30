@@ -1,5 +1,6 @@
 # Create Static library gaia3
 add_library(gaia3 STATIC
+    src/components/animationComponent.cpp
     src/components/cameraComponent.cpp
     src/components/lightComponent.cpp
     src/components/modelComponent.cpp
@@ -7,6 +8,7 @@ add_library(gaia3 STATIC
     src/core/log.cpp
     src/core/session.cpp
     src/core/serializationTypes.cpp
+    src/core/time.cpp
     src/editor/debugDraw.cpp
     src/editor/editorGizmo.cpp
     src/editor/editorShell.cpp
@@ -25,6 +27,7 @@ add_library(gaia3 STATIC
     src/gfx/model/objFile.cpp
     src/gfx/pickBuffer.cpp
     src/gfx/model/polygonMesh.cpp
+    src/gfx/model/skeleton.cpp
     src/gfx/renderer.cpp
     src/gfx/rendererTypes.cpp
     src/gfx/shader.cpp
@@ -38,6 +41,8 @@ add_library(gaia3 STATIC
     src/math/quaternion.cpp
     src/math/quaternionTransforms.cpp
     src/math/transform.cpp
+    src/math/utils/box.cpp
+    src/math/utils/quad.cpp
     src/math/vector.cpp
     src/math/vectorTransforms.cpp
     src/platform/input.cpp

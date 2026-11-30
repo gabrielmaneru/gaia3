@@ -7,6 +7,7 @@ add_executable(gaia3_tests
     src/core/logPolicy_tests.cpp
     src/core/serializationTypes_tests.cpp
     src/core/session_tests.cpp
+    src/core/time_tests.cpp
     src/editor/debugDraw_tests.cpp
     src/editor/editorGizmo_tests.cpp
     src/gfx/color_tests.cpp
@@ -19,6 +20,7 @@ add_executable(gaia3_tests
     src/gfx/model/objFile_tests.cpp
     src/gfx/pickBuffer_tests.cpp
     src/gfx/model/polygonMesh_tests.cpp
+    src/gfx/model/skeleton_tests.cpp
     src/gfx/shader_tests.cpp
     src/gfx/shadowMap_tests.cpp
     src/gfx/texture_tests.cpp
@@ -27,6 +29,8 @@ add_executable(gaia3_tests
     src/math/matrix_tests.cpp
     src/math/quaternion_tests.cpp
     src/math/transform_tests.cpp
+    src/math/utils/box_tests.cpp
+    src/math/utils/quad_tests.cpp
     src/math/vector_tests.cpp
     src/scene/authoring_tests.cpp
     src/scene/componentFactory_tests.cpp

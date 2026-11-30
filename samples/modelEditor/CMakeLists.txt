@@ -43,8 +43,10 @@ if(GAIA3_BUILD_TESTS)
 
     target_compile_features(modelEditor_tests PRIVATE cxx_std_20)
 
+    # Note: The engine tests' folder gives testAsserts.h, so these tests handle asserts the same way
     target_include_directories(modelEditor_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../../gaia3/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../gaia3_tests/src
         ${CMAKE_CURRENT_SOURCE_DIR}/src
     )
 

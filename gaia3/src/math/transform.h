@@ -20,9 +20,13 @@ struct Transform
 	Quat rotation = Quat();
 	Vec3 scale    = Vec3( 1.0f, 1.0f, 1.0f );
 
+	// Note: False for a scale of 0 on any axis
+	bool IsInvertible() const;
+
+	// Note: Asserts the transform is invertible
 	Transform Inverse() const;
 	Matrix44  ToMatrix44() const;
 
-	// Note: Position, rotation and scale of a matrix without shear, a negative determinant flips the X scale
+	// Note: A negative determinant flips the X scale
 	static Transform FromMatrix44( const Matrix44& matrix );
 };

@@ -63,7 +63,7 @@ private:
 
 #define RTTI_DECLARE_RESOURCE( ... ) RTTI_DECLARE_TYPE( __VA_ARGS__ )
 
-// Note: The folder of a type is where it saves, and files inside it are named without it
+// Note: Files inside the folder of their type are named without it
 #define RTTI_RESOURCE_FOLDER( Folder ) Folder
 
 #define RTTI_RESOURCE_EXTENSIONS( ... ) __VA_ARGS__

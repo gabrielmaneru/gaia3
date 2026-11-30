@@ -28,8 +28,7 @@ constexpr u32 kRoughnessUnit      = 4;
 constexpr u32 kMetallicUnit       = 5;
 constexpr u32 kEmissiveUnit       = 6;
 
-// Note: Optional textures that leave the material without them rather than using the error texture, which would only
-// bend or tint the result in a checker pattern
+// Note: The error texture would only bend or tint the result in a checker pattern
 shared<Texture> FindOptionalTexture( ResourceManager& manager, const std::string& textureName, std::string_view what, std::string_view materialName, std::string_view libraryName )
 {
 	if( textureName.empty() )
@@ -43,7 +42,6 @@ shared<Texture> FindOptionalTexture( ResourceManager& manager, const std::string
 	return texture;
 }
 
-// Note: Binds an optional texture and tells the shader whether there is one
 void BindOptionalTexture( const Shader& shader, const shared<Texture>& texture, u32 unit, const char* useName, const char* samplerName )
 {
 	shader.SetInt( useName, texture != nullptr ? 1 : 0 );
@@ -67,7 +65,6 @@ void SetCulling( bool bTwoSided )
 	}
 }
 
-// Note: The values that decide which pixels a cut-out material drops, shared by the colour and shadow passes
 void BindCutOut( const MaterialEntry& material, const Shader& shader, bool bAlphaTest )
 {
 	shader.SetInt( "u_UseTexture", material.diffuseTexture != nullptr ? 1 : 0 );
@@ -87,7 +84,7 @@ void BindCutOut( const MaterialEntry& material, const Shader& shader, bool bAlph
 	}
 }
 
-// Note: Red, green and blue, .mtl colours have no alpha
+// Note: .mtl colours have no alpha
 bool ParseColor( std::istringstream& stream, Color& outValue )
 {
 	return static_cast<bool>( stream >> outValue.r >> outValue.g >> outValue.b );
@@ -98,8 +95,7 @@ bool ParseFloat( std::istringstream& stream, float& outValue )
 	return static_cast<bool>( stream >> outValue );
 }
 
-// Note: Which value of a material a .mtl line sets, the bump keywords all set the normal map. Empty for lines this
-// doesn't read, which writing keeps as they are
+// Note: The bump keywords all set the normal map, empty for lines writing keeps as they are
 std::string GetValueKey( std::string_view keyword )
 {
 	if( keyword == "map_Bump" || keyword == "map_bump" || keyword == "bump" || keyword == "norm" )
@@ -155,12 +151,11 @@ std::string FormatColor( const char* keyword, const Color& color )
 	return std::string( keyword ) + " " + FormatNumber( color.r ) + " " + FormatNumber( color.g ) + " " + FormatNumber( color.b );
 }
 
-// Note: The line each value the material has is written as, in the order a new material lists them. Values at their
-// defaults have none
+// Note: Values at their defaults have no line
 std::vector<std::pair<std::string, std::string>> GetValueLines( const MaterialData& material )
 {
 	std::vector<std::pair<std::string, std::string>> lines = { { "Kd", FormatColor( "Kd", material.diffuseColor ) } };
-	auto addIf = [&lines]( bool bHas, const char* key, const std::string& line ) {
+	auto                                             addIf = [&lines]( bool bHas, const char* key, const std::string& line ) {
 		if( bHas )
 		{
 			lines.push_back( { key, line } );
@@ -191,7 +186,7 @@ const MaterialData* FindData( const std::vector<MaterialData>& materials, std::s
 	return nullptr;
 }
 
-// Note: Options like "-s 1 1 1" come before the file name, so the file is the last word
+// Note: Options like "-s 1 1 1" come before the file name
 std::string ReadTextureName( std::istringstream& stream )
 {
 	std::string word;
@@ -212,7 +207,7 @@ float MaterialData::GetRoughness() const
 	if( !roughnessTexture.empty() )
 		return 1.0f;
 
-	// Note: The usual match between a Blinn-Phong exponent and GGX roughness, a medium 0.5 without one
+	// Note: The usual match between a Blinn-Phong exponent and GGX roughness
 	if( shininess > 0.0f )
 		return sqrtf( 2.0f / ( shininess + 2.0f ) );
 
@@ -242,9 +237,7 @@ void MaterialEntry::Bind( const DrawContext& context ) const
 
 	SetCulling( data.bTwoSided );
 
-	// Note: The shadow sampler always gets its own unit, a sampler2DShadow sharing one with a sampler2D fails to draw.
-	// A depth texture is bound there even without a shadow, before the program is used, as the driver checks the unit
-	// whenever the program's state changes
+	// Note: A sampler2DShadow sharing a unit with a sampler2D fails to draw, so the shadow map gets its own
 	glActiveTexture( GL_TEXTURE0 + kShadowMapUnit );
 	glBindTexture( GL_TEXTURE_2D, context.shadowMap );
 
@@ -420,7 +413,6 @@ bool Material::ReadMtl( std::string_view path, std::vector<MaterialData>& outMat
 
 bool Material::WriteMtl( std::string_view path, const std::vector<MaterialData>& materials )
 {
-	// Note: The file as it is, split into the lines before the first material and each material's lines
 	std::vector<std::string>              header;
 	std::vector<std::vector<std::string>> blocks;
 	std::vector<MaterialData>             before;
@@ -475,7 +467,7 @@ bool Material::WriteMtl( std::string_view path, const std::vector<MaterialData>&
 		}
 		written.push_back( name );
 
-		// Note: Lines of unchanged values stay word for word, changed ones are replaced once, removed ones dropped
+		// Note: Lines of unchanged values stay word for word
 		const std::vector<std::pair<std::string, std::string>> valueLines = GetValueLines( *after );
 		std::vector<std::string>                               lines;
 		std::vector<std::string>                               doneKeys;
@@ -504,7 +496,7 @@ bool Material::WriteMtl( std::string_view path, const std::vector<MaterialData>&
 			}
 		}
 
-		// Note: Values that changed and had no line yet go after the material's last line, before any blank ones
+		// Note: After the material's last line, before any blank ones
 		u64 insertAt = lines.size();
 		while( insertAt > 1 && lines[insertAt - 1].find_first_not_of( " \t" ) == std::string::npos )
 		{
@@ -524,7 +516,6 @@ bool Material::WriteMtl( std::string_view path, const std::vector<MaterialData>&
 		}
 	}
 
-	// Note: Materials the file doesn't have yet, each with all its values
 	for( const MaterialData& material : materials )
 	{
 		if( FindData( before, material.name ) != nullptr )
@@ -600,8 +591,7 @@ bool Material::MakeEntry( MaterialData data, std::string_view owner, MaterialEnt
 		outEntry.diffuseTexture = Texture::FindOrError( data.diffuseTexture, "Material " + std::string( owner ) );
 	}
 
-	// Note: A missing mask falls back to the diffuse texture's alpha rather than the error texture, which as a mask would
-	// only punch a checker pattern of holes
+	// Note: The error texture as a mask would only punch a checker pattern of holes
 	if( !data.opacityTexture.empty() )
 	{
 		outEntry.opacityTexture = manager.FindResource<Texture>( data.opacityTexture, true );
@@ -646,7 +636,7 @@ bool Material::UpdateEntry( const MaterialData& data )
 		if( entry.data.name != data.name )
 			continue;
 
-		// Note: Replaced where it is, so pointers to it stay valid
+		// Note: Replaced in place, so pointers to it stay valid
 		MaterialEntry updated;
 		if( !MakeEntry( data, GetName(), updated ) )
 			return false;

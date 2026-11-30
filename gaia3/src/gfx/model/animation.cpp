@@ -23,7 +23,7 @@ Matrix44 MakeScale( const Vec3& scale )
 	return matrix;
 }
 
-// Note: A turn around one axis, 0 for X, 1 for Y and 2 for Z, in degrees
+// Note: 0 for X, 1 for Y and 2 for Z
 Matrix44 MakeAxisRotation( int axis, float degrees )
 {
 	const float c = cosf( ToRadians( degrees ) );
@@ -31,7 +31,6 @@ Matrix44 MakeAxisRotation( int axis, float degrees )
 	const int   a = ( axis + 1 ) % 3;
 	const int   b = ( axis + 2 ) % 3;
 
-	// Note: Columns are stored one after the other, so this is the value in column a, row b
 	Matrix44 matrix;
 	( &matrix.col[a].x )[a] = c;
 	( &matrix.col[a].x )[b] = s;
@@ -40,60 +39,42 @@ Matrix44 MakeAxisRotation( int axis, float degrees )
 	return matrix;
 }
 
-// Note: The value in a row and column, columns are stored one after the other
+// Note: Columns are stored one after the other
 float GetElement( const Matrix44& matrix, int row, int column )
 {
 	return ( &matrix.col[column].x )[row];
 }
 
-// Note: Which axis each of an FBX rotation order turns around, first to last
 const int* GetOrderAxes( int order )
 {
 	static constexpr int kAxesByOrder[6][3] = { { 0, 1, 2 }, { 0, 2, 1 }, { 1, 2, 0 }, { 1, 0, 2 }, { 2, 0, 1 }, { 2, 1, 0 } };
 	return kAxesByOrder[order >= 0 && order < 6 ? order : 0];
 }
 
-// Note: Makes a key a user tangent key. A constant key keeps the bit kTangentAuto shares with kConstantNext
-void SetUserTangent( AnimationKey& key )
+// Note: A constant key keeps the bit kTangentAuto shares with kConstantNext
+void SetUserTangent( AnimationClip::Key& key )
 {
-	const i32 modes = ( key.flags & AnimationKey::kConstant ) != 0 ? AnimationKey::kTangentTCB : AnimationKey::kTangentAuto | AnimationKey::kTangentTCB;
-	key.flags       = ( key.flags & ~modes ) | AnimationKey::kTangentUser;
+	const i32 modes = ( key.flags & AnimationClip::Key::kConstant ) != 0 ? AnimationClip::Key::kTangentTCB : AnimationClip::Key::kTangentAuto | AnimationClip::Key::kTangentTCB;
+	key.flags       = ( key.flags & ~modes ) | AnimationClip::Key::kTangentUser;
 }
 
-// Note: The slope a cubic key leaves or arrives with, in value per tick, when the file doesn't store it: the line
-// through the keys either side, flat at the first and last key, and flat on a peak or a dip when the key is clamped
-double GetAutoSlope( const std::vector<AnimationKey>& keys, u64 index )
+// Note: In value per tick, flat at the ends and, when clamped, on a peak or a dip
+double GetAutoSlope( const std::vector<AnimationClip::Key>& keys, u64 index )
 {
 	if( index == 0 || index + 1 >= keys.size() )
 		return 0.0;
 
-	const AnimationKey& previous = keys[index - 1];
-	const AnimationKey& key      = keys[index];
-	const AnimationKey& next     = keys[index + 1];
-	if( ( key.flags & AnimationKey::kTangentClamp ) != 0 && ( key.value - previous.value ) * ( next.value - key.value ) <= 0.0f )
+	const AnimationClip::Key& previous = keys[index - 1];
+	const AnimationClip::Key& key      = keys[index];
+	const AnimationClip::Key& next     = keys[index + 1];
+	if( ( key.flags & AnimationClip::Key::kTangentClamp ) != 0 && ( key.value - previous.value ) * ( next.value - key.value ) <= 0.0f )
 		return 0.0;
 
 	return static_cast<double>( next.value - previous.value ) / static_cast<double>( next.time - previous.time );
 }
-
-void SetPart( TransformParts& parts, const std::string& property, const Vec3& value )
-{
-	if( property == "Lcl Translation" )
-	{
-		parts.translation = value;
-	}
-	else if( property == "Lcl Rotation" )
-	{
-		parts.rotation = value;
-	}
-	else if( property == "Lcl Scaling" )
-	{
-		parts.scaling = value;
-	}
-}
 } // namespace
 
-float AnimationCurve::Sample( i64 time ) const
+float AnimationClip::Curve::Sample( i64 time ) const
 {
 	if( keys.empty() )
 		return defaultValue;
@@ -102,24 +83,23 @@ float AnimationCurve::Sample( i64 time ) const
 	if( time >= keys.back().time )
 		return keys.back().value;
 
-	// Note: The key the time is after, there is always one more after it here
-	const auto nextIt = std::upper_bound( keys.begin(), keys.end(), time, []( i64 value, const AnimationKey& key ) { return value < key.time; } );
+	const auto nextIt = std::upper_bound( keys.begin(), keys.end(), time, []( i64 value, const AnimationClip::Key& key ) { return value < key.time; } );
 	const u64  index  = static_cast<u64>( nextIt - keys.begin() ) - 1;
 
-	const AnimationKey& key  = keys[index];
-	const AnimationKey& next = keys[index + 1];
-	const double        span = static_cast<double>( next.time - key.time );
-	const double        s    = static_cast<double>( time - key.time ) / span;
+	const AnimationClip::Key& key  = keys[index];
+	const AnimationClip::Key& next = keys[index + 1];
+	const double              span = static_cast<double>( next.time - key.time );
+	const double              s    = static_cast<double>( time - key.time ) / span;
 
-	if( ( key.flags & AnimationKey::kConstant ) != 0 )
-		return ( key.flags & AnimationKey::kConstantNext ) != 0 ? next.value : key.value;
+	if( ( key.flags & AnimationClip::Key::kConstant ) != 0 )
+		return ( key.flags & AnimationClip::Key::kConstantNext ) != 0 ? next.value : key.value;
 
-	if( ( key.flags & AnimationKey::kCubic ) == 0 )
+	if( ( key.flags & AnimationClip::Key::kCubic ) == 0 )
 		return static_cast<float>( key.value + ( next.value - key.value ) * s );
 
 	double leaving  = 0.0;
 	double arriving = 0.0;
-	if( ( key.flags & AnimationKey::kTangentUser ) != 0 )
+	if( ( key.flags & AnimationClip::Key::kTangentUser ) != 0 )
 	{
 		leaving  = key.data[0] / static_cast<double>( AnimationClip::kTicksPerSecond );
 		arriving = key.data[1] / static_cast<double>( AnimationClip::kTicksPerSecond );
@@ -136,95 +116,95 @@ float AnimationCurve::Sample( i64 time ) const
 	return static_cast<float>( ( 2.0 * s3 - 3.0 * s2 + 1.0 ) * key.value + ( s3 - 2.0 * s2 + s ) * span * leaving + ( -2.0 * s3 + 3.0 * s2 ) * next.value + ( s3 - s2 ) * span * arriving );
 }
 
-double AnimationCurve::GetArrivingSlope( u64 index ) const
+double AnimationClip::Curve::GetArrivingSlope( u64 index ) const
 {
 	if( index >= keys.size() )
 		return 0.0;
 
-	if( index > 0 && ( keys[index - 1].flags & AnimationKey::kTangentUser ) != 0 )
+	if( index > 0 && ( keys[index - 1].flags & AnimationClip::Key::kTangentUser ) != 0 )
 		return keys[index - 1].data[1];
 
 	return GetAutoSlope( keys, index ) * static_cast<double>( AnimationClip::kTicksPerSecond );
 }
 
-double AnimationCurve::GetLeavingSlope( u64 index ) const
+double AnimationClip::Curve::GetLeavingSlope( u64 index ) const
 {
 	if( index >= keys.size() )
 		return 0.0;
 
-	if( ( keys[index].flags & AnimationKey::kTangentUser ) != 0 )
+	if( ( keys[index].flags & AnimationClip::Key::kTangentUser ) != 0 )
 		return keys[index].data[0];
 
 	return GetAutoSlope( keys, index ) * static_cast<double>( AnimationClip::kTicksPerSecond );
 }
 
-void AnimationCurve::SetSlopes( u64 index, double arriving, double leaving )
+void AnimationClip::Curve::SetSlopes( u64 index, double arriving, double leaving )
 {
 	if( index >= keys.size() )
 		return;
 
-	// Note: The slopes either side that must stay, read before anything changes
+	// Note: Read before anything changes
 	const double previousLeaving = index > 0 ? GetLeavingSlope( index - 1 ) : 0.0;
 	const double nextArriving    = index + 1 < keys.size() ? GetArrivingSlope( index + 1 ) : 0.0;
 	if( index > 0 )
 	{
-		AnimationKey& previous = keys[index - 1];
+		AnimationClip::Key& previous = keys[index - 1];
 		SetUserTangent( previous );
 		previous.data[0] = static_cast<float>( previousLeaving );
 		previous.data[1] = static_cast<float>( arriving );
 	}
 
-	AnimationKey& key = keys[index];
+	AnimationClip::Key& key = keys[index];
 	SetUserTangent( key );
-	key.data[0]       = static_cast<float>( leaving );
-	key.data[1]       = static_cast<float>( nextArriving );
+	key.data[0] = static_cast<float>( leaving );
+	key.data[1] = static_cast<float>( nextArriving );
 }
 
-void AnimationCurve::SetAutoSlopes( u64 index )
+void AnimationClip::Curve::SetAutoSlopes( u64 index )
 {
 	if( index >= keys.size() )
 		return;
 
-	AnimationKey& key = keys[index];
-	key.flags         = key.flags & ~( AnimationKey::kTangentTCB | AnimationKey::kTangentUser | AnimationKey::kTangentBreak );
-	if( ( key.flags & AnimationKey::kConstant ) == 0 )
+	AnimationClip::Key& key = keys[index];
+	key.flags               = key.flags & ~( AnimationClip::Key::kTangentTCB | AnimationClip::Key::kTangentUser | AnimationClip::Key::kTangentBreak );
+	if( ( key.flags & AnimationClip::Key::kConstant ) == 0 )
 	{
-		key.flags |= AnimationKey::kTangentAuto;
+		key.flags |= AnimationClip::Key::kTangentAuto;
 	}
-	if( index > 0 && ( keys[index - 1].flags & AnimationKey::kTangentUser ) != 0 )
+	if( index > 0 && ( keys[index - 1].flags & AnimationClip::Key::kTangentUser ) != 0 )
 	{
 		keys[index - 1].data[1] = static_cast<float>( GetAutoSlope( keys, index ) * static_cast<double>( AnimationClip::kTicksPerSecond ) );
 	}
 }
 
-i32 AnimationCurve::GetInterpolation( u64 index ) const
+i32 AnimationClip::Curve::GetInterpolation( u64 index ) const
 {
 	if( index >= keys.size() )
-		return AnimationKey::kCubic;
+		return AnimationClip::Key::kCubic;
 
 	const i32 flags = keys[index].flags;
-	return ( flags & AnimationKey::kConstant ) != 0 ? AnimationKey::kConstant : ( ( flags & AnimationKey::kCubic ) != 0 ? AnimationKey::kCubic : AnimationKey::kLinear );
+	return ( flags & AnimationClip::Key::kConstant ) != 0 ? AnimationClip::Key::kConstant : ( ( flags & AnimationClip::Key::kCubic ) != 0 ? AnimationClip::Key::kCubic : AnimationClip::Key::kLinear );
 }
 
-void AnimationCurve::SetInterpolation( u64 index, i32 interpolation )
+void AnimationClip::Curve::SetInterpolation( u64 index, i32 interpolation )
 {
 	if( index >= keys.size() )
 		return;
 
 	// Note: kConstantNext and kTangentAuto share a bit, so a constant key drops it to hold its own value
 	i32& flags = keys[index].flags;
-	flags      = ( flags & ~AnimationKey::kInterpolation ) | interpolation;
-	if( interpolation == AnimationKey::kConstant )
+	flags      = ( flags & ~AnimationClip::Key::kInterpolation ) | interpolation;
+	if( interpolation == AnimationClip::Key::kConstant )
 	{
-		flags &= ~AnimationKey::kConstantNext;
+		flags &= ~AnimationClip::Key::kConstantNext;
 	}
-	else if( interpolation == AnimationKey::kCubic && ( flags & AnimationKey::kTangentUser ) == 0 )
+	else if( interpolation == AnimationClip::Key::kCubic && ( flags & AnimationClip::Key::kTangentUser ) == 0 )
 	{
-		flags |= AnimationKey::kTangentAuto;
+		flags |= AnimationClip::Key::kTangentAuto;
 	}
 }
 
-bool AnimationCurve::MoveKey( u64 index, i64 time, float value )
+bool AnimationClip::Curve::MoveKey( u64 index, i64 time, float value )
 {
 	if( index >= keys.size() )
 		return false;
@@ -242,17 +222,16 @@ bool AnimationCurve::MoveKey( u64 index, i64 time, float value )
 	return true;
 }
 
-u64 AnimationCurve::InsertKey( i64 time )
+u64 AnimationClip::Curve::InsertKey( i64 time )
 {
-	const auto nextIt = std::lower_bound( keys.begin(), keys.end(), time, []( const AnimationKey& key, i64 value ) { return key.time < value; } );
+	const auto nextIt = std::lower_bound( keys.begin(), keys.end(), time, []( const AnimationClip::Key& key, i64 value ) { return key.time < value; } );
 	const u64  index  = static_cast<u64>( nextIt - keys.begin() );
 	if( nextIt != keys.end() && nextIt->time == time )
 		return index;
 
-	AnimationKey key{ time, Sample( time ), AnimationKey::kCubic | AnimationKey::kTangentAuto };
+	AnimationClip::Key key{ time, Sample( time ), AnimationClip::Key::kCubic | AnimationClip::Key::kTangentAuto };
 	if( index == 0 || index == keys.size() )
 	{
-		// Note: Before or after every key, it takes its neighbour's interpolation
 		if( !keys.empty() )
 		{
 			key.flags = keys[index == 0 ? 0 : index - 1].flags;
@@ -262,21 +241,20 @@ u64 AnimationCurve::InsertKey( i64 time )
 		return index;
 	}
 
-	// Note: Inside a span the key takes the span's slope there. Worked out slopes depend on the keys around, so the two
-	// keys either side keep the ones they have as their own first, then cutting the cubic in two keeps its shape
+	// Note: Auto slopes depend on the keys around, so both neighbours keep theirs as their own first, keeping the shape
 	const i64    step  = std::max<i64>( ( keys[index].time - keys[index - 1].time ) / 1000, 1 );
 	const double slope = static_cast<double>( Sample( time + step ) - Sample( time - step ) ) / ( 2.0 * static_cast<double>( step ) ) * static_cast<double>( AnimationClip::kTicksPerSecond );
 	SetSlopes( index - 1, GetArrivingSlope( index - 1 ), GetLeavingSlope( index - 1 ) );
 	SetSlopes( index, GetArrivingSlope( index ), GetLeavingSlope( index ) );
 
-	AnimationKey& previous = keys[index - 1];
-	key.flags              = previous.flags & ~AnimationKey::kTangentBreak;
-	key.data               = { static_cast<float>( slope ), previous.data[1], previous.data[2], previous.data[3] };
-	previous.data[1]       = static_cast<float>( slope );
+	AnimationClip::Key& previous = keys[index - 1];
+	key.flags                    = previous.flags & ~AnimationClip::Key::kTangentBreak;
+	key.data                     = { static_cast<float>( slope ), previous.data[1], previous.data[2], previous.data[3] };
+	previous.data[1]             = static_cast<float>( slope );
 	keys.insert( keys.begin() + static_cast<i64>( index ), key );
 	return index;
 }
-Vec3 AnimationChannel::Sample( i64 time ) const
+Vec3 AnimationClip::Channel::Sample( i64 time ) const
 {
 	const float defaults[3] = { defaultValue.x, defaultValue.y, defaultValue.z };
 	float       values[3]   = {};
@@ -289,27 +267,40 @@ Vec3 AnimationChannel::Sample( i64 time ) const
 
 Matrix44 TransformParts::ToMatrix44() const
 {
-	return MakeTranslation( translation ) * MakeTranslation( rotationOffset ) * MakeTranslation( rotationPivot ) * MakeEulerRotation( preRotation, 0 ) *
-	       MakeEulerRotation( rotation, rotationOrder ) * MakeEulerRotation( postRotation, 0 ).Inverse() * MakeTranslation( -rotationPivot ) *
-	       MakeTranslation( scalingOffset ) * MakeTranslation( scalingPivot ) * MakeScale( scaling ) * MakeTranslation( -scalingPivot );
+	return MakeTranslation( translation ) * MakeTranslation( rotationOffset ) * MakeTranslation( rotationPivot ) * MakeEulerRotation( preRotation, 0 ) * MakeEulerRotation( rotation, rotationOrder ) * MakeEulerRotation( postRotation, 0 ).Inverse() * MakeTranslation( -rotationPivot ) * MakeTranslation( scalingOffset ) * MakeTranslation( scalingPivot ) * MakeScale( scaling ) * MakeTranslation( -scalingPivot );
 }
 
 void TransformParts::SetFromTransform( const Transform& transform )
 {
-	// Note: The rotation between the pre and post rotations, Pre * R * Post^-1 = the transform's rotation
+	// Note: Pre * R * Post^-1 = the transform's rotation
 	const Matrix44 rotationMatrix = Transform( Vec3::V_Zero, transform.rotation, Vec3::V_One ).ToMatrix44();
 	rotation                      = GetEulerDegrees( MakeEulerRotation( preRotation, 0 ).Inverse() * rotationMatrix * MakeEulerRotation( postRotation, 0 ), rotationOrder );
 	scaling                       = transform.scale;
 
-	// Note: Translation is added last of all, so it is whatever is left between where the rest puts the origin and
-	// where the transform does
+	// Note: Translation is added last, so it is whatever is left
 	translation = Vec3::V_Zero;
 	translation = transform.position - Vec3( ToMatrix44().col[3] );
 }
 
+void TransformParts::SetPart( std::string_view property, const Vec3& value )
+{
+	if( property == "Lcl Translation" )
+	{
+		translation = value;
+	}
+	else if( property == "Lcl Rotation" )
+	{
+		rotation = value;
+	}
+	else if( property == "Lcl Scaling" )
+	{
+		scaling = value;
+	}
+}
+
 Vec3 TransformParts::GetEulerDegrees( const Matrix44& rotation, int order )
 {
-	// Note: The matrix is Rk * Rj * Ri, turning around i first. Orders that are an odd shuffle of XYZ flip the signs
+	// Note: The matrix is Rk * Rj * Ri, odd shuffles of XYZ flip the signs
 	const int*  axes = GetOrderAxes( order );
 	const int   i    = axes[0];
 	const int   j    = axes[1];
@@ -349,7 +340,7 @@ Matrix44 TransformParts::MakeEulerRotation( const Vec3& degrees, int order )
 	return matrix;
 }
 
-const AnimationClip* ModelSkeleton::FindClip( std::string_view name ) const
+const AnimationClip* AnimationLibrary::FindClip( std::string_view name ) const
 {
 	for( const AnimationClip& clip : clips )
 	{
@@ -359,76 +350,34 @@ const AnimationClip* ModelSkeleton::FindClip( std::string_view name ) const
 	return nullptr;
 }
 
-void ModelSkeleton::EvaluateNodes( const AnimationClip* clip, double seconds, std::vector<Matrix44>& outModelMatrices ) const
+void AnimationLibrary::Sample( const AnimationClip* clip, double seconds, const SkeletonData& skeletonData, Skeleton& skeleton ) const
 {
-	std::vector<Matrix44> locals( nodes.size() );
-	for( u64 i = 0; i < nodes.size(); ++i )
+	skeleton.ResetLocals( skeletonData );
+	if( clip == nullptr )
+		return;
+
+	// Note: A bone's curves each change one part, the rest of its parts stay as read
+	const u64                   boneCount = Min<u64>( skeletonData.GetBoneCount(), boneParts.size() );
+	std::vector<TransformParts> posed( boneParts.begin(), boneParts.begin() + boneCount );
+	std::vector<bool>           bAnimated( boneCount, false );
+	const i64                   time = clip->GetTime( seconds );
+	for( const AnimationClip::Layer& layer : clip->layers )
 	{
-		locals[i] = nodes[i].restMatrix;
-	}
-
-	if( clip != nullptr )
-	{
-		// Note: Each animated node's parts are changed by its channels first, then made into its matrix once
-		std::vector<std::optional<TransformParts>> posed( nodes.size() );
-		const i64                                  time = clip->GetTime( seconds );
-		for( const AnimationLayer& layer : clip->layers )
+		for( const AnimationClip::Channel& channel : layer.channels )
 		{
-			for( const AnimationChannel& channel : layer.channels )
-			{
-				if( channel.node >= nodes.size() || !nodes[channel.node].parts.has_value() )
-					continue;
-
-				std::optional<TransformParts>& parts = posed[channel.node];
-				if( !parts.has_value() )
-				{
-					parts = nodes[channel.node].parts;
-				}
-				SetPart( *parts, channel.property, channel.Sample( time ) );
-			}
-		}
-
-		for( u64 i = 0; i < nodes.size(); ++i )
-		{
-			if( posed[i].has_value() )
-			{
-				locals[i] = posed[i]->ToMatrix44();
-			}
-		}
-	}
-
-	// Note: Parents before children, whatever their order. The step limit stops a broken parent loop
-	outModelMatrices.assign( nodes.size(), Matrix44() );
-	std::vector<bool> bDone( nodes.size(), false );
-	for( u64 i = 0; i < nodes.size(); ++i )
-	{
-		std::vector<u32> chain;
-		u32              node = static_cast<u32>( i );
-		while( node < nodes.size() && !bDone[node] && chain.size() <= nodes.size() )
-		{
-			chain.push_back( node );
-			node = nodes[node].parent;
-		}
-
-		Matrix44 parent = node < nodes.size() && bDone[node] ? outModelMatrices[node] : fileToModel;
-		for( auto it = chain.rbegin(); it != chain.rend(); ++it )
-		{
-			if( bDone[*it] )
+			if( channel.node >= boneCount )
 				continue;
 
-			outModelMatrices[*it] = parent * locals[*it];
-			bDone[*it]            = true;
-			parent                = outModelMatrices[*it];
+			posed[channel.node].SetPart( channel.property, channel.Sample( time ) );
+			bAnimated[channel.node] = true;
 		}
 	}
-}
 
-void ModelSkeleton::BuildPalette( const std::vector<Matrix44>& modelMatrices, std::vector<Matrix44>& outPalette ) const
-{
-	outPalette.resize( palette.size() );
-	for( u64 i = 0; i < palette.size(); ++i )
+	for( u32 bone = 0; bone < boneCount; ++bone )
 	{
-		const PaletteEntry& entry = palette[i];
-		outPalette[i]             = entry.node < modelMatrices.size() ? modelMatrices[entry.node] * entry.offset : Matrix44();
+		if( bAnimated[bone] )
+		{
+			skeleton.SetLocalTransform( bone, Transform::FromMatrix44( posed[bone].ToMatrix44() ) );
+		}
 	}
 }

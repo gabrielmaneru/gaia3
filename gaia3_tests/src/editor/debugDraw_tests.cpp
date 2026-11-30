@@ -15,7 +15,6 @@ TEST( EditorDebugDrawTests, LinesGoToTheirDepthList )
 	editorDebugDraw.AddLine( Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ), Color( 0.0f, 1.0f, 0.0f, 0.5f ), false );
 	editorDebugDraw.AddLine( Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 0.0f, 0.0f, 1.0f ), Color::V_Blue, true );
 
-	// Note: Depth testing is the default
 	ASSERT_EQ( editorDebugDraw.GetLines( true ).size(), 2u );
 	ASSERT_EQ( editorDebugDraw.GetLines( false ).size(), 1u );
 	EXPECT_TRUE( editorDebugDraw.GetLines( true )[1].to == Vec3( 0.0f, 0.0f, 1.0f ) );
@@ -36,7 +35,6 @@ TEST( EditorDebugDrawTests, ClearForgetsEveryLine )
 
 TEST( EditorDebugDrawTests, RenderingNothingNeedsNoContext )
 {
-	// Note: Returns before touching OpenGL, so editors without shapes cost nothing
 	EditorDebugDraw editorDebugDraw;
 	editorDebugDraw.Render( Matrix44() );
 	editorDebugDraw.Destroy();
@@ -68,7 +66,6 @@ TEST( EditorDebugDrawTests, AWireBoxIsItsTwelveEdges )
 	EditorDebugDraw editorDebugDraw;
 	editorDebugDraw.AddBox( box, Matrix44(), Color::V_White, false );
 
-	// Note: Every edge is two units long and runs along one axis
 	const std::vector<EditorDebugDraw::Line>& lines = editorDebugDraw.GetLines( false );
 	ASSERT_EQ( lines.size(), 12u );
 	for( const EditorDebugDraw::Line& line : lines )
@@ -91,7 +88,7 @@ TEST( EditorDebugDrawTests, ASolidBoxIsItsSixFacesAsTriangles )
 	ASSERT_EQ( triangles.size(), 12u );
 	EXPECT_TRUE( editorDebugDraw.GetLines( true ).empty() );
 
-	// Note: The triangles cover the whole surface, 2 * ( 1 * 2 + 2 * 3 + 1 * 3 ) = 22
+	// Note: 2 * ( 1 * 2 + 2 * 3 + 1 * 3 ) = 22
 	float area = 0.0f;
 	for( const EditorDebugDraw::Triangle& triangle : triangles )
 	{
@@ -131,7 +128,6 @@ TEST( EditorDebugDrawTests, AnEmptyBoxAddsNothing )
 
 TEST( DebugDrawTests, DrawingWithoutAnEditorDoesNothing )
 {
-	// Note: Games without an editor can leave their debug shapes in
 	ASSERT_EQ( App::GetEditor(), nullptr );
 	debugDraw::DrawLine( Vec3::V_Zero, Vec3::V_One, Color::V_White );
 	debugDraw::DrawTriangle( Vec3::V_Zero, Vec3::V_One, Vec3::V_Up, Color::V_White.WithAlpha( 0.25f ), false );

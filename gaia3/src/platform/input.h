@@ -1,6 +1,5 @@
 #pragma once
 
-#include <core/log.h>
 #include <core/types.h>
 
 enum class eInputKeys : u16
@@ -162,61 +161,54 @@ struct GLFWwindow;
 class Input
 {
 public:
-	bool Init( GLFWwindow* windowHandle );
-	void Update();
+	Input() = delete;
 
-	bool IsKeyDown( eInputKeys inputKey ) const;
-	bool IsKeyUp( eInputKeys inputKey ) const;
-	bool IsKeyTriggered( eInputKeys inputKey ) const;
-	bool IsKeyReleased( eInputKeys inputKey ) const;
+	static bool Init( GLFWwindow* windowHandle );
+	static void Update();
 
-	bool IsMouseButtonDown( eInputMouseButtons inputButton ) const;
-	bool IsMouseButtonUp( eInputMouseButtons inputButton ) const;
-	bool IsMouseButtonTriggered( eInputMouseButtons inputButton ) const;
-	bool IsMouseButtonReleased( eInputMouseButtons inputButton ) const;
+	static bool IsKeyDown( eInputKeys inputKey );
+	static bool IsKeyUp( eInputKeys inputKey );
+	static bool IsKeyTriggered( eInputKeys inputKey );
+	static bool IsKeyReleased( eInputKeys inputKey );
 
-	float GetMouseX() const { return m_MouseX; }
-	float GetMouseY() const { return m_MouseY; }
-	float GetMouseDeltaX() const { return m_bMouseCaptured ? 0.0f : m_MouseDeltaX; }
-	float GetMouseDeltaY() const { return m_bMouseCaptured ? 0.0f : m_MouseDeltaY; }
-	bool  IsMouseMoving() const { return GetMouseDeltaX() != 0.0f || GetMouseDeltaY() != 0.0f; }
+	static bool IsMouseButtonDown( eInputMouseButtons inputButton );
+	static bool IsMouseButtonUp( eInputMouseButtons inputButton );
+	static bool IsMouseButtonTriggered( eInputMouseButtons inputButton );
+	static bool IsMouseButtonReleased( eInputMouseButtons inputButton );
 
-	// Note: Wheel steps since the last frame, positive when rolled away from the user
-	float GetMouseWheel() const { return m_bMouseCaptured ? 0.0f : m_MouseWheel; }
+	static float GetMouseX() { return m_MouseX; }
+	static float GetMouseY() { return m_MouseY; }
+	static float GetMouseDeltaX() { return m_bMouseCaptured ? 0.0f : m_MouseDeltaX; }
+	static float GetMouseDeltaY() { return m_bMouseCaptured ? 0.0f : m_MouseDeltaY; }
+	static bool  IsMouseMoving() { return GetMouseDeltaX() != 0.0f || GetMouseDeltaY() != 0.0f; }
 
-	// Note: While captured, keys and buttons report as up and the mouse reports no movement
-	void SetCaptured( bool bMouseCaptured, bool bKeyboardCaptured );
+	// Note: Positive when rolled away from the user
+	static float GetMouseWheel() { return m_bMouseCaptured ? 0.0f : m_MouseWheel; }
 
-	static Input* _GetInstance()
-	{
-		GAIA_ASSERT( s_Instance != nullptr );
-		return s_Instance;
-	}
+	// Note: While captured, keys and buttons report as up and the mouse doesn't move
+	static void SetCaptured( bool bMouseCaptured, bool bKeyboardCaptured );
 
 private:
-	eInputState GetKeyState( eInputKeys inputKey ) const;
-	eInputState GetMouseButtonState( eInputMouseButtons inputButton ) const;
+	static eInputState GetKeyState( eInputKeys inputKey );
+	static eInputState GetMouseButtonState( eInputMouseButtons inputButton );
 
 	static void KeyCallback( GLFWwindow* windowHandle, int key, int scancode, int action, int mods );
 	static void MouseButtonCallback( GLFWwindow* windowHandle, int button, int action, int mods );
 	static void MousePositionCallback( GLFWwindow* windowHandle, double xPos, double yPos );
 	static void ScrollCallback( GLFWwindow* windowHandle, double xOffset, double yOffset );
 
-	static Input* s_Instance;
+	static eInputState m_KeyStates[(u16)eInputKeys::_KEY_COUNT];
+	static eInputState m_MouseButtonStates[(u16)eInputMouseButtons::_BUTTON_COUNT];
 
-	eInputState m_KeyStates[(u16)eInputKeys::_KEY_COUNT]                    = {};
-	eInputState m_MouseButtonStates[(u16)eInputMouseButtons::_BUTTON_COUNT] = {};
+	static float m_MouseX;
+	static float m_MouseY;
+	static float m_PrevMouseX;
+	static float m_PrevMouseY;
+	static float m_MouseDeltaX;
+	static float m_MouseDeltaY;
+	static float m_MouseWheel;
+	static bool  m_HasMousePosition;
 
-	float m_MouseX           = 0.0f;
-	float m_MouseY           = 0.0f;
-	float m_PrevMouseX       = 0.0f;
-	float m_PrevMouseY       = 0.0f;
-	float m_MouseDeltaX      = 0.0f;
-	float m_MouseDeltaY      = 0.0f;
-	float m_MouseWheel       = 0.0f;
-	bool  m_HasMousePosition = false;
-
-	bool m_bMouseCaptured    = false;
-	bool m_bKeyboardCaptured = false;
+	static bool m_bMouseCaptured;
+	static bool m_bKeyboardCaptured;
 };
-#define input Input::_GetInstance()

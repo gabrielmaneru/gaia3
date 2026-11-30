@@ -15,7 +15,7 @@
 
 namespace
 {
-// Note: FBX names hold the name, a 0 and 1 separator, then the class, like "Body\x00\x01Model"
+// Note: "Body\x00\x01Model" holds the name, a 0 and 1 separator, then the class
 const std::string kNameSeparator( "\x00\x01", 2 );
 
 std::string GetObjectName( const FbxNode& object )
@@ -32,7 +32,7 @@ i64 GetObjectId( const FbxNode& object )
 	return object.properties.empty() ? 0 : object.properties[0].integer;
 }
 
-// Note: Numbers are doubles, floats or integers depending on who wrote the file
+// Note: Doubles, floats or integers depending on who wrote the file
 double GetNumber( const FbxProperty& property )
 {
 	return property.type == FbxProperty::Type::Double || property.type == FbxProperty::Type::Float ? property.number : static_cast<double>( property.integer );
@@ -45,8 +45,7 @@ const std::string& GetString( const FbxNode& node, std::string_view childName )
 	return child != nullptr && !child->properties.empty() ? child->properties[0].bytes : kNone;
 }
 
-// Note: Property values of an object, from its Properties70 node, or else from the defaults the file's Definitions
-// list for its kind of object
+// Note: From the object's Properties70, or else the defaults its Definitions template lists
 class PropertyReader
 {
 public:
@@ -55,7 +54,7 @@ public:
 	{
 	}
 
-	// Note: The P node with that name, its values start at its fifth property
+	// Note: Its values start at its fifth property
 	const FbxNode* Find( std::string_view name ) const
 	{
 		for( const FbxNode* list : { m_Object, m_Template } )
@@ -72,7 +71,7 @@ public:
 		return nullptr;
 	}
 
-	// Note: Whole numbers, like times in ticks, which a double would round past 2^53
+	// Note: Times in ticks would round past 2^53 as doubles
 	i64 GetInteger( std::string_view name, i64 fallback ) const
 	{
 		const FbxNode* entry = Find( name );
@@ -103,7 +102,6 @@ private:
 	const FbxNode* m_Template;
 };
 
-// Note: The Properties70 of the defaults Definitions gives a kind of object, like "Model", nullptr without
 const FbxNode* FindTemplate( const FbxDocument& document, std::string_view objectType )
 {
 	const FbxNode* definitions = document.FindNode( "Definitions" );
@@ -121,7 +119,7 @@ const FbxNode* FindTemplate( const FbxDocument& document, std::string_view objec
 	return nullptr;
 }
 
-// Note: The value in a column and row, columns are stored one after the other
+// Note: Columns are stored one after the other
 void SetElement( Matrix44& matrix, int column, int row, float value )
 {
 	( &matrix.col[column].x )[row] = value;
@@ -143,7 +141,6 @@ Matrix44 MakeScale( const Vec3& scale )
 	return matrix;
 }
 
-// Note: A model's place inside its parent, in the parts FBX keeps it in
 TransformParts ReadTransformParts( const PropertyReader& properties )
 {
 	TransformParts parts;
@@ -162,18 +159,17 @@ TransformParts ReadTransformParts( const PropertyReader& properties )
 
 Matrix44 GetGeometricMatrix( const PropertyReader& properties )
 {
-	return MakeTranslation( properties.GetVec3( "GeometricTranslation", Vec3::V_Zero ) ) * TransformParts::MakeEulerRotation( properties.GetVec3( "GeometricRotation", Vec3::V_Zero ), 0 ) *
-	       MakeScale( properties.GetVec3( "GeometricScaling", Vec3::V_One ) );
+	return MakeTranslation( properties.GetVec3( "GeometricTranslation", Vec3::V_Zero ) ) * TransformParts::MakeEulerRotation( properties.GetVec3( "GeometricRotation", Vec3::V_Zero ), 0 ) * MakeScale( properties.GetVec3( "GeometricScaling", Vec3::V_One ) );
 }
 
-// Note: The frames a second of the file's time mode, FBX's numbering, 30 when it names none or one without a fixed rate
+// Note: FBX's TimeMode numbering, 30 when it names none
 double GetFrameRate( const FbxDocument& document )
 {
 	const FbxNode* settings = document.FindNode( "GlobalSettings" );
 	if( settings == nullptr )
 		return 30.0;
 
-	const PropertyReader properties( *settings, nullptr );
+	const PropertyReader    properties( *settings, nullptr );
 	static constexpr double kRates[] = { 30.0, 120.0, 100.0, 60.0, 50.0, 48.0, 30.0, 29.97, 29.97, 30.0, 25.0, 24.0, 1000.0, 23.976, 0.0, 96.0, 72.0, 59.94 };
 	const int               mode     = static_cast<int>( properties.GetNumber( "TimeMode", 0.0 ) );
 	const double            rate     = mode >= 0 && mode < static_cast<int>( std::size( kRates ) ) ? kRates[mode] : 30.0;
@@ -184,8 +180,7 @@ double GetFrameRate( const FbxDocument& document )
 	return custom > 0.0 ? custom : 30.0;
 }
 
-// Note: The file's axes and units into the engine's, Y up, Z towards the viewer and metres. Each file axis lands on
-// the engine axis it stands for, with its sign, and FBX units are centimetres times UnitScaleFactor
+// Note: FBX units are centimetres times UnitScaleFactor
 Matrix44 GetFileToModel( const FbxDocument& document )
 {
 	const FbxNode* settings = document.FindNode( "GlobalSettings" );
@@ -193,34 +188,41 @@ Matrix44 GetFileToModel( const FbxDocument& document )
 		return Matrix44();
 
 	const PropertyReader properties( *settings, nullptr );
-	const int            upAxis     = static_cast<int>( properties.GetNumber( "UpAxis", 1.0 ) );
-	const int            frontAxis  = static_cast<int>( properties.GetNumber( "FrontAxis", 2.0 ) );
-	const int            coordAxis  = static_cast<int>( properties.GetNumber( "CoordAxis", 0.0 ) );
-	const float          upSign     = static_cast<float>( properties.GetNumber( "UpAxisSign", 1.0 ) );
-	const float          frontSign  = static_cast<float>( properties.GetNumber( "FrontAxisSign", 1.0 ) );
-	const float          coordSign  = static_cast<float>( properties.GetNumber( "CoordAxisSign", 1.0 ) );
-	const float          metres     = static_cast<float>( properties.GetNumber( "UnitScaleFactor", 1.0 ) ) * 0.01f;
-	if( upAxis < 0 || upAxis > 2 || frontAxis < 0 || frontAxis > 2 || coordAxis < 0 || coordAxis > 2 )
-		return MakeScale( Vec3( metres, metres, metres ) );
+	const int            upAxis    = static_cast<int>( properties.GetNumber( "UpAxis", 1.0 ) );
+	const int            frontAxis = static_cast<int>( properties.GetNumber( "FrontAxis", 2.0 ) );
+	const int            coordAxis = static_cast<int>( properties.GetNumber( "CoordAxis", 0.0 ) );
+	const float          upSign    = static_cast<float>( properties.GetNumber( "UpAxisSign", 1.0 ) );
+	const float          frontSign = static_cast<float>( properties.GetNumber( "FrontAxisSign", 1.0 ) );
+	const float          coordSign = static_cast<float>( properties.GetNumber( "CoordAxisSign", 1.0 ) );
+	const float          metres    = static_cast<float>( properties.GetNumber( "UnitScaleFactor", 1.0 ) ) * 0.01f;
 
-	// Note: Row by row, the engine's X takes the file's coordinate axis, Y its up axis and Z its front axis
-	Matrix44 matrix;
-	matrix.col[0] = Vec4( 0.0f, 0.0f, 0.0f, 0.0f );
-	matrix.col[1] = Vec4( 0.0f, 0.0f, 0.0f, 0.0f );
-	matrix.col[2] = Vec4( 0.0f, 0.0f, 0.0f, 0.0f );
-	SetElement( matrix, coordAxis, 0, coordSign * metres );
-	SetElement( matrix, upAxis, 1, upSign * metres );
-	SetElement( matrix, frontAxis, 2, frontSign * metres );
+	Matrix44 matrix = MakeScale( Vec3( metres, metres, metres ) );
+	if( upAxis >= 0 && upAxis <= 2 && frontAxis >= 0 && frontAxis <= 2 && coordAxis >= 0 && coordAxis <= 2 )
+	{
+		// Note: Row by row, the engine's X takes the file's coordinate axis, Y its up axis and Z its front axis
+		matrix.col[0] = Vec4( 0.0f, 0.0f, 0.0f, 0.0f );
+		matrix.col[1] = Vec4( 0.0f, 0.0f, 0.0f, 0.0f );
+		matrix.col[2] = Vec4( 0.0f, 0.0f, 0.0f, 0.0f );
+		SetElement( matrix, coordAxis, 0, coordSign * metres );
+		SetElement( matrix, upAxis, 1, upSign * metres );
+		SetElement( matrix, frontAxis, 2, frontSign * metres );
+	}
+
+	// Note: Everything is placed in the file through its inverse
+	if( !matrix.IsInvertible() )
+	{
+		GAIA_WARN( "FbxFile: a unit scale of {} or two settings on one axis squash the model flat, using centimetres and the file's own axes", metres * 100.0f );
+		return MakeScale( Vec3( 0.01f, 0.01f, 0.01f ) );
+	}
 	return matrix;
 }
 
-// Note: The file names one layer of a geometry's normals, UVs or materials and how its values map to the polygons
 struct LayerMapping
 {
-	const FbxNode* element   = nullptr;
+	const FbxNode* element = nullptr;
 	std::string    mapping;
-	bool           bIndexed  = false;
-	const FbxNode* indices   = nullptr;
+	bool           bIndexed = false;
+	const FbxNode* indices  = nullptr;
 };
 
 LayerMapping GetLayer( const FbxNode& geometry, std::string_view elementName, std::string_view indexName )
@@ -236,11 +238,10 @@ LayerMapping GetLayer( const FbxNode& geometry, std::string_view elementName, st
 	return layer;
 }
 
-// Note: Which value of a layer a corner uses, from the corner, its position and its polygon, kNoIndex when the layer
-// doesn't say
-u32 GetLayerIndex( const LayerMapping& layer, u32 cornerIndex, u32 positionIndex, u32 polygonIndex )
+// Note: kNoIndex when the layer doesn't say
+u32 GetLayerIndex( const LayerMapping& layer, u32 vertexIndex, u32 positionIndex, u32 polygonIndex )
 {
-	u32 key = cornerIndex;
+	u32 key = vertexIndex;
 	if( layer.mapping == "ByVertice" || layer.mapping == "ByVertex" || layer.mapping == "ByControlPoint" )
 	{
 		key = positionIndex;
@@ -258,10 +259,10 @@ u32 GetLayerIndex( const LayerMapping& layer, u32 cornerIndex, u32 positionIndex
 		return key;
 
 	if( layer.indices == nullptr || layer.indices->properties.empty() || key >= layer.indices->properties[0].int32s.size() )
-		return PolygonCorner::kNoIndex;
+		return PolygonVertex::kNoIndex;
 
 	const i32 index = layer.indices->properties[0].int32s[key];
-	return index >= 0 ? static_cast<u32>( index ) : PolygonCorner::kNoIndex;
+	return index >= 0 ? static_cast<u32>( index ) : PolygonVertex::kNoIndex;
 }
 
 const std::vector<double>* GetDoubles( const FbxNode* node, std::string_view childName )
@@ -276,21 +277,20 @@ const std::vector<i32>* GetInt32s( const FbxNode* node, std::string_view childNa
 	return child != nullptr && !child->properties.empty() ? &child->properties[0].int32s : nullptr;
 }
 
-// Note: A Mesh geometry's polygons. Positions are the file's control points, a negative index ends a polygon as the
-// bits of the last corner flipped. slots names the materials the model's material indices stand for
+// Note: A negative index ends a polygon as the bits of the last vertex flipped
 bool ReadGeometry( const FbxNode& object, const std::vector<std::string>& slots, PolygonMesh& outMesh, std::string& outError )
 {
-	const std::vector<double>* vertices = GetDoubles( &object, "Vertices" );
-	const std::vector<i32>*    indices  = GetInt32s( &object, "PolygonVertexIndex" );
-	if( vertices == nullptr || indices == nullptr )
+	const std::vector<double>* positionValues = GetDoubles( &object, "Vertices" );
+	const std::vector<i32>*    indices        = GetInt32s( &object, "PolygonVertexIndex" );
+	if( positionValues == nullptr || indices == nullptr )
 	{
 		outError = "it has no vertices or polygons";
 		return false;
 	}
 
-	for( u64 i = 0; i + 2 < vertices->size(); i += 3 )
+	for( u64 i = 0; i + 2 < positionValues->size(); i += 3 )
 	{
-		outMesh.positions.push_back( Vec3( static_cast<float>( ( *vertices )[i] ), static_cast<float>( ( *vertices )[i + 1] ), static_cast<float>( ( *vertices )[i + 2] ) ) );
+		outMesh.positions.push_back( Vec3( static_cast<float>( ( *positionValues )[i] ), static_cast<float>( ( *positionValues )[i + 1] ), static_cast<float>( ( *positionValues )[i + 2] ) ) );
 	}
 
 	const LayerMapping         normalLayer   = GetLayer( object, "LayerElementNormal", "NormalsIndex" );
@@ -315,9 +315,9 @@ bool ReadGeometry( const FbxNode& object, const std::vector<std::string>& slots,
 	}
 
 	Polygon polygon;
-	for( u32 cornerIndex = 0; cornerIndex < indices->size(); ++cornerIndex )
+	for( u32 vertexIndex = 0; vertexIndex < indices->size(); ++vertexIndex )
 	{
-		const i32 raw      = ( *indices )[cornerIndex];
+		const i32 raw      = ( *indices )[vertexIndex];
 		const u32 position = static_cast<u32>( raw < 0 ? ~raw : raw );
 		if( position >= outMesh.positions.size() )
 		{
@@ -326,18 +326,18 @@ bool ReadGeometry( const FbxNode& object, const std::vector<std::string>& slots,
 		}
 
 		const u32     polygonIndex = static_cast<u32>( outMesh.polygons.size() );
-		PolygonCorner corner;
-		corner.position = position;
-		corner.normal   = normals != nullptr ? GetLayerIndex( normalLayer, cornerIndex, position, polygonIndex ) : PolygonCorner::kNoIndex;
-		corner.uv       = uvs != nullptr ? GetLayerIndex( uvLayer, cornerIndex, position, polygonIndex ) : PolygonCorner::kNoIndex;
-		corner.normal   = corner.normal < outMesh.normals.size() ? corner.normal : PolygonCorner::kNoIndex;
-		corner.uv       = corner.uv < outMesh.uvs.size() ? corner.uv : PolygonCorner::kNoIndex;
-		outMesh.corners.push_back( corner );
-		++polygon.cornerCount;
+		PolygonVertex vertex;
+		vertex.position = position;
+		vertex.normal   = normals != nullptr ? GetLayerIndex( normalLayer, vertexIndex, position, polygonIndex ) : PolygonVertex::kNoIndex;
+		vertex.uv       = uvs != nullptr ? GetLayerIndex( uvLayer, vertexIndex, position, polygonIndex ) : PolygonVertex::kNoIndex;
+		vertex.normal   = vertex.normal < outMesh.normals.size() ? vertex.normal : PolygonVertex::kNoIndex;
+		vertex.uv       = vertex.uv < outMesh.uvs.size() ? vertex.uv : PolygonVertex::kNoIndex;
+		outMesh.vertices.push_back( vertex );
+		++polygon.vertexCount;
 
 		if( raw < 0 )
 		{
-			// Note: The material layer's values are the model's material indices, by polygon or the same for all
+			// Note: By polygon, or the same for all
 			const u32 key = materialLayer.mapping == "AllSame" ? 0 : polygonIndex;
 			if( materials != nullptr && key < materials->size() && ( *materials )[key] >= 0 && static_cast<u64>( ( *materials )[key] ) < slots.size() )
 			{
@@ -348,18 +348,18 @@ bool ReadGeometry( const FbxNode& object, const std::vector<std::string>& slots,
 				polygon.materialSlot = slots[0];
 			}
 
-			if( polygon.cornerCount >= 3 )
+			if( polygon.vertexCount >= 3 )
 			{
 				outMesh.polygons.push_back( polygon );
 			}
 			polygon             = Polygon();
-			polygon.firstCorner = static_cast<u32>( outMesh.corners.size() );
+			polygon.firstVertex = static_cast<u32>( outMesh.vertices.size() );
 		}
 	}
 	return true;
 }
 
-// Note: The file name a texture points at, without its folders, as the project finds textures by name wherever they are
+// Note: The project finds textures by name wherever they are
 std::string GetTextureFileName( const FbxNode& texture )
 {
 	std::string path = GetString( texture, "RelativeFilename" );
@@ -447,7 +447,7 @@ MaterialData ReadMaterial( const FbxNode& object, const FbxNode* objectTemplate,
 	const Vec3  emissive       = material.emissiveTexture.empty() ? properties.GetVec3( "EmissiveColor", Vec3::V_Zero ) : Vec3::V_One;
 	const float emissiveFactor = static_cast<float>( properties.GetNumber( "EmissiveFactor", 1.0 ) );
 	material.diffuseColor      = Color( diffuse.x * diffuseFactor, diffuse.y * diffuseFactor, diffuse.z * diffuseFactor );
-	// Note: No emissive colour at all when the file gives off nothing, so a texture connected later glows as painted
+	// Note: Unset when black, so a texture connected later glows as painted
 	const Color emissiveColor( emissive.x * emissiveFactor, emissive.y * emissiveFactor, emissive.z * emissiveFactor );
 	if( !material.emissiveTexture.empty() || !( emissiveColor == Color::V_Black ) )
 	{
@@ -456,7 +456,7 @@ MaterialData ReadMaterial( const FbxNode& object, const FbxNode* objectTemplate,
 	return material;
 }
 
-// Note: A 4x4 matrix as FBX stores it, 16 doubles column after column. Identity when the node has none
+// Note: 16 doubles column after column, identity when the node has none
 Matrix44 ReadMatrix( const FbxNode* node, std::string_view childName )
 {
 	const std::vector<double>* values = GetDoubles( node, childName );
@@ -466,13 +466,11 @@ Matrix44 ReadMatrix( const FbxNode* node, std::string_view childName )
 
 	for( int column = 0; column < 4; ++column )
 	{
-		matrix.col[column] = Vec4( static_cast<float>( ( *values )[column * 4] ), static_cast<float>( ( *values )[column * 4 + 1] ), static_cast<float>( ( *values )[column * 4 + 2] ),
-		                           static_cast<float>( ( *values )[column * 4 + 3] ) );
+		matrix.col[column] = Vec4( static_cast<float>( ( *values )[column * 4] ), static_cast<float>( ( *values )[column * 4 + 1] ), static_cast<float>( ( *values )[column * 4 + 2] ), static_cast<float>( ( *values )[column * 4 + 3] ) );
 	}
 	return matrix;
 }
 
-// Note: The objects connected to parent by the connection kind, in the file's order, optionally only those of a class
 std::vector<i64> FindChildren( const std::vector<Connection>& connections, i64 parent, std::string_view kind = "OO" )
 {
 	std::vector<i64> children;
@@ -486,25 +484,22 @@ std::vector<i64> FindChildren( const std::vector<Connection>& connections, i64 p
 	return children;
 }
 
-// Note: Skins and their clusters: each cluster is one bone, with the positions it moves and how much, which go into the
-// geometry's weights
-void ReadSkins( const FbxNode& objectList, const std::unordered_map<i64, const FbxNode*>& objects, const std::vector<Connection>& connections,
-                const std::unordered_map<i64, u32>& nodeOfModel, ModelAsset& asset )
+// Note: Each cluster is one bone, its positions and weights go into the geometry's weights
+void ReadSkins( const FbxNode& objectList, const std::unordered_map<i64, const FbxNode*>& objects, const std::vector<Connection>& connections, const std::unordered_map<i64, u32>& nodeOfModel, ModelAsset& asset )
 {
 	for( const FbxNode& object : objectList.children )
 	{
 		if( object.name != "Deformer" || object.properties.size() < 3 || object.properties[2].bytes != "Skin" )
 			continue;
 
-		// Note: The skin deforms the geometry it is connected to, which belongs to one node
-		const i64 skinId     = GetObjectId( object );
-		u32       geometry   = ModelNode::kNoIndex;
+		const i64 skinId   = GetObjectId( object );
+		u32       geometry = ModelAsset::Node::kNoIndex;
 		for( const Connection& connection : connections )
 		{
 			if( connection.child != skinId || connection.kind != "OO" )
 				continue;
 
-			for( const ModelNode& node : asset.nodes )
+			for( const ModelAsset::Node& node : asset.nodes )
 			{
 				if( node.sourceGeometryId == connection.parent && connection.parent != 0 )
 				{
@@ -515,7 +510,7 @@ void ReadSkins( const FbxNode& objectList, const std::unordered_map<i64, const F
 		if( geometry >= asset.geometries.size() )
 			continue;
 
-		ModelSkin skin;
+		ModelAsset::Skin skin;
 		skin.geometry = geometry;
 		skin.sourceId = skinId;
 
@@ -527,8 +522,7 @@ void ReadSkins( const FbxNode& objectList, const std::unordered_map<i64, const F
 			if( clusterIt == objects.end() || clusterIt->second->name != "Deformer" )
 				continue;
 
-			// Note: The bone is the model connected to the cluster
-			SkinBone bone;
+			ModelAsset::SkinBone bone;
 			bone.sourceId = clusterId;
 			for( const i64 modelId : FindChildren( connections, clusterId ) )
 			{
@@ -561,7 +555,7 @@ void ReadSkins( const FbxNode& objectList, const std::unordered_map<i64, const F
 	}
 }
 
-// Note: The bind pose's matrix for every node it lists, the first bind pose of the file
+// Note: Only the first bind pose of the file is read
 void ReadBindPose( const FbxNode& objectList, const std::unordered_map<i64, u32>& nodeOfModel, ModelAsset& asset )
 {
 	for( const FbxNode& object : objectList.children )
@@ -585,10 +579,10 @@ void ReadBindPose( const FbxNode& objectList, const std::unordered_map<i64, u32>
 	}
 }
 
-// Note: A curve's keys, their attributes stored once for each run of keys that share them
-AnimationCurve ReadCurve( const FbxNode& object )
+// Note: Key attributes are stored once for each run of keys that share them
+AnimationClip::Curve ReadCurve( const FbxNode& object )
 {
-	AnimationCurve curve;
+	AnimationClip::Curve curve;
 	curve.sourceId = GetObjectId( object );
 	if( const FbxNode* defaultValue = object.FindChild( "Default" ); defaultValue != nullptr && !defaultValue->properties.empty() )
 	{
@@ -607,7 +601,7 @@ AnimationCurve ReadCurve( const FbxNode& object )
 	const std::vector<float>& keyValues = values->properties[0].floats;
 	for( u64 i = 0; i < keyTimes.size() && i < keyValues.size(); ++i )
 	{
-		curve.keys.push_back( AnimationKey{ keyTimes[i], keyValues[i] } );
+		curve.keys.push_back( AnimationClip::Key{ keyTimes[i], keyValues[i] } );
 	}
 
 	if( flags == nullptr || data == nullptr || refCounts == nullptr || flags->properties.empty() || data->properties.empty() || refCounts->properties.empty() )
@@ -628,10 +622,8 @@ AnimationCurve ReadCurve( const FbxNode& object )
 	return curve;
 }
 
-// Note: Animation stacks, their layers, and in each layer the curve nodes animating a model's property, each with up
-// to three curves, d|X, d|Y and d|Z. Curves on anything but a model are left in the file as they are
-void ReadAnimations( const FbxDocument& document, const FbxNode& objectList, const std::unordered_map<i64, const FbxNode*>& objects, const std::vector<Connection>& connections,
-                     const std::unordered_map<i64, u32>& nodeOfModel, ModelAsset& asset )
+// Note: Curves on anything but a model are left in the file as they are
+void ReadAnimations( const FbxDocument& document, const FbxNode& objectList, const std::unordered_map<i64, const FbxNode*>& objects, const std::vector<Connection>& connections, const std::unordered_map<i64, u32>& nodeOfModel, ModelAsset& asset )
 {
 	const FbxNode* stackTemplate = FindTemplate( document, "AnimationStack" );
 	for( const FbxNode& object : objectList.children )
@@ -652,7 +644,7 @@ void ReadAnimations( const FbxDocument& document, const FbxNode& objectList, con
 			if( layerIt == objects.end() || layerIt->second->name != "AnimationLayer" )
 				continue;
 
-			AnimationLayer layer;
+			AnimationClip::Layer layer;
 			layer.name     = GetObjectName( *layerIt->second );
 			layer.sourceId = layerId;
 			for( const i64 curveNodeId : FindChildren( connections, layerId ) )
@@ -661,7 +653,7 @@ void ReadAnimations( const FbxDocument& document, const FbxNode& objectList, con
 				if( curveNodeIt == objects.end() || curveNodeIt->second->name != "AnimationCurveNode" )
 					continue;
 
-				AnimationChannel channel;
+				AnimationClip::Channel channel;
 				channel.sourceId = curveNodeId;
 				for( const Connection& connection : connections )
 				{
@@ -671,12 +663,11 @@ void ReadAnimations( const FbxDocument& document, const FbxNode& objectList, con
 						channel.property = connection.property;
 					}
 				}
-				if( channel.node == ModelNode::kNoIndex )
+				if( channel.node == ModelAsset::Node::kNoIndex )
 					continue;
 
 				const PropertyReader curveNodeProperties( *curveNodeIt->second, nullptr );
-				channel.defaultValue = Vec3( static_cast<float>( curveNodeProperties.GetNumber( "d|X", 0.0 ) ), static_cast<float>( curveNodeProperties.GetNumber( "d|Y", 0.0 ) ),
-				                             static_cast<float>( curveNodeProperties.GetNumber( "d|Z", 0.0 ) ) );
+				channel.defaultValue = Vec3( static_cast<float>( curveNodeProperties.GetNumber( "d|X", 0.0 ) ), static_cast<float>( curveNodeProperties.GetNumber( "d|Y", 0.0 ) ), static_cast<float>( curveNodeProperties.GetNumber( "d|Z", 0.0 ) ) );
 				for( const Connection& connection : connections )
 				{
 					const auto curveIt = objects.find( connection.child );
@@ -726,7 +717,6 @@ bool FbxFile::Import( std::string_view path, ModelAsset& outAsset )
 	asset.fileToModel = GetFileToModel( *document );
 	asset.frameRate   = GetFrameRate( *document );
 
-	// Note: Every material once, in file order
 	for( const FbxNode& object : objectList->children )
 	{
 		if( object.name == "Material" )
@@ -735,7 +725,7 @@ bool FbxFile::Import( std::string_view path, ModelAsset& outAsset )
 		}
 	}
 
-	// Note: Every model a node, parents found once all are made
+	// Note: Parents are found once every model is a node
 	std::unordered_map<i64, u32> nodeOfModel;
 	for( const FbxNode& object : objectList->children )
 	{
@@ -743,18 +733,18 @@ bool FbxFile::Import( std::string_view path, ModelAsset& outAsset )
 			continue;
 
 		const PropertyReader properties( object, modelTemplate );
-		ModelNode            node;
-		node.name              = GetObjectName( object );
-		node.sourceId          = GetObjectId( object );
-		node.type              = object.properties.size() > 2 ? object.properties[2].bytes : "";
-		node.transformParts    = ReadTransformParts( properties );
-		node.transform         = Transform::FromMatrix44( node.transformParts->ToMatrix44() );
-		node.geometryTransform = Transform::FromMatrix44( GetGeometricMatrix( properties ) );
+		ModelAsset::Node     node;
+		node.name                  = GetObjectName( object );
+		node.sourceId              = GetObjectId( object );
+		node.type                  = object.properties.size() > 2 ? object.properties[2].bytes : "";
+		node.transformParts        = ReadTransformParts( properties );
+		node.transform             = Transform::FromMatrix44( node.transformParts->ToMatrix44() );
+		node.geometryTransform     = Transform::FromMatrix44( GetGeometricMatrix( properties ) );
 		nodeOfModel[node.sourceId] = static_cast<u32>( asset.nodes.size() );
 		asset.nodes.push_back( node );
 	}
 
-	// Note: A model's materials are its material connections in order, its geometry's material indices count them
+	// Note: The geometry's material indices count the model's material connections in order
 	std::unordered_map<i64, std::vector<std::string>> slotsOfModel;
 	std::unordered_map<i64, i64>                      geometryOfModel;
 	for( const Connection& connection : connections )
@@ -779,7 +769,7 @@ bool FbxFile::Import( std::string_view path, ModelAsset& outAsset )
 		}
 	}
 
-	for( ModelNode& node : asset.nodes )
+	for( ModelAsset::Node& node : asset.nodes )
 	{
 		const auto geometryIt = geometryOfModel.find( node.sourceId );
 		if( geometryIt == geometryOfModel.end() )
@@ -838,9 +828,7 @@ FbxProperty MakeArrayProperty( FbxProperty::Type type )
 	return property;
 }
 
-// Note: The values two array properties hold, whatever their compression
-// Note: Doubles count as the same when they read as the same float, as the asset keeps floats, so values read from a
-// file in doubles and left alone don't count as changed
+// Note: Doubles compare as floats, the asset keeps floats, so values left alone don't count as changed
 bool HaveSameValues( const FbxProperty& a, const FbxProperty& b )
 {
 	if( a.type != b.type || a.floats != b.floats || a.int64s != b.int64s || a.int32s != b.int32s || a.bools != b.bools || a.doubles.size() != b.doubles.size() )
@@ -865,8 +853,7 @@ FbxNode& FindOrAddChild( FbxNode& parent, std::string_view name )
 	return parent.children.back();
 }
 
-// Note: Sets a child node's one array, leaving it as it was when the values are the same, so an unchanged file keeps
-// every byte. Large arrays are compressed when the file didn't say
+// Note: Left as it was when the values are the same, so an unchanged file keeps every byte
 void SetArrayChild( FbxNode& parent, std::string_view name, FbxProperty values )
 {
 	FbxNode& child = FindOrAddChild( parent, name );
@@ -891,17 +878,14 @@ void RemoveChild( FbxNode& parent, std::string_view name )
 	std::erase_if( parent.children, [name]( const FbxNode& child ) { return child.name == name; } );
 }
 
-// Note: A P node of a Properties70 list, the name, type, label and flags, then the values
 FbxNode MakeVectorProperty( std::string_view name, const Vec3& value )
 {
 	FbxNode entry;
 	entry.name       = "P";
-	entry.properties = { FbxProperty::MakeString( name ), FbxProperty::MakeString( name ), FbxProperty::MakeString( "" ), FbxProperty::MakeString( "A" ),
-		                 FbxProperty::MakeDouble( value.x ), FbxProperty::MakeDouble( value.y ), FbxProperty::MakeDouble( value.z ) };
+	entry.properties = { FbxProperty::MakeString( name ), FbxProperty::MakeString( name ), FbxProperty::MakeString( "" ), FbxProperty::MakeString( "A" ), FbxProperty::MakeDouble( value.x ), FbxProperty::MakeDouble( value.y ), FbxProperty::MakeDouble( value.z ) };
 	return entry;
 }
 
-// Note: The Euler angles in degrees, turning around X first, that make the rotation
 Vec3 GetEulerDegrees( const Quat& rotation )
 {
 	const Matrix44 matrix = Transform( Vec3::V_Zero, rotation, Vec3::V_One ).ToMatrix44();
@@ -912,76 +896,74 @@ Vec3 GetEulerDegrees( const Quat& rotation )
 	return Vec3( ToDegrees( x ), ToDegrees( y ), ToDegrees( z ) );
 }
 
-// Note: Writes a geometry's polygons into a Mesh geometry: control points, corners, edges, and normals and UVs per
-// corner, materials per polygon as indices into its model's materials
 void WriteGeometry( FbxNode& object, const PolygonMesh& mesh, const std::vector<i32>& materialIndices )
 {
-	FbxProperty vertices = MakeArrayProperty( FbxProperty::Type::DoubleArray );
+	FbxProperty positionValues = MakeArrayProperty( FbxProperty::Type::DoubleArray );
 	for( const Vec3& position : mesh.positions )
 	{
-		vertices.doubles.insert( vertices.doubles.end(), { position.x, position.y, position.z } );
+		positionValues.doubles.insert( positionValues.doubles.end(), { position.x, position.y, position.z } );
 	}
 
-	// Note: The last corner of a polygon is stored with its bits flipped
-	FbxProperty corners = MakeArrayProperty( FbxProperty::Type::Int32Array );
+	// Note: The last vertex of a polygon is stored with its bits flipped
+	FbxProperty vertices = MakeArrayProperty( FbxProperty::Type::Int32Array );
 	for( const Polygon& polygon : mesh.polygons )
 	{
-		for( u32 i = 0; i < polygon.cornerCount; ++i )
+		for( u32 i = 0; i < polygon.vertexCount; ++i )
 		{
-			const i32 position = static_cast<i32>( mesh.corners[polygon.firstCorner + i].position );
-			corners.int32s.push_back( i + 1 == polygon.cornerCount ? ~position : position );
+			const i32 position = static_cast<i32>( mesh.vertices[polygon.firstVertex + i].position );
+			vertices.int32s.push_back( i + 1 == polygon.vertexCount ? ~position : position );
 		}
 	}
 
-	// Note: The polygons' layout is the same when its corners are, then the file's own edges stay
-	const FbxNode* oldCorners      = object.FindChild( "PolygonVertexIndex" );
-	const bool     bSameCorners    = oldCorners != nullptr && oldCorners->properties.size() == 1 && HaveSameValues( oldCorners->properties[0], corners );
-	SetArrayChild( object, "Vertices", vertices );
-	SetArrayChild( object, "PolygonVertexIndex", corners );
-	if( !bSameCorners )
+	// Note: The same vertices keep the file's own edges
+	const FbxNode* oldVertices   = object.FindChild( "PolygonVertexIndex" );
+	const bool     bSameVertices = oldVertices != nullptr && oldVertices->properties.size() == 1 && HaveSameValues( oldVertices->properties[0], vertices );
+	SetArrayChild( object, "Vertices", positionValues );
+	SetArrayChild( object, "PolygonVertexIndex", vertices );
+	if( !bSameVertices )
 	{
-		// Note: Each side once, as the corner it starts from, in the order they first appear
+		// Note: Each side once, as the vertex it starts from
 		FbxProperty             edges = MakeArrayProperty( FbxProperty::Type::Int32Array );
 		std::unordered_set<u64> seen;
-		u32                     cornerIndex = 0;
+		u32                     vertexIndex = 0;
 		for( const Polygon& polygon : mesh.polygons )
 		{
-			for( u32 i = 0; i < polygon.cornerCount; ++i, ++cornerIndex )
+			for( u32 i = 0; i < polygon.vertexCount; ++i, ++vertexIndex )
 			{
-				const u32 from = mesh.corners[polygon.firstCorner + i].position;
-				const u32 to   = mesh.corners[polygon.firstCorner + ( i + 1 ) % polygon.cornerCount].position;
+				const u32 from = mesh.vertices[polygon.firstVertex + i].position;
+				const u32 to   = mesh.vertices[polygon.firstVertex + ( i + 1 ) % polygon.vertexCount].position;
 				if( seen.insert( ( static_cast<u64>( Min( from, to ) ) << 32 ) | Max( from, to ) ).second )
 				{
-					edges.int32s.push_back( static_cast<i32>( cornerIndex ) );
+					edges.int32s.push_back( static_cast<i32>( vertexIndex ) );
 				}
 			}
 		}
 		SetArrayChild( object, "Edges", edges );
 	}
 
-	// Note: Normals one per corner, UVs indexed per corner, as the FBX SDK writes them
+	// Note: Normals one per vertex, UVs indexed per vertex, as the FBX SDK writes them
 	if( !mesh.normals.empty() )
 	{
 		FbxNode&    layer   = FindOrAddChild( object, "LayerElementNormal" );
 		FbxProperty normals = MakeArrayProperty( FbxProperty::Type::DoubleArray );
 		for( const Polygon& polygon : mesh.polygons )
 		{
-			for( u32 i = 0; i < polygon.cornerCount; ++i )
+			for( u32 i = 0; i < polygon.vertexCount; ++i )
 			{
-				const u32  index  = mesh.corners[polygon.firstCorner + i].normal;
-				const Vec3 normal = index != PolygonCorner::kNoIndex ? mesh.normals[index] : Vec3::V_Zero;
+				const u32  index  = mesh.vertices[polygon.firstVertex + i].normal;
+				const Vec3 normal = index != PolygonVertex::kNoIndex ? mesh.normals[index] : Vec3::V_Zero;
 				normals.doubles.insert( normals.doubles.end(), { normal.x, normal.y, normal.z } );
 			}
 		}
-		const u64 cornerCount = normals.doubles.size() / 3;
+		const u64 vertexCount = normals.doubles.size() / 3;
 		SetStringChild( layer, "MappingInformationType", "ByPolygonVertex" );
 		SetStringChild( layer, "ReferenceInformationType", "Direct" );
 		SetArrayChild( layer, "Normals", normals );
 		RemoveChild( layer, "NormalsIndex" );
 
-		// Note: The handedness of the normals' tangent frame, which nothing here reads, kept when it still fits
+		// Note: The handedness of the normals' tangent frame, which nothing reads, kept when it still fits
 		const FbxNode* weights = layer.FindChild( "NormalsW" );
-		if( weights != nullptr && ( weights->properties.size() != 1 || weights->properties[0].GetArrayLength() != cornerCount ) )
+		if( weights != nullptr && ( weights->properties.size() != 1 || weights->properties[0].GetArrayLength() != vertexCount ) )
 		{
 			RemoveChild( layer, "NormalsW" );
 		}
@@ -998,10 +980,10 @@ void WriteGeometry( FbxNode& object, const PolygonMesh& mesh, const std::vector<
 		}
 		for( const Polygon& polygon : mesh.polygons )
 		{
-			for( u32 i = 0; i < polygon.cornerCount; ++i )
+			for( u32 i = 0; i < polygon.vertexCount; ++i )
 			{
-				const u32 index = mesh.corners[polygon.firstCorner + i].uv;
-				indices.int32s.push_back( index != PolygonCorner::kNoIndex ? static_cast<i32>( index ) : 0 );
+				const u32 index = mesh.vertices[polygon.firstVertex + i].uv;
+				indices.int32s.push_back( index != PolygonVertex::kNoIndex ? static_cast<i32>( index ) : 0 );
 			}
 		}
 		SetStringChild( layer, "MappingInformationType", "ByPolygonVertex" );
@@ -1018,11 +1000,10 @@ void WriteGeometry( FbxNode& object, const PolygonMesh& mesh, const std::vector<
 	SetArrayChild( layer, "Materials", materials );
 }
 
-// Note: What a layer element needs besides its values: its index, version and name, and a line in the geometry's layer
-// listing it. Elements WriteGeometry just made get them, ones the file had keep theirs
+// Note: Elements WriteGeometry just made get their index, version, name and layer line
 void CompleteLayers( FbxNode& object )
 {
-	// Note: A file's own geometry is left as it is unless an element was just added to it
+	// Note: A file's own geometry is left as it is unless an element was just added
 	const bool bAdded = std::any_of( object.children.begin(), object.children.end(), []( const FbxNode& child ) {
 		return child.name.starts_with( "LayerElement" ) && child.properties.empty();
 	} );
@@ -1095,7 +1076,6 @@ FbxNode MakeConnection( std::string_view kind, i64 child, i64 parent )
 	return connection;
 }
 
-// Note: A connection to one property of the parent, like a curve node to a model's "Lcl Rotation"
 FbxNode MakePropertyConnection( i64 child, i64 parent, std::string_view property )
 {
 	FbxNode connection = MakeConnection( "OP", child, parent );
@@ -1103,8 +1083,6 @@ FbxNode MakePropertyConnection( i64 child, i64 parent, std::string_view property
 	return connection;
 }
 
-// Note: Sets a value of an object's Properties70, adding the P node when it isn't there, leaving it when it already
-// has those values
 void SetPropertyValues( FbxNode& object, std::string_view name, std::string_view type, const std::vector<double>& values )
 {
 	FbxNode& list = FindOrAddChild( object, "Properties70" );
@@ -1139,9 +1117,8 @@ void SetPropertyValues( FbxNode& object, std::string_view name, std::string_view
 	list.children.push_back( entry );
 }
 
-// Note: The node's translation, rotation and scaling, only those that differ from what the model holds, so unchanged
-// ones keep their exact doubles and the ones left to the defaults aren't added. The other parts aren't edited
-void WriteTransformParts( const ModelNode& node, FbxNode& model, const FbxNode* modelTemplate )
+// Note: Only the values that differ are written, so unchanged ones keep their exact doubles
+void WriteTransformParts( const ModelAsset::Node& node, FbxNode& model, const FbxNode* modelTemplate )
 {
 	TransformParts parts;
 	if( node.transformParts.has_value() )
@@ -1169,7 +1146,7 @@ void WriteTransformParts( const ModelNode& node, FbxNode& model, const FbxNode* 
 	}
 }
 
-// Note: The material values a texture can be connected to, the first is the one written, the others read as the same
+// Note: The first property is the one written, the others read as the same
 struct TextureSlot
 {
 	std::string MaterialData::* texture;
@@ -1179,22 +1156,19 @@ struct TextureSlot
 const std::vector<TextureSlot>& GetTextureSlots()
 {
 	static const std::vector<TextureSlot> kSlots = { { &MaterialData::diffuseTexture, { "DiffuseColor" } },
-		                                             { &MaterialData::opacityTexture, { "TransparentColor", "TransparencyFactor" } },
-		                                             { &MaterialData::emissiveTexture, { "EmissiveColor" } },
-		                                             { &MaterialData::normalTexture, { "NormalMap", "Bump" } } };
+	                                                 { &MaterialData::opacityTexture, { "TransparentColor", "TransparencyFactor" } },
+	                                                 { &MaterialData::emissiveTexture, { "EmissiveColor" } },
+	                                                 { &MaterialData::normalTexture, { "NormalMap", "Bump" } } };
 	return kSlots;
 }
 
-// Note: The file part of a texture's name, as the project may name it with its folders
 std::string GetFileName( const std::string& textureName )
 {
 	const u64 slash = textureName.find_last_of( "/\\" );
 	return slash == std::string::npos ? textureName : textureName.substr( slash + 1 );
 }
 
-// Note: Writes the model's materials into the file's materials of the same name, only those whose values changed.
-// Colours and shininess go to the Phong values, textures are connected to the value they stand for, reusing a texture
-// object of the file with the same file name or adding one with its video
+// Note: Only materials whose values changed are written
 void WriteMaterials( const ModelAsset& asset, FbxNode& objects, FbxNode& links, i64& nextId, std::vector<FbxNode>& newObjects, std::vector<FbxNode>& newLinks )
 {
 	std::unordered_map<i64, const FbxNode*> objectById;
@@ -1229,7 +1203,7 @@ void WriteMaterials( const ModelAsset& asset, FbxNode& objects, FbxNode& links, 
 			SetPropertyValues( *object, "DiffuseFactor", "Number", { 1.0 } );
 		}
 
-		// Note: A connected texture replaces the emissive colour, so with one the factor carries its strength
+		// Note: A connected texture replaces the emissive colour, so the factor carries its strength
 		const Color emissive = material.GetEmissiveColor();
 		if( !( original.GetEmissiveColor() == emissive ) || original.emissiveTexture != material.emissiveTexture )
 		{
@@ -1255,10 +1229,9 @@ void WriteMaterials( const ModelAsset& asset, FbxNode& objects, FbxNode& links, 
 			if( original.*slot.texture == wanted )
 				continue;
 
-			// Note: The old texture lets go of the material, the texture itself stays in the file
+			// Note: The old texture lets go of the material but stays in the file
 			std::erase_if( links.children, [&]( const FbxNode& link ) {
-				return link.properties.size() >= 4 && link.properties[0].bytes == "OP" && link.properties[2].integer == id &&
-				       std::find( slot.properties.begin(), slot.properties.end(), link.properties[3].bytes ) != slot.properties.end();
+				return link.properties.size() >= 4 && link.properties[0].bytes == "OP" && link.properties[2].integer == id && std::find( slot.properties.begin(), slot.properties.end(), link.properties[3].bytes ) != slot.properties.end();
 			} );
 			if( wanted.empty() )
 				continue;
@@ -1283,12 +1256,12 @@ void WriteMaterials( const ModelAsset& asset, FbxNode& objects, FbxNode& links, 
 
 			if( textureId == 0 )
 			{
-				textureId           = nextId++;
-				const i64 videoId   = nextId++;
+				textureId         = nextId++;
+				const i64 videoId = nextId++;
 				FbxNode   texture;
 				texture.name       = "Texture";
 				texture.properties = { FbxProperty::MakeInt64( textureId ), FbxProperty::MakeString( fileName + kNameSeparator + "Texture" ), FbxProperty::MakeString( "" ) };
-				auto addString = []( FbxNode& node, const char* childName, const std::string& value ) {
+				auto addString     = []( FbxNode& node, const char* childName, const std::string& value ) {
 					FbxNode child;
 					child.name       = childName;
 					child.properties = { FbxProperty::MakeString( value ) };
@@ -1338,7 +1311,6 @@ FbxNode* FindObjectById( FbxNode& objects, i64 id )
 	return nullptr;
 }
 
-// Note: The ids of a skin's clusters in the file, by their connections to it
 std::vector<i64> FindClusters( const FbxNode& links, i64 skinId )
 {
 	std::vector<i64> clusters;
@@ -1352,13 +1324,11 @@ std::vector<i64> FindClusters( const FbxNode& links, i64 skinId )
 	return clusters;
 }
 
-// Note: Writes each skin into its file skin and clusters: the positions each bone moves and how much, in position order,
-// and the bind matrices. Skins and bones made since get new objects, clusters of bones the skin lost go
-void WriteSkins( const ModelAsset& asset, const std::vector<i64>& nodeIds, const std::vector<i64>& geometryIds, FbxNode& objects, FbxNode& links, i64& nextId,
-                 std::vector<FbxNode>& newObjects, std::vector<FbxNode>& newLinks )
+// Note: Skins and bones made since get new objects, clusters of bones the skin lost go
+void WriteSkins( const ModelAsset& asset, const std::vector<i64>& nodeIds, const std::vector<i64>& geometryIds, FbxNode& objects, FbxNode& links, i64& nextId, std::vector<FbxNode>& newObjects, std::vector<FbxNode>& newLinks )
 {
 	std::unordered_set<i64> lostClusters;
-	for( const ModelSkin& skin : asset.skins )
+	for( const ModelAsset::Skin& skin : asset.skins )
 	{
 		if( skin.geometry >= asset.geometries.size() || geometryIds[skin.geometry] == 0 )
 			continue;
@@ -1385,9 +1355,9 @@ void WriteSkins( const ModelAsset& asset, const std::vector<i64>& nodeIds, const
 		std::unordered_set<i64> keptClusters;
 		for( u32 boneIndex = 0; boneIndex < skin.bones.size(); ++boneIndex )
 		{
-			const SkinBone& bone    = skin.bones[boneIndex];
-			FbxProperty     indices = MakeArrayProperty( FbxProperty::Type::Int32Array );
-			FbxProperty     weights = MakeArrayProperty( FbxProperty::Type::DoubleArray );
+			const ModelAsset::SkinBone& bone    = skin.bones[boneIndex];
+			FbxProperty                 indices = MakeArrayProperty( FbxProperty::Type::Int32Array );
+			FbxProperty                 weights = MakeArrayProperty( FbxProperty::Type::DoubleArray );
 			for( u32 position = 0; position < mesh.weights.size(); ++position )
 			{
 				for( const VertexWeight& weight : mesh.weights[position] )
@@ -1449,8 +1419,7 @@ void WriteSkins( const ModelAsset& asset, const std::vector<i64>& nodeIds, const
 	std::erase_if( objects.children, [&lostClusters]( const FbxNode& object ) { return lostClusters.contains( GetObjectId( object ) ); } );
 }
 
-// Note: Each node's bind pose into the first bind pose's entry for it. Nodes the pose doesn't list stay out of it,
-// unless they are new, like a bone just added, then they are added to it. A file without a bind pose gets none
+// Todo: A file without a bind pose gets none for new bones
 void WriteBindPose( const ModelAsset& asset, const std::vector<i64>& nodeIds, FbxNode& objects )
 {
 	for( FbxNode& object : objects.children )
@@ -1464,7 +1433,7 @@ void WriteBindPose( const ModelAsset& asset, const std::vector<i64>& nodeIds, Fb
 			if( entry.name != "PoseNode" || nodeId == nullptr || nodeId->properties.empty() )
 				continue;
 
-			for( const ModelNode& node : asset.nodes )
+			for( const ModelAsset::Node& node : asset.nodes )
 			{
 				if( node.sourceId == nodeId->properties[0].integer && node.bindPose.has_value() )
 				{
@@ -1475,7 +1444,7 @@ void WriteBindPose( const ModelAsset& asset, const std::vector<i64>& nodeIds, Fb
 
 		for( u64 i = 0; i < asset.nodes.size(); ++i )
 		{
-			const ModelNode& node = asset.nodes[i];
+			const ModelAsset::Node& node = asset.nodes[i];
 			if( !node.bindPose.has_value() || node.sourceId == nodeIds[i] )
 				continue;
 
@@ -1491,7 +1460,6 @@ void WriteBindPose( const ModelAsset& asset, const std::vector<i64>& nodeIds, Fb
 			object.children.push_back( poseNode );
 		}
 
-		// Note: The count says how many entries follow
 		if( FbxNode* count = object.FindChild( "NbPoseNodes" ); count != nullptr && !count->properties.empty() )
 		{
 			const i64 entries = std::count_if( object.children.begin(), object.children.end(), []( const FbxNode& child ) { return child.name == "PoseNode"; } );
@@ -1504,7 +1472,6 @@ void WriteBindPose( const ModelAsset& asset, const std::vector<i64>& nodeIds, Fb
 	}
 }
 
-// Note: A whole number value of a Properties70, like a time in ticks
 void SetIntegerProperty( FbxNode& object, std::string_view name, std::string_view type, std::string_view label, i64 value )
 {
 	FbxNode& list = FindOrAddChild( object, "Properties70" );
@@ -1527,19 +1494,17 @@ void SetIntegerProperty( FbxNode& object, std::string_view name, std::string_vie
 	list.children.push_back( entry );
 }
 
-// Note: A curve's keys into its object, the key attributes stored once for each run of keys that share them, as the
-// FBX SDK writes them. Attributes that didn't change keep the file's own runs
-void WriteCurve( FbxNode& object, const AnimationCurve& curve )
+// Note: Attributes that didn't change keep the file's own runs
+void WriteCurve( FbxNode& object, const AnimationClip::Curve& curve )
 {
-	if( FbxNode* defaultValue = object.FindChild( "Default" ); defaultValue != nullptr && !defaultValue->properties.empty() &&
-	                                                       static_cast<float>( GetNumber( defaultValue->properties[0] ) ) != curve.defaultValue )
+	if( FbxNode* defaultValue = object.FindChild( "Default" ); defaultValue != nullptr && !defaultValue->properties.empty() && static_cast<float>( GetNumber( defaultValue->properties[0] ) ) != curve.defaultValue )
 	{
 		defaultValue->properties[0] = FbxProperty::MakeDouble( curve.defaultValue );
 	}
 
 	FbxProperty times  = MakeArrayProperty( FbxProperty::Type::Int64Array );
 	FbxProperty values = MakeArrayProperty( FbxProperty::Type::FloatArray );
-	for( const AnimationKey& key : curve.keys )
+	for( const AnimationClip::Key& key : curve.keys )
 	{
 		times.int64s.push_back( key.time );
 		values.floats.push_back( key.value );
@@ -1547,8 +1512,8 @@ void WriteCurve( FbxNode& object, const AnimationCurve& curve )
 	SetArrayChild( object, "KeyTime", times );
 	SetArrayChild( object, "KeyValueFloat", values );
 
-	const AnimationCurve current = ReadCurve( object );
-	bool                 bSame   = current.keys.size() == curve.keys.size();
+	const AnimationClip::Curve current = ReadCurve( object );
+	bool                       bSame   = current.keys.size() == curve.keys.size();
 	for( u64 i = 0; bSame && i < curve.keys.size(); ++i )
 	{
 		bSame = current.keys[i].flags == curve.keys[i].flags && current.keys[i].data == curve.keys[i].data;
@@ -1561,7 +1526,7 @@ void WriteCurve( FbxNode& object, const AnimationCurve& curve )
 	FbxProperty refCounts = MakeArrayProperty( FbxProperty::Type::Int32Array );
 	for( u64 i = 0; i < curve.keys.size(); ++i )
 	{
-		const AnimationKey& key = curve.keys[i];
+		const AnimationClip::Key& key = curve.keys[i];
 		if( i > 0 && key.flags == curve.keys[i - 1].flags && key.data == curve.keys[i - 1].data )
 		{
 			++refCounts.int32s.back();
@@ -1576,8 +1541,7 @@ void WriteCurve( FbxNode& object, const AnimationCurve& curve )
 	SetArrayChild( object, "KeyAttrRefCount", refCounts );
 }
 
-// Note: A new curve object, as the FBX SDK writes one, with its keys
-FbxNode MakeCurveObject( i64 id, const AnimationCurve& curve )
+FbxNode MakeCurveObject( i64 id, const AnimationClip::Curve& curve )
 {
 	FbxNode object;
 	object.name       = "AnimationCurve";
@@ -1591,7 +1555,7 @@ FbxNode MakeCurveObject( i64 id, const AnimationCurve& curve )
 	object.children    = { defaultValue, version };
 	WriteCurve( object, curve );
 
-	// Note: Keys without flags or data still get their lists, WriteCurve leaves out ones that match what is there
+	// Note: WriteCurve leaves out lists that match what is there
 	if( object.FindChild( "KeyAttrFlags" ) == nullptr )
 	{
 		FbxProperty flags     = MakeArrayProperty( FbxProperty::Type::Int32Array );
@@ -1607,8 +1571,8 @@ FbxNode MakeCurveObject( i64 id, const AnimationCurve& curve )
 	return object;
 }
 
-// Note: A new curve node of a channel, named T, R or S for the property it animates like the FBX SDK names them
-FbxNode MakeCurveNodeObject( i64 id, const AnimationChannel& channel )
+// Note: Named T, R or S like the FBX SDK names them
+FbxNode MakeCurveNodeObject( i64 id, const AnimationClip::Channel& channel )
 {
 	const std::string name = channel.property == "Lcl Translation" ? "T" : ( channel.property == "Lcl Rotation" ? "R" : ( channel.property == "Lcl Scaling" ? "S" : channel.property ) );
 	FbxNode           object;
@@ -1620,9 +1584,7 @@ FbxNode MakeCurveNodeObject( i64 id, const AnimationChannel& channel )
 	return object;
 }
 
-// Note: Clips' ranges, channels' values where they have no curve, and every curve's keys, into their file objects.
-// Channels and curves the file doesn't have, like ones auto key made, are added to their layer. New clips and layers
-// can't be written yet, nothing makes them
+// Todo: New clips and layers aren't written, nothing makes them yet
 void WriteAnimations( const ModelAsset& asset, const std::vector<i64>& nodeIds, FbxNode& objects, i64& nextId, std::vector<FbxNode>& newObjects, std::vector<FbxNode>& newLinks )
 {
 	bool bWarned = false;
@@ -1653,10 +1615,10 @@ void WriteAnimations( const ModelAsset& asset, const std::vector<i64>& nodeIds, 
 			SetIntegerProperty( *stack, "LocalStop", "KTime", "Time", clip.stop );
 		}
 
-		for( const AnimationLayer& layer : clip.layers )
+		for( const AnimationClip::Layer& layer : clip.layers )
 		{
 			const bool bLayerInFile = layer.sourceId != 0 && FindObjectById( objects, layer.sourceId ) != nullptr;
-			for( const AnimationChannel& channel : layer.channels )
+			for( const AnimationClip::Channel& channel : layer.channels )
 			{
 				FbxNode* curveNode   = channel.sourceId != 0 ? FindObjectById( objects, channel.sourceId ) : nullptr;
 				i64      curveNodeId = channel.sourceId;
@@ -1683,7 +1645,7 @@ void WriteAnimations( const ModelAsset& asset, const std::vector<i64>& nodeIds, 
 				static const char* kParts[3] = { "d|X", "d|Y", "d|Z" };
 				for( int part = 0; part < 3; ++part )
 				{
-					const std::optional<AnimationCurve>& curve = channel.curves[part];
+					const std::optional<AnimationClip::Curve>& curve = channel.curves[part];
 					if( !curve.has_value() )
 						continue;
 
@@ -1701,7 +1663,6 @@ void WriteAnimations( const ModelAsset& asset, const std::vector<i64>& nodeIds, 
 		}
 	}
 }
-// Note: Definitions counts every kind of object the file has, and all of them together
 void UpdateDefinitionCounts( FbxDocument& document )
 {
 	FbxNode*       definitions = document.FindNode( "Definitions" );
@@ -1743,17 +1704,17 @@ bool FbxFile::Export( std::string_view path, const ModelAsset& asset )
 
 	FbxDocument    document      = *asset.sourceDocument;
 	const FbxNode* modelTemplate = FindTemplate( *asset.sourceDocument, "Model" );
-	FbxNode*    objects  = document.FindNode( "Objects" );
-	FbxNode*    links    = document.FindNode( "Connections" );
+	FbxNode*       objects       = document.FindNode( "Objects" );
+	FbxNode*       links         = document.FindNode( "Connections" );
 	if( objects == nullptr || links == nullptr )
 	{
 		GAIA_ERROR( "FbxFile: the model's FBX file has no objects or connections, {} isn't written", path );
 		return false;
 	}
 
-	// Note: Models the asset no longer has are gone with their geometry. Their children move up to their parent
+	// Note: Removed models' children move up to their parent
 	std::unordered_set<i64> kept;
-	for( const ModelNode& node : asset.nodes )
+	for( const ModelAsset::Node& node : asset.nodes )
 	{
 		kept.insert( node.sourceId );
 		kept.insert( node.sourceGeometryId );
@@ -1769,8 +1730,7 @@ bool FbxFile::Export( std::string_view path, const ModelAsset& asset )
 		}
 	}
 
-	// Note: What only served a removed object goes with it: a removed geometry's skin and its clusters, and a removed
-	// model's attributes and the curves animating it
+	// Note: A removed geometry's skin and clusters, and a removed model's attributes and curves
 	std::unordered_map<i64, std::string> kindOf;
 	for( const FbxNode& object : objects->children )
 	{
@@ -1791,7 +1751,7 @@ bool FbxFile::Export( std::string_view path, const ModelAsset& asset )
 		}
 	}
 
-	// Note: Removed models' child models move up to their parent, the bind pose stops listing them
+	// Note: The bind pose stops listing removed models
 	std::unordered_map<i64, i64> parentOf;
 	for( const FbxNode& link : links->children )
 	{
@@ -1832,14 +1792,14 @@ bool FbxFile::Export( std::string_view path, const ModelAsset& asset )
 	} );
 	std::erase_if( objects->children, [&removed]( const FbxNode& object ) { return removed.contains( GetObjectId( object ) ); } );
 
-	// Note: Ids for new objects, after every id the file uses
+	// Note: After every id the file uses
 	i64 nextId = 1;
 	for( const FbxNode& object : objects->children )
 	{
 		nextId = std::max( nextId, GetObjectId( object ) + 1 );
 	}
 
-	std::unordered_map<i64, FbxNode*> objectById;
+	std::unordered_map<i64, FbxNode*>    objectById;
 	std::unordered_map<std::string, i64> materialByName;
 	for( FbxNode& object : objects->children )
 	{
@@ -1850,29 +1810,29 @@ bool FbxFile::Export( std::string_view path, const ModelAsset& asset )
 		}
 	}
 
-	// Note: New nodes get new models first, so every node has an id its children can point at
+	// Note: New nodes get ids first, so every node has one its children can point at
 	std::vector<i64>     nodeIds( asset.nodes.size() );
 	std::vector<i64>     geometryIds( asset.geometries.size(), 0 );
 	std::vector<FbxNode> newObjects;
 	std::vector<FbxNode> newLinks;
 	for( u64 i = 0; i < asset.nodes.size(); ++i )
 	{
-		const ModelNode& node = asset.nodes[i];
-		nodeIds[i]            = node.sourceId != 0 && objectById.contains( node.sourceId ) ? node.sourceId : nextId++;
+		const ModelAsset::Node& node = asset.nodes[i];
+		nodeIds[i]                   = node.sourceId != 0 && objectById.contains( node.sourceId ) ? node.sourceId : nextId++;
 	}
 
 	for( u64 i = 0; i < asset.nodes.size(); ++i )
 	{
-		const ModelNode& node    = asset.nodes[i];
-		const i64        modelId = nodeIds[i];
-		const bool       bNew    = node.sourceId == 0 || !objectById.contains( node.sourceId );
-		const std::string objectName = node.name + kNameSeparator + "Model";
+		const ModelAsset::Node& node       = asset.nodes[i];
+		const i64               modelId    = nodeIds[i];
+		const bool              bNew       = node.sourceId == 0 || !objectById.contains( node.sourceId );
+		const std::string       objectName = node.name + kNameSeparator + "Model";
 
 		if( bNew )
 		{
 			// Note: A new model holds its whole local transform as translation, rotation and scaling
 			FbxNode model;
-			model.name       = "Model";
+			model.name            = "Model";
 			const char* modelType = node.geometry < asset.geometries.size() ? "Mesh" : ( node.IsBone() ? "LimbNode" : "Null" );
 			model.properties      = { FbxProperty::MakeInt64( modelId ), FbxProperty::MakeString( objectName ), FbxProperty::MakeString( modelType ) };
 			FbxNode version;
@@ -1880,15 +1840,14 @@ bool FbxFile::Export( std::string_view path, const ModelAsset& asset )
 			version.properties = { FbxProperty::MakeInt32( 232 ) };
 			FbxNode properties;
 			properties.name     = "Properties70";
-			properties.children = { MakeVectorProperty( "Lcl Translation", node.transform.position ), MakeVectorProperty( "Lcl Rotation", GetEulerDegrees( node.transform.rotation ) ),
-				                    MakeVectorProperty( "Lcl Scaling", node.transform.scale ) };
-			model.children = { version, properties };
+			properties.children = { MakeVectorProperty( "Lcl Translation", node.transform.position ), MakeVectorProperty( "Lcl Rotation", GetEulerDegrees( node.transform.rotation ) ), MakeVectorProperty( "Lcl Scaling", node.transform.scale ) };
+			model.children      = { version, properties };
 			newObjects.push_back( model );
 
 			const i64 parentId = node.parent < asset.nodes.size() ? nodeIds[node.parent] : 0;
 			newLinks.push_back( MakeConnection( "OO", modelId, parentId ) );
 
-			// Note: A bone also has a skeleton attribute, which is what tools like Blender look for
+			// Note: Tools like Blender look for the skeleton attribute
 			if( node.IsBone() )
 			{
 				const i64 attributeId = nextId++;
@@ -1916,13 +1875,11 @@ bool FbxFile::Export( std::string_view path, const ModelAsset& asset )
 		if( node.geometry >= asset.geometries.size() )
 			continue;
 
-		// Note: The model's materials in connection order, the polygons' material indices count them. A material
-		// the model didn't use yet is connected to it, one the file doesn't have can't be
+		// Todo: A material the file doesn't have can't be connected yet
 		std::vector<i64> modelMaterials;
 		for( const FbxNode& link : links->children )
 		{
-			if( link.properties.size() >= 3 && link.properties[0].bytes == "OO" && link.properties[2].integer == modelId && objectById.contains( link.properties[1].integer ) &&
-			    objectById[link.properties[1].integer]->name == "Material" )
+			if( link.properties.size() >= 3 && link.properties[0].bytes == "OO" && link.properties[2].integer == modelId && objectById.contains( link.properties[1].integer ) && objectById[link.properties[1].integer]->name == "Material" )
 			{
 				modelMaterials.push_back( link.properties[1].integer );
 			}
@@ -1967,7 +1924,7 @@ bool FbxFile::Export( std::string_view path, const ModelAsset& asset )
 		else
 		{
 			geometryIds[node.geometry] = node.sourceGeometryId;
-			FbxNode& geometry = *objectById[node.sourceGeometryId];
+			FbxNode& geometry          = *objectById[node.sourceGeometryId];
 			WriteGeometry( geometry, mesh, materialIndices );
 			CompleteLayers( geometry );
 		}

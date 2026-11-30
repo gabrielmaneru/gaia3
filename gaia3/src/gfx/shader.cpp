@@ -31,7 +31,7 @@ bool ReadTextFile( std::string_view path, std::string& outText )
 	return true;
 }
 
-// Note: The name between the quotes of an #include line, or empty when the line isn't one
+// Note: Empty when the line isn't one
 std::string ReadIncludeName( const std::string& line )
 {
 	std::istringstream lineStream( line );
@@ -74,7 +74,7 @@ bool PasteIncludes( std::string_view source, int sourceIndex, const Shader::Incl
 			return false;
 		}
 
-		// Note: Already pasted, so its functions exist already. Keeps the line count with an empty line
+		// Note: Already pasted, an empty line keeps the line count
 		if( std::find( outSourceNames.begin(), outSourceNames.end(), includeName ) != outSourceNames.end() )
 		{
 			outSource.push_back( '\n' );
@@ -95,14 +95,13 @@ bool PasteIncludes( std::string_view source, int sourceIndex, const Shader::Incl
 		if( !PasteIncludes( includeSource, includeIndex, readInclude, outSource, outSourceNames ) )
 			return false;
 
-		// Note: Back in this file, on the line after the #include
 		outSource.append( "#line " + std::to_string( lineNumber + 1 ) + " " + std::to_string( sourceIndex ) + "\n" );
 	}
 
 	return true;
 }
 
-// Note: Driver messages name files by index, like "1(12)", so the indexes are listed after them
+// Note: Driver messages name files by index, like "1(12)"
 std::string ListSourceNames( const std::vector<std::string>& sourceNames )
 {
 	std::string list;
@@ -176,7 +175,7 @@ bool Shader::SplitStages( std::string_view source, std::string& outVertex, std::
 	outVertex.clear();
 	outFragment.clear();
 
-	// Note: Lines before the first "#type" line belong to no stage and are skipped
+	// Note: Lines before the first "#type" line belong to no stage
 	std::string* currentStage = nullptr;
 
 	std::istringstream stream{ std::string( source ) };
@@ -235,7 +234,7 @@ bool Shader::LoadInternal()
 		return false;
 	}
 
-	// Note: Includes are .glsli resources, found by name like any resource, so an app can override them too
+	// Note: Found by name like any resource, so an app can override them
 	ResourceManager& manager     = App::GetSession().GetResourceManager();
 	auto             readInclude = [&manager]( std::string_view includeName, std::string& outSource ) {
 		const shared<ShaderInclude> include = manager.FindResource<ShaderInclude>( includeName, true );
@@ -246,7 +245,6 @@ bool Shader::LoadInternal()
 		return true;
 	};
 
-	// Note: Each stage gets its own copy of what it includes
 	std::string              vertexWithIncludes;
 	std::string              fragmentWithIncludes;
 	std::vector<std::string> vertexSourceNames;
@@ -273,7 +271,7 @@ bool Shader::LoadInternal()
 	glAttachShader( m_Program, fragmentStage );
 	glLinkProgram( m_Program );
 
-	// Note: The linked program keeps what it needs, the stages can go
+	// Note: The linked program keeps what it needs
 	glDeleteShader( vertexStage );
 	glDeleteShader( fragmentStage );
 

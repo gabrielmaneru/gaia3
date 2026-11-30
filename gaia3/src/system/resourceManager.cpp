@@ -22,7 +22,7 @@ std::string RemoveTypeFolder( const std::string& resourceKey, const std::string&
 	return resourceKey.starts_with( folderPrefix ) ? resourceKey.substr( folderPrefix.size() ) : resourceKey;
 }
 
-// Note: Files inside the folder of their type are named without it, any other file keeps its whole relative path
+// Note: Any other file keeps its whole relative path
 std::string BuildResourceKey( const std::filesystem::path& rootPath, const std::filesystem::path& filePath, const std::string& folder )
 {
 	std::error_code       ec;
@@ -173,7 +173,7 @@ shared<Resource> ResourceManager::FindResourceByTypeId( u64 typeId, std::string_
 		if( shared<Resource> resource = tryFindKey( requestedKeyNoExt ) )
 			return resource;
 
-		// Note: The folder of the type can still be written, older levels reference resources like "models/cube"
+		// Note: Older levels reference resources like "models/cube"
 		const Resource::TypeDescriptor* descriptor = Resource::FindResourceTypeById( typeId );
 		if( descriptor != nullptr )
 		{
@@ -236,7 +236,7 @@ bool ResourceManager::WinsNameClash( const Resource::TypeDescriptor& descriptor,
 	if( resourceIt == mapIt->second.end() )
 		return true;
 
-	// Note: The type folder takes precedence whatever the scan order is, and otherwise the app overrides common
+	// Note: The type folder wins whatever the scan order, otherwise the app overrides common
 	const std::string existingPath( resourceIt->second->GetPath() );
 	const bool        bExistingInFolder = IsInTypeFolder( existingPath, descriptor.Folder );
 	const bool        bNewInFolder      = IsInTypeFolder( filePath, descriptor.Folder );
@@ -258,7 +258,7 @@ std::string ResourceManager::AddFile( std::string_view filePath )
 	if( descriptor == nullptr )
 		return "";
 
-	// Note: Named from the folder it is in, the app's when it is inside it, like the scan names files
+	// Note: The app's folder when it is inside it, like the scan names files
 	std::error_code       ec;
 	const std::string     appRelative = m_AppPath.empty() ? std::string() : std::filesystem::relative( path, m_AppPath, ec ).generic_string();
 	const bool            bInApp      = !m_AppPath.empty() && !ec && !appRelative.starts_with( ".." );
@@ -295,7 +295,7 @@ void ResourceManager::ReleaseResourceEntries( u64 typeId, const shared<Resource>
 	const std::string               extension  = std::filesystem::path( previousPath ).extension().string();
 	const Resource::TypeDescriptor* descriptor = Resource::FindResourceTypeByExtension( extension );
 
-	// Note: The previous file is still on disk, so its name stays available as a separate unloaded resource
+	// Note: The previous file is still on disk, so its name stays available as an unloaded resource
 	ResourceMap& resourceMap = mapIt->second;
 	for( auto it = resourceMap.begin(); it != resourceMap.end(); )
 	{

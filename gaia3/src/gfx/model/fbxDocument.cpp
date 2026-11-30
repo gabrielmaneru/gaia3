@@ -4,7 +4,7 @@
 
 #include <stb_image.h>
 
-// Note: The engine only needs stb_image_write's zlib compressor, for arrays the file had compressed
+// Note: Only stb_image_write's zlib compressor is used, for arrays the file had compressed
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STBI_WRITE_NO_STDIO
 #include <stb_image_write.h>
@@ -17,19 +17,14 @@
 
 namespace
 {
-// Note: The start of every binary FBX file: 20 characters and a zero, then two bytes, then the version
+// Note: 20 characters and a zero, then two bytes, then the version
 constexpr char kBinaryMagic[]   = "Kaydara FBX Binary  ";
 constexpr u64  kMagicSize       = 21;
 constexpr u64  kHeaderSize      = 27;
 constexpr u32  kLongOffsetsFrom = 7500;
 
-// Note: The end of every binary FBX file, the same in all of them
 constexpr std::array<u8, 16> kFooterMagic = { 0xf8, 0x5a, 0x8c, 0x6a, 0xde, 0xf5, 0xd9, 0x7e, 0xec, 0xe9, 0x0c, 0xe3, 0x75, 0x8f, 0x29, 0x0b };
 
-// Note: Deep enough for any real file, a broken one can't recurse forever
-constexpr int kMaxDepth = 64;
-
-// Note: How many bytes one value of an array takes
 u64 GetElementSize( FbxProperty::Type type )
 {
 	switch( type )
@@ -44,7 +39,6 @@ u64 GetElementSize( FbxProperty::Type type )
 	}
 }
 
-// Note: Reads the bytes of a file in order, failing instead of reading past the end
 struct ByteReader
 {
 	const std::vector<u8>& bytes;
@@ -68,7 +62,7 @@ struct ByteReader
 		return ReadBytes( &outValue, sizeof( T ) );
 	}
 
-	// Note: Offsets and counts are 32-bit before 7.5 and 64-bit after
+	// Note: 32-bit before 7.5, 64-bit after
 	bool ReadSize( bool bLong, u64& outValue )
 	{
 		if( bLong )
@@ -83,7 +77,6 @@ struct ByteReader
 	}
 };
 
-// Note: Copies the array's raw values into the member its type uses
 void SetArrayValues( FbxProperty& property, const u8* data, u64 count )
 {
 	switch( property.type )
@@ -110,7 +103,6 @@ void SetArrayValues( FbxProperty& property, const u8* data, u64 count )
 	}
 }
 
-// Note: The array's values as the file stores them, before any compression
 std::vector<u8> GetArrayBytes( const FbxProperty& property )
 {
 	const u8* data = nullptr;
@@ -148,24 +140,21 @@ bool ReadProperty( ByteReader& reader, FbxProperty& outProperty, std::string& ou
 	outProperty.type = static_cast<FbxProperty::Type>( typeCode );
 	switch( outProperty.type )
 	{
-	case FbxProperty::Type::Int16:
-	{
+	case FbxProperty::Type::Int16: {
 		i16 value = 0;
 		if( !reader.Read( value ) )
 			break;
 		outProperty.integer = value;
 		return true;
 	}
-	case FbxProperty::Type::Bool:
-	{
+	case FbxProperty::Type::Bool: {
 		u8 value = 0;
 		if( !reader.Read( value ) )
 			break;
 		outProperty.integer = value;
 		return true;
 	}
-	case FbxProperty::Type::Int32:
-	{
+	case FbxProperty::Type::Int32: {
 		i32 value = 0;
 		if( !reader.Read( value ) )
 			break;
@@ -176,8 +165,7 @@ bool ReadProperty( ByteReader& reader, FbxProperty& outProperty, std::string& ou
 		if( !reader.Read( outProperty.integer ) )
 			break;
 		return true;
-	case FbxProperty::Type::Float:
-	{
+	case FbxProperty::Type::Float: {
 		float value = 0.0f;
 		if( !reader.Read( value ) )
 			break;
@@ -189,8 +177,7 @@ bool ReadProperty( ByteReader& reader, FbxProperty& outProperty, std::string& ou
 			break;
 		return true;
 	case FbxProperty::Type::String:
-	case FbxProperty::Type::Raw:
-	{
+	case FbxProperty::Type::Raw: {
 		u32 length = 0;
 		if( !reader.Read( length ) || length > reader.GetRemaining() )
 			break;
@@ -202,8 +189,7 @@ bool ReadProperty( ByteReader& reader, FbxProperty& outProperty, std::string& ou
 	case FbxProperty::Type::DoubleArray:
 	case FbxProperty::Type::Int64Array:
 	case FbxProperty::Type::Int32Array:
-	case FbxProperty::Type::BoolArray:
-	{
+	case FbxProperty::Type::BoolArray: {
 		u32 count          = 0;
 		u32 encoding       = 0;
 		u32 compressedSize = 0;
@@ -230,7 +216,7 @@ bool ReadProperty( ByteReader& reader, FbxProperty& outProperty, std::string& ou
 			return false;
 		}
 
-		// Note: zlib, with its header, inflated to exactly the array's size
+		// Note: zlib, with its header
 		std::vector<u8> inflated( size );
 		const int       inflatedSize = stbi_zlib_decode_buffer( reinterpret_cast<char*>( inflated.data() ), static_cast<int>( size ), reinterpret_cast<const char*>( data ), static_cast<int>( compressedSize ) );
 		if( inflatedSize != static_cast<int>( size ) )
@@ -251,7 +237,7 @@ bool ReadProperty( ByteReader& reader, FbxProperty& outProperty, std::string& ou
 	return false;
 }
 
-// Note: One node record and everything inside it. A record of zeros ends a list of nodes, outIsNull tells the caller
+// Note: A record of zeros ends a list of nodes, outIsNull tells the caller
 bool ReadNode( ByteReader& reader, bool bLong, int depth, FbxNode& outNode, bool& outIsNull, std::string& outError )
 {
 	const u64 start        = reader.offset;
@@ -274,6 +260,8 @@ bool ReadNode( ByteReader& reader, bool bLong, int depth, FbxNode& outNode, bool
 		outError = "a node at byte " + std::to_string( start ) + " ends outside the file";
 		return false;
 	}
+	// Note: Deep enough for any real file, a broken one can't recurse forever
+	constexpr int kMaxDepth = 64;
 	if( depth > kMaxDepth )
 	{
 		outError = "nodes are nested too deeply at byte " + std::to_string( start );
@@ -299,8 +287,7 @@ bool ReadNode( ByteReader& reader, bool bLong, int depth, FbxNode& outNode, bool
 		return false;
 	}
 
-	// Note: Whatever is left before the node's end is its list of children, closed by a record of zeros. Only a node
-	// without children needs to remember it, one with children always has it
+	// Note: Only a node without children needs to remember its null record, one with children always has it
 	if( reader.offset < endOffset )
 	{
 		while( true )
@@ -324,7 +311,6 @@ bool ReadNode( ByteReader& reader, bool bLong, int depth, FbxNode& outNode, bool
 	return true;
 }
 
-// Note: Writes the bytes of a file in order, offsets are patched in once their node is written
 struct ByteWriter
 {
 	std::vector<u8> bytes;
@@ -397,14 +383,13 @@ void WriteProperty( ByteWriter& writer, const FbxProperty& property )
 		writer.Write( static_cast<u32>( property.bytes.size() ) );
 		writer.WriteBytes( property.bytes.data(), property.bytes.size() );
 		break;
-	default:
-	{
+	default: {
 		std::vector<u8> data = GetArrayBytes( property );
 		writer.Write( static_cast<u32>( property.GetArrayLength() ) );
 		if( property.bCompressed )
 		{
-			int  compressedSize = 0;
-			u8*  compressed     = stbi_zlib_compress( data.data(), static_cast<int>( data.size() ), &compressedSize, 8 );
+			int compressedSize = 0;
+			u8* compressed     = stbi_zlib_compress( data.data(), static_cast<int>( data.size() ), &compressedSize, 8 );
 			writer.Write( static_cast<u32>( 1 ) );
 			writer.Write( static_cast<u32>( compressedSize ) );
 			writer.WriteBytes( compressed, static_cast<u64>( compressedSize ) );
@@ -477,11 +462,11 @@ std::string ToBase64( const std::string& bytes )
 	return text;
 }
 
-// Note: Strings are quoted as text FBX writes them: "Name\x00\x01Class" becomes "Class::Name", quotes become &quot;
+// Note: "Name\x00\x01Class" becomes "Class::Name" as text FBX writes it
 std::string QuoteString( const std::string& value )
 {
-	std::string    shown     = value;
-	const u64      separator = value.find( std::string( "\x00\x01", 2 ) );
+	std::string shown     = value;
+	const u64   separator = value.find( std::string( "\x00\x01", 2 ) );
 	if( separator != std::string::npos )
 	{
 		shown = value.substr( separator + 2 ) + "::" + value.substr( 0, separator );
@@ -559,7 +544,6 @@ void AppendNodeText( std::string& text, const FbxNode& node, int depth )
 	const std::string indent( depth, '\t' );
 	text += indent + node.name + ":";
 
-	// Note: Single values on the node's line, an array opens a block holding its values as an "a:" line
 	const FbxProperty* array  = nullptr;
 	bool               bFirst = true;
 	for( const FbxProperty& property : node.properties )
@@ -716,7 +700,6 @@ bool FbxDocument::ReadBytes( const std::vector<u8>& bytes, FbxDocument& outDocum
 	std::memcpy( &document.version, bytes.data() + 23, sizeof( document.version ) );
 	const bool bLong = document.version >= kLongOffsetsFrom;
 
-	// Note: The top-level nodes, closed by a record of zeros, then the footer
 	ByteReader  reader{ bytes, kHeaderSize };
 	std::string error;
 	while( reader.GetRemaining() > 0 )
@@ -758,8 +741,7 @@ std::vector<u8> FbxDocument::WriteBytes() const
 	}
 	writer.WriteNullRecord( bLong );
 
-	// Note: The footer as the FBX SDK and Blender write it: the code, padding to the next 16 bytes, a whole 16 when
-	// already there, the version, 120 zeros and the magic end
+	// Note: As the FBX SDK and Blender write it: padding to 16 bytes, a whole 16 when already there
 	writer.WriteBytes( footerCode.data(), footerCode.size() );
 	u64 padding = ( ( writer.bytes.size() + 15 ) & ~static_cast<u64>( 15 ) ) - writer.bytes.size();
 	if( padding == 0 )
@@ -795,7 +777,6 @@ bool FbxDocument::Write( std::string_view path ) const
 
 std::string FbxDocument::ToText() const
 {
-	// Note: Like a text FBX file, for reading and comparing. Only binary files are read back
 	std::string text = "; FBX " + std::to_string( version / 1000 ) + "." + std::to_string( version / 100 % 10 ) + "." + std::to_string( version % 100 ) + " project file\n";
 	text += "; Written by gaia3 for reading and comparing\n";
 	text += "; ----------------------------------------------------\n";

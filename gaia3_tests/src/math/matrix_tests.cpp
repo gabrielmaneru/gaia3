@@ -1,3 +1,5 @@
+#include "testAsserts.h"
+
 #include <gtest/gtest.h>
 
 #include <math.h>
@@ -300,7 +302,7 @@ TEST( MatrixTests, Matrix33InverseProducesIdentityWhenMultiplied )
 
 TEST( MatrixTests, SmallScalesStillInvert )
 {
-	// Note: A model in millimetres is scaled by a thousandth, its determinant a billionth, and still has an inverse
+	// Note: Millimetres scale by a thousandth, a determinant of a billionth
 	Matrix44 m;
 	m.SetRow( 0, Vec4( 0.001f, 0.0f, 0.0f, 2.0f ) );
 	m.SetRow( 1, Vec4( 0.0f, 0.0f, -0.001f, 0.0f ) );
@@ -320,17 +322,25 @@ TEST( MatrixTests, SmallScalesStillInvert )
 	EXPECT_NEAR( turned.z, 3.0f, 1e-4f );
 }
 
-TEST( MatrixTests, FlatMatricesAreStillSingular )
+TEST( MatrixTests, FlatMatricesAreNotInvertible )
 {
-	// Note: Squashed flat along Z, nothing can undo it, the identity comes back
 	const Matrix33 flat( Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ), Vec3( 0.0f, 0.0f, 0.0f ) );
-	const Matrix33 inverse = flat.Inverse();
-	EXPECT_FLOAT_EQ( inverse.GetRow( 2 ).z, 1.0f );
-	EXPECT_FLOAT_EQ( inverse.GetRow( 0 ).x, 1.0f );
+	EXPECT_FALSE( flat.IsInvertible() );
+	EXPECT_FALSE( Matrix44( Vec4::V_Zero, Vec4::V_Zero, Vec4::V_Zero, Vec4::V_Zero ).IsInvertible() );
+	EXPECT_TRUE( Matrix33().IsInvertible() );
+	EXPECT_TRUE( Matrix44().IsInvertible() );
 
-	// Note: Values just above a millionth still invert, their determinant is above eps_18. At a millionth it is the limit
+	// Note: Their determinant is above eps_18, at a millionth it is the limit
 	const Matrix33 tiny( Vec3( 2e-6f, 0.0f, 0.0f ), Vec3( 0.0f, 2e-6f, 0.0f ), Vec3( 0.0f, 0.0f, 2e-6f ) );
+	EXPECT_TRUE( tiny.IsInvertible() );
 	EXPECT_NEAR( tiny.Inverse().GetRow( 2 ).z, 5e5f, 1.0f );
+}
+
+TEST( MatrixTests, InvertingASingularMatrixAsserts )
+{
+	ExpectAsserts expected( 2 );
+	Matrix33( Vec3::V_Zero, Vec3::V_Zero, Vec3::V_Zero ).Inverse();
+	Matrix44( Vec4::V_Zero, Vec4::V_Zero, Vec4::V_Zero, Vec4::V_Zero ).Inverse();
 }
 
 TEST( MatrixTests, Matrix44InverseProducesIdentityWhenMultiplied )
@@ -471,20 +481,24 @@ TEST( MatrixTransformsTests, PerspectiveProducesExpectedCoefficients )
 	EXPECT_NEAR( p.m33, 0.0f, 1e-5f );
 }
 
-TEST( MatrixTransformsTests, PerspectiveClampsInvalidInputs )
+TEST( MatrixTransformsTests, PerspectiveAssertsOnInvalidInputs )
 {
-	const float    fov = ToRadians( 70.0f );
-	const Matrix44 p   = Perspective( fov, 0.0f, -1.0f, -2.0f );
+	ExpectAsserts expected( 3 );
+	const float   fov = ToRadians( 70.0f );
+	Perspective( fov, 0.0f, 0.1f, 100.0f );
+	Perspective( fov, 1.0f, 0.0f, 100.0f );
+	Perspective( fov, 1.0f, 2.0f, 1.0f );
+}
 
-	const float clampedAspect = 1.0f;
-	const float clampedNear   = 0.01f;
-	const float clampedFar    = 0.02f;
-	const float tanHalfFovY   = tanf( fov * 0.5f );
+TEST( MatrixTransformsTests, LookAtHandlesZeroAndParallelDirections )
+{
+	EXPECT_TRUE( IsClose( LookAt33( Vec3::V_Zero, Vec3::V_Up ) * Vec3::V_Front, Vec3::V_Front, 1e-5f ) );
+	EXPECT_TRUE( IsClose( LookAt33( Vec3::V_Front, Vec3::V_Zero ) * Vec3::V_Up, Vec3::V_Up, 1e-5f ) );
 
-	EXPECT_NEAR( p.m00, 1.0f / ( tanHalfFovY * clampedAspect ), 1e-5f );
-	EXPECT_NEAR( p.m11, 1.0f / tanHalfFovY, 1e-5f );
-	EXPECT_NEAR( p.m22, ( clampedFar + clampedNear ) / ( clampedNear - clampedFar ), 1e-5f );
-	EXPECT_NEAR( p.m23, ( 2.0f * clampedFar * clampedNear ) / ( clampedNear - clampedFar ), 1e-5f );
+	// Note: Looking straight up, the up axis can't give the right
+	const Matrix33 up = LookAt33( Vec3::V_Up, Vec3::V_Up );
+	EXPECT_TRUE( IsClose( up * Vec3::V_Front, Vec3::V_Up, 1e-5f ) );
+	EXPECT_NEAR( Dot( up * Vec3::V_Right, Vec3::V_Up ), 0.0f, 1e-5f );
 }
 
 TEST( MatrixTests, Matrix33TransformsAVec3 )
@@ -499,7 +513,6 @@ TEST( MatrixTests, Matrix33TransformsAVec3 )
 	EXPECT_FLOAT_EQ( v.y, 10.0f );
 	EXPECT_FLOAT_EQ( v.z, 8.0f );
 
-	// Note: A rotation built from axes as columns maps each local axis to its column
 	const Matrix33 axes( Vec3( 0.0f, 1.0f, 0.0f ), Vec3( -1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 0.0f, 1.0f ) );
 	const Vec3     x = axes * Vec3::V_Right;
 	EXPECT_FLOAT_EQ( x.x, 0.0f );
@@ -519,7 +532,6 @@ TEST( MatrixTests, Matrix44TransformsAVec4 )
 	EXPECT_FLOAT_EQ( point.z, 1.0f );
 	EXPECT_FLOAT_EQ( point.w, 1.0f );
 
-	// Note: A direction, w = 0, skips the translation
 	const Vec4 direction = m * Vec4( 0.0f, 1.0f, 0.0f, 0.0f );
 	EXPECT_FLOAT_EQ( direction.x, 2.0f );
 	EXPECT_FLOAT_EQ( direction.y, 1.0f );
@@ -529,15 +541,14 @@ TEST( MatrixTransformsTests, OrthographicMapsTheBoxToClipSpace )
 {
 	const Matrix44 p = Orthographic( -2.0f, 6.0f, -1.0f, 3.0f, 1.0f, 11.0f );
 
-	// Note: The box's corners, the planes being distances along -Z
-	const Vec4 nearCorner = p * Vec4( -2.0f, -1.0f, -1.0f, 1.0f );
-	const Vec4 farCorner  = p * Vec4( 6.0f, 3.0f, -11.0f, 1.0f );
+	const Vec4 nearVertex = p * Vec4( -2.0f, -1.0f, -1.0f, 1.0f );
+	const Vec4 farVertex  = p * Vec4( 6.0f, 3.0f, -11.0f, 1.0f );
 
-	EXPECT_NEAR( nearCorner.x, -1.0f, 1e-5f );
-	EXPECT_NEAR( nearCorner.y, -1.0f, 1e-5f );
-	EXPECT_NEAR( nearCorner.z, -1.0f, 1e-5f );
-	EXPECT_NEAR( farCorner.x, 1.0f, 1e-5f );
-	EXPECT_NEAR( farCorner.y, 1.0f, 1e-5f );
-	EXPECT_NEAR( farCorner.z, 1.0f, 1e-5f );
-	EXPECT_FLOAT_EQ( farCorner.w, 1.0f );
+	EXPECT_NEAR( nearVertex.x, -1.0f, 1e-5f );
+	EXPECT_NEAR( nearVertex.y, -1.0f, 1e-5f );
+	EXPECT_NEAR( nearVertex.z, -1.0f, 1e-5f );
+	EXPECT_NEAR( farVertex.x, 1.0f, 1e-5f );
+	EXPECT_NEAR( farVertex.y, 1.0f, 1e-5f );
+	EXPECT_NEAR( farVertex.z, 1.0f, 1e-5f );
+	EXPECT_FLOAT_EQ( farVertex.w, 1.0f );
 }

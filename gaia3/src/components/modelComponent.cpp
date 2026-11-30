@@ -7,14 +7,9 @@
 #include <gfx/model.h>
 #include <scene/entity.h>
 
-#include <cmath>
-
 RTTI_DEFINE_COMP( ModelComponent,
                   RTTI_PROPERTY( m_Model ),
-                  RTTI_PROPERTY( m_MaterialOverride ),
-                  RTTI_PROPERTY( m_Animation ),
-                  RTTI_PROPERTY( m_bLoopAnimation ),
-                  RTTI_PROPERTY( m_AnimationSpeed ) )
+                  RTTI_PROPERTY( m_MaterialOverride ) )
 
 void ModelComponent::OnAddComponent()
 {
@@ -30,14 +25,16 @@ void ModelComponent::OnRemoveComponent()
 	m_Model.Release();
 	m_MaterialOverride.Release();
 	m_SubMeshOverrides.clear();
-	m_Pose.clear();
+	m_Skeleton.Clear();
+	m_Pose.Clear();
 }
 
 void ModelComponent::OnPropertyChanged( std::string_view propertyName )
 {
-	if( propertyName == "m_Animation" )
+	// Note: Another model starts again at rest on the next Update
+	if( propertyName == "m_Model" )
 	{
-		m_AnimationTime = 0.0;
+		m_Skeleton.Clear();
 	}
 
 	ResolveResources();
@@ -45,35 +42,34 @@ void ModelComponent::OnPropertyChanged( std::string_view propertyName )
 
 void ModelComponent::Update()
 {
-	const shared<Model>& model = m_Model.Get();
-	if( model == nullptr || model->GetSkeleton().IsEmpty() )
+	// Note: Only a new or reloaded model resets the skeleton, so whatever posed it this frame is kept
+	const Model* model = GetModel();
+	if( model == nullptr || model->GetSkeletonData().IsEmpty() )
 	{
-		m_Pose.clear();
+		m_Skeleton.Clear();
+	}
+	else if( m_Skeleton.GetBoneCount() != model->GetSkeletonData().GetBoneCount() )
+	{
+		m_Skeleton.Reset( model->GetSkeletonData() );
+	}
+}
+
+void ModelComponent::PrepareDraw()
+{
+	const Model* model = GetModel();
+	if( model == nullptr || m_Skeleton.IsEmpty() )
+	{
+		m_Pose.Clear();
 		return;
 	}
 
-	const ModelSkeleton& skeleton = model->GetSkeleton();
-	const AnimationClip* clip     = m_Animation.empty() ? nullptr : skeleton.FindClip( m_Animation );
-	if( clip != nullptr )
+	const std::vector<MatrixPaletteData::Entry>& entries = model->GetMatrixPalette().entries;
+	m_Pose.matrices.resize( entries.size() );
+	for( u64 i = 0; i < entries.size(); ++i )
 	{
-		const double length = clip->GetLength();
-		m_AnimationTime += static_cast<double>( App::GetFrameTime() ) * static_cast<double>( m_AnimationSpeed );
-		if( m_bLoopAnimation && length > 0.0 )
-		{
-			m_AnimationTime = std::fmod( m_AnimationTime, length );
-			if( m_AnimationTime < 0.0 )
-			{
-				m_AnimationTime += length;
-			}
-		}
-		else
-		{
-			m_AnimationTime = m_AnimationTime < 0.0 ? 0.0 : ( m_AnimationTime > length ? length : m_AnimationTime );
-		}
+		const MatrixPaletteData::Entry& entry = entries[i];
+		m_Pose.matrices[i]                    = entry.bone < m_Skeleton.GetBoneCount() ? m_Skeleton.GetObjectMatrix( entry.bone ) * entry.offset : Matrix44();
 	}
-
-	skeleton.EvaluateNodes( clip, m_AnimationTime, m_NodeMatrices );
-	skeleton.BuildPalette( m_NodeMatrices, m_Pose );
 }
 
 void ModelComponent::DrawInspector()
@@ -94,30 +90,11 @@ void ModelComponent::DrawInspector()
 	{
 		SetMaterialOverride( overrideName );
 	}
-
-	// Note: Only models with clips can play one
-	if( model == nullptr || model->GetSkeleton().clips.empty() )
-		return;
-
-	std::vector<std::string> clipNames;
-	for( const AnimationClip& clip : model->GetSkeleton().clips )
-	{
-		clipNames.push_back( clip.name );
-	}
-
-	std::string animation = m_Animation;
-	if( Inspector::EditChoice( "Animation", animation, clipNames ) )
-	{
-		SetAnimation( animation );
-	}
-	Inspector::EditBool( "Loop", m_bLoopAnimation );
-	Inspector::EditFloat( "Speed", m_AnimationSpeed, 0.01f );
 }
 
-void ModelComponent::SetAnimation( std::string_view clipName )
+const Model* ModelComponent::GetModel() const
 {
-	m_Animation     = clipName;
-	m_AnimationTime = 0.0;
+	return m_Model.Get().get();
 }
 
 void ModelComponent::ResolveResources()
@@ -131,7 +108,6 @@ void ModelComponent::ResolveResources()
 
 	m_SubMeshOverrides.clear();
 
-	// Note: No override, every sub-mesh draws with the model's own material
 	if( m_MaterialOverride.GetName().empty() )
 	{
 		m_MaterialOverride.Release();
@@ -172,6 +148,7 @@ void ModelComponent::SetModel( std::string_view modelName )
 	if( m_Model.GetName() != modelName )
 	{
 		m_MaterialOverride.SetName( "" );
+		m_Skeleton.Clear();
 	}
 
 	m_Model.SetName( modelName );

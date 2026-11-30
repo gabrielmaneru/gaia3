@@ -25,7 +25,7 @@ RTTI_DEFINE_COMP( OrbitCameraComponent,
 
 namespace
 {
-// Note: The direction the orbit camera looks in, from yaw and pitch in degrees, 0 yaw looks along -Z
+// Note: 0 yaw looks along -Z
 Vec3 GetOrbitLookDirection( float yaw, float pitch )
 {
 	const float yawRad   = ToRadians( yaw );
@@ -40,12 +40,17 @@ Matrix44 CameraComponent::GetProjectionMatrix( rect canvas ) const
 	const float horizontalFovRadians = ToRadians( m_HorizontalFOV );
 	const float verticalFovRadians   = 2.0f * atanf( tanf( horizontalFovRadians * 0.5f ) / aspectRatio );
 
-	return Perspective( verticalFovRadians, aspectRatio, GetProjectionNearPlane(), GetProjectionFarPlane() );
+	// Note: The planes can be typed in the inspector, so they are kept to ones Perspective takes
+	const float nearPlane = Max( GetNearPlane(), kMinNearPlane );
+	const float farPlane  = Max( GetFarPlane(), nearPlane * 2.0f );
+	return Perspective( verticalFovRadians, aspectRatio, nearPlane, farPlane );
 }
 
 Matrix44 CameraComponent::GetViewMatrix() const
 {
-	return GetOwner()->GetTransform().Inverse().ToMatrix44();
+	// Note: Without the entity's scale, which doesn't change what a camera sees
+	const Entity* owner = GetOwner();
+	return Transform( owner->GetPosition(), owner->GetRotation(), Vec3::V_One ).Inverse().ToMatrix44();
 }
 
 float FreeCameraComponent::m_LinearSpeed  = FreeCameraComponent::kDefaultLinearSpeed;
@@ -59,18 +64,16 @@ void FreeCameraComponent::OnAddComponent()
 
 void FreeCameraComponent::Update()
 {
-	if( input->IsMouseButtonDown( eInputMouseButtons::RIGHT ) )
+	if( Input::IsMouseButtonDown( eInputMouseButtons::RIGHT ) )
 	{
-		// Camera rotation
-		if( input->IsMouseMoving() )
+		if( Input::IsMouseMoving() )
 		{
-			const float mouseDeltaX = input->GetMouseDeltaX();
-			const float mouseDeltaY = input->GetMouseDeltaY();
+			const float mouseDeltaX = Input::GetMouseDeltaX();
+			const float mouseDeltaY = Input::GetMouseDeltaY();
 
 			SetRotationAngles( m_Yaw + mouseDeltaX * m_AngularSpeed, m_Pitch + mouseDeltaY * m_AngularSpeed );
 		}
 
-		// Camera translation
 		{
 			const Quat rot = GetOwner()->GetRotation();
 
@@ -79,24 +82,24 @@ void FreeCameraComponent::Update()
 			const Vec3 up    = rot.Rotate( Vec3::V_Up );
 
 			Vec3 moveDir = Vec3::V_Zero;
-			if( input->IsKeyDown( eInputKeys::W ) )
+			if( Input::IsKeyDown( eInputKeys::W ) )
 				moveDir += front;
-			if( input->IsKeyDown( eInputKeys::S ) )
+			if( Input::IsKeyDown( eInputKeys::S ) )
 				moveDir -= front;
-			if( input->IsKeyDown( eInputKeys::D ) )
+			if( Input::IsKeyDown( eInputKeys::D ) )
 				moveDir += right;
-			if( input->IsKeyDown( eInputKeys::A ) )
+			if( Input::IsKeyDown( eInputKeys::A ) )
 				moveDir -= right;
-			if( input->IsKeyDown( eInputKeys::E ) )
+			if( Input::IsKeyDown( eInputKeys::E ) )
 				moveDir += up;
-			if( input->IsKeyDown( eInputKeys::Q ) )
+			if( Input::IsKeyDown( eInputKeys::Q ) )
 				moveDir -= up;
 
 			if( moveDir != Vec3::V_Zero )
 			{
 				moveDir.Normalize();
 
-				const float  shiftMult = input->IsKeyDown( eInputKeys::LEFT_SHIFT ) ? 5.0f : 1.0f;
+				const float  shiftMult = Input::IsKeyDown( eInputKeys::LEFT_SHIFT ) ? 5.0f : 1.0f;
 				const Scalar linearSpeed( m_LinearSpeed * shiftMult );
 				GetOwner()->SetPosition( GetOwner()->GetPosition() + ( moveDir * linearSpeed ) );
 			}
@@ -134,7 +137,7 @@ void FreeCameraComponent::SetRotationAngles( float yaw, float pitch )
 
 void FreeCameraComponent::ComputeAnglesFromRotation()
 {
-	// Note: The entity's rotation is left untouched here, so a saved camera keeps it exactly until it is moved
+	// Note: The entity's rotation is left untouched, so a saved camera keeps it exactly until it is moved
 	const Vec3 front = GetOwner()->GetRotation().Normalized().Rotate( Vec3::V_Front );
 
 	m_Yaw   = ToDegrees( atan2f( front.z, front.x ) );
@@ -163,22 +166,22 @@ void OrbitCameraComponent::OnAddComponent()
 
 void OrbitCameraComponent::Update()
 {
-	if( input->IsMouseButtonDown( eInputMouseButtons::RIGHT ) )
+	if( Input::IsMouseButtonDown( eInputMouseButtons::RIGHT ) )
 	{
-		m_Yaw -= input->GetMouseDeltaX() * kOrbitSpeed;
-		m_Pitch = Clamp( m_Pitch + input->GetMouseDeltaY() * kOrbitSpeed, -89.0f, 89.0f );
+		m_Yaw -= Input::GetMouseDeltaX() * kOrbitSpeed;
+		m_Pitch = Clamp( m_Pitch + Input::GetMouseDeltaY() * kOrbitSpeed, -89.0f, 89.0f );
 	}
 
-	// Note: Panning moves the target across the view, by an amount that keeps up with the mouse at the target's distance
-	if( input->IsMouseButtonDown( eInputMouseButtons::MIDDLE ) )
+	// Note: Moves by an amount that keeps up with the mouse at the target's distance
+	if( Input::IsMouseButtonDown( eInputMouseButtons::MIDDLE ) )
 	{
 		const Quat  rotation = GetOwner()->GetRotation();
 		const float speed    = m_Distance * 0.0015f;
-		m_Target -= rotation.Rotate( Vec3::V_Right ) * Scalar( input->GetMouseDeltaX() * speed );
-		m_Target -= rotation.Rotate( Vec3::V_Up ) * Scalar( input->GetMouseDeltaY() * speed );
+		m_Target -= rotation.Rotate( Vec3::V_Right ) * Scalar( Input::GetMouseDeltaX() * speed );
+		m_Target -= rotation.Rotate( Vec3::V_Up ) * Scalar( Input::GetMouseDeltaY() * speed );
 	}
 
-	const float wheel = input->GetMouseWheel();
+	const float wheel = Input::GetMouseWheel();
 	if( wheel != 0.0f )
 	{
 		m_Distance = Max( m_Distance * powf( kZoomStep, wheel ), 0.001f );
@@ -200,8 +203,7 @@ void OrbitCameraComponent::Frame( const AABB& boundingVolume )
 
 float OrbitCameraComponent::GetFramingDistance( const AABB& boundingVolume, float horizontalFOV )
 {
-	// Note: Far enough for the sphere around the bounding volume to fit the vertical view, which is the narrower one for
-	// a viewport about 16 by 10, with a small margin
+	// Note: The vertical view is the narrower one for a viewport about 16 by 10
 	const float radius       = Max( boundingVolume.GetRadius(), 0.001f );
 	const float halfVertical = atanf( tanf( ToRadians( horizontalFOV * 0.5f ) ) / 1.6f );
 	return radius / sinf( halfVertical ) * 1.05f;
@@ -209,7 +211,6 @@ float OrbitCameraComponent::GetFramingDistance( const AABB& boundingVolume, floa
 
 void OrbitCameraComponent::LookFrom( const Vec3& position, const Vec3& direction, float distance )
 {
-	// Note: The yaw and pitch GetOrbitLookDirection turns back into this direction
 	const Vec3 look = direction.LengthSq() > 0.0f ? direction.Normalized() : Vec3::V_Front;
 	m_Pitch         = Clamp( ToDegrees( asinf( Clamp( look.y, -1.0f, 1.0f ) ) ), -89.0f, 89.0f );
 	m_Yaw           = ToDegrees( atan2f( -look.x, -look.z ) );

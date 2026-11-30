@@ -197,7 +197,6 @@ TEST( LightComponentTests, TheRendererUsesAtMostTheLightLimit )
 	EXPECT_EQ( App::GetRenderer().GatherLights().size(), kMaxLights );
 	EXPECT_TRUE( log.Contains( "only the first 8 are used" ) );
 
-	// Note: The warning is only given once while the limit stays passed
 	LogCapture secondFrame;
 	App::GetRenderer().GatherLights();
 	EXPECT_FALSE( secondFrame.Contains( "only the first" ) );

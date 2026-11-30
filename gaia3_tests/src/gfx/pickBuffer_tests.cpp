@@ -6,7 +6,6 @@
 
 namespace
 {
-// Note: A square of empty pixels, size by size
 std::vector<PickPixel> MakeEmpty( int size )
 {
 	return std::vector<PickPixel>( static_cast<u64>( size ) * size );
@@ -41,7 +40,6 @@ TEST( PickBufferTests, ThePixelUnderTheCursorWins )
 
 TEST( PickBufferTests, AThinObjectBesideTheCursorStillCounts )
 {
-	// Note: A line two pixels to the right and one further away, the nearer one is taken
 	std::vector<PickPixel> pixels = MakeEmpty( 7 );
 	At( pixels, 7, 5, 3 )         = PickPixel{ 1, 7 };
 	At( pixels, 7, 0, 3 )         = PickPixel{ 3, 8 };
@@ -54,7 +52,6 @@ TEST( PickBufferTests, AThinObjectBesideTheCursorStillCounts )
 
 TEST( PickBufferTests, TheSquareCanBeCutAtTheImageEdge )
 {
-	// Note: Clicking at the left edge reads fewer columns, with the centre on the first one
 	std::vector<PickPixel> pixels = MakeEmpty( 4 );
 	At( pixels, 4, 0, 1 )         = PickPixel{ 6, 0 };
 

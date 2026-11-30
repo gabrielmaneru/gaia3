@@ -86,7 +86,7 @@ Vec3 EulerFromQuat( const Quat& rotation )
 	// Note: Subtracting from zero avoids showing -0 for an unrotated axis
 	const float angleX = asinf( Clamp( 0.0f - m12, -1.0f, 1.0f ) );
 
-	// Note: Looking straight up or down, y and z spin around the same axis, so z is left at zero
+	// Note: Looking straight up or down, y and z spin around the same axis
 	if( fabsf( m12 ) > 0.9999f )
 	{
 		return Vec3( ToDegrees( angleX ), ToDegrees( atan2f( -m20, m00 ) ), 0.0f );

@@ -3,7 +3,7 @@
 #include <core/types.h>
 #include <gfx/texture2D.h>
 
-// Note: Call Destroy while the OpenGL context is alive, the destructor does not release anything
+// Note: The destructor does not release anything, call Destroy while the OpenGL context is alive
 class Framebuffer
 {
 public:

@@ -1,18 +1,15 @@
 #include "app.h"
 
 #include <core/log.h>
+#include <core/time.h>
 #include <editor/levelEditor.h>
+#include <platform/input.h>
 
-#include <algorithm>
-#include <chrono>
-
-Window         App::m_Window;
-Input          App::m_Input;
-Renderer       App::m_Renderer;
-Session        App::m_Session;
+Window              App::m_Window;
+Renderer            App::m_Renderer;
+Session             App::m_Session;
 unique<EditorShell> App::m_Editor;
-u64            App::m_MaxFrames = 0;
-float          App::m_FrameTime = 0.0f;
+u64                 App::m_MaxFrames = 0;
 
 bool App::Init( const AppConfig& config )
 {
@@ -21,7 +18,7 @@ bool App::Init( const AppConfig& config )
 	if( !m_Window.Init( config.title, config.canvas ) )
 		return false;
 
-	if( !m_Input.Init( m_Window.GetWindowHandle() ) )
+	if( !Input::Init( m_Window.GetWindowHandle() ) )
 		return false;
 
 	if( !m_Renderer.Init( m_Window.GetProcAddressLoader(), m_Window.GetCanvas() ) )
@@ -54,21 +51,16 @@ bool App::Init( const AppConfig& config )
 
 void App::Run()
 {
-	using Clock = std::chrono::steady_clock;
-
-	u64               frameCount = 0;
-	Clock::time_point lastFrame  = Clock::now();
+	Time::Start();
 	do
 	{
-		const Clock::time_point now = Clock::now();
-		m_FrameTime                 = std::min( std::chrono::duration<float>( now - lastFrame ).count(), kMaxFrameTime );
-		lastFrame                   = now;
+		Time::Update();
 
 		if( !m_Window.IsMinimized() )
 		{
 			if( m_Editor != nullptr )
 			{
-				m_Input.SetCaptured( m_Editor->WantsMouse(), m_Editor->WantsKeyboard() );
+				Input::SetCaptured( m_Editor->WantsMouse(), m_Editor->WantsKeyboard() );
 			}
 
 			m_Session.Update();
@@ -76,7 +68,7 @@ void App::Run()
 			const rect canvas         = m_Window.GetCanvas();
 			const bool bEditorDisplay = m_Editor != nullptr && m_Editor->DisplaysRenderTarget();
 
-			m_Renderer.Update( bEditorDisplay ? m_Editor->GetViewportSize() : canvas );
+			m_Renderer.Render( bEditorDisplay ? m_Editor->GetViewportSize() : canvas );
 			if( !bEditorDisplay )
 			{
 				m_Renderer.PresentToWindow( canvas );
@@ -87,12 +79,10 @@ void App::Run()
 				m_Editor->Draw();
 			}
 
-			m_Input.Update();
+			Input::Update();
 		}
 		m_Window.Update();
-
-		++frameCount;
-	} while( !m_Window.ShouldClose() && ( m_MaxFrames == 0 || frameCount < m_MaxFrames ) );
+	} while( !m_Window.ShouldClose() && ( m_MaxFrames == 0 || Time::GetFrameCount() < m_MaxFrames ) );
 }
 
 void App::Shutdown()

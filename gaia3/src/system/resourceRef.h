@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-// Note: Saved as the resource's name, RTTI restores the name and Resolve turns it back into the resource
+// Note: Saved as the resource's name
 template <typename TResource>
 class ResourceRef
 {
@@ -27,7 +27,7 @@ public:
 		m_Resource.reset();
 	}
 
-	// Note: An empty name is a valid choice that means no resource
+	// Note: An empty name means no resource
 	bool Resolve( ResourceManager& manager )
 	{
 		m_Resource = m_Name.empty() ? nullptr : manager.FindResource<TResource>( m_Name, true );

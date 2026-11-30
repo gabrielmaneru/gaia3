@@ -50,7 +50,10 @@ struct Matrix33
 	void SetRow( int row, const Vec3& v );
 	Vec3 GetRow( int row ) const;
 
-	float    Determinant() const;
+	float Determinant() const;
+	bool  IsInvertible() const;
+
+	// Note: Asserts the matrix is invertible
 	Matrix33 Inverse() const;
 };
 
@@ -118,6 +121,9 @@ struct Matrix44
 	void SetRow( int row, const Vec4& v );
 	Vec4 GetRow( int row ) const;
 
-	float    Determinant() const;
+	float Determinant() const;
+	bool  IsInvertible() const;
+
+	// Note: Asserts the matrix is invertible
 	Matrix44 Inverse() const;
 };

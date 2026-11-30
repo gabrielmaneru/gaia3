@@ -14,7 +14,7 @@ bool PickBuffer::Resize( rect size )
 
 	Destroy();
 
-	// Note: Renderbuffers rather than textures, the pass is only ever read back, never sampled
+	// Note: Renderbuffers, the pass is only read back, never sampled
 	glGenRenderbuffers( 1, &m_IdBuffer );
 	glBindRenderbuffer( GL_RENDERBUFFER, m_IdBuffer );
 	glRenderbufferStorage( GL_RENDERBUFFER, GL_RG32UI, size.x, size.y );

@@ -1,6 +1,4 @@
-// Note: Draws a material's colour, multiplied by its texture when it has one, lit by the scene's lights with
-// metallic-roughness PBR and shadowed by the sun's shadow map, plus the light the material gives off itself. Lighting is
-// done in linear colour, then tone mapped
+// Lit by the scene's lights with metallic-roughness PBR, shadowed by the sun, in linear colour then tone mapped
 
 #type vertex
 #version 460 core
@@ -10,8 +8,7 @@ layout( location = 1 ) in vec3 aNormal;
 layout( location = 2 ) in vec2 aUV;
 layout( location = 3 ) in vec4 aTangent;
 
-// Note: Must match the attribute locations and the pose binding in gfx/model.cpp. An animated model's vertices each
-// follow up to four matrices of the pose, weighed, when u_Posed is on
+// Note: Must match the attribute locations and the pose binding in gfx/model.cpp
 layout( location = 4 ) in uvec4 aBoneIndices;
 layout( location = 5 ) in vec4  aBoneWeights;
 
@@ -81,15 +78,14 @@ const int kDrawEmissive  = 6;
 
 uniform int u_DrawMode;
 
-// Note: The sun's shadow map. u_ShadowLight is the index of the light it belongs to, -1 without one
+// Note: -1 without a shadow
 uniform int             u_ShadowLight;
 uniform sampler2DShadow u_ShadowMap;
 uniform mat4            u_ShadowMatrix;
 uniform float           u_ShadowDepthBias;
 uniform float           u_ShadowNormalOffset;
 
-// Note: Light that reaches every surface, so places no light reaches aren't black, until there is a sky or bounce light.
-// It is in linear light, so it shows about as bright as 0.15 did before lighting moved to linear colour
+// Todo: A flat ambient until there is a sky or bounce light
 const float kAmbient = 0.02;
 
 uniform vec3 u_CameraPosition;
@@ -113,7 +109,6 @@ uniform sampler2D u_OpacityTexture;
 uniform bool      u_UseNormalTexture;
 uniform sampler2D u_NormalTexture;
 
-// Note: Metallic-roughness PBR, each value multiplied by its texture's red channel when there is one, see pbr.glsli
 uniform float     u_Roughness;
 uniform bool      u_UseRoughnessTexture;
 uniform sampler2D u_RoughnessTexture;
@@ -121,7 +116,6 @@ uniform float     u_Metallic;
 uniform bool      u_UseMetallicTexture;
 uniform sampler2D u_MetallicTexture;
 
-// Note: The light the surface gives off, its colour multiplied by its texture when there is one
 uniform vec3      u_EmissiveColor;
 uniform bool      u_UseEmissiveTexture;
 uniform sampler2D u_EmissiveTexture;
@@ -130,8 +124,7 @@ out vec4 FragColor;
 
 #include "pbr.glsli"
 
-// Note: Colour textures are stored for the eye (sRGB), lighting adds light up in linear values, and the screen expects
-// sRGB again. A 2.2 power is close enough to the exact sRGB curve
+// Note: A 2.2 power is close enough to the exact sRGB curve
 vec3 SrgbToLinear( vec3 color )
 {
 	return pow( color, vec3( 2.2 ) );
@@ -142,21 +135,20 @@ vec3 LinearToSrgb( vec3 color )
 	return pow( color, vec3( 1.0 / 2.2 ) );
 }
 
-// Note: Rolls bright values off smoothly instead of clipping them at 1, Krzysztof Narkowicz's fit of the ACES curve
+// Note: Krzysztof Narkowicz's fit of the ACES curve
 vec3 ToneMap( vec3 color )
 {
 	return clamp( ( color * ( 2.51 * color + 0.03 ) ) / ( color * ( 2.43 * color + 0.59 ) + 0.14 ), 0.0, 1.0 );
 }
 
-// Note: The surface's normal, bent by the normal map when there is one. A normal map stores a direction relative to
-// the surface, x along the tangent, y along the bitangent and z along the normal, each squeezed from -1..1 into 0..1
+// Note: A normal map stores x along the tangent, y along the bitangent and z along the normal, from -1..1 into 0..1
 vec3 GetFrontNormal()
 {
 	vec3 normal = normalize( vNormal );
 	if( !u_UseNormalTexture )
 		return normal;
 
-	// Note: Interpolation can tilt the tangent off the surface, so it is straightened against the normal first
+	// Note: Interpolation can tilt the tangent off the surface
 	vec3 tangent   = normalize( vTangent - normal * dot( normal, vTangent ) );
 	vec3 bitangent = cross( normal, tangent ) * vBitangentSign;
 
@@ -164,23 +156,20 @@ vec3 GetFrontNormal()
 	return normalize( mat3( tangent, bitangent, normal ) * mapNormal );
 }
 
-// Note: The back of a face, only drawn for two-sided materials, faces the other way and is lit as its own surface
 vec3 GetSurfaceNormal()
 {
 	vec3 normal = GetFrontNormal();
 	return gl_FrontFacing ? normal : -normal;
 }
 
-// Note: How much of the shadowed light reaches this pixel, 0 in full shadow and 1 fully lit. The point is first moved
-// out along its face's normal, so the surface doesn't shadow itself, and 9 lookups around it soften the edge. Each
-// lookup compares depths in hardware and blends the 4 nearest texels
+// Note: Moved out along the face's normal so the surface doesn't shadow itself, 9 lookups soften the edge
 float GetShadow()
 {
 	vec3 faceNormal = normalize( vNormal ) * ( gl_FrontFacing ? 1.0 : -1.0 );
 	vec4 position   = u_ShadowMatrix * vec4( vWorldPosition + faceNormal * u_ShadowNormalOffset, 1.0 );
 	vec3 coords     = position.xyz / position.w * 0.5 + 0.5;
 
-	// Note: Outside the shadow map nothing is known about the light, so the pixel is lit
+	// Note: Outside the shadow map nothing is known about the light
 	if( coords.x < 0.0 || coords.x > 1.0 || coords.y < 0.0 || coords.y > 1.0 || coords.z > 1.0 )
 		return 1.0;
 
@@ -201,8 +190,7 @@ void main()
 	vec4 texel  = u_UseTexture ? texture( u_Texture, vUV ) : vec4( 1.0 );
 	vec3 albedo = u_Color * SrgbToLinear( texel.rgb );
 
-	// Note: Cut-out materials, like leaves, skip the pixels their mask marks as see-through. A mask with an alpha
-	// channel is read from its alpha, a grey mask from its red channel, and without a mask the colour texture's alpha
+	// Note: A mask with alpha is read from its alpha, a grey mask from its red channel
 	if( u_AlphaTest )
 	{
 		float opacity = texel.a;
@@ -218,8 +206,7 @@ void main()
 		}
 	}
 
-	// Note: U as red and V as green, repeating every whole unit, over a checker of 8 by 8 squares per unit. Squares of
-	// even size show the UVs aren't stretched, and a break in the pattern shows where they jump, like at a seam
+	// Note: Over a checker of 8 by 8 squares per unit, even squares show the UVs aren't stretched
 	if( u_DrawMode == kDrawUVs )
 	{
 		ivec2 square  = ivec2( floor( vUV * 8.0 ) );
@@ -230,7 +217,6 @@ void main()
 
 	vec3 normal = GetSurfaceNormal();
 
-	// Note: Each axis from -1..1 into 0..1, so +X is red, +Y green and +Z blue
 	if( u_DrawMode == kDrawNormals )
 	{
 		FragColor = vec4( normal * 0.5 + 0.5, 1.0 );
@@ -244,7 +230,7 @@ void main()
 		return;
 	}
 
-	// Note: Data textures hold values, not colours, so they are read as they are
+	// Note: Data textures hold values, not colours, so they aren't converted from sRGB
 	float roughness = u_Roughness * ( u_UseRoughnessTexture ? texture( u_RoughnessTexture, vUV ).r : 1.0 );
 	float metallic  = u_Metallic * ( u_UseMetallicTexture ? texture( u_MetallicTexture, vUV ).r : 1.0 );
 	if( u_DrawMode == kDrawRoughness )
@@ -258,8 +244,7 @@ void main()
 		return;
 	}
 
-	// Note: Emissive textures are colours, stored for the eye like the colour texture. The light is added after the
-	// lights, so it shows the same in the dark and isn't shadowed
+	// Note: Added after the lights, so it shows the same in the dark and isn't shadowed
 	vec3 emission = u_EmissiveColor * ( u_UseEmissiveTexture ? SrgbToLinear( texture( u_EmissiveTexture, vUV ).rgb ) : vec3( 1.0 ) );
 	if( u_DrawMode == kDrawEmissive )
 	{
@@ -275,7 +260,7 @@ void main()
 		vec3  toLight     = -u_LightDirection[i];
 		float attenuation = 1.0;
 
-		// Note: Point lights fade with distance and reach exactly zero at their range, so they end smoothly
+		// Note: Reaches exactly zero at the range, so the light ends smoothly
 		if( u_LightType[i] == kPointLight )
 		{
 			vec3  offset   = u_LightPosition[i] - vWorldPosition;
@@ -286,7 +271,7 @@ void main()
 			attenuation = fade * fade / ( distance * distance + 1.0 );
 		}
 
-		// Note: The ambient light above is left unshadowed
+		// Note: The ambient light is left unshadowed
 		if( i == u_ShadowLight )
 		{
 			attenuation *= shadow;

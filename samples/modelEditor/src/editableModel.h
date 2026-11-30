@@ -10,13 +10,11 @@
 
 class Model;
 
-// Note: The model being edited: its ModelAsset, which edits change, the ModelData built from it to draw, and the GPU
-// Model uploaded from that. Both are built again after every change. Each edit keeps a copy of the asset from before
-// it, so it can be undone
+// The asset being edited, its draw data and GPU model rebuilt after every change, with undo
 class EditableModel
 {
 public:
-	// Note: How many edits can be undone. Each keeps a whole copy of the asset, a few MB for Sponza
+	// Note: Each keeps a whole copy of the asset, a few MB for Sponza
 	static constexpr u64 kMaxUndoSteps = 16;
 
 	EditableModel() = default;
@@ -25,27 +23,21 @@ public:
 	EditableModel( const EditableModel& )            = delete;
 	EditableModel& operator=( const EditableModel& ) = delete;
 
-	// Note: Reads a model file, keeping the current model when it fails. Starts a new undo history
+	// Note: Keeps the current model when it fails, starts a new undo history
 	bool Import( std::string_view path );
 
-	// Note: Back to no model
 	void Clear();
 
-	// Note: Writes the asset as an .obj or .fbx file, by the path's extension, or the format the model came from when it
-	// has none. SaveAs makes the file the model's from then on, Save writes back to the file it came from
+	// Note: By the path's extension, or the format the model came from
 	bool Save();
 	bool SaveAs( std::string_view path );
 
-	// Note: True once an edit changed the model since it was opened or saved
 	bool IsModified() const { return m_bModified; }
 
-	// Note: Runs edit on the asset and rebuilds the rest. edit returns false when it changed nothing, then no undo
-	// step is kept. label names the step in the Edit menu
+	// Note: edit returns false when it changed nothing, then no undo step is kept
 	bool Apply( std::string_view label, const std::function<bool( ModelAsset& )>& edit );
 
-	// Note: An edit made over many frames, like dragging vertices with the gizmo, kept as one undo step. Begin keeps
-	// the asset as it was, each Update changes it and shows the result, and End keeps the step. Updates leave the
-	// polygons' layout alone, so edges aren't counted again
+	// Note: Many frames of an edit, like a gizmo drag, kept as one undo step
 	void BeginLiveEdit( std::string_view label );
 	bool UpdateLiveEdit( const std::function<void( ModelAsset& )>& edit );
 	void EndLiveEdit();
@@ -60,12 +52,11 @@ public:
 
 	bool IsEmpty() const { return m_Asset.IsEmpty(); }
 
-	const ModelAsset&        GetAsset() const { return m_Asset; }
-	const ModelData&         GetDrawData() const { return m_DrawData; }
-	const ModelAssetLookups& GetLookups() const { return m_Lookups; }
-	u64                      GetEdgeCount() const { return m_EdgeCount; }
+	const ModelAsset&          GetAsset() const { return m_Asset; }
+	const ModelData&           GetDrawData() const { return m_DrawData; }
+	const ModelAsset::Lookups& GetLookups() const { return m_Lookups; }
+	u64                        GetEdgeCount() const { return m_EdgeCount; }
 
-	// Note: The geometry a node draws, nullptr for an index out of range or a node without one
 	const PolygonMesh* GetNodeGeometry( int nodeIndex ) const;
 
 	const std::string&   GetName() const { return m_Name; }
@@ -79,18 +70,17 @@ private:
 		ModelAsset  asset;
 	};
 
-	// Note: Builds the drawing data from m_Asset and uploads it, needs the OpenGL context
+	// Note: Needs the OpenGL context
 	bool Rebuild( bool bCountEdges = true );
 	void ReleaseGpuModel();
 
-	// Note: Logs what an OBJ file can't hold of the model, before saving one
 	void WarnAboutObjLosses() const;
 	void PushUndoStep( Step step );
 
-	ModelAsset        m_Asset;
-	ModelData         m_DrawData;
-	ModelAssetLookups m_Lookups;
-	u64               m_EdgeCount = 0;
+	ModelAsset          m_Asset;
+	ModelData           m_DrawData;
+	ModelAsset::Lookups m_Lookups;
+	u64                 m_EdgeCount = 0;
 
 	std::string   m_Name;
 	std::string   m_SourcePath;

@@ -14,7 +14,6 @@ constexpr float kSize          = 40.0f;
 constexpr float kDepth         = 30.0f;
 constexpr u32   kMapSize       = 2048;
 
-// Note: The directions across the light that the shadow map's sides follow
 Vec3 AcrossRight()
 {
 	return LookAtQuat( kSunDirection, Vec3::V_Up ).Rotate( Vec3::V_Right );
@@ -41,7 +40,7 @@ TEST( ShadowMapTests, TheBoxIsInsideTheMap )
 {
 	const ShadowView shadowView = FitShadowToBox( kLightPosition, kSunDirection, kSize, kDepth, kMapSize );
 
-	// Note: The box starts at the light, so its middle is half its depth along the light
+	// Note: The box starts at the light
 	const Vec3 middle     = kLightPosition + kSunDirection * Scalar( kDepth * 0.5f );
 	const Vec3 middleClip = Project( shadowView, middle );
 	EXPECT_NEAR( middleClip.x, 0.0f, 1e-4f );
@@ -51,7 +50,6 @@ TEST( ShadowMapTests, TheBoxIsInsideTheMap )
 	const Vec3 lightClip = Project( shadowView, kLightPosition );
 	EXPECT_NEAR( lightClip.z, -1.0f, 1e-4f );
 
-	// Note: Just inside each side of the box
 	EXPECT_TRUE( IsInsideTheMap( Project( shadowView, middle + AcrossRight() * Scalar( kSize * 0.49f ) ) ) );
 	EXPECT_TRUE( IsInsideTheMap( Project( shadowView, middle - AcrossUp() * Scalar( kSize * 0.49f ) ) ) );
 	EXPECT_TRUE( IsInsideTheMap( Project( shadowView, kLightPosition + kSunDirection * Scalar( kDepth * 0.01f ) ) ) );
@@ -67,14 +65,14 @@ TEST( ShadowMapTests, OutsideTheBoxIsOutsideTheMap )
 	EXPECT_FALSE( IsInsideTheMap( Project( shadowView, middle + AcrossUp() * Scalar( kSize * 0.6f ) ) ) );
 	EXPECT_FALSE( IsInsideTheMap( Project( shadowView, kLightPosition + kSunDirection * Scalar( kDepth * 1.1f ) ) ) );
 
-	// Note: Behind the light, which only counts for casters, their depth is clamped while drawing the shadow map
+	// Note: Behind the light only counts for casters, whose depth is clamped
 	EXPECT_FALSE( IsInsideTheMap( Project( shadowView, kLightPosition - kSunDirection * Scalar( 1.0f ) ) ) );
 }
 TEST( ShadowMapTests, TheMapLooksAlongTheLight )
 {
 	const ShadowView shadowView = FitShadowToBox( kLightPosition, kSunDirection, kSize, kDepth, kMapSize );
 
-	// Note: Moving along the light only changes the depth, so a point and its shadow share a texel
+	// Note: Moving along the light only changes the depth
 	const Vec3 point  = Vec3( 5.0f, 1.0f, -4.0f );
 	const Vec3 higher = Project( shadowView, point - kSunDirection * Scalar( 2.0f ) );
 	const Vec3 lower  = Project( shadowView, point );
@@ -90,9 +88,9 @@ TEST( ShadowMapTests, MovingTheLightMovesTheBox )
 	const ShadowView before = FitShadowToBox( kLightPosition, kSunDirection, kSize, kDepth, kMapSize );
 	const ShadowView after  = FitShadowToBox( kLightPosition + offset, kSunDirection, kSize, kDepth, kMapSize );
 
-	const Vec3 point       = Vec3( 1.0f, 0.0f, -2.0f );
-	const Vec3 beforeClip  = Project( before, point );
-	const Vec3 movedClip   = Project( after, point + offset );
+	const Vec3 point      = Vec3( 1.0f, 0.0f, -2.0f );
+	const Vec3 beforeClip = Project( before, point );
+	const Vec3 movedClip  = Project( after, point + offset );
 
 	EXPECT_NEAR( beforeClip.x, movedClip.x, 1e-4f );
 	EXPECT_NEAR( beforeClip.y, movedClip.y, 1e-4f );

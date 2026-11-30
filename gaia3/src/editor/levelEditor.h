@@ -8,8 +8,6 @@
 class Entity;
 class Level;
 
-// Note: The editor for levels, the default one. Adds the Level menu, the Hierarchy of entities and the Inspector of
-// the selected entity's transform and components to the shared EditorShell
 class LevelEditor : public EditorShell
 {
 public:
@@ -35,8 +33,6 @@ protected:
 	bool GetGizmoTarget( Transform& outTransform ) const override;
 	void SetGizmoTarget( const Transform& transform ) override;
 
-	// Note: Selects the entity of the clicked component, like Sponza's for any of its meshes. Empty space clears the
-	// selection
 	void OnViewportPicked( const PickResult& result, Vec2 pixel ) override;
 
 private:

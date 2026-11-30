@@ -20,8 +20,7 @@ u32 GetCallbackTexture( const ImDrawCmd* command )
 	return static_cast<u32>( reinterpret_cast<intptr_t>( command->UserCallbackData ) );
 }
 
-// Note: Comparing depth textures only works with shadow samplers, ImGui's plain one reads garbage from them. A depth
-// texture also only fills red, so it is spread to every channel to show grey
+// Note: Depth textures only compare with shadow samplers, and only fill red, so it is spread to grey
 void ShowDepthAsGrey( const ImDrawList*, const ImDrawCmd* command )
 {
 	const GLint grey[] = { GL_RED, GL_RED, GL_RED, GL_ONE };
@@ -38,7 +37,7 @@ void RestoreDepthCompare( const ImDrawList*, const ImDrawCmd* command )
 	glTexParameteriv( GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, channels );
 }
 
-// Note: Hides the member prefix, so m_Health is shown as Health
+// Note: m_Health is shown as Health
 std::string GetDisplayName( std::string_view propertyName )
 {
 	return std::string( propertyName.starts_with( "m_" ) ? propertyName.substr( 2 ) : propertyName );
@@ -82,7 +81,6 @@ bool EditVector( const char* label, Json::Value& value )
 	return true;
 }
 
-// Note: A Color property, saved as r, g, b and a
 bool IsColor( const Json::Value& value )
 {
 	if( !value.isObject() || value.size() != 4 )
@@ -97,7 +95,7 @@ bool IsColor( const Json::Value& value )
 	return true;
 }
 
-// Note: Values above 1, like a light's, stay editable as numbers in the picker
+// Note: Values above 1, like a light's, stay editable as numbers
 bool EditColor( const char* label, Json::Value& value )
 {
 	float components[4] = { value["r"].asFloat(), value["g"].asFloat(), value["b"].asFloat(), value["a"].asFloat() };
@@ -219,8 +217,7 @@ bool EditResourceValue( const std::string& label, u64 resourceTypeId, Json::Valu
 
 void Inspector::PropertyLabel( const char* label )
 {
-	// Note: A window sized by its contents has no width to share out, there the column is fixed and the widget keeps
-	// the width pushed for it, filling the window would grow it every frame
+	// Note: A window sized by its contents has no width to share, filling it would grow it every frame
 	const bool  bAutoSize   = ( ImGui::GetCurrentWindow()->Flags & ImGuiWindowFlags_AlwaysAutoResize ) != 0;
 	const float itemWidth   = ImGui::CalcItemWidth();
 	const float startX      = ImGui::GetCursorPosX();
@@ -369,7 +366,7 @@ void Inspector::ShowDepthTexture( u32 textureId, float maxSize )
 	ImDrawList* drawList = ImGui::GetWindowDrawList();
 	drawList->AddCallback( ShowDepthAsGrey, reinterpret_cast<void*>( static_cast<intptr_t>( textureId ) ) );
 
-	// Note: The UVs are flipped because OpenGL textures start at the bottom left
+	// Note: OpenGL textures start at the bottom left
 	ImGui::Image( static_cast<ImTextureID>( textureId ), ImVec2( size, size ), ImVec2( 0.0f, 1.0f ), ImVec2( 1.0f, 0.0f ) );
 
 	drawList->AddCallback( RestoreDepthCompare, reinterpret_cast<void*>( static_cast<intptr_t>( textureId ) ) );

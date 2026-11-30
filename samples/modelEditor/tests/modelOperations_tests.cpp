@@ -1,7 +1,10 @@
 #include "modelOperations.h"
+#include "testAsserts.h"
+#include "testSkinning.h"
 
 #include <gfx/model/modelData.h>
 #include <gfx/model/polygonMesh.h>
+#include <gfx/model/skeleton.h>
 #include <math/mathHelpers.h>
 #include <math/quaternionTransforms.h>
 #include <math/transform.h>
@@ -17,25 +20,23 @@
 
 namespace
 {
-void AddPolygon( PolygonMesh& mesh, std::initializer_list<u32> positions, const std::string& slot = "", u32 normal = PolygonCorner::kNoIndex )
+void AddPolygon( PolygonMesh& mesh, std::initializer_list<u32> positions, const std::string& slot = "", u32 normal = PolygonVertex::kNoIndex )
 {
 	Polygon polygon;
-	polygon.firstCorner  = static_cast<u32>( mesh.corners.size() );
-	polygon.cornerCount  = static_cast<u32>( positions.size() );
+	polygon.firstVertex  = static_cast<u32>( mesh.vertices.size() );
+	polygon.vertexCount  = static_cast<u32>( positions.size() );
 	polygon.materialSlot = slot;
 	for( const u32 position : positions )
 	{
-		mesh.corners.push_back( PolygonCorner{ position, PolygonCorner::kNoIndex, normal } );
+		mesh.vertices.push_back( PolygonVertex{ position, PolygonVertex::kNoIndex, normal } );
 	}
 	mesh.polygons.push_back( polygon );
 }
 
-// Note: A cube two units across made of quads facing out, each with its own normal, as modelling tools write it
 PolygonMesh MakeCube()
 {
 	PolygonMesh mesh;
-	mesh.positions = { Vec3( -1.0f, -1.0f, -1.0f ), Vec3( 1.0f, -1.0f, -1.0f ), Vec3( 1.0f, 1.0f, -1.0f ), Vec3( -1.0f, 1.0f, -1.0f ),
-	                   Vec3( -1.0f, -1.0f, 1.0f ),  Vec3( 1.0f, -1.0f, 1.0f ),  Vec3( 1.0f, 1.0f, 1.0f ),  Vec3( -1.0f, 1.0f, 1.0f ) };
+	mesh.positions = { Vec3( -1.0f, -1.0f, -1.0f ), Vec3( 1.0f, -1.0f, -1.0f ), Vec3( 1.0f, 1.0f, -1.0f ), Vec3( -1.0f, 1.0f, -1.0f ), Vec3( -1.0f, -1.0f, 1.0f ), Vec3( 1.0f, -1.0f, 1.0f ), Vec3( 1.0f, 1.0f, 1.0f ), Vec3( -1.0f, 1.0f, 1.0f ) };
 	mesh.normals   = { Vec3( 0.0f, 0.0f, -1.0f ), Vec3( 0.0f, 0.0f, 1.0f ), Vec3( -1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, -1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) };
 	AddPolygon( mesh, { 0, 3, 2, 1 }, "", 0 );
 	AddPolygon( mesh, { 4, 5, 6, 7 }, "", 1 );
@@ -46,7 +47,6 @@ PolygonMesh MakeCube()
 	return mesh;
 }
 
-// Note: A six-sided cylinder, one unit tall: a hexagon cap at each end and six quads around
 PolygonMesh MakeHexagonalPrism()
 {
 	PolygonMesh mesh;
@@ -68,7 +68,6 @@ PolygonMesh MakeHexagonalPrism()
 	return mesh;
 }
 
-// Note: One triangle on its own three positions, its corner at x
 PolygonMesh MakeTriangleGeometry( float x, const std::string& slot )
 {
 	PolygonMesh geometry;
@@ -77,7 +76,6 @@ PolygonMesh MakeTriangleGeometry( float x, const std::string& slot )
 	return geometry;
 }
 
-// Note: Three root nodes with a geometry each, the first of two triangles in two materials, the others of one
 ModelAsset MakeThreeNodes()
 {
 	PolygonMesh first = MakeTriangleGeometry( 0.0f, "stone" );
@@ -94,7 +92,7 @@ ModelAsset MakeThreeNodes()
 std::vector<std::string> GetNodeNames( const ModelAsset& asset )
 {
 	std::vector<std::string> names;
-	for( const ModelNode& node : asset.nodes )
+	for( const ModelAsset::Node& node : asset.nodes )
 	{
 		names.push_back( node.name );
 	}
@@ -106,27 +104,25 @@ const PolygonMesh& GetNodeGeometry( const ModelAsset& asset, u64 nodeIndex )
 	return asset.geometries[asset.nodes[nodeIndex].geometry];
 }
 
-// Note: Where a node's geometry's position lands in the model
 Vec3 GetModelPosition( const ModelAsset& asset, u32 nodeIndex, u32 position )
 {
 	return Vec3( asset.GetModelMatrix( nodeIndex ) * Vec4( GetNodeGeometry( asset, nodeIndex ).positions[position], 1.0f ) );
 }
-const Vec3& GetCornerNormal( const PolygonMesh& mesh, u64 polygonIndex, u32 corner )
+const Vec3& GetVertexNormal( const PolygonMesh& mesh, u64 polygonIndex, u32 vertex )
 {
-	return mesh.normals[mesh.corners[mesh.polygons[polygonIndex].firstCorner + corner].normal];
+	return mesh.normals[mesh.vertices[mesh.polygons[polygonIndex].firstVertex + vertex].normal];
 }
 
-const Vec3& GetCornerPosition( const PolygonMesh& mesh, u64 polygonIndex, u32 corner )
+const Vec3& GetVertexPosition( const PolygonMesh& mesh, u64 polygonIndex, u32 vertex )
 {
-	return mesh.positions[mesh.corners[mesh.polygons[polygonIndex].firstCorner + corner].position];
+	return mesh.positions[mesh.vertices[mesh.polygons[polygonIndex].firstVertex + vertex].position];
 }
 
-// Note: The normal of a polygon from its first three corners, counter-clockwise seen from the front
 Vec3 GetWindingNormal( const PolygonMesh& mesh, u64 polygonIndex )
 {
-	const Vec3& a = GetCornerPosition( mesh, polygonIndex, 0 );
-	const Vec3& b = GetCornerPosition( mesh, polygonIndex, 1 );
-	const Vec3& c = GetCornerPosition( mesh, polygonIndex, 2 );
+	const Vec3& a = GetVertexPosition( mesh, polygonIndex, 0 );
+	const Vec3& b = GetVertexPosition( mesh, polygonIndex, 1 );
+	const Vec3& c = GetVertexPosition( mesh, polygonIndex, 2 );
 	return Cross( b - a, c - a ).Normalized();
 }
 
@@ -141,7 +137,8 @@ std::vector<std::string> GetBuiltMeshNames( const ModelAsset& asset )
 		names.push_back( meshData.name );
 	}
 	return names;
-}} // namespace
+}
+} // namespace
 
 TEST( ModelOperationsTests, TransformMovesTurnsAndScalesThePositions )
 {
@@ -152,13 +149,11 @@ TEST( ModelOperationsTests, TransformMovesTurnsAndScalesThePositions )
 	EXPECT_TRUE( IsClose( mesh.positions[0], Vec3( 3.0f, -2.0f, -2.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( mesh.positions[6], Vec3( 7.0f, 2.0f, 2.0f ), 1e-5f ) );
 
-	// Note: Normals stay unit length and keep their direction under even scale
 	EXPECT_TRUE( IsClose( mesh.normals[5], Vec3::V_Up, 1e-5f ) );
 }
 
 TEST( ModelOperationsTests, CentimetresToMetresAndBackKeepsTheModel )
 {
-	// Note: The Asset tab's Units buttons, a 200 cm cube becomes a 2 m one and back, with unit normals throughout
 	PolygonMesh mesh = MakeCube();
 	ModelOperations::Transform( mesh, Transform( Vec3::V_Zero, Quat(), Vec3( 100.0f, 100.0f, 100.0f ) ).ToMatrix44() );
 	EXPECT_TRUE( IsClose( mesh.positions[6], Vec3( 100.0f, 100.0f, 100.0f ), 1e-3f ) );
@@ -171,7 +166,6 @@ TEST( ModelOperationsTests, CentimetresToMetresAndBackKeepsTheModel )
 
 TEST( ModelOperationsTests, UnevenScaleKeepsNormalsAtRightAnglesToTheSurface )
 {
-	// Note: A slope facing up and along +X at 45 degrees, stretched twice as wide, becomes a gentler slope
 	PolygonMesh mesh;
 	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 0.0f, 0.0f, -1.0f ), Vec3( -1.0f, 1.0f, 0.0f ) };
 	mesh.normals   = { Vec3( 1.0f, 1.0f, 0.0f ).Normalized() };
@@ -189,13 +183,12 @@ TEST( ModelOperationsTests, MirroringKeepsFacesFacingOut )
 
 	ModelOperations::Transform( mesh, Transform( Vec3::V_Zero, Quat(), Vec3( -1.0f, 1.0f, 1.0f ) ).ToMatrix44() );
 
-	// Note: The winding's front agrees with the stored normals, and both point away from the centre
 	for( u64 polygon = 0; polygon < mesh.polygons.size(); ++polygon )
 	{
 		const Vec3  windingNormal = GetWindingNormal( mesh, polygon );
-		const Vec3& storedNormal  = GetCornerNormal( mesh, polygon, 0 );
+		const Vec3& storedNormal  = GetVertexNormal( mesh, polygon, 0 );
 		EXPECT_GT( Dot( windingNormal, storedNormal ), 0.99f ) << "polygon " << polygon;
-		EXPECT_GT( Dot( storedNormal, GetCornerPosition( mesh, polygon, 0 ) ), 0.0f ) << "polygon " << polygon;
+		EXPECT_GT( Dot( storedNormal, GetVertexPosition( mesh, polygon, 0 ) ), 0.0f ) << "polygon " << polygon;
 	}
 }
 
@@ -207,28 +200,28 @@ TEST( ModelOperationsTests, FlipFacesTurnsEveryFaceAround )
 	ModelOperations::FlipFaces( mesh );
 
 	EXPECT_TRUE( IsClose( GetWindingNormal( mesh, 5 ), -before, 1e-5f ) );
-	EXPECT_TRUE( IsClose( GetCornerNormal( mesh, 5, 0 ), -Vec3::V_Up, 1e-5f ) );
-	EXPECT_EQ( mesh.polygons[5].cornerCount, 4u );
+	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 5, 0 ), -Vec3::V_Up, 1e-5f ) );
+	EXPECT_EQ( mesh.polygons[5].vertexCount, 4u );
 }
 
 TEST( ModelOperationsTests, AutoSmoothKeepsACubesEdgesHard )
 {
 	PolygonMesh mesh = MakeCube();
 	mesh.normals.clear();
-	for( PolygonCorner& corner : mesh.corners )
+	for( PolygonVertex& vertex : mesh.vertices )
 	{
-		corner.normal = PolygonCorner::kNoIndex;
+		vertex.normal = PolygonVertex::kNoIndex;
 	}
 
 	ModelOperations::AutoSmooth( mesh, 30.0f );
 
-	// Note: Faces meet at 90 degrees, so every corner takes its own face's normal, one normal per face
+	// Note: Faces meet at 90 degrees, so every vertex takes its face's normal
 	EXPECT_EQ( mesh.normals.size(), 6u );
 	for( u64 polygon = 0; polygon < mesh.polygons.size(); ++polygon )
 	{
-		for( u32 corner = 0; corner < 4; ++corner )
+		for( u32 vertex = 0; vertex < 4; ++vertex )
 		{
-			EXPECT_TRUE( IsClose( GetCornerNormal( mesh, polygon, corner ), GetWindingNormal( mesh, polygon ), 1e-5f ) );
+			EXPECT_TRUE( IsClose( GetVertexNormal( mesh, polygon, vertex ), GetWindingNormal( mesh, polygon ), 1e-5f ) );
 		}
 	}
 }
@@ -239,13 +232,12 @@ TEST( ModelOperationsTests, AutoSmoothAtFullAngleRoundsACube )
 
 	ModelOperations::AutoSmooth( mesh, 180.0f );
 
-	// Note: Every corner points away from the centre along the diagonal, one normal per position
 	EXPECT_EQ( mesh.normals.size(), 8u );
 	for( u64 polygon = 0; polygon < mesh.polygons.size(); ++polygon )
 	{
-		for( u32 corner = 0; corner < 4; ++corner )
+		for( u32 vertex = 0; vertex < 4; ++vertex )
 		{
-			EXPECT_TRUE( IsClose( GetCornerNormal( mesh, polygon, corner ), GetCornerPosition( mesh, polygon, corner ).Normalized(), 1e-5f ) );
+			EXPECT_TRUE( IsClose( GetVertexNormal( mesh, polygon, vertex ), GetVertexPosition( mesh, polygon, vertex ).Normalized(), 1e-5f ) );
 		}
 	}
 }
@@ -257,13 +249,12 @@ TEST( ModelOperationsTests, AutoSmoothRoundsACylinderAndKeepsItsCapsFlat )
 	// Note: The sides meet at 60 degrees and the caps at 90
 	ModelOperations::AutoSmooth( mesh, 70.0f );
 
-	EXPECT_TRUE( IsClose( GetCornerNormal( mesh, 0, 0 ), Vec3::V_Up, 1e-5f ) );
-	EXPECT_TRUE( IsClose( GetCornerNormal( mesh, 1, 0 ), -Vec3::V_Up, 1e-5f ) );
+	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 0, 0 ), Vec3::V_Up, 1e-5f ) );
+	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 1, 0 ), -Vec3::V_Up, 1e-5f ) );
 
-	// Note: A side's corner points straight out from the axis, shared with the side next to it
-	const Vec3& sideNormal = GetCornerNormal( mesh, 2, 0 );
+	const Vec3& sideNormal = GetVertexNormal( mesh, 2, 0 );
 	EXPECT_TRUE( IsClose( sideNormal, Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
-	EXPECT_EQ( mesh.corners[mesh.polygons[2].firstCorner].normal, mesh.corners[mesh.polygons[7].firstCorner + 1].normal );
+	EXPECT_EQ( mesh.vertices[mesh.polygons[2].firstVertex].normal, mesh.vertices[mesh.polygons[7].firstVertex + 1].normal );
 }
 
 TEST( ModelOperationsTests, AutoSmoothOnlyChangesTheGivenPolygons )
@@ -272,14 +263,13 @@ TEST( ModelOperationsTests, AutoSmoothOnlyChangesTheGivenPolygons )
 
 	ModelOperations::AutoSmooth( mesh, 180.0f, { 5 } );
 
-	// Note: The top face rounds, the side keeps the file's flat normal
-	EXPECT_TRUE( IsClose( GetCornerNormal( mesh, 5, 0 ), GetCornerPosition( mesh, 5, 0 ).Normalized(), 1e-5f ) );
-	EXPECT_TRUE( IsClose( GetCornerNormal( mesh, 2, 0 ), Vec3( -1.0f, 0.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 5, 0 ), GetVertexPosition( mesh, 5, 0 ).Normalized(), 1e-5f ) );
+	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 2, 0 ), Vec3( -1.0f, 0.0f, 0.0f ), 1e-5f ) );
 }
 
 TEST( ModelOperationsTests, SmoothingSomeFacesMatchesSmoothingAll )
 {
-	// Note: Smoothing only a few faces, as a gizmo drag does, looks at their neighbours too, so they come out the same
+	// Note: Smoothing a few faces looks at their neighbours too, so they come out the same
 	PolygonMesh all = MakeHexagonalPrism();
 	ModelOperations::AutoSmooth( all, 70.0f );
 
@@ -288,19 +278,17 @@ TEST( ModelOperationsTests, SmoothingSomeFacesMatchesSmoothingAll )
 
 	for( const u64 polygon : { 0u, 3u } )
 	{
-		for( u32 corner = 0; corner < some.polygons[polygon].cornerCount; ++corner )
+		for( u32 vertex = 0; vertex < some.polygons[polygon].vertexCount; ++vertex )
 		{
-			EXPECT_TRUE( IsClose( GetCornerNormal( some, polygon, corner ), GetCornerNormal( all, polygon, corner ), 1e-5f ) ) << "polygon " << polygon << " corner " << corner;
+			EXPECT_TRUE( IsClose( GetVertexNormal( some, polygon, vertex ), GetVertexNormal( all, polygon, vertex ), 1e-5f ) ) << "polygon " << polygon << " vertex " << vertex;
 		}
 	}
 
-	// Note: The faces left alone keep having no normal
-	EXPECT_EQ( some.corners[some.polygons[4].firstCorner].normal, PolygonCorner::kNoIndex );
+	EXPECT_EQ( some.vertices[some.polygons[4].firstVertex].normal, PolygonVertex::kNoIndex );
 }
 
 TEST( ModelOperationsTests, MergingFlatFacesTurnsATriangulatedCubeIntoQuads )
 {
-	// Note: Each quad of the cube cut along a diagonal, with the face's UVs on both halves, as exporters write them
 	const PolygonMesh quads = MakeCube();
 	PolygonMesh       mesh;
 	mesh.positions = quads.positions;
@@ -308,11 +296,11 @@ TEST( ModelOperationsTests, MergingFlatFacesTurnsATriangulatedCubeIntoQuads )
 	mesh.uvs       = { Vec2( 0.0f, 0.0f ), Vec2( 1.0f, 0.0f ), Vec2( 1.0f, 1.0f ), Vec2( 0.0f, 1.0f ) };
 	for( const Polygon& quad : quads.polygons )
 	{
-		auto corner = [&]( u32 i ) { return PolygonCorner{ quads.corners[quad.firstCorner + i].position, i, quads.corners[quad.firstCorner + i].normal }; };
+		auto vertex = [&]( u32 i ) { return PolygonVertex{ quads.vertices[quad.firstVertex + i].position, i, quads.vertices[quad.firstVertex + i].normal }; };
 		for( const u32 third : { 2u, 3u } )
 		{
-			mesh.polygons.push_back( Polygon{ static_cast<u32>( mesh.corners.size() ), 3, "" } );
-			mesh.corners.insert( mesh.corners.end(), { corner( 0 ), corner( third - 1 ), corner( third ) } );
+			mesh.polygons.push_back( Polygon{ static_cast<u32>( mesh.vertices.size() ), 3, "" } );
+			mesh.vertices.insert( mesh.vertices.end(), { vertex( 0 ), vertex( third - 1 ), vertex( third ) } );
 		}
 	}
 	ASSERT_EQ( mesh.polygons.size(), 12u );
@@ -324,12 +312,11 @@ TEST( ModelOperationsTests, MergingFlatFacesTurnsATriangulatedCubeIntoQuads )
 	EXPECT_EQ( joined.size(), 6u );
 	for( u64 polygon = 0; polygon < mesh.polygons.size(); ++polygon )
 	{
-		EXPECT_EQ( mesh.polygons[polygon].cornerCount, 4u ) << "polygon " << polygon;
+		EXPECT_EQ( mesh.polygons[polygon].vertexCount, 4u ) << "polygon " << polygon;
 	}
 	EXPECT_EQ( mesh.positions.size(), 8u );
 	EXPECT_EQ( mesh.GetEdges().size(), 12u );
 
-	// Note: Drawn again as triangles, the cube still has its 12
 	ModelData data;
 	mesh.BuildModelData( data );
 	EXPECT_EQ( data.GetTriangleCount(), 12u );
@@ -337,7 +324,6 @@ TEST( ModelOperationsTests, MergingFlatFacesTurnsATriangulatedCubeIntoQuads )
 
 TEST( ModelOperationsTests, MergingFlatFacesJoinsAFanIntoACap )
 {
-	// Note: The six-sided cylinder with its caps cut into fans of four triangles, its sides bend 60 degrees and stay
 	PolygonMesh mesh = MakeHexagonalPrism();
 	PolygonMesh fanned;
 	fanned.positions = mesh.positions;
@@ -349,26 +335,25 @@ TEST( ModelOperationsTests, MergingFlatFacesJoinsAFanIntoACap )
 	for( u64 side = 2; side < mesh.polygons.size(); ++side )
 	{
 		const Polygon& polygon = mesh.polygons[side];
-		AddPolygon( fanned, { mesh.corners[polygon.firstCorner].position, mesh.corners[polygon.firstCorner + 1].position, mesh.corners[polygon.firstCorner + 2].position, mesh.corners[polygon.firstCorner + 3].position } );
+		AddPolygon( fanned, { mesh.vertices[polygon.firstVertex].position, mesh.vertices[polygon.firstVertex + 1].position, mesh.vertices[polygon.firstVertex + 2].position, mesh.vertices[polygon.firstVertex + 3].position } );
 	}
 
 	EXPECT_EQ( ModelOperations::MergeFlatFaces( fanned, 1.0f, 30.0f ), 6u );
 
 	ASSERT_EQ( fanned.polygons.size(), 8u );
-	EXPECT_EQ( fanned.polygons[0].cornerCount, 6u );
-	EXPECT_EQ( fanned.polygons[1].cornerCount, 6u );
-	EXPECT_EQ( fanned.polygons[2].cornerCount, 4u );
+	EXPECT_EQ( fanned.polygons[0].vertexCount, 6u );
+	EXPECT_EQ( fanned.polygons[1].vertexCount, 6u );
+	EXPECT_EQ( fanned.polygons[2].vertexCount, 4u );
 	EXPECT_TRUE( IsClose( GetWindingNormal( fanned, 0 ), Vec3::V_Up, 1e-4f ) );
 }
 
 TEST( ModelOperationsTests, MergingFlatFacesKeepsBendsSeamsAndMaterials )
 {
-	// Note: Two triangles of a square, folded, split by a UV seam, or in different materials
 	auto makeSquare = []( float foldHeight, u32 secondUV, const std::string& secondSlot ) {
 		PolygonMesh mesh;
 		mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 1.0f, foldHeight ), Vec3( 0.0f, 1.0f, 0.0f ) };
 		mesh.uvs       = { Vec2( 0.0f, 0.0f ), Vec2( 1.0f, 1.0f ) };
-		mesh.corners   = { PolygonCorner{ 0, 0 }, PolygonCorner{ 1, 0 }, PolygonCorner{ 3, 0 }, PolygonCorner{ 1, 0 }, PolygonCorner{ 2, 0 }, PolygonCorner{ 3, secondUV } };
+		mesh.vertices  = { PolygonVertex{ 0, 0 }, PolygonVertex{ 1, 0 }, PolygonVertex{ 3, 0 }, PolygonVertex{ 1, 0 }, PolygonVertex{ 2, 0 }, PolygonVertex{ 3, secondUV } };
 		mesh.polygons  = { Polygon{ 0, 3, "stone" }, Polygon{ 3, 3, secondSlot } };
 		return mesh;
 	};
@@ -390,42 +375,39 @@ TEST( ModelOperationsTests, MergingFlatFacesKeepsBendsSeamsAndMaterials )
 
 namespace
 {
-// Note: True when every corner of the polygon turns the same way around up, so the fan draws it as it is
 bool IsConvexAroundUp( const PolygonMesh& mesh, const Polygon& polygon )
 {
-	for( u32 i = 0; i < polygon.cornerCount; ++i )
+	for( u32 i = 0; i < polygon.vertexCount; ++i )
 	{
-		const Vec3& previous = mesh.positions[mesh.corners[polygon.firstCorner + ( i + polygon.cornerCount - 1 ) % polygon.cornerCount].position];
-		const Vec3& current  = mesh.positions[mesh.corners[polygon.firstCorner + i].position];
-		const Vec3& next     = mesh.positions[mesh.corners[polygon.firstCorner + ( i + 1 ) % polygon.cornerCount].position];
+		const Vec3& previous = mesh.positions[mesh.vertices[polygon.firstVertex + ( i + polygon.vertexCount - 1 ) % polygon.vertexCount].position];
+		const Vec3& current  = mesh.positions[mesh.vertices[polygon.firstVertex + i].position];
+		const Vec3& next     = mesh.positions[mesh.vertices[polygon.firstVertex + ( i + 1 ) % polygon.vertexCount].position];
 		if( Dot( Cross( current - previous, next - current ), Vec3::V_Up ) < -1e-6f )
 			return false;
 	}
 	return true;
 }
 
-// Note: The area the polygons cover, drawn as BuildModelData's fans
 float GetFanArea( const PolygonMesh& mesh )
 {
 	float area = 0.0f;
 	for( const Polygon& polygon : mesh.polygons )
 	{
-		const Vec3& origin = mesh.positions[mesh.corners[polygon.firstCorner].position];
-		for( u32 i = 1; i + 1 < polygon.cornerCount; ++i )
+		const Vec3& origin = mesh.positions[mesh.vertices[polygon.firstVertex].position];
+		for( u32 i = 1; i + 1 < polygon.vertexCount; ++i )
 		{
-			const Vec3& b = mesh.positions[mesh.corners[polygon.firstCorner + i].position];
-			const Vec3& c = mesh.positions[mesh.corners[polygon.firstCorner + i + 1].position];
+			const Vec3& b = mesh.positions[mesh.vertices[polygon.firstVertex + i].position];
+			const Vec3& c = mesh.positions[mesh.vertices[polygon.firstVertex + i + 1].position];
 			area += sqrtf( Cross( b - origin, c - origin ).LengthSq() ) * 0.5f;
 		}
 	}
 	return area;
 }
 
-// Note: Flat squares on the ground, as two triangles each facing up, from a grid of which cells are filled
 PolygonMesh MakeFlatSquares( const std::vector<std::string>& rows )
 {
 	PolygonMesh mesh;
-	const u32 width = static_cast<u32>( rows[0].size() ) + 1;
+	const u32   width = static_cast<u32>( rows[0].size() ) + 1;
 	for( u32 z = 0; z <= rows.size(); ++z )
 	{
 		for( u32 x = 0; x < width; ++x )
@@ -440,9 +422,9 @@ PolygonMesh MakeFlatSquares( const std::vector<std::string>& rows )
 			if( rows[z][x] != '#' )
 				continue;
 
-			const u32 corner = z * width + x;
-			AddPolygon( mesh, { corner, corner + 1, corner + width + 1 } );
-			AddPolygon( mesh, { corner, corner + width + 1, corner + width } );
+			const u32 vertex = z * width + x;
+			AddPolygon( mesh, { vertex, vertex + 1, vertex + width + 1 } );
+			AddPolygon( mesh, { vertex, vertex + width + 1, vertex + width } );
 		}
 	}
 	return mesh;
@@ -451,7 +433,7 @@ PolygonMesh MakeFlatSquares( const std::vector<std::string>& rows )
 
 TEST( ModelOperationsTests, MergingFlatFacesCutsConcaveShapesIntoConvexPieces )
 {
-	// Note: Three squares in an L. Joined they would make an L, which the fan can't draw, so they join into convex pieces
+	// Note: Joined they would make an L, which the fan can't draw
 	PolygonMesh mesh = MakeFlatSquares( { "##", "#." } );
 	ASSERT_EQ( mesh.polygons.size(), 6u );
 
@@ -466,7 +448,7 @@ TEST( ModelOperationsTests, MergingFlatFacesCutsConcaveShapesIntoConvexPieces )
 
 TEST( ModelOperationsTests, MergingFlatFacesJoinsARingAroundAHoleInPieces )
 {
-	// Note: Like a roof around a courtyard, one flat ring that can't be one polygon. It used to stay as it was
+	// Note: Like a roof around a courtyard, one flat ring that can't be one polygon
 	PolygonMesh mesh = MakeFlatSquares( { "#####", "#...#", "#...#", "#####" } );
 	ASSERT_EQ( mesh.polygons.size(), 28u );
 
@@ -481,16 +463,13 @@ TEST( ModelOperationsTests, MergingFlatFacesJoinsARingAroundAHoleInPieces )
 
 TEST( ModelOperationsTests, MergingFlatFacesKeepsMirroredTextures )
 {
-	// Note: Two squares side by side sharing the UVs along their middle side. With the texture running on across them
-	// they join, mirrored at the middle, like Sponza's roof tiles, joining would stretch one texture across both
+	// Note: Mirrored at the middle, like Sponza's roof tiles, joining would stretch one texture across both
 	auto makeSquares = []( bool bMirrored ) {
 		PolygonMesh mesh;
-		mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ),
-		                   Vec3( 0.0f, 0.0f, -1.0f ), Vec3( 1.0f, 0.0f, -1.0f ), Vec3( 2.0f, 0.0f, -1.0f ) };
+		mesh.positions   = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 0.0f, 0.0f, -1.0f ), Vec3( 1.0f, 0.0f, -1.0f ), Vec3( 2.0f, 0.0f, -1.0f ) };
 		const float farU = bMirrored ? 0.0f : 2.0f;
 		mesh.uvs         = { Vec2( 0.0f, 0.0f ), Vec2( 1.0f, 0.0f ), Vec2( farU, 0.0f ), Vec2( 0.0f, 1.0f ), Vec2( 1.0f, 1.0f ), Vec2( farU, 1.0f ) };
-		mesh.corners     = { PolygonCorner{ 0, 0 }, PolygonCorner{ 1, 1 }, PolygonCorner{ 4, 4 }, PolygonCorner{ 3, 3 },
-		                     PolygonCorner{ 1, 1 }, PolygonCorner{ 2, 2 }, PolygonCorner{ 5, 5 }, PolygonCorner{ 4, 4 } };
+		mesh.vertices    = { PolygonVertex{ 0, 0 }, PolygonVertex{ 1, 1 }, PolygonVertex{ 4, 4 }, PolygonVertex{ 3, 3 }, PolygonVertex{ 1, 1 }, PolygonVertex{ 2, 2 }, PolygonVertex{ 5, 5 }, PolygonVertex{ 4, 4 } };
 		mesh.polygons    = { Polygon{ 0, 4, "" }, Polygon{ 4, 4, "" } };
 		return mesh;
 	};
@@ -506,21 +485,18 @@ TEST( ModelOperationsTests, MergingFlatFacesKeepsMirroredTextures )
 
 TEST( ModelOperationsTests, MergingFlatFacesSmoothsJoinedFacesAgain )
 {
-	// Note: Two flat squares side by side, smooth shaded to lean at the middle side, like a wall whose normals were
-	// averaged with the walls around it. They join, and the joined face's normals come from the faces as they are now
+	// Note: Smooth shaded to lean at the middle side, like a wall averaged with the walls around it
 	PolygonMesh mesh;
-	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ),
-	                   Vec3( 0.0f, 0.0f, -1.0f ), Vec3( 1.0f, 0.0f, -1.0f ), Vec3( 2.0f, 0.0f, -1.0f ) };
+	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 0.0f, 0.0f, -1.0f ), Vec3( 1.0f, 0.0f, -1.0f ), Vec3( 2.0f, 0.0f, -1.0f ) };
 	mesh.normals   = { Vec3::V_Up, Vec3( 0.3f, 1.0f, 0.0f ).Normalized() };
-	mesh.corners   = { PolygonCorner{ 0, PolygonCorner::kNoIndex, 0 }, PolygonCorner{ 1, PolygonCorner::kNoIndex, 1 }, PolygonCorner{ 4, PolygonCorner::kNoIndex, 1 }, PolygonCorner{ 3, PolygonCorner::kNoIndex, 0 },
-	                   PolygonCorner{ 1, PolygonCorner::kNoIndex, 1 }, PolygonCorner{ 2, PolygonCorner::kNoIndex, 0 }, PolygonCorner{ 5, PolygonCorner::kNoIndex, 0 }, PolygonCorner{ 4, PolygonCorner::kNoIndex, 1 } };
+	mesh.vertices  = { PolygonVertex{ 0, PolygonVertex::kNoIndex, 0 }, PolygonVertex{ 1, PolygonVertex::kNoIndex, 1 }, PolygonVertex{ 4, PolygonVertex::kNoIndex, 1 }, PolygonVertex{ 3, PolygonVertex::kNoIndex, 0 }, PolygonVertex{ 1, PolygonVertex::kNoIndex, 1 }, PolygonVertex{ 2, PolygonVertex::kNoIndex, 0 }, PolygonVertex{ 5, PolygonVertex::kNoIndex, 0 }, PolygonVertex{ 4, PolygonVertex::kNoIndex, 1 } };
 	mesh.polygons  = { Polygon{ 0, 4, "" }, Polygon{ 4, 4, "" } };
 
 	EXPECT_EQ( ModelOperations::MergeFlatFaces( mesh, 1.0f, 30.0f ), 1u );
 	ASSERT_EQ( mesh.polygons.size(), 1u );
-	for( u32 corner = 0; corner < mesh.polygons[0].cornerCount; ++corner )
+	for( u32 vertex = 0; vertex < mesh.polygons[0].vertexCount; ++vertex )
 	{
-		EXPECT_TRUE( IsClose( GetCornerNormal( mesh, 0, corner ), Vec3::V_Up, 1e-5f ) ) << "corner " << corner;
+		EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 0, vertex ), Vec3::V_Up, 1e-5f ) ) << "vertex " << vertex;
 	}
 	EXPECT_EQ( mesh.normals.size(), 1u );
 }
@@ -533,8 +509,6 @@ TEST( ModelOperationsTests, MergingFlatFacesLeavesAModelWithoutNormalsWithout )
 }
 TEST( ModelOperationsTests, MergingFlatFacesNeverJoinsTwoNodes )
 {
-	// Note: Two squares side by side, as two triangles each, each in a node of its own. Each joins into one quad, the two
-	// don't join each other, they are in different geometries
 	PolygonMesh squares = MakeFlatSquares( { "##" } );
 	PolygonMesh left    = squares;
 	PolygonMesh right   = squares;
@@ -547,13 +521,13 @@ TEST( ModelOperationsTests, MergingFlatFacesNeverJoinsTwoNodes )
 	EXPECT_EQ( ModelOperations::MergeFlatFaces( asset, 1.0f, 30.0f ), 2u );
 	EXPECT_EQ( asset.geometries[0].polygons.size(), 1u );
 	EXPECT_EQ( asset.geometries[1].polygons.size(), 1u );
-	EXPECT_EQ( asset.geometries[1].polygons[0].cornerCount, 4u );
+	EXPECT_EQ( asset.geometries[1].polygons[0].vertexCount, 4u );
 }
 TEST( ModelOperationsTests, MergingFlatFacesDoesNotCreepAlongAGentleCurve )
 {
-	// Note: Faces each bending half a degree from the last, within one degree of their neighbours but not of the start
+	// Note: Each face bends half a degree from the last, within one degree of its neighbours but not of the start
 	PolygonMesh mesh;
-	Vec3 point     = Vec3::V_Zero;
+	Vec3        point = Vec3::V_Zero;
 	for( u32 i = 0; i <= 6; ++i )
 	{
 		mesh.positions.push_back( point );
@@ -568,16 +542,13 @@ TEST( ModelOperationsTests, MergingFlatFacesDoesNotCreepAlongAGentleCurve )
 
 	ModelOperations::MergeFlatFaces( mesh, 1.0f, 30.0f );
 
-	// Note: The first face and the last bend by 2.5 degrees, they can't end up in one polygon
 	EXPECT_GE( mesh.polygons.size(), 2u );
 }
 
 TEST( ModelOperationsTests, MergingFlatFacesCanJoinJustOneGroup )
 {
-	// Note: Two squares apart, each as two triangles, only the second one's group is asked for
 	PolygonMesh mesh;
-	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ),
-	                   Vec3( 5.0f, 0.0f, 0.0f ), Vec3( 6.0f, 0.0f, 0.0f ), Vec3( 6.0f, 1.0f, 0.0f ), Vec3( 5.0f, 1.0f, 0.0f ) };
+	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ), Vec3( 5.0f, 0.0f, 0.0f ), Vec3( 6.0f, 0.0f, 0.0f ), Vec3( 6.0f, 1.0f, 0.0f ), Vec3( 5.0f, 1.0f, 0.0f ) };
 	AddPolygon( mesh, { 0, 1, 2 } );
 	AddPolygon( mesh, { 0, 2, 3 } );
 	AddPolygon( mesh, { 4, 5, 6 } );
@@ -588,8 +559,8 @@ TEST( ModelOperationsTests, MergingFlatFacesCanJoinJustOneGroup )
 
 	ASSERT_EQ( mesh.polygons.size(), 3u );
 	EXPECT_EQ( joined, ( std::vector<u32>{ 2 } ) );
-	EXPECT_EQ( mesh.polygons[2].cornerCount, 4u );
-	EXPECT_EQ( mesh.polygons[0].cornerCount, 3u );
+	EXPECT_EQ( mesh.polygons[2].vertexCount, 4u );
+	EXPECT_EQ( mesh.polygons[0].vertexCount, 3u );
 }
 
 TEST( ModelOperationsTests, TriangulatingACubeCutsEachQuadInTwo )
@@ -605,19 +576,17 @@ TEST( ModelOperationsTests, TriangulatingACubeCutsEachQuadInTwo )
 	EXPECT_EQ( firstTriangles, ( std::vector<u32>{ 0, 2, 4, 6, 8, 10 } ) );
 	for( const Polygon& polygon : mesh.polygons )
 	{
-		EXPECT_EQ( polygon.cornerCount, 3u );
+		EXPECT_EQ( polygon.vertexCount, 3u );
 	}
 	EXPECT_EQ( mesh.positions.size(), 8u );
 
-	// Note: Cut the same way drawing cut it, so what is drawn doesn't change at all
 	ModelData after;
 	mesh.BuildModelData( after );
 	EXPECT_EQ( after.indices, before.indices );
 	EXPECT_EQ( after.positions.size(), before.positions.size() );
 
-	// Note: Corners keep their normals, each triangle the normal of its quad
-	EXPECT_TRUE( IsClose( GetCornerNormal( mesh, 10, 0 ), Vec3::V_Up, 1e-6f ) );
-	EXPECT_TRUE( IsClose( GetCornerNormal( mesh, 11, 2 ), Vec3::V_Up, 1e-6f ) );
+	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 10, 0 ), Vec3::V_Up, 1e-6f ) );
+	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 11, 2 ), Vec3::V_Up, 1e-6f ) );
 }
 
 TEST( ModelOperationsTests, TriangulatingOneFaceLeavesTheRest )
@@ -627,16 +596,15 @@ TEST( ModelOperationsTests, TriangulatingOneFaceLeavesTheRest )
 	std::vector<u32> firstTriangles;
 	EXPECT_EQ( ModelOperations::Triangulate( mesh, { 1 }, &firstTriangles ), 3u );
 
-	// Note: The second cap becomes four triangles where it was, the first cap and the sides stay
 	ASSERT_EQ( mesh.polygons.size(), 11u );
 	EXPECT_EQ( firstTriangles, ( std::vector<u32>{ 1 } ) );
-	EXPECT_EQ( mesh.polygons[0].cornerCount, 6u );
+	EXPECT_EQ( mesh.polygons[0].vertexCount, 6u );
 	for( u64 triangle = 1; triangle <= 4; ++triangle )
 	{
-		EXPECT_EQ( mesh.polygons[triangle].cornerCount, 3u );
-		EXPECT_EQ( mesh.corners[mesh.polygons[triangle].firstCorner].position, 0u );
+		EXPECT_EQ( mesh.polygons[triangle].vertexCount, 3u );
+		EXPECT_EQ( mesh.vertices[mesh.polygons[triangle].firstVertex].position, 0u );
 	}
-	EXPECT_EQ( mesh.polygons[5].cornerCount, 4u );
+	EXPECT_EQ( mesh.polygons[5].vertexCount, 4u );
 }
 
 TEST( ModelOperationsTests, TriangulatingTrianglesChangesNothing )
@@ -654,15 +622,14 @@ TEST( ModelOperationsTests, MergingFlatFacesUndoesTriangulating )
 
 	EXPECT_EQ( ModelOperations::MergeFlatFaces( mesh, 1.0f, 30.0f ), 6u );
 	ASSERT_EQ( mesh.polygons.size(), 6u );
-	EXPECT_EQ( mesh.polygons[0].cornerCount, 4u );
+	EXPECT_EQ( mesh.polygons[0].vertexCount, 4u );
 }
 
 TEST( ModelOperationsTests, MergeByDistanceJoinsASeam )
 {
-	// Note: Two quads side by side whose shared side was written twice, as some exporters do
+	// Note: The shared side written twice, as some exporters do
 	PolygonMesh mesh;
-	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ),
-	                   Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 2.0f, 1.0f, 0.0f ), Vec3( 1.0f, 1.00001f, 0.0f ) };
+	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 2.0f, 1.0f, 0.0f ), Vec3( 1.0f, 1.00001f, 0.0f ) };
 	AddPolygon( mesh, { 0, 1, 2, 3 } );
 	AddPolygon( mesh, { 4, 5, 6, 7 } );
 	ASSERT_EQ( mesh.GetEdges().size(), 8u );
@@ -673,18 +640,17 @@ TEST( ModelOperationsTests, MergeByDistanceJoinsASeam )
 	EXPECT_EQ( mesh.polygons.size(), 2u );
 	EXPECT_EQ( mesh.GetEdges().size(), 7u );
 
-	// Note: The faces around the seam got normals, which they had none of
-	EXPECT_TRUE( IsClose( GetCornerNormal( mesh, 1, 0 ), Vec3( 0.0f, 0.0f, 1.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 1, 0 ), Vec3( 0.0f, 0.0f, 1.0f ), 1e-5f ) );
 }
 
 TEST( ModelOperationsTests, MergeByDistanceDropsFacesThatCollapse )
 {
-	ModelAsset asset = MakeThreeNodes();
+	ModelAsset asset                 = MakeThreeNodes();
 	asset.geometries[2].positions[2] = asset.geometries[2].positions[1];
 
 	EXPECT_EQ( ModelOperations::MergeByDistance( asset, 0.001f, 30.0f ), 1u );
 
-	// Note: The third node's only face is a line now, so it is gone, the node stays with nothing to draw
+	// Note: The third node's only face is a line now
 	EXPECT_EQ( asset.GetTriangleCount(), 3u );
 	EXPECT_TRUE( asset.geometries[2].polygons.empty() );
 	EXPECT_TRUE( asset.geometries[2].positions.empty() );
@@ -706,9 +672,9 @@ TEST( ModelOperationsTests, RemoveUnusedDropsEveryUnusedStream )
 	mesh.uvs       = { Vec2( 9.0f, 9.0f ), Vec2( 0.5f, 0.5f ) };
 	mesh.normals   = { Vec3::V_Up, Vec3( 0.0f, 0.0f, 1.0f ) };
 	AddPolygon( mesh, { 1, 2, 3 }, "", 1 );
-	for( PolygonCorner& corner : mesh.corners )
+	for( PolygonVertex& vertex : mesh.vertices )
 	{
-		corner.uv = 1;
+		vertex.uv = 1;
 	}
 
 	EXPECT_EQ( ModelOperations::RemoveUnused( mesh ), 3u );
@@ -716,9 +682,9 @@ TEST( ModelOperationsTests, RemoveUnusedDropsEveryUnusedStream )
 	EXPECT_EQ( mesh.positions.size(), 3u );
 	EXPECT_EQ( mesh.uvs.size(), 1u );
 	EXPECT_EQ( mesh.normals.size(), 1u );
-	EXPECT_EQ( mesh.corners[0].position, 0u );
-	EXPECT_EQ( mesh.corners[0].uv, 0u );
-	EXPECT_TRUE( mesh.normals[mesh.corners[0].normal] == Vec3( 0.0f, 0.0f, 1.0f ) );
+	EXPECT_EQ( mesh.vertices[0].position, 0u );
+	EXPECT_EQ( mesh.vertices[0].uv, 0u );
+	EXPECT_TRUE( mesh.normals[mesh.vertices[0].normal] == Vec3( 0.0f, 0.0f, 1.0f ) );
 	EXPECT_EQ( ModelOperations::RemoveUnused( mesh ), 0u );
 }
 
@@ -752,16 +718,14 @@ TEST( ModelOperationsTests, DeletingANodeDropsItsGeometry )
 	EXPECT_EQ( asset.GetTriangleCount(), 2u );
 	EXPECT_TRUE( GetNodeGeometry( asset, 0 ).positions[0] == Vec3( 20.0f, 0.0f, 0.0f ) );
 
-	// Note: Node indices keep matching the drawing data's meshes
 	EXPECT_EQ( GetBuiltMeshNames( asset ), GetNodeNames( asset ) );
 	EXPECT_FALSE( ModelOperations::DeleteNode( asset, 5 ) );
 }
 
 TEST( ModelOperationsTests, DeletingANodeKeepsItsChildrenInPlace )
 {
-	// Note: A group moved 5 along X with the third node under it, the child moved 1 along Y on its own
-	ModelAsset asset = MakeThreeNodes();
-	ModelNode  group;
+	ModelAsset       asset = MakeThreeNodes();
+	ModelAsset::Node group;
 	group.name               = "group";
 	group.transform.position = Vec3( 5.0f, 0.0f, 0.0f );
 	asset.nodes.push_back( group );
@@ -772,7 +736,7 @@ TEST( ModelOperationsTests, DeletingANodeKeepsItsChildrenInPlace )
 
 	ASSERT_TRUE( ModelOperations::DeleteNode( asset, 3 ) );
 
-	EXPECT_EQ( asset.nodes[2].parent, ModelNode::kNoIndex );
+	EXPECT_EQ( asset.nodes[2].parent, ModelAsset::Node::kNoIndex );
 	EXPECT_TRUE( IsClose( GetModelPosition( asset, 2, 0 ), before, 1e-5f ) );
 }
 
@@ -787,13 +751,11 @@ TEST( ModelOperationsTests, SplittingMovesASubMeshIntoItsOwnNode )
 	EXPECT_EQ( GetNodeGeometry( asset, 1 ).GetMaterialSlots(), ( std::vector<std::string>{ "wood" } ) );
 	EXPECT_EQ( GetNodeGeometry( asset, 0 ).GetMaterialSlots(), ( std::vector<std::string>{ "stone" } ) );
 
-	// Note: Each keeps only the positions it uses, and the new node sits where the old one is
 	EXPECT_EQ( GetNodeGeometry( asset, 0 ).positions.size(), 3u );
 	EXPECT_EQ( GetNodeGeometry( asset, 1 ).positions.size(), 3u );
 	EXPECT_TRUE( IsClose( GetModelPosition( asset, 1, 0 ), Vec3( 10.0f, 0.0f, 3.0f ), 1e-5f ) );
 	EXPECT_EQ( GetBuiltMeshNames( asset ), GetNodeNames( asset ) );
 
-	// Note: A geometry with one sub-mesh is already on its own
 	EXPECT_FALSE( ModelOperations::SplitSubMesh( asset, 1, 0 ) );
 }
 
@@ -825,8 +787,6 @@ TEST( ModelOperationsTests, ChangingTheMaterialJoinsAnotherSubMeshUsingIt )
 
 TEST( ModelOperationsTests, TransformingTheModelMovesEveryNodeWhereverItIs )
 {
-	// Note: The second node sits 5 along Y. Scaled twice as big, its points land twice as far in the model, while the
-	// node's own transform stays
 	ModelAsset asset                  = MakeThreeNodes();
 	asset.nodes[1].transform.position = Vec3( 0.0f, 5.0f, 0.0f );
 
@@ -839,33 +799,31 @@ TEST( ModelOperationsTests, TransformingTheModelMovesEveryNodeWhereverItIs )
 
 namespace
 {
-// Note: The three nodes with a bone added under the first, the first's two triangles skinned to the first node and the
-// bone, and a clip animating the bone and the third node
 ModelAsset MakeSkinnedNodes()
 {
-	ModelAsset asset = MakeThreeNodes();
-	ModelNode  bone;
+	ModelAsset       asset = MakeThreeNodes();
+	ModelAsset::Node bone;
 	bone.name   = "bone";
 	bone.type   = "LimbNode";
 	bone.parent = 0;
 	asset.nodes.push_back( bone );
 
-	ModelSkin skin;
+	ModelAsset::Skin skin;
 	skin.geometry = 0;
 	skin.sourceId = 5;
-	skin.bones    = { SkinBone{ 0, Matrix44(), Matrix44(), 6 }, SkinBone{ 3, Matrix44(), Matrix44(), 7 } };
+	skin.bones    = { ModelAsset::SkinBone{ 0, Matrix44(), Matrix44(), 6 }, ModelAsset::SkinBone{ 3, Matrix44(), Matrix44(), 7 } };
 	asset.skins.push_back( skin );
 
 	PolygonMesh& first = asset.geometries[0];
 	first.weights.assign( first.positions.size(), { VertexWeight{ 0, 0.5f }, VertexWeight{ 1, 0.5f } } );
 	first.weights[5] = { VertexWeight{ 1, 1.0f } };
 
-	AnimationClip  clip;
-	AnimationLayer layer;
-	AnimationChannel boneChannel;
+	AnimationClip          clip;
+	AnimationClip::Layer   layer;
+	AnimationClip::Channel boneChannel;
 	boneChannel.node     = 3;
 	boneChannel.property = "Lcl Rotation";
-	AnimationChannel thirdChannel;
+	AnimationClip::Channel thirdChannel;
 	thirdChannel.node     = 2;
 	thirdChannel.property = "Lcl Translation";
 	layer.channels        = { boneChannel, thirdChannel };
@@ -879,9 +837,9 @@ TEST( ModelOperationsTests, RemovingUnusedPositionsKeepsTheirWeights )
 {
 	PolygonMesh mesh = MakeTriangleGeometry( 0.0f, "" );
 	mesh.positions.insert( mesh.positions.begin(), Vec3( 9.0f, 9.0f, 9.0f ) );
-	for( PolygonCorner& corner : mesh.corners )
+	for( PolygonVertex& vertex : mesh.vertices )
 	{
-		++corner.position;
+		++vertex.position;
 	}
 	mesh.weights = { { VertexWeight{ 0, 1.0f } }, { VertexWeight{ 1, 1.0f } }, { VertexWeight{ 2, 1.0f } }, { VertexWeight{ 3, 1.0f } } };
 
@@ -893,7 +851,6 @@ TEST( ModelOperationsTests, RemovingUnusedPositionsKeepsTheirWeights )
 
 TEST( ModelOperationsTests, DeletingABoneLeavesItsSkinAndAnimation )
 {
-	// Note: Positions shared half and half keep the first node at full weight, one only the bone moved keeps nothing
 	ModelAsset asset = MakeSkinnedNodes();
 	ASSERT_TRUE( ModelOperations::DeleteNode( asset, 3 ) );
 
@@ -910,7 +867,6 @@ TEST( ModelOperationsTests, DeletingABoneLeavesItsSkinAndAnimation )
 
 TEST( ModelOperationsTests, DeletingASkinnedNodeTakesItsSkin )
 {
-	// Note: The second node goes first, the skin's geometry and the channels' nodes move down one. Then the skinned one
 	ModelAsset asset = MakeSkinnedNodes();
 	ASSERT_TRUE( ModelOperations::DeleteNode( asset, 1 ) );
 	EXPECT_EQ( asset.skins[0].geometry, 0u );
@@ -927,13 +883,11 @@ TEST( ModelOperationsTests, SplittingASkinnedNodeSkinsBothParts )
 	asset.nodes[0].sourceId = 10;
 	ASSERT_TRUE( ModelOperations::SplitSubMesh( asset, 0, 1 ) );
 
-	// Note: The wood triangle's node is new, with no file ids, and a skin of its own on the same bones, its positions'
-	// weights with it. The nodes after it moved down one
-	const ModelNode& split = asset.nodes[1];
+	const ModelAsset::Node& split = asset.nodes[1];
 	EXPECT_EQ( split.sourceId, 0 );
 	EXPECT_EQ( split.sourceGeometryId, 0 );
 	ASSERT_EQ( asset.skins.size(), 2u );
-	const ModelSkin* splitSkin = asset.FindSkin( split.geometry );
+	const ModelAsset::Skin* splitSkin = asset.FindSkin( split.geometry );
 	ASSERT_NE( splitSkin, nullptr );
 	EXPECT_EQ( splitSkin->sourceId, 0 );
 	EXPECT_EQ( splitSkin->bones[1].node, 4u );
@@ -949,11 +903,10 @@ TEST( ModelOperationsTests, SplittingASkinnedNodeSkinsBothParts )
 }
 namespace
 {
-// Note: The skinned nodes with a second bone under the bone, every node bound where it is, the skin's matrices to match
 ModelAsset MakeBoundNodes()
 {
-	ModelAsset asset = MakeSkinnedNodes();
-	ModelNode  tip;
+	ModelAsset       asset = MakeSkinnedNodes();
+	ModelAsset::Node tip;
 	tip.name               = "tip";
 	tip.type               = "LimbNode";
 	tip.parent             = 3;
@@ -965,7 +918,7 @@ ModelAsset MakeBoundNodes()
 	{
 		asset.nodes[node].bindPose = asset.GetModelMatrix( node );
 	}
-	for( SkinBone& bone : asset.skins[0].bones )
+	for( ModelAsset::SkinBone& bone : asset.skins[0].bones )
 	{
 		bone.boneBindMatrix = *asset.nodes[bone.node].bindPose;
 		bone.meshBindMatrix = bone.boneBindMatrix.Inverse() * asset.GetModelMatrix( 0 );
@@ -991,10 +944,9 @@ bool IsCloseMatrix( const Matrix44& a, const Matrix44& b )
 
 TEST( ModelOperationsTests, MovingAGroupMovesItsChildrenAlong )
 {
-	// Note: In a file in half metres, the group moved to 5, 3, 0 of the file, its child 1 above it
 	ModelAsset asset  = MakeThreeNodes();
 	asset.fileToModel = Transform( Vec3::V_Zero, Quat(), Vec3( 0.5f, 0.5f, 0.5f ) ).ToMatrix44();
-	ModelNode group;
+	ModelAsset::Node group;
 	group.name = "group";
 	asset.nodes.push_back( group );
 	asset.nodes[2].parent             = 3;
@@ -1008,33 +960,32 @@ TEST( ModelOperationsTests, MovingAGroupMovesItsChildrenAlong )
 
 TEST( ModelOperationsTests, MovingABoundBoneMovesItsBindAndKeepsTheMesh )
 {
-	// Note: The bone goes 2 up, its tip with it, like Blender's armature edit mode
 	ModelAsset asset = MakeBoundNodes();
 	ModelData  before;
 	asset.BuildModelData( before );
-	const SkinBone oldBone   = asset.skins[0].bones[1];
-	const Matrix44 oldMesh   = asset.skins[0].bones[0].boneBindMatrix;
-	const Matrix44 oldTip    = *asset.nodes[4].bindPose;
-	const Matrix44 target    = MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ) * asset.GetModelMatrix( 3 );
+	const ModelAsset::SkinBone oldBone = asset.skins[0].bones[1];
+	const Matrix44             oldMesh = asset.skins[0].bones[0].boneBindMatrix;
+	const Matrix44             oldTip  = *asset.nodes[4].bindPose;
+	const Matrix44             target  = MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ) * asset.GetModelMatrix( 3 );
 
 	ASSERT_TRUE( ModelOperations::SetNodeModelMatrix( asset, 3, target ) );
 	EXPECT_TRUE( IsCloseMatrix( *asset.nodes[3].bindPose, target ) );
 	EXPECT_TRUE( IsCloseMatrix( *asset.nodes[4].bindPose, MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ) * oldTip ) );
 	EXPECT_TRUE( IsCloseMatrix( asset.skins[0].bones[0].boneBindMatrix, oldMesh ) );
 
-	// Note: The skin is tied to the bone where it now is, from where the mesh was bound
-	const SkinBone& bone = asset.skins[0].bones[1];
+	const ModelAsset::SkinBone& bone = asset.skins[0].bones[1];
 	EXPECT_TRUE( IsCloseMatrix( bone.boneBindMatrix, target ) );
 	EXPECT_TRUE( IsCloseMatrix( bone.boneBindMatrix * bone.meshBindMatrix, oldBone.boneBindMatrix * oldBone.meshBindMatrix ) );
 
-	// Note: Its rest matched its bind, so it still does, and the mesh drawn in the rest pose hasn't moved
+	// Note: Its rest matched its bind, so it still does
 	EXPECT_TRUE( IsCloseMatrix( asset.GetModelMatrix( 3 ), target ) );
 	ModelData after;
 	asset.BuildModelData( after );
-	std::vector<Matrix44> matrices;
-	std::vector<Matrix44> pose;
-	after.skeleton.EvaluateNodes( nullptr, 0.0, matrices );
-	after.skeleton.BuildPalette( matrices, pose );
+	Skeleton     skeleton;
+	SkeletonPose pose;
+	after.animationLib.Sample( nullptr, 0.0, after.skeletonData, skeleton );
+	skeleton.Pose( after.skeletonData );
+	pose = BuildTestPose( skeleton, after.palette );
 	ASSERT_EQ( after.positions.size(), before.positions.size() );
 	for( u64 vertex = 0; vertex < after.positions.size(); ++vertex )
 	{
@@ -1043,7 +994,7 @@ TEST( ModelOperationsTests, MovingABoundBoneMovesItsBindAndKeepsTheMesh )
 		for( int i = 0; i < 4; ++i )
 		{
 			const float weight = ( &after.boneWeights[vertex].x )[i];
-			posed += Vec3( pose[after.boneIndices[vertex][i]] * Vec4( after.positions[vertex], 1.0f ) ) * Scalar( weight );
+			posed += Vec3( pose.matrices[after.boneIndices[vertex][i]] * Vec4( after.positions[vertex], 1.0f ) ) * Scalar( weight );
 		}
 		EXPECT_TRUE( IsClose( posed, after.positions[vertex], 1e-4f ) ) << vertex;
 	}
@@ -1051,8 +1002,8 @@ TEST( ModelOperationsTests, MovingABoundBoneMovesItsBindAndKeepsTheMesh )
 
 TEST( ModelOperationsTests, MovingABoneBoundElsewhereKeepsItsRest )
 {
-	// Note: The bone's rest is an animation's first frame, away from where it was bound, so only the bind moves
-	ModelAsset asset = MakeBoundNodes();
+	// Note: The bone's rest is an animation's first frame, away from where it was bound
+	ModelAsset asset        = MakeBoundNodes();
 	asset.nodes[3].bindPose = MakeTranslation( Vec3( 0.0f, 9.0f, 0.0f ) );
 	const Transform rest    = asset.nodes[3].transform;
 
@@ -1063,8 +1014,8 @@ TEST( ModelOperationsTests, MovingABoneBoundElsewhereKeepsItsRest )
 
 TEST( ModelOperationsTests, DeletingANodeKeepsItsChildrensFbxPartsInStep )
 {
-	ModelAsset asset = MakeThreeNodes();
-	ModelNode  group;
+	ModelAsset       asset = MakeThreeNodes();
+	ModelAsset::Node group;
 	group.name               = "group";
 	group.transform.position = Vec3( 5.0f, 0.0f, 0.0f );
 	asset.nodes.push_back( group );
@@ -1078,7 +1029,7 @@ TEST( ModelOperationsTests, DeletingANodeKeepsItsChildrensFbxPartsInStep )
 TEST( ModelOperationsTests, AddedBonesAreNamedLikeBlenderAndSitInTheirParent )
 {
 	ModelAsset asset = MakeBoundNodes();
-	const u32  root  = ModelOperations::AddBone( asset, ModelNode::kNoIndex, MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ) );
+	const u32  root  = ModelOperations::AddBone( asset, ModelAsset::Node::kNoIndex, MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ) );
 	const u32  child = ModelOperations::AddBone( asset, root, MakeTranslation( Vec3( 1.0f, 2.0f, 0.0f ) ) );
 	ASSERT_EQ( child, root + 1 );
 	EXPECT_EQ( asset.nodes[root].name, "Bone" );
@@ -1089,10 +1040,9 @@ TEST( ModelOperationsTests, AddedBonesAreNamedLikeBlenderAndSitInTheirParent )
 	ASSERT_TRUE( asset.nodes[child].transformParts.has_value() );
 	EXPECT_TRUE( IsClose( asset.nodes[child].transformParts->translation, Vec3( 0.0f, 2.0f, 0.0f ), 1e-5f ) );
 
-	// Note: The model has a bind pose, so the new bones are bound where they are added
 	ASSERT_TRUE( asset.nodes[child].bindPose.has_value() );
 	EXPECT_TRUE( IsCloseMatrix( *asset.nodes[child].bindPose, MakeTranslation( Vec3( 1.0f, 2.0f, 0.0f ) ) ) );
-	EXPECT_EQ( ModelOperations::AddBone( asset, 99, Matrix44() ), ModelNode::kNoIndex );
+	EXPECT_EQ( ModelOperations::AddBone( asset, 99, Matrix44() ), ModelAsset::Node::kNoIndex );
 }
 
 TEST( ModelOperationsTests, ABoneAddedToAModelWithoutABindPoseHasNone )
@@ -1105,7 +1055,6 @@ TEST( ModelOperationsTests, ABoneAddedToAModelWithoutABindPoseHasNone )
 
 TEST( ModelOperationsTests, SettingAWeightScalesTheOtherBonesToMakeUpTheRest )
 {
-	// Note: The vertices start half on the first node and half on the bone
 	ModelAsset asset = MakeBoundNodes();
 	ASSERT_TRUE( ModelOperations::SetBoneWeight( asset, 0, { 0, 1 }, 3, 0.8f ) );
 	const std::vector<VertexWeight>& weights = asset.geometries[0].weights[0];
@@ -1115,7 +1064,6 @@ TEST( ModelOperationsTests, SettingAWeightScalesTheOtherBonesToMakeUpTheRest )
 	EXPECT_FLOAT_EQ( weights[1].weight, 0.8f );
 	EXPECT_FALSE( ModelOperations::SetBoneWeight( asset, 0, { 0, 1 }, 3, 0.8f ) );
 
-	// Note: Weight 0 takes the bone off, the other makes up the whole
 	ASSERT_TRUE( ModelOperations::SetBoneWeight( asset, 0, { 0 }, 3, 0.0f ) );
 	ASSERT_EQ( asset.geometries[0].weights[0].size(), 1u );
 	EXPECT_FLOAT_EQ( asset.geometries[0].weights[0][0].weight, 1.0f );
@@ -1124,40 +1072,73 @@ TEST( ModelOperationsTests, SettingAWeightScalesTheOtherBonesToMakeUpTheRest )
 
 TEST( ModelOperationsTests, AssigningANewBoneAddsItToTheSkinBoundWhereItIs )
 {
-	ModelAsset     asset    = MakeBoundNodes();
-	const SkinBone existing = asset.skins[0].bones[0];
+	ModelAsset                 asset    = MakeBoundNodes();
+	const ModelAsset::SkinBone existing = asset.skins[0].bones[0];
 	ASSERT_TRUE( ModelOperations::SetBoneWeight( asset, 0, { 5 }, 4, 1.0f ) );
 	ASSERT_EQ( asset.skins[0].bones.size(), 3u );
-	const SkinBone& tip = asset.skins[0].bones[2];
+	const ModelAsset::SkinBone& tip = asset.skins[0].bones[2];
 	EXPECT_EQ( tip.node, 4u );
 	EXPECT_TRUE( IsCloseMatrix( tip.boneBindMatrix, *asset.nodes[4].bindPose ) );
 	EXPECT_TRUE( IsCloseMatrix( tip.boneBindMatrix * tip.meshBindMatrix, existing.boneBindMatrix * existing.meshBindMatrix ) );
 	ASSERT_EQ( asset.geometries[0].weights[5].size(), 1u );
 	EXPECT_EQ( asset.geometries[0].weights[5][0].bone, 2u );
 
-	// Note: Putting a bone on nothing doesn't add it
 	EXPECT_FALSE( ModelOperations::SetBoneWeight( asset, 0, { 5 }, 2, 0.0f ) );
 	EXPECT_EQ( asset.skins[0].bones.size(), 3u );
+}
+
+// Note: Any of these inverting a squashed matrix would fail the test with an assert
+TEST( ModelOperationsTests, SquashedNodesAreRefusedRatherThanInverted )
+{
+	const Matrix44 flat = Transform( Vec3::V_Zero, Quat(), Vec3( 1.0f, 0.0f, 1.0f ) ).ToMatrix44();
+
+	ModelAsset asset = MakeBoundNodes();
+	EXPECT_FALSE( ModelOperations::SetNodeModelMatrix( asset, 3, flat ) );
+
+	// Note: The tip's parent, then the tip itself, squashed where they are and where they were bound
+	asset.nodes[3].transform.scale = Vec3( 1.0f, 0.0f, 1.0f );
+	asset.nodes[3].bindPose        = asset.GetModelMatrix( 3 );
+	EXPECT_FALSE( ModelOperations::SetNodeModelMatrix( asset, 4, MakeTranslation( Vec3( 0.0f, 5.0f, 0.0f ) ) ) );
+	EXPECT_EQ( ModelOperations::AddBone( asset, 3, MakeTranslation( Vec3( 0.0f, 5.0f, 0.0f ) ) ), ModelAsset::Node::kNoIndex );
+
+	asset.nodes[4].bindPose = flat;
+	EXPECT_FALSE( ModelOperations::SetBoneWeight( asset, 0, { 5 }, 4, 1.0f ) );
+	EXPECT_EQ( asset.skins[0].bones.size(), 2u );
+
+	ModelData data;
+	asset.BuildModelData( data );
+	EXPECT_FALSE( data.skeletonData.IsEmpty() );
+}
+
+TEST( ModelOperationsTests, TransformingLeavesASquashedNodeAsItIs )
+{
+	ModelAsset asset               = MakeThreeNodes();
+	asset.nodes[1].transform.scale = Vec3( 1.0f, 0.0f, 1.0f );
+	const PolygonMesh squashed     = GetNodeGeometry( asset, 1 );
+
+	ModelOperations::Transform( asset, MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ) );
+	EXPECT_TRUE( GetNodeGeometry( asset, 1 ).positions == squashed.positions );
+	EXPECT_FALSE( GetNodeGeometry( asset, 0 ).positions == MakeThreeNodes().geometries[0].positions );
 }
 
 TEST( ModelOperationsTests, AssigningABoneToAnUnskinnedMeshGivesItASkin )
 {
 	ModelAsset asset = MakeBoundNodes();
 	ASSERT_TRUE( ModelOperations::SetBoneWeight( asset, 1, { 0 }, 3, 1.0f ) );
-	const ModelSkin* skin = asset.FindSkin( asset.nodes[1].geometry );
+	const ModelAsset::Skin* skin = asset.FindSkin( asset.nodes[1].geometry );
 	ASSERT_NE( skin, nullptr );
 	ASSERT_EQ( skin->bones.size(), 1u );
 	EXPECT_TRUE( IsCloseMatrix( skin->bones[0].boneBindMatrix * skin->bones[0].meshBindMatrix, asset.GetModelMatrix( 1 ) ) );
 	EXPECT_EQ( asset.geometries[asset.nodes[1].geometry].weights.size(), asset.geometries[asset.nodes[1].geometry].positions.size() );
 
-	// Note: The rest pose still leaves the mesh where it is
 	ModelData data;
 	asset.BuildModelData( data );
-	std::vector<Matrix44> matrices;
-	std::vector<Matrix44> pose;
-	data.skeleton.EvaluateNodes( nullptr, 0.0, matrices );
-	data.skeleton.BuildPalette( matrices, pose );
-	for( const Matrix44& matrix : pose )
+	Skeleton     skeleton;
+	SkeletonPose pose;
+	data.animationLib.Sample( nullptr, 0.0, data.skeletonData, skeleton );
+	skeleton.Pose( data.skeletonData );
+	pose = BuildTestPose( skeleton, data.palette );
+	for( const Matrix44& matrix : pose.matrices )
 	{
 		EXPECT_TRUE( IsCloseMatrix( matrix, Matrix44() ) );
 	}
@@ -1165,7 +1146,7 @@ TEST( ModelOperationsTests, AssigningABoneToAnUnskinnedMeshGivesItASkin )
 
 TEST( ModelOperationsTests, NormalizingMakesWeightsAddUpToOne )
 {
-	ModelAsset asset              = MakeBoundNodes();
+	ModelAsset asset               = MakeBoundNodes();
 	asset.geometries[0].weights[0] = { VertexWeight{ 0, 0.2f }, VertexWeight{ 1, 0.2f }, VertexWeight{ 1, 0.0f } };
 	ASSERT_TRUE( ModelOperations::NormalizeWeights( asset, 0, { 0, 1 } ) );
 	ASSERT_EQ( asset.geometries[0].weights[0].size(), 2u );
@@ -1176,14 +1157,13 @@ namespace
 {
 constexpr i64 kSecond = AnimationClip::kTicksPerSecond;
 
-// Note: The three nodes with a one second clip that animates nothing yet
 ModelAsset MakeClipNodes()
 {
 	ModelAsset    asset = MakeThreeNodes();
 	AnimationClip clip;
 	clip.name = "wave";
 	clip.stop = kSecond;
-	clip.layers.push_back( AnimationLayer{ "BaseLayer" } );
+	clip.layers.push_back( AnimationClip::Layer{ "BaseLayer" } );
 	asset.clips.push_back( clip );
 	return asset;
 }
@@ -1192,21 +1172,22 @@ Vec3 GetPosedPosition( const ModelAsset& asset, u32 node, double seconds )
 {
 	ModelData data;
 	asset.BuildModelData( data );
-	std::vector<Matrix44> matrices;
-	data.skeleton.EvaluateNodes( &data.skeleton.clips[0], seconds, matrices );
-	return Vec3( matrices[node].col[3] );
+	Skeleton skeleton;
+	data.animationLib.Sample( &data.animationLib.clips[0], seconds, data.skeletonData, skeleton );
+	skeleton.Pose( data.skeletonData );
+	return Vec3( skeleton.GetObjectMatrix( node ).col[3] );
 }
 } // namespace
 
 TEST( ModelOperationsTests, AutoKeyKeysOnlyWhatChangedAndKeepsTheStart )
 {
-	ModelAsset asset   = MakeClipNodes();
-	const Vec3 rest    = asset.nodes[1].transform.position;
-	Transform  local   = asset.nodes[1].transform;
-	local.position     = rest + Vec3( 0.0f, 3.0f, 0.0f );
+	ModelAsset asset = MakeClipNodes();
+	const Vec3 rest  = asset.nodes[1].transform.position;
+	Transform  local = asset.nodes[1].transform;
+	local.position   = rest + Vec3( 0.0f, 3.0f, 0.0f );
 	ASSERT_TRUE( ModelOperations::KeyNodeTransform( asset, 0, 1, kSecond / 2, local ) );
 
-	const std::vector<AnimationChannel>& channels = asset.clips[0].layers[0].channels;
+	const std::vector<AnimationClip::Channel>& channels = asset.clips[0].layers[0].channels;
 	ASSERT_EQ( channels.size(), 1u );
 	EXPECT_EQ( channels[0].property, "Lcl Translation" );
 	ASSERT_TRUE( channels[0].curves[1].has_value() );
@@ -1214,11 +1195,9 @@ TEST( ModelOperationsTests, AutoKeyKeysOnlyWhatChangedAndKeepsTheStart )
 	EXPECT_EQ( channels[0].curves[1]->keys[0].time, 0 );
 	EXPECT_EQ( channels[0].curves[1]->keys[1].time, kSecond / 2 );
 
-	// Note: The start keeps where it was, the keyed time is where it was put
 	EXPECT_TRUE( IsClose( GetPosedPosition( asset, 1, 0.0 ), Vec3( asset.GetModelMatrix( 1 ).col[3] ), 1e-4f ) );
 	EXPECT_TRUE( IsClose( GetPosedPosition( asset, 1, 0.5 ), Vec3( asset.GetModelMatrix( 1 ).col[3] ) + Vec3( 0.0f, 3.0f, 0.0f ), 1e-4f ) );
 
-	// Note: Keying again at the same time changes that key, keying the same place changes nothing
 	local.position = rest + Vec3( 0.0f, 4.0f, 0.0f );
 	ASSERT_TRUE( ModelOperations::KeyNodeTransform( asset, 0, 1, kSecond / 2, local ) );
 	EXPECT_EQ( asset.clips[0].layers[0].channels[0].curves[1]->keys.size(), 2u );
@@ -1237,7 +1216,7 @@ TEST( ModelOperationsTests, SetKeyKeysEverythingAsItIs )
 
 TEST( ModelOperationsTests, KeyedRotationsTakeTheNearestTurn )
 {
-	// Note: The node turned 350 degrees around Y at the start, keyed to -5, which is stored as 355 so it turns 5
+	// Note: Keyed to -5, stored as 355 so it turns 5
 	ModelAsset asset = MakeClipNodes();
 	Transform  local = asset.nodes[1].transform;
 	local.rotation   = QuatFromEuler( Vec3( 0.0f, 350.0f, 0.0f ) );
@@ -1245,9 +1224,9 @@ TEST( ModelOperationsTests, KeyedRotationsTakeTheNearestTurn )
 	local.rotation = QuatFromEuler( Vec3( 0.0f, -5.0f, 0.0f ) );
 	ASSERT_TRUE( ModelOperations::KeyNodeTransform( asset, 0, 1, kSecond, local ) );
 
-	const AnimationChannel& rotation = asset.clips[0].layers[0].channels[0];
+	const AnimationClip::Channel& rotation = asset.clips[0].layers[0].channels[0];
 	ASSERT_EQ( rotation.property, "Lcl Rotation" );
-	const AnimationCurve& yCurve = *rotation.curves[1];
+	const AnimationClip::Curve& yCurve = *rotation.curves[1];
 	ASSERT_EQ( yCurve.keys.size(), 2u );
 	EXPECT_NEAR( yCurve.keys[1].value - yCurve.keys[0].value, 5.0f, 1e-2f );
 }
@@ -1258,18 +1237,16 @@ TEST( ModelOperationsTests, KeysCanBeDeletedAndMoved )
 	ASSERT_TRUE( ModelOperations::KeyNodeTransform( asset, 0, 1, kSecond / 2, asset.nodes[1].transform, true ) );
 	ASSERT_TRUE( ModelOperations::KeyNodeTransform( asset, 0, 2, kSecond / 2, asset.nodes[2].transform, true ) );
 
-	// Note: Moving one node's keys leaves the other's
 	ASSERT_TRUE( ModelOperations::MoveKeys( asset, 0, 1, kSecond / 2, kSecond / 4 ) );
 	EXPECT_EQ( ModelOperations::GetKeyTimes( asset.clips[0], 1 ), ( std::vector<i64>{ 0, kSecond / 4 } ) );
 	EXPECT_EQ( ModelOperations::GetKeyTimes( asset.clips[0], 2 ), ( std::vector<i64>{ 0, kSecond / 2 } ) );
-	EXPECT_EQ( ModelOperations::GetKeyTimes( asset.clips[0], ModelNode::kNoIndex ), ( std::vector<i64>{ 0, kSecond / 4, kSecond / 2 } ) );
+	EXPECT_EQ( ModelOperations::GetKeyTimes( asset.clips[0], ModelAsset::Node::kNoIndex ), ( std::vector<i64>{ 0, kSecond / 4, kSecond / 2 } ) );
 
-	// Note: Moving onto a key replaces it
 	ASSERT_TRUE( ModelOperations::MoveKeys( asset, 0, 1, kSecond / 4, 0 ) );
 	EXPECT_EQ( ModelOperations::GetKeyTimes( asset.clips[0], 1 ), ( std::vector<i64>{ 0 } ) );
 	EXPECT_FALSE( ModelOperations::MoveKeys( asset, 0, 1, kSecond / 4, 0 ) );
 
-	ASSERT_TRUE( ModelOperations::DeleteKeys( asset, 0, ModelNode::kNoIndex, 0 ) );
-	EXPECT_EQ( ModelOperations::GetKeyTimes( asset.clips[0], ModelNode::kNoIndex ), ( std::vector<i64>{ kSecond / 2 } ) );
-	EXPECT_FALSE( ModelOperations::DeleteKeys( asset, 0, ModelNode::kNoIndex, 0 ) );
+	ASSERT_TRUE( ModelOperations::DeleteKeys( asset, 0, ModelAsset::Node::kNoIndex, 0 ) );
+	EXPECT_EQ( ModelOperations::GetKeyTimes( asset.clips[0], ModelAsset::Node::kNoIndex ), ( std::vector<i64>{ kSecond / 2 } ) );
+	EXPECT_FALSE( ModelOperations::DeleteKeys( asset, 0, ModelAsset::Node::kNoIndex, 0 ) );
 }

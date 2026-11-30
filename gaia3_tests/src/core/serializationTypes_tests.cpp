@@ -90,6 +90,15 @@ TEST( SerializationTypesTests, QuatRoundTrip )
 	ExpectRejectsNonObject<Quat>();
 }
 
+TEST( SerializationTypesTests, AZeroQuatIsRejected )
+{
+	Json::Value json;
+	ASSERT_TRUE( rtti::ValueToJson( Quat::V_Zero, json ) );
+
+	Quat result;
+	EXPECT_FALSE( rtti::ValueFromJson( json, result ) );
+}
+
 TEST( SerializationTypesTests, Matrix33RoundTripKeepsRowOrder )
 {
 	Matrix33 value;

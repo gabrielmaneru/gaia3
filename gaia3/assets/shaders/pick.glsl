@@ -1,5 +1,4 @@
-// Note: Writes which object and which of its triangles cover each pixel, for picking with the mouse. Cut-out materials
-// drop their see-through pixels like in shaders/shadow.glsl, so a click goes through a leaf's holes
+// Writes which object and triangle cover each pixel, for picking with the mouse
 
 #type vertex
 #version 460 core
@@ -8,8 +7,6 @@
 layout( location = 0 ) in vec3 aPosition;
 layout( location = 2 ) in vec2 aUV;
 
-// Note: An animated model's vertices each follow up to four matrices of the pose, weighed, when u_Posed is on, as in
-// shaders/default.glsl
 layout( location = 4 ) in uvec4 aBoneIndices;
 layout( location = 5 ) in vec4  aBoneWeights;
 
@@ -47,8 +44,7 @@ void main()
 
 in vec2 vUV;
 
-// Note: u_ObjectId is the renderer's number for the object, 0 is left for nothing. gl_PrimitiveID counts the
-// triangles of one draw from 0, u_FirstTriangle is where that draw starts in the whole model
+// Note: 0 is left for nothing, u_FirstTriangle is where this draw starts in the whole model
 uniform uint u_ObjectId;
 uniform uint u_FirstTriangle;
 

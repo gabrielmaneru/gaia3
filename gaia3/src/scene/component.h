@@ -16,11 +16,11 @@ public:
 
 	virtual void Update() {};
 
-	// Note: Called after the editor changes a property or the owner's transform
+	// Called after the editor changes a property or the owner's transform
 	virtual void OnPropertyChanged( std::string_view propertyName ) {};
 	virtual void OnTransformChanged() {};
 
-	// Note: The default edits every RTTI property, override it to build a dedicated editing experience
+	// The default edits every RTTI property, override it to build a dedicated editing experience
 	virtual void DrawInspector();
 
 	// Forces derived components to use RTTI_DECLARE_COMP
@@ -30,7 +30,7 @@ public:
 	bool    HasOwner() const { return m_Owner != nullptr; }
 
 protected:
-	// Note: Only component types derived from it can be created, a bare Component means nothing
+	// Note: Only derived component types can be created
 	Component() = default;
 
 private:

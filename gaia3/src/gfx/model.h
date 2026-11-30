@@ -10,6 +10,7 @@
 class Material;
 class Shader;
 struct MaterialEntry;
+struct SkeletonPose;
 
 class Model : public Resource
 {
@@ -22,39 +23,34 @@ public:
 	bool LoadInternal() override;
 	bool UnloadInternal() override;
 
-	// Note: Uploads data to the GPU and finds its materials, replacing whatever the model had. LoadInternal builds from
-	// the file, an editor builds from the copy it changed. Tangents are worked out when data has none
+	// Note: Tangents are worked out when data has none
 	bool Build( ModelData data );
 
-	// Note: True for the libraries the model already draws with: its mtllib libraries, and default when some faces
-	// have no material. Overriding with one of them would change nothing
+	// Note: Its mtllib libraries, and default when some faces have no material
 	bool UsesMaterialLibrary( std::string_view libraryName ) const;
 
-	// Note: The material of each sub-mesh, in order, found by its usemtl name in library instead of the model's own
-	// libraries. Sub-meshes without a name use the library's first material, and missing names use the error one
+	// Note: Sub-meshes without a name use the library's first material, missing names the error one
 	std::vector<const MaterialEntry*> FindMaterials( const Material& library ) const;
 
-	// Note: What moves the model's vertices, its nodes, palette and clips. Empty for a model nothing moves
-	const ModelSkeleton& GetSkeleton() const { return m_Skeleton; }
+	// Note: All empty for a model nothing moves
+	const SkeletonData&      GetSkeletonData() const { return m_SkeletonData; }
+	const MatrixPaletteData& GetMatrixPalette() const { return m_Palette; }
+	const AnimationLibrary&  GetAnimationLib() const { return m_AnimationLib; }
 
-	// Note: Draws each sub-mesh with its own material, or with overrideMaterials when it holds one per sub-mesh. pose
-	// is the palette of an animated model, see ModelSkeleton::BuildPalette, null or another size draws it as built
-	void Draw( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const std::vector<Matrix44>* pose = nullptr ) const;
+	// Note: pose of another size than the palette draws it as built
+	void Draw( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const SkeletonPose* pose = nullptr ) const;
 
-	// Note: Draws depth only into the shadow map, using each sub-mesh's material for culling and cut-outs
-	void DrawShadow( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shadowShader, const std::vector<Matrix44>* pose = nullptr ) const;
+	void DrawShadow( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shadowShader, const SkeletonPose* pose = nullptr ) const;
 
-	// Note: Draws into the pick pass, seen through the camera, with each triangle's index in the whole model. The
-	// renderer sets which object it is
-	void DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader, const std::vector<Matrix44>* pose = nullptr ) const;
+	// Note: The renderer sets which object it is
+	void DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader, const SkeletonPose* pose = nullptr ) const;
 
 private:
-	// Note: What the shadow and pick passes share, the shape of every sub-mesh seen through viewProjection.
-	// bFirstTriangle tells the shader where each sub-mesh starts, for the pick pass
-	void DrawSurface( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shader, const Matrix44& viewProjection, bool bFirstTriangle, const std::vector<Matrix44>* pose ) const;
+	// Note: bFirstTriangle tells the shader where each sub-mesh starts, for the pick pass
+	void DrawSurface( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shader, const Matrix44& viewProjection, bool bFirstTriangle, const SkeletonPose* pose ) const;
 
-	// Note: Uploads pose for the shaders to move the vertices with, true when it fits the model and they should
-	bool BindPose( const std::vector<Matrix44>* pose ) const;
+	// Note: False when the pose doesn't fit the model
+	bool BindPose( const SkeletonPose* pose ) const;
 
 	struct SubMesh
 	{
@@ -71,19 +67,20 @@ private:
 	u32 m_TangentBuffer  = 0;
 	u32 m_IndexBuffer    = 0;
 
-	// Note: Only made for a model something moves, the bones of each vertex and the pose palette
+	// Note: Only made for a model something moves
 	u32 m_BoneIndexBuffer  = 0;
 	u32 m_BoneWeightBuffer = 0;
 	u32 m_PoseBuffer       = 0;
 
-	ModelSkeleton m_Skeleton;
+	SkeletonData      m_SkeletonData;
+	MatrixPaletteData m_Palette;
+	AnimationLibrary  m_AnimationLib;
 
 	std::vector<SubMesh> m_SubMeshes;
 
-	// Note: The libraries the sub-meshes' materials come from, which also keeps them loaded
+	// Note: Also keeps the libraries loaded
 	std::vector<shared<Material>> m_Libraries;
 
-	// Note: The materials the model holds itself, like an FBX file's, the sub-meshes point into it, so it isn't changed
-	// once built
+	// Note: The sub-meshes point into it, so it isn't changed once built
 	std::vector<MaterialEntry> m_OwnMaterials;
 };

@@ -1,14 +1,13 @@
 #pragma once
 
+#include <gfx/model/matrixPalette.h>
+#include <gfx/model/skeleton.h>
 #include <gfx/rendererTypes.h>
 #include <scene/componentFactory.h>
 
-#include <vector>
-
 class Model;
 
-// Note: Draws a Model it is handed directly, like the one the editor builds from the data it edits. ModelComponent
-// finds its models by name, and an edited model isn't a named resource until it is saved
+// Note: ModelComponent finds models by name, an edited model isn't a named resource until saved
 class PreviewModelComponent : public Component, public Renderable
 {
 	RTTI_DECLARE_COMP( PreviewModelComponent, Component )
@@ -23,13 +22,15 @@ public:
 	void     DrawShadow( const DrawContext& context, const Shader& shadowShader ) const override;
 	void     DrawPick( const DrawContext& context, const Shader& pickShader ) const override;
 
-	// Note: Null draws nothing
 	void SetModel( const shared<Model>& model ) { m_Model = model; }
 
-	// Note: The palette an animated model is drawn in, see ModelSkeleton::BuildPalette. Empty draws it as built
-	void SetPose( const std::vector<Matrix44>& pose ) { m_Pose = pose; }
+	// Note: The editor's own skeleton, null draws the model as built
+	void SetSkeleton( const Skeleton* skeleton ) { m_Skeleton = skeleton; }
 
 private:
-	shared<Model>         m_Model;
-	std::vector<Matrix44> m_Pose;
+	void PrepareDraw() override;
+
+	shared<Model>   m_Model;
+	const Skeleton* m_Skeleton = nullptr;
+	SkeletonPose    m_Pose;
 };

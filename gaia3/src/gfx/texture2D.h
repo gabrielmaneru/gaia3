@@ -38,8 +38,7 @@ enum class TextureFilter
 	Linear
 };
 
-// Note: How a texture stores its pixels on the GPU and how shaders sample it. internalFormat is the storage, while
-// pixelFormat and dataType describe the pixels handed over when it is created
+// Note: internalFormat is the storage, pixelFormat and dataType the pixels handed over
 struct TextureProperties
 {
 	TextureInternalFormat internalFormat = TextureInternalFormat::RGBA8;
@@ -49,8 +48,7 @@ struct TextureProperties
 	TextureFilter         filter         = TextureFilter::Linear;
 	bool                  bMipmaps       = true;
 
-	// Note: For depth textures read by a sampler2DShadow, sampling compares a depth with the stored one and returns
-	// how much of the area passes, blended over neighbouring texels when filtering is linear
+	// Note: For sampler2DShadow, sampling compares depths and blends neighbours when filtering is linear
 	bool bDepthCompare = false;
 
 	static const TextureProperties V_DefaultColorRGBA;
@@ -61,12 +59,11 @@ struct TextureProperties
 	static const TextureProperties V_RenderTargetRGBA;
 };
 
-// Note: A 2D OpenGL texture and the properties it was created with, cube maps would be a separate class. Call Destroy
-// while the OpenGL context is alive, the destructor does not release anything
+// Note: Call Destroy while the OpenGL context is alive, the destructor does not release anything
 class Texture2D
 {
 public:
-	// Note: pixels can be null to create an empty texture, like a render target
+	// Note: pixels can be null to create an empty texture
 	bool Create( rect size, const TextureProperties& properties, const void* pixels = nullptr );
 	void Destroy();
 

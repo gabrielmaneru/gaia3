@@ -85,16 +85,10 @@ float Vec2::LengthSq() const
 void Vec2::Normalize()
 {
 	const float lengthSq = LengthSq();
-	if( lengthSq <= 0.0f )
-	{
-		GAIA_WARN( "Vec2: normalizing a zero vector, the result stays zero" );
-		*this = Vec2::V_Zero;
-	}
-	else
-	{
-		const Scalar invLength( 1.0f / sqrtf( lengthSq ) );
-		*this *= invLength;
-	}
+	GAIA_ASSERT( lengthSq > 0.0f );
+
+	const Scalar invLength( 1.0f / sqrtf( lengthSq ) );
+	*this *= invLength;
 }
 
 Vec2 Vec2::Normalized() const
@@ -200,16 +194,10 @@ float Vec3::LengthSq() const
 void Vec3::Normalize()
 {
 	const float lengthSq = LengthSq();
-	if( lengthSq <= 0.0f )
-	{
-		GAIA_WARN( "Vec3: normalizing a zero vector, the result stays zero" );
-		*this = Vec3::V_Zero;
-	}
-	else
-	{
-		const Scalar invLength( 1.0f / sqrtf( lengthSq ) );
-		*this *= invLength;
-	}
+	GAIA_ASSERT( lengthSq > 0.0f );
+
+	const Scalar invLength( 1.0f / sqrtf( lengthSq ) );
+	*this *= invLength;
 }
 
 Vec3 Vec3::Normalized() const
@@ -312,16 +300,10 @@ float Vec4::LengthSq() const
 void Vec4::Normalize()
 {
 	const float lengthSq = LengthSq();
-	if( lengthSq <= 0.0f )
-	{
-		GAIA_WARN( "Vec4: normalizing a zero vector, the result stays zero" );
-		*this = Vec4::V_Zero;
-	}
-	else
-	{
-		const Scalar invLength( 1.0f / sqrtf( lengthSq ) );
-		*this *= invLength;
-	}
+	GAIA_ASSERT( lengthSq > 0.0f );
+
+	const Scalar invLength( 1.0f / sqrtf( lengthSq ) );
+	*this *= invLength;
 }
 
 Vec4 Vec4::Normalized() const

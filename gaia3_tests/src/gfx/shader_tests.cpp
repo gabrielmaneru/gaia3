@@ -52,7 +52,6 @@ TEST( ShaderTests, UnknownStagesAreReported )
 
 namespace
 {
-// Note: Includes from memory, so the tests need no files
 Shader::IncludeReader MakeReader( std::map<std::string, std::string> includes )
 {
 	return [includes]( std::string_view includeName, std::string& outSource ) {
@@ -80,7 +79,7 @@ TEST( ShaderTests, IncludesArePastedWithLineMarks )
 	std::vector<std::string> sourceNames;
 	ASSERT_TRUE( Shader::ResolveIncludes( "#version 460 core\n#include \"math.glsli\"\nvoid main() {}\n", MakeReader( { { "math.glsli", "float Twice( float x ) { return 2.0 * x; }\n" } } ), source, sourceNames ) );
 
-	// Note: The include starts at its line 1 as source 1, then the main file goes on at line 3 as source 0
+	// Note: The include starts at its line 1 as source 1, the main file goes on at line 3 as source 0
 	EXPECT_EQ( source, "#version 460 core\n#line 1 1\nfloat Twice( float x ) { return 2.0 * x; }\n#line 3 0\nvoid main() {}\n" );
 	EXPECT_EQ( sourceNames, ( std::vector<std::string>{ "main", "math.glsli" } ) );
 }
@@ -98,7 +97,6 @@ TEST( ShaderTests, IncludesCanIncludeOthersAndArePastedOnce )
 
 	EXPECT_EQ( sourceNames, ( std::vector<std::string>{ "main", "math.glsli", "lighting.glsli" } ) );
 
-	// Note: math.glsli is pasted by the main file, lighting.glsli's own #include of it becomes an empty line
 	const u64 first = source.find( "float Twice" );
 	ASSERT_NE( first, std::string::npos );
 	EXPECT_EQ( source.find( "float Twice", first + 1 ), std::string::npos );
@@ -149,7 +147,6 @@ TEST( ShaderTests, TheDefaultShaderIncludesTheEnginePbrCode )
 	EXPECT_NE( std::find( sourceNames.begin(), sourceNames.end(), "pbr.glsli" ), sourceNames.end() );
 	EXPECT_NE( source.find( "vec3 GetPbrLighting(" ), std::string::npos );
 
-	// Note: #version has to stay the first line
 	EXPECT_EQ( source.find( "#version 460 core" ), 0u );
 }
 
@@ -184,18 +181,15 @@ TEST( ShaderTests, TheEngineDefaultShaderHasBothStages )
 	EXPECT_NE( fragment.find( "u_OpacityTexture" ), std::string::npos );
 	EXPECT_NE( fragment.find( "discard" ), std::string::npos );
 
-	// Note: The shader's light limit must match the renderer's
 	EXPECT_NE( fragment.find( "const int kMaxLights        = " + std::to_string( kMaxLights ) + ";" ), std::string::npos );
 	EXPECT_NE( fragment.find( "u_LightColor" ), std::string::npos );
 
-	// Note: The tangent attribute must match kTangentAttribute in gfx/model.cpp
+	// Note: Must match kTangentAttribute in gfx/model.cpp
 	EXPECT_NE( vertex.find( "layout( location = 3 ) in vec4 aTangent;" ), std::string::npos );
 	EXPECT_NE( fragment.find( "u_NormalTexture" ), std::string::npos );
 
-	// Note: Two-sided materials light their back faces with the normal flipped
 	EXPECT_NE( fragment.find( "gl_FrontFacing" ), std::string::npos );
 
-	// Note: The draw modes must match DrawMode
 	EXPECT_NE( fragment.find( "const int kDrawLit       = " + std::to_string( static_cast<int>( DrawMode::Lit ) ) + ";" ), std::string::npos );
 	EXPECT_NE( fragment.find( "const int kDrawNormals   = " + std::to_string( static_cast<int>( DrawMode::Normals ) ) + ";" ), std::string::npos );
 	EXPECT_NE( fragment.find( "const int kDrawShadows   = " + std::to_string( static_cast<int>( DrawMode::Shadows ) ) + ";" ), std::string::npos );
@@ -204,7 +198,6 @@ TEST( ShaderTests, TheEngineDefaultShaderHasBothStages )
 	EXPECT_NE( fragment.find( "const int kDrawUVs       = " + std::to_string( static_cast<int>( DrawMode::UVs ) ) + ";" ), std::string::npos );
 	EXPECT_NE( fragment.find( "const int kDrawEmissive  = " + std::to_string( static_cast<int>( DrawMode::Emissive ) ) + ";" ), std::string::npos );
 
-	// Note: The names MaterialEntry::Bind sets for PBR
 	EXPECT_NE( fragment.find( "u_CameraPosition" ), std::string::npos );
 	EXPECT_NE( fragment.find( "u_Roughness" ), std::string::npos );
 	EXPECT_NE( fragment.find( "u_RoughnessTexture" ), std::string::npos );
@@ -212,7 +205,6 @@ TEST( ShaderTests, TheEngineDefaultShaderHasBothStages )
 	EXPECT_NE( fragment.find( "u_MetallicTexture" ), std::string::npos );
 	EXPECT_NE( fragment.find( "u_DrawMode" ), std::string::npos );
 
-	// Note: The names MaterialEntry::Bind sets for the sun's shadow
 	EXPECT_NE( fragment.find( "uniform sampler2DShadow u_ShadowMap;" ), std::string::npos );
 	EXPECT_NE( fragment.find( "u_ShadowLight" ), std::string::npos );
 	EXPECT_NE( fragment.find( "u_ShadowMatrix" ), std::string::npos );
@@ -252,8 +244,7 @@ TEST( ShaderTests, ThePickShaderWritesTheObjectAndTriangle )
 	std::string fragment;
 	ASSERT_TRUE( Shader::SplitStages( text.str(), vertex, fragment ) );
 
-	// Note: The attributes must match gfx/model.cpp, the uniforms MaterialEntry::BindSurface, Model::DrawPick and
-	// Renderer::Pick, and the output PickBuffer's two whole numbers
+	// Note: The uniforms must match MaterialEntry::BindSurface and Renderer::Pick, the output PickBuffer
 	EXPECT_NE( vertex.find( "layout( location = 0 ) in vec3 aPosition;" ), std::string::npos );
 	EXPECT_NE( vertex.find( "layout( location = 2 ) in vec2 aUV;" ), std::string::npos );
 	EXPECT_NE( vertex.find( "u_ViewProjection" ), std::string::npos );

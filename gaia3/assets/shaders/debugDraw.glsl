@@ -1,5 +1,4 @@
-// Note: Draws the editor's debug lines and triangles, see editor/debugDraw.h. Each vertex carries its own colour,
-// alpha included, which blending uses
+// Draws the editor's debug lines and triangles, each vertex with its own colour and alpha
 
 #type vertex
 #version 460 core

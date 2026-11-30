@@ -20,7 +20,6 @@ RTTI_DEFINE_COMP( SunComponent,
 
 namespace
 {
-constexpr float kEarthTilt   = 23.44f; // deg
 constexpr float kDaysPerYear = 365.0f;
 
 // Note: North is -Z turned clockwise by northAngle degrees, seen from above
@@ -61,7 +60,7 @@ void SunComponent::DrawInspector()
 		ApplyToOwner();
 	}
 
-	// Note: Where the sun is in the sky, the azimuth counts clockwise from north like a compass
+	// Note: The azimuth counts clockwise from north like a compass
 	const Vec3  toSun     = ComputeSunDirection( m_Latitude, m_DayOfYear, m_Time, m_NorthAngle );
 	const Vec3  north     = GetNorth( m_NorthAngle );
 	const Vec3  east      = Cross( north, Vec3::V_Up );
@@ -81,14 +80,14 @@ void SunComponent::DrawInspector()
 
 Vec3 SunComponent::ComputeSunDirection( float latitude, float dayOfYear, float time, float northAngle )
 {
-	// Note: The tilt of the Earth moves the sun north and south over the year, furthest north around 21 June
-	const float declination = ToRadians( -kEarthTilt * cosf( 2.0f * static_cast<float>( M_PI ) / kDaysPerYear * ( dayOfYear + 10.0f ) ) );
+	// Note: The Earth's tilt moves the sun north and south over the year, furthest north around 21 June
+	constexpr float kEarthTilt  = 23.44f; // deg
+	const float     declination = ToRadians( -kEarthTilt * cosf( 2.0f * static_cast<float>( M_PI ) / kDaysPerYear * ( dayOfYear + 10.0f ) ) );
 
 	// Note: The Earth turns 15 degrees an hour, the sun is due south (north of the equator) at noon
 	const float hourAngle   = ToRadians( 15.0f * ( time - 12.0f ) );
 	const float latitudeRad = ToRadians( latitude );
 
-	// Note: The sun's direction in east, north and up for the observer
 	const float towardsEast  = -cosf( declination ) * sinf( hourAngle );
 	const float towardsNorth = sinf( declination ) * cosf( latitudeRad ) - cosf( declination ) * cosf( hourAngle ) * sinf( latitudeRad );
 	const float towardsUp    = sinf( declination ) * sinf( latitudeRad ) + cosf( declination ) * cosf( hourAngle ) * cosf( latitudeRad );

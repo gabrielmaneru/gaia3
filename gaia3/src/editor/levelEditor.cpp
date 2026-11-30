@@ -19,8 +19,6 @@ namespace
 {
 constexpr const char* kHierarchyWindow = "Hierarchy";
 constexpr const char* kInspectorWindow = "Inspector";
-constexpr const char* kSaveAsPopup     = "Save Level As";
-constexpr const char* kRenamePopup     = "Rename Entity";
 
 bool IsSameRotation( const Quat& a, const Quat& b )
 {
@@ -166,7 +164,7 @@ void LevelEditor::DrawPanels()
 	DrawHierarchy();
 	DrawInspector();
 
-	// Note: Opened and drawn here rather than inside the menu bar, so the popup works in both layouts
+	// Note: Drawn here rather than inside the menu bar, so the popup works in both layouts
 	DrawSaveAsPopup();
 }
 
@@ -205,13 +203,13 @@ void LevelEditor::SetGizmoTarget( const Transform& transform )
 
 void LevelEditor::OnViewportPicked( const PickResult& result, Vec2 pixel )
 {
-	// Note: Renderables that are components, like ModelComponent, belong to an entity
 	const Component* component = dynamic_cast<const Component*>( result.renderable );
 	SelectEntity( component != nullptr ? component->GetOwner() : nullptr );
 }
 
 void LevelEditor::DrawSaveAsPopup()
 {
+	constexpr const char* kSaveAsPopup = "Save Level As";
 	if( m_bSaveAsRequested )
 	{
 		m_bSaveAsRequested = false;
@@ -232,6 +230,7 @@ void LevelEditor::DrawSaveAsPopup()
 
 void LevelEditor::DrawRenamePopup()
 {
+	constexpr const char* kRenamePopup = "Rename Entity";
 	if( m_bRenameRequested )
 	{
 		m_bRenameRequested = false;

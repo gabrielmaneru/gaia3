@@ -16,3 +16,24 @@ spdlog::logger& Log::GetLogger()
 
 	return *logger;
 }
+
+namespace
+{
+bool StopOnAssert( const char* condition, const char* file, int line )
+{
+	Log::GetLogger().critical( "Assertion failed: {} ({}:{})", condition, file, line );
+	return true;
+}
+
+Log::AssertHandler s_AssertHandler = &StopOnAssert;
+} // namespace
+
+void Log::SetAssertHandler( AssertHandler handler )
+{
+	s_AssertHandler = handler != nullptr ? handler : &StopOnAssert;
+}
+
+bool Log::ReportAssert( const char* condition, const char* file, int line )
+{
+	return s_AssertHandler( condition, file, line );
+}

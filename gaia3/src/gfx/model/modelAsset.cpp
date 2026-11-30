@@ -18,7 +18,7 @@ bool IsIdentity( const Matrix44& matrix )
 }
 } // namespace
 
-void ModelNode::SetTransform( const Transform& newTransform )
+void ModelAsset::Node::SetTransform( const Transform& newTransform )
 {
 	transform = newTransform;
 	if( transformParts.has_value() )
@@ -29,7 +29,7 @@ void ModelNode::SetTransform( const Transform& newTransform )
 
 bool ModelAsset::IsEmpty() const
 {
-	for( const ModelNode& node : nodes )
+	for( const ModelAsset::Node& node : nodes )
 	{
 		if( node.geometry < geometries.size() && !geometries[node.geometry].polygons.empty() )
 			return false;
@@ -39,7 +39,7 @@ bool ModelAsset::IsEmpty() const
 
 Matrix44 ModelAsset::GetModelMatrix( u32 nodeIndex ) const
 {
-	// Note: Parents first, so each parent's transform wraps its children's. The step limit stops a broken parent loop
+	// Note: Parents first, the step limit stops a broken parent loop
 	Matrix44 matrix;
 	u64      steps = 0;
 	while( nodeIndex < nodes.size() && steps++ <= nodes.size() )
@@ -56,9 +56,9 @@ Matrix44 ModelAsset::GetGeometryMatrix( u32 nodeIndex ) const
 	return nodeIndex < nodes.size() ? model * nodes[nodeIndex].geometryTransform.ToMatrix44() : model;
 }
 
-const ModelSkin* ModelAsset::FindSkin( u32 geometryIndex ) const
+const ModelAsset::Skin* ModelAsset::FindSkin( u32 geometryIndex ) const
 {
-	for( const ModelSkin& skin : skins )
+	for( const ModelAsset::Skin& skin : skins )
 	{
 		if( skin.geometry == geometryIndex )
 			return &skin;
@@ -83,12 +83,12 @@ u32 ModelAsset::FindGeometryNode( u32 geometryIndex ) const
 		if( nodes[nodeIndex].geometry == geometryIndex )
 			return nodeIndex;
 	}
-	return ModelNode::kNoIndex;
+	return ModelAsset::Node::kNoIndex;
 }
 
 u32 ModelAsset::AddNode( const std::string& name, PolygonMesh geometry, u32 parent )
 {
-	ModelNode node;
+	ModelAsset::Node node;
 	node.name     = name;
 	node.parent   = parent;
 	node.geometry = static_cast<u32>( geometries.size() );
@@ -117,30 +117,39 @@ u64 ModelAsset::GetEdgeCount() const
 	return count;
 }
 
-void ModelAsset::BuildModelData( ModelData& outData, ModelAssetLookups* outLookups ) const
+void ModelAsset::BuildModelData( ModelData& outData, ModelAsset::Lookups* outLookups ) const
 {
 	outData                   = ModelData();
 	outData.materialLibraries = materialLibraries;
 	outData.materials         = materials;
 	if( outLookups != nullptr )
 	{
-		*outLookups = ModelAssetLookups();
+		*outLookups = ModelAsset::Lookups();
 	}
 
 	// Note: Only models something can move get a skeleton, they need to know where each vertex came from
-	const bool        bMoves = !skins.empty() || !clips.empty();
-	ModelAssetLookups movingLookups;
+	const bool bMoves = !skins.empty() || !clips.empty();
+	Lookups    movingLookups;
 	if( bMoves )
 	{
-		outData.skeleton.fileToModel = fileToModel;
-		outData.skeleton.clips       = clips;
-		for( const ModelNode& node : nodes )
+		outData.skeletonData.rootMatrix = fileToModel;
+		outData.animationLib.clips      = clips;
+		for( const Node& node : nodes )
 		{
-			ModelSkeleton::Node skeletonNode;
-			skeletonNode.parent     = node.parent;
-			skeletonNode.restMatrix = node.transform.ToMatrix44();
-			skeletonNode.parts      = node.transformParts;
-			outData.skeleton.nodes.push_back( skeletonNode );
+			outData.skeletonData.defaultTransforms.push_back( node.transform );
+			outData.skeletonData.parents.push_back( node.parent );
+
+			// Note: A node that didn't come from FBX gets parts placing it the same, as Auto Key makes them
+			TransformParts parts;
+			if( node.transformParts.has_value() )
+			{
+				parts = *node.transformParts;
+			}
+			else
+			{
+				parts.SetFromTransform( node.transform );
+			}
+			outData.animationLib.boneParts.push_back( parts );
 		}
 
 		if( outLookups == nullptr )
@@ -152,9 +161,9 @@ void ModelAsset::BuildModelData( ModelData& outData, ModelAssetLookups* outLooku
 	static const PolygonMesh kNoGeometry;
 	for( u32 nodeIndex = 0; nodeIndex < nodes.size(); ++nodeIndex )
 	{
-		const ModelNode&   node     = nodes[nodeIndex];
-		const PolygonMesh& geometry = node.geometry < geometries.size() ? geometries[node.geometry] : kNoGeometry;
-		const u64          firstVertex = outData.positions.size();
+		const ModelAsset::Node& node        = nodes[nodeIndex];
+		const PolygonMesh&      geometry    = node.geometry < geometries.size() ? geometries[node.geometry] : kNoGeometry;
+		const u64               firstVertex = outData.positions.size();
 
 		// Note: Most nodes sit where their geometry is, only the others need a moved copy
 		const Matrix44 matrix = GetGeometryMatrix( nodeIndex );
@@ -169,7 +178,6 @@ void ModelAsset::BuildModelData( ModelData& outData, ModelAssetLookups* outLooku
 			moved.AppendModelData( outData, node.name, outLookups );
 		}
 
-		// Note: The triangles this node just added are its own
 		if( outLookups != nullptr )
 		{
 			outLookups->triangleToNode.resize( outLookups->triangleToPolygon.size(), nodeIndex );
@@ -184,29 +192,29 @@ void ModelAsset::BuildModelData( ModelData& outData, ModelAssetLookups* outLooku
 
 void ModelAsset::AddVertexBones( u32 nodeIndex, const PolygonMesh& geometry, u64 firstVertex, const std::vector<u32>& vertexToPosition, ModelData& outData ) const
 {
-	// Note: Vertices are already where the geometry matrix puts them, offsets take them back into their node's space
-	// first. A skin's bones then take them into the bone's space as they were bound, meshBindMatrix, and the bone
-	// moves them from there
-	const ModelNode& node              = nodes[nodeIndex];
-	const Matrix44   toGeometry        = node.geometryTransform.ToMatrix44() * GetGeometryMatrix( nodeIndex ).Inverse();
-	const u32        nodeEntry         = static_cast<u32>( outData.skeleton.palette.size() );
-	outData.skeleton.palette.push_back( { nodeIndex, toGeometry } );
+	// Note: Back into the node's space, then into the bone's space as bound, which the bone moves from
+	// Note: A node scaled to nothing has its vertices squashed flat, where they stay
+	const ModelAsset::Node& node           = nodes[nodeIndex];
+	const Matrix44          geometryMatrix = GetGeometryMatrix( nodeIndex );
+	const Matrix44          toGeometry     = geometryMatrix.IsInvertible() ? node.geometryTransform.ToMatrix44() * geometryMatrix.Inverse() : Matrix44();
+	const u32               nodeEntry      = static_cast<u32>( outData.palette.entries.size() );
+	outData.palette.entries.push_back( { nodeIndex, toGeometry } );
 
-	const ModelSkin* skin      = FindSkin( node.geometry );
-	const u32        firstBone = static_cast<u32>( outData.skeleton.palette.size() );
+	const ModelAsset::Skin* skin      = FindSkin( node.geometry );
+	const u32               firstBone = static_cast<u32>( outData.palette.entries.size() );
 	if( skin != nullptr )
 	{
-		for( const SkinBone& bone : skin->bones )
+		for( const ModelAsset::SkinBone& bone : skin->bones )
 		{
-			outData.skeleton.palette.push_back( { bone.node, bone.meshBindMatrix * toGeometry } );
+			outData.palette.entries.push_back( { bone.node, bone.meshBindMatrix * toGeometry } );
 		}
 	}
 
 	for( u64 vertex = firstVertex; vertex < outData.positions.size(); ++vertex )
 	{
-		// Note: The four strongest bones, heaviest first, weighed again to add up to 1
+		// Note: The four strongest bones, weighed again to add up to 1
 		std::vector<VertexWeight> weights;
-		const u32                 position = vertex < vertexToPosition.size() ? vertexToPosition[vertex] : PolygonCorner::kNoIndex;
+		const u32                 position = vertex < vertexToPosition.size() ? vertexToPosition[vertex] : PolygonVertex::kNoIndex;
 		if( skin != nullptr && position < geometry.weights.size() )
 		{
 			for( const VertexWeight& weight : geometry.weights[position] )

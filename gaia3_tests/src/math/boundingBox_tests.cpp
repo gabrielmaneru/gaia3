@@ -17,7 +17,6 @@ TEST( AABBTests, StartsEmpty )
 
 	EXPECT_TRUE( box.IsEmpty() );
 
-	// Note: Inside out, so any first point becomes both corners
 	EXPECT_TRUE( box.min == Vec3( Scalar( FLT_MAX ) ) );
 	EXPECT_TRUE( box.max == Vec3( Scalar( -FLT_MAX ) ) );
 	EXPECT_TRUE( box.GetCenter() == Vec3::V_Zero );
@@ -47,7 +46,7 @@ TEST( AABBTests, GrowsAroundEveryPoint )
 	EXPECT_TRUE( box.GetCenter() == Vec3( -1.0f, 1.0f, 0.0f ) );
 	EXPECT_TRUE( box.GetSize() == Vec3( 4.0f, 6.0f, 4.0f ) );
 
-	// Note: Half the diagonal, sqrt( 16 + 36 + 16 ) / 2
+	// Note: sqrt( 16 + 36 + 16 ) / 2
 	EXPECT_NEAR( box.GetRadius(), sqrtf( 68.0f ) * 0.5f, 1e-5f );
 }
 
@@ -68,25 +67,4 @@ TEST( AABBTests, AddingBoxesSkipsEmptyOnes )
 	merged.Add( second );
 	EXPECT_TRUE( merged.min == Vec3( 0.0f, -1.0f, 0.0f ) );
 	EXPECT_TRUE( merged.max == Vec3( 2.0f, 1.0f, 1.0f ) );
-}
-
-TEST( AABBTests, CornersGoAroundTheMinZFaceThenTheMaxZFace )
-{
-	AABB box;
-	box.Add( Vec3( -1.0f, -2.0f, -3.0f ) );
-	box.Add( Vec3( 1.0f, 2.0f, 3.0f ) );
-
-	Vec3 corners[8];
-	box.GetCorners( corners );
-
-	EXPECT_TRUE( corners[0] == box.min );
-	EXPECT_TRUE( corners[6] == box.max );
-	for( int i = 0; i < 4; ++i )
-	{
-		// Note: Corner i and corner i + 4 are the same point on either z face
-		EXPECT_FLOAT_EQ( corners[i].z, -3.0f );
-		EXPECT_FLOAT_EQ( corners[i + 4].z, 3.0f );
-		EXPECT_FLOAT_EQ( corners[i].x, corners[i + 4].x );
-		EXPECT_FLOAT_EQ( corners[i].y, corners[i + 4].y );
-	}
 }

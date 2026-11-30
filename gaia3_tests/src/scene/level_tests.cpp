@@ -12,7 +12,6 @@
 
 namespace
 {
-// Note: Every m_Color in a saved level, in file order, each one expected to read as a Color
 void CollectColors( const Json::Value& value, std::vector<Color>& outColors )
 {
 	if( value.isObject() )
@@ -210,8 +209,7 @@ TEST( LevelTests, SaveAndLoadRestoresEntitiesAndComponents )
 
 TEST( LevelTests, TheSandboxSponzaLevelsColoursStillRead )
 {
-	// Note: Guards the saved format of the engine's types, like a light's Color, against changes old levels miss. The
-	// level itself also needs the sandbox's own components, which these tests don't have, so its colours are read alone
+	// Note: The level also needs the sandbox's own components, so its colours are read alone
 	std::ifstream file( GAIA3_ASSETS_PATH "../../samples/sandbox/assets/levels/sponza.lvl" );
 	ASSERT_TRUE( file.is_open() );
 

@@ -8,14 +8,21 @@ class Log
 {
 public:
 	static spdlog::logger& GetLogger();
+
+	// Note: Returns true to stop the program, the default logs the failure and does, tests count the ones they expect
+	using AssertHandler = bool ( * )( const char* condition, const char* file, int line );
+
+	// Note: Null goes back to the default
+	static void SetAssertHandler( AssertHandler handler );
+
+	static bool ReportAssert( const char* condition, const char* file, int line );
 };
 
-// Note: Messages use fmt syntax, for example GAIA_INFO( "Loaded {} in {}ms", name, time )
-// Note: INFO reports normal progress and details of the running environment
+// Messages use fmt syntax, like GAIA_INFO( "Loaded {} in {}ms", name, time ). INFO reports normal progress, WARN
+// something wrong whose result is still usable, ERROR a failed operation the caller gets false for, and
+// ASSERT input the caller should never pass, it stops the program in every build, Debug hits a breakpoint first
 #define GAIA_INFO( ... ) ::Log::GetLogger().info( __VA_ARGS__ )
-// Note: WARN reports something wrong where the returned result is still acceptable to use
 #define GAIA_WARN( ... ) ::Log::GetLogger().warn( __VA_ARGS__ )
-// Note: ERROR reports a failed operation, the caller gets false and execution continues without the result
 #define GAIA_ERROR( ... ) ::Log::GetLogger().error( __VA_ARGS__ )
 
 #if defined( NDEBUG )
@@ -28,14 +35,12 @@ public:
 #define GAIA_DEBUG_BREAK() raise( SIGTRAP )
 #endif
 
-// Note: ASSERT stops the program in every build, Debug hits a breakpoint first to allow inspecting the state
-#define GAIA_ASSERT( condition )                                                                           \
-	do                                                                                                     \
-	{                                                                                                      \
-		if( !( condition ) )                                                                               \
-		{                                                                                                  \
-			::Log::GetLogger().critical( "Assertion failed: {} ({}:{})", #condition, __FILE__, __LINE__ ); \
-			GAIA_DEBUG_BREAK();                                                                            \
-			std::abort();                                                                                  \
-		}                                                                                                  \
+#define GAIA_ASSERT( condition )                                                      \
+	do                                                                                \
+	{                                                                                 \
+		if( !( condition ) && ::Log::ReportAssert( #condition, __FILE__, __LINE__ ) ) \
+		{                                                                             \
+			GAIA_DEBUG_BREAK();                                                       \
+			std::abort();                                                             \
+		}                                                                             \
 	} while( false )

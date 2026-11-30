@@ -37,7 +37,6 @@ TEST( EditorGizmoTests, ModeAndSpaceCanChange )
 
 TEST( EditorGizmoTests, SelectionModeLeavesTheTransformAlone )
 {
-	// Note: Returns before reaching ImGuizmo, so it needs no ImGui frame
 	EditorGizmo     gizmo;
 	const Transform before( Vec3( 1.0f, 2.0f, 3.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) );
 	Transform       transform = before;

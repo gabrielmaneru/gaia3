@@ -13,7 +13,6 @@ struct Vec2
 	    : x( _x ), y( _y )
 	{
 	}
-	// Note: Every component set to the same value
 	explicit Vec2( const Scalar& _s )
 	    : x( _s ), y( _s )
 	{
@@ -40,8 +39,10 @@ struct Vec2
 	float y = 0.0f;
 
 	float LengthSq() const;
-	void  Normalize();
-	Vec2  Normalized() const;
+
+	// Note: Asserts the length isn't 0
+	void Normalize();
+	Vec2 Normalized() const;
 };
 
 struct Vec3
@@ -51,7 +52,6 @@ struct Vec3
 	    : x( _x ), y( _y ), z( _z )
 	{
 	}
-	// Note: Every component set to the same value
 	explicit Vec3( const Scalar& _s )
 	    : x( _s ), y( _s ), z( _s )
 	{
@@ -82,8 +82,10 @@ struct Vec3
 	float z = 0.0f;
 
 	float LengthSq() const;
-	void  Normalize();
-	Vec3  Normalized() const;
+
+	// Note: Asserts the length isn't 0
+	void Normalize();
+	Vec3 Normalized() const;
 };
 
 struct Vec4
@@ -93,7 +95,6 @@ struct Vec4
 	    : x( _x ), y( _y ), z( _z ), w( _w )
 	{
 	}
-	// Note: Every component set to the same value
 	explicit Vec4( const Scalar& _s )
 	    : x( _s ), y( _s ), z( _s ), w( _s )
 	{
@@ -122,6 +123,8 @@ struct Vec4
 	float w = 0.0f;
 
 	float LengthSq() const;
-	void  Normalize();
-	Vec4  Normalized() const;
+
+	// Note: Asserts the length isn't 0
+	void Normalize();
+	Vec4 Normalized() const;
 };

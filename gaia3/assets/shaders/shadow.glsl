@@ -1,5 +1,4 @@
-// Note: Draws depth only into the sun's shadow map. Cut-out materials still drop their see-through pixels, so leaves
-// cast leaf shapes rather than whole cards
+// Draws depth only into the sun's shadow map, cut-out materials still drop their see-through pixels
 
 #type vertex
 #version 460 core
@@ -8,8 +7,6 @@
 layout( location = 0 ) in vec3 aPosition;
 layout( location = 2 ) in vec2 aUV;
 
-// Note: An animated model's vertices each follow up to four matrices of the pose, weighed, when u_Posed is on, as in
-// shaders/default.glsl
 layout( location = 4 ) in uvec4 aBoneIndices;
 layout( location = 5 ) in vec4  aBoneWeights;
 

@@ -8,9 +8,8 @@
 #include <string>
 #include <vector>
 
-// Note: One corner of a polygon. It points at a shared position, and at its own UV and normal, so a cube corner is one
-// position used by the corners of three faces. kNoIndex marks a corner without a UV or a normal
-struct PolygonCorner
+// Note: kNoIndex marks a vertex without a UV or a normal
+struct PolygonVertex
 {
 	static constexpr u32 kNoIndex = ~0u;
 
@@ -19,16 +18,15 @@ struct PolygonCorner
 	u32 normal   = kNoIndex;
 };
 
-// Note: A face with any number of corners, three or more, in counter-clockwise order seen from its front. Its corners
-// are cornerCount entries of PolygonMesh::corners starting at firstCorner
+// Note: Counter-clockwise seen from its front
 struct Polygon
 {
-	u32         firstCorner = 0;
-	u32         cornerCount = 0;
+	u32         firstVertex = 0;
+	u32         vertexCount = 0;
 	std::string materialSlot;
 };
 
-// Note: How much a bone of the geometry's skin moves a position, the bone counted in its ModelSkin's bones
+// Note: bone counts in its ModelAsset::Skin's bones
 struct VertexWeight
 {
 	u32   bone   = 0;
@@ -37,7 +35,7 @@ struct VertexWeight
 	bool operator==( const VertexWeight& rhs ) const = default;
 };
 
-// Note: Two positions joined by a polygon's side, the lower index first
+// Note: The lower index first
 struct PolygonEdge
 {
 	u32 a = 0;
@@ -46,52 +44,38 @@ struct PolygonEdge
 	bool operator==( const PolygonEdge& rhs ) const = default;
 };
 
-// Note: For each triangle and vertex of a ModelData built from a PolygonMesh, where it came from
 struct PolygonMeshLookups
 {
 	std::vector<u32> triangleToPolygon;
 	std::vector<u32> vertexToPosition;
 };
 
-// Note: One geometry as the files and modelling tools keep it, for editing: shared positions, polygons with any number
-// of corners, and UVs and normals per corner, like an OBJ file's v, vt, vn and f lines. Each polygon names its material,
-// the geometry's sub-meshes are its materials in the order they first appear. A model is made of several, placed by the
-// nodes of a ModelAsset. Drawing needs a ModelData built from it, which splits corners into vertices and polygons into
-// triangles
+// One geometry as modelling tools keep it, polygons with any number of vertices and UVs and normals per vertex
 struct PolygonMesh
 {
 	std::vector<Vec3> positions;
 	std::vector<Vec2> uvs;
 	std::vector<Vec3> normals;
 
-	std::vector<PolygonCorner> corners;
+	std::vector<PolygonVertex> vertices;
 	std::vector<Polygon>       polygons;
 
-	// Note: The bones each position follows, one list per position, empty for a geometry nothing skins. Edits that drop
-	// or merge positions keep them in step
+	// Note: One list per position, empty for a geometry nothing skins
 	std::vector<std::vector<VertexWeight>> weights;
 
-	// Note: Every side of every polygon, each once even when polygons share it, in the order they first appear
+	// Note: Each once even when polygons share it
 	std::vector<PolygonEdge> GetEdges() const;
 
-	// Note: What drawing the polygons as triangles takes, two fewer than its corners for each
 	u64 GetTriangleCount() const;
 
-	// Note: The materials in the order they first appear, one per sub-mesh
+	// Note: One per sub-mesh, in the order they first appear
 	std::vector<std::string> GetMaterialSlots() const;
 
-	// Note: Moves, turns and scales every position. Normals follow with the inverse transpose, so they stay at right
-	// angles to the surface even under uneven scale. A mirroring transform also reverses the corners, so faces keep
-	// facing out
+	// Note: A mirroring transform also reverses the vertices, so faces keep facing out
 	void Transform( const Matrix44& transform );
 
-	// Note: Adds this geometry to outData as one more mesh called meshName, with one sub-mesh per material, in the order
-	// they first appear, and corners with the same position, UV and normal sharing a vertex. Polygons are cut into a fan
-	// of triangles from their first corner, which is right for convex polygons. A concave one, like an L shape, could
-	// draw triangles outside itself, it would need ear clipping instead. Corners without a normal get a zero normal and
-	// without a UV get 0, 0. The lookups grow along, indices within this geometry
+	// Todo: Polygons are cut into a fan from their first vertex, a concave one would need ear clipping
 	void AppendModelData( ModelData& outData, const std::string& meshName, PolygonMeshLookups* outLookups = nullptr ) const;
 
-	// Note: outData with this geometry alone, as one unnamed mesh
 	void BuildModelData( ModelData& outData, PolygonMeshLookups* outLookups = nullptr ) const;
 };

@@ -1,3 +1,5 @@
+#include "testAsserts.h"
+
 #include <gtest/gtest.h>
 
 #include <math/mathHelpers.h>
@@ -114,6 +116,16 @@ TEST( TransformTests, ToMatrix44NormalizesInputQuaternion )
 	EXPECT_NEAR( m.m20, -1.0f, 1e-5f );
 	EXPECT_NEAR( m.m02, 1.0f, 1e-5f );
 	EXPECT_NEAR( m.m22, 0.0f, 1e-5f );
+}
+
+TEST( TransformTests, AZeroScaleIsNotInvertibleAndAssertsWhenInverted )
+{
+	const Transform zeroScale( Vec3( 1.0f, 2.0f, 3.0f ), Quat::V_Identity, Vec3( 0.0f, 1.0f, 1.0f ) );
+	EXPECT_FALSE( zeroScale.IsInvertible() );
+	EXPECT_TRUE( Transform().IsInvertible() );
+
+	ExpectAsserts expected( 1 );
+	zeroScale.Inverse();
 }
 
 TEST( TransformTests, InverseComposedWithOriginalProducesIdentityForIdentityRotation )

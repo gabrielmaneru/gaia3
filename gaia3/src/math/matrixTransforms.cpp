@@ -14,32 +14,17 @@ Matrix33 LookAt33( const Vec3& forwardDir, const Vec3& upAxis )
 	// - right is perpendicular to front and up.
 	// - up is recomputed to ensure orthogonality.
 
-	Vec3 front = forwardDir.Normalized();
-	if( front == Vec3::V_Zero )
-	{
-		front = Vec3::V_Front;
-	}
+	const Vec3 front      = forwardDir.LengthSq() > 0.0f ? forwardDir.Normalized() : Vec3::V_Front;
+	const Vec3 upAxisNorm = upAxis.LengthSq() > 0.0f ? upAxis.Normalized() : Vec3::V_Up;
 
-	Vec3 upAxisNorm = upAxis.Normalized();
-	if( upAxisNorm == Vec3::V_Zero )
+	Vec3 right = Cross( front, upAxisNorm );
+	if( right.LengthSq() <= 0.0f )
 	{
-		upAxisNorm = Vec3::V_Up;
+		// Note: front and upAxis are parallel, another axis gives the right
+		const Vec3 helper = IsClose( front, Vec3::V_Up, eps_6 ) || IsClose( front, -Vec3::V_Up, eps_6 ) ? Vec3::V_Right : Vec3::V_Up;
+		right             = Cross( front, helper );
 	}
-
-	Vec3 right = Cross( front, upAxisNorm ).Normalized();
-	if( right == Vec3::V_Zero )
-	{
-		// front and upAxis are parallel; choose a fallback axis to avoid
-		// degeneracy.
-		if( IsClose( front, Vec3::V_Up, eps_6 ) || IsClose( front, -Vec3::V_Up, eps_6 ) )
-		{
-			right = Cross( front, Vec3::V_Right ).Normalized();
-		}
-		else
-		{
-			right = Cross( front, Vec3::V_Up ).Normalized();
-		}
-	}
+	right.Normalize();
 
 	const Vec3 up = Cross( right, front ).Normalized();
 
@@ -54,20 +39,14 @@ Matrix44 Perspective( float fovRadians, float aspectRatio, float nearPlane, floa
 	// - Matrix layout is column-major with column vectors.
 	// - NDC Z range is [-1, 1] (OpenGL convention).
 
-	const float clampedAspect = ( aspectRatio <= eps_6 ) ? 1.0f : aspectRatio;
-	const float clampedNear   = ( nearPlane <= eps_6 ) ? 0.01f : nearPlane;
-	const float clampedFar    = ( farPlane <= clampedNear ) ? ( clampedNear + 0.01f ) : farPlane;
-	if( clampedAspect != aspectRatio || clampedNear != nearPlane || clampedFar != farPlane )
-	{
-		GAIA_WARN( "Perspective: invalid aspect {}, near {} or far {}, using clamped values", aspectRatio, nearPlane, farPlane );
-	}
+	GAIA_ASSERT( aspectRatio > eps_6 && nearPlane > eps_6 && farPlane > nearPlane );
 
 	const float tanHalfFovY = tanf( fovRadians * 0.5f );
 
 	Matrix44 projection;
-	projection.SetRow( 0, Vec4( 1.0f / ( tanHalfFovY * clampedAspect ), 0.0f, 0.0f, 0.0f ) );
+	projection.SetRow( 0, Vec4( 1.0f / ( tanHalfFovY * aspectRatio ), 0.0f, 0.0f, 0.0f ) );
 	projection.SetRow( 1, Vec4( 0.0f, 1.0f / tanHalfFovY, 0.0f, 0.0f ) );
-	projection.SetRow( 2, Vec4( 0.0f, 0.0f, ( clampedFar + clampedNear ) / ( clampedNear - clampedFar ), ( 2.0f * clampedFar * clampedNear ) / ( clampedNear - clampedFar ) ) );
+	projection.SetRow( 2, Vec4( 0.0f, 0.0f, ( farPlane + nearPlane ) / ( nearPlane - farPlane ), ( 2.0f * farPlane * nearPlane ) / ( nearPlane - farPlane ) ) );
 	projection.SetRow( 3, Vec4( 0.0f, 0.0f, -1.0f, 0.0f ) );
 
 	return projection;

@@ -19,29 +19,6 @@
 
 using namespace EditorStyle;
 
-namespace
-{
-// Note: How far from the click, in pixels at a 100% display, a thin object still counts as hit
-constexpr float kPickRadius = 3.0f;
-
-struct DrawModeItem
-{
-	const char* label;
-	DrawMode    mode;
-};
-
-constexpr DrawModeItem kDrawModeItems[] = {
-    { "Lit", DrawMode::Lit },
-    { "Normals", DrawMode::Normals },
-    { "Shadows", DrawMode::Shadows },
-    { "Roughness", DrawMode::Roughness },
-    { "Metallic", DrawMode::Metallic },
-    { "UVs", DrawMode::UVs },
-    { "Emissive", DrawMode::Emissive },
-};
-
-} // namespace
-
 EditorShell::EditorShell( const EditorConfig& config )
     : m_Config( config ), m_Gizmo( config.gizmoMode, config.gizmoSpace )
 {
@@ -60,7 +37,6 @@ bool EditorShell::Init( std::string_view commonPath )
 
 	LoadEditorFont( commonPath );
 
-	// Note: Matches the operating system's display scale
 	m_DisplayScale = App::GetWindow().GetContentScale();
 	if( m_DisplayScale != 1.0f )
 	{
@@ -75,7 +51,7 @@ bool EditorShell::Init( std::string_view commonPath )
 		io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
 	}
 
-	// Note: Needs Input::Init to have run first, ImGui then forwards the GLFW callbacks to it
+	// Note: Needs Input::Init first, ImGui then forwards the GLFW callbacks to it
 	if( !ImGui_ImplGlfw_InitForOpenGL( App::GetWindow().GetWindowHandle(), true ) )
 	{
 		GAIA_ERROR( "Editor: failed to initialize the ImGui GLFW backend" );
@@ -118,7 +94,7 @@ void EditorShell::Draw()
 	}
 	else
 	{
-		// Note: The game fills the window without a Viewport panel, so the gizmo covers the whole window
+		// Note: Without a Viewport panel the gizmo covers the whole window
 		const rect canvas = App::GetWindow().GetCanvas();
 		m_ViewportSize    = canvas;
 		DrawGizmo( Vec2( 0.0f, 0.0f ), Vec2( static_cast<float>( canvas.x ), static_cast<float>( canvas.y ) ) );
@@ -141,13 +117,13 @@ void EditorShell::Shutdown()
 
 bool EditorShell::WantsMouse() const
 {
-	// Note: The Viewport window is the game, so the mouse belongs to the game while hovering it, unless a gizmo is dragged
+	// Note: The mouse belongs to the game while it hovers the Viewport, unless a gizmo is dragged
 	return m_Gizmo.IsInUse() || ( ImGui::GetIO().WantCaptureMouse && !m_bViewportHovered && !m_bGameHoldsMouse );
 }
 
 bool EditorShell::WantsKeyboard() const
 {
-	// Note: While a press that started in the Viewport is held the game has the keys too, like WASD with the right button
+	// Note: A press held from the Viewport gives the game the keys too, like WASD with the right button
 	return ImGui::GetIO().WantCaptureKeyboard && !m_bGameHoldsMouse;
 }
 
@@ -169,7 +145,7 @@ void EditorShell::RenderDebugDraw()
 	m_DebugDraw.Render( camera->GetProjectionMatrix( size ) * camera->GetViewMatrix() );
 	Framebuffer::Unbind();
 
-	// Note: Without the Viewport window the scene was already copied to the window, it is copied again with the shapes
+	// Note: Without the Viewport the scene was already copied to the window, so it is copied again with the shapes
 	if( !m_Config.docked )
 	{
 		renderer.PresentToWindow( App::GetWindow().GetCanvas() );
@@ -235,6 +211,22 @@ void EditorShell::DrawRenderSettings()
 {
 	ImGui::SeparatorText( "Draw Mode" );
 
+	struct DrawModeItem
+	{
+		const char* label;
+		DrawMode    mode;
+	};
+
+	constexpr DrawModeItem kDrawModeItems[] = {
+	    { "Lit", DrawMode::Lit },
+	    { "Normals", DrawMode::Normals },
+	    { "Shadows", DrawMode::Shadows },
+	    { "Roughness", DrawMode::Roughness },
+	    { "Metallic", DrawMode::Metallic },
+	    { "UVs", DrawMode::UVs },
+	    { "Emissive", DrawMode::Emissive },
+	};
+
 	Renderer& renderer = App::GetRenderer();
 	for( const DrawModeItem& item : kDrawModeItems )
 	{
@@ -259,9 +251,9 @@ void EditorShell::DrawShadowSettings()
 	Renderer&      renderer = App::GetRenderer();
 	ShadowSettings settings = renderer.GetShadowSettings();
 	Inspector::PropertyLabel( "Sun shadows" );
-	bool           bChanged = ImGui::Checkbox( "##SunShadows", &settings.bEnabled );
+	bool bChanged = ImGui::Checkbox( "##SunShadows", &settings.bEnabled );
 
-	// Note: Square maps, each step doubles the detail and quadruples the memory
+	// Note: Each step doubles the detail and quadruples the memory
 	Inspector::PropertyLabel( "Map size" );
 	if( ImGui::BeginCombo( "##Map size", std::to_string( settings.mapSize ).c_str() ) )
 	{
@@ -363,29 +355,29 @@ void EditorShell::DrawViewport()
 		m_ViewportSize     = rect{ Max( static_cast<int>( size.x ), 1 ), Max( static_cast<int>( size.y ), 1 ) };
 		m_bViewportHovered = ImGui::IsWindowHovered();
 
-		// Note: The UVs are flipped because OpenGL textures start at the bottom left
+		// Note: OpenGL textures start at the bottom left
 		const u32 texture = App::GetRenderer().GetRenderTarget().GetColorTexture();
 		ImGui::Image( static_cast<ImTextureID>( texture ), size, ImVec2( 0.0f, 1.0f ), ImVec2( 1.0f, 0.0f ) );
 
 		m_Gizmo.UseCurrentWindow();
 		DrawGizmo( Vec2( position.x, position.y ), Vec2( size.x, size.y ) );
 
-		// Note: Widgets floating over the image, drawn last so they sit on top. A click on them stays with them
 		const bool bOverlayHovered = DrawViewportOverlay( Vec2( position.x, position.y ), Vec2( size.x, size.y ) );
 
-		// Note: A left click picks what is under it, unless it grabs a gizmo handle. The image can still be last frame's
-		// size while the panel is resized, so the click is scaled to it
+		// Note: The image can still be last frame's size while the panel resizes, so the click is scaled to it
 		if( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && m_bViewportHovered && !bOverlayHovered && !m_Gizmo.IsOver() && !m_Gizmo.IsInUse() && size.x > 0.0f && size.y > 0.0f )
 		{
 			Renderer&    renderer = App::GetRenderer();
 			const rect   target   = renderer.GetRenderTarget().GetSize();
 			const ImVec2 mouse    = ImGui::GetMousePos();
 			const Vec2   pixel( ( mouse.x - position.x ) * static_cast<float>( target.x ) / size.x, ( mouse.y - position.y ) * static_cast<float>( target.y ) / size.y );
+
+			// Note: In pixels at a 100% display
+			constexpr float kPickRadius = 3.0f;
 			OnViewportPicked( renderer.Pick( pixel, static_cast<int>( kPickRadius * m_DisplayScale ) ), pixel );
 		}
 
-		// Note: A press that starts in the Viewport stays with the game until released, NoMouse keeps ImGui from
-		// reacting to the mouse on its way, otherwise releasing over a panel would open its context menu
+		// Note: NoMouse keeps ImGui from reacting, otherwise releasing over a panel would open its context menu
 		const bool bPressed = ImGui::IsMouseClicked( ImGuiMouseButton_Left ) || ImGui::IsMouseClicked( ImGuiMouseButton_Right ) || ImGui::IsMouseClicked( ImGuiMouseButton_Middle );
 		if( bPressed && m_bViewportHovered && !bOverlayHovered && !m_Gizmo.IsInUse() )
 		{

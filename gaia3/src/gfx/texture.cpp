@@ -1,7 +1,6 @@
 #include "texture.h"
 
-// Note: stb_image is header only, this is the one file that compiles it, limited to the formats Texture registers.
-// It comes before core/app.h, whose input macro would rename stb's own variables called input
+// Note: Before core/app.h, whose input macro would rename stb's own variables called input
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_BMP
 #define STBI_ONLY_PNG
@@ -106,7 +105,6 @@ void TextureData::FlipGreen()
 
 bool Texture::ReadImportSettings( std::string_view metaPath, TextureImportSettings& inOutSettings )
 {
-	// Note: Import settings are optional
 	std::ifstream file{ std::string( metaPath ) };
 	if( !file.is_open() )
 		return true;

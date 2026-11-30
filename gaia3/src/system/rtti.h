@@ -26,7 +26,7 @@ struct PropertyInfo
 	SerializeFunc   Serialize;
 	DeserializeFunc Deserialize;
 
-	// Note: The resource type a ResourceRef property points to, zero for every other property
+	// Note: Zero for every other property
 	u64 ResourceTypeId;
 };
 

@@ -1,9 +1,11 @@
 #include "testHelpers.h"
 
+#include <components/animationComponent.h>
 #include <components/cameraComponent.h>
 #include <components/lightComponent.h>
 #include <components/modelComponent.h>
 #include <core/app.h>
+#include <core/time.h>
 #include <gfx/material.h>
 #include <gfx/model.h>
 #include <math/mathHelpers.h>
@@ -111,7 +113,6 @@ TEST( FreeCameraComponentTests, AnglesRoundTripThroughTheRotationWithoutMoving )
 		EXPECT_NEAR( restoredCamera->GetYaw(), pair[0], 1e-2f );
 		EXPECT_NEAR( restoredCamera->GetPitch(), pair[1], 1e-2f );
 
-		// Note: Applying the restored angles must not make the camera jump
 		const Quat before = restored->GetRotation();
 		restoredCamera->SetRotationAngles( restoredCamera->GetYaw(), restoredCamera->GetPitch() );
 		EXPECT_NEAR( fabsf( Dot( before, restored->GetRotation() ) ), 1.0f, 1e-5f );
@@ -129,6 +130,28 @@ TEST( FreeCameraComponentTests, YawAndPitchAreNotSaved )
 
 	EXPECT_FALSE( json[0]["m_Data"].isMember( "m_Yaw" ) );
 	EXPECT_FALSE( json[0]["m_Data"].isMember( "m_Pitch" ) );
+}
+
+TEST( FreeCameraComponentTests, PlanesAreSavedAndUsedByTheProjection )
+{
+	Level   level;
+	Entity* entity = level.CreateEntity( "Camera" );
+
+	shared<FreeCameraComponent> camera = entity->AddComponent<FreeCameraComponent>();
+	camera->SetNearPlane( 0.5f );
+	camera->SetFarPlane( 50.0f );
+
+	Json::Value json;
+	ASSERT_TRUE( entity->SerializeComponents( json ) );
+	EXPECT_FLOAT_EQ( json[0]["m_Data"]["m_NearPlane"].asFloat(), 0.5f );
+	EXPECT_FLOAT_EQ( json[0]["m_Data"]["m_FarPlane"].asFloat(), 50.0f );
+
+	// Note: A point on the near plane lands at depth -1 and one on the far plane at 1
+	const Matrix44 projection = camera->GetProjectionMatrix( rect{ 100, 100 } );
+	const Vec4     nearClip   = projection * Vec4( 0.0f, 0.0f, -0.5f, 1.0f );
+	const Vec4     farClip    = projection * Vec4( 0.0f, 0.0f, -50.0f, 1.0f );
+	EXPECT_NEAR( nearClip.z / nearClip.w, -1.0f, 1e-4f );
+	EXPECT_NEAR( farClip.z / farClip.w, 1.0f, 1e-4f );
 }
 
 TEST( FreeCameraComponentTests, SavedLevelRestoresWhereTheCameraWasLooking )
@@ -241,7 +264,36 @@ TEST( FreeCameraComponentTests, ProjectionKeepsHorizontalFovAcrossAspectRatios )
 	EXPECT_NEAR( square.m11, 1.0f, 1e-5f );
 }
 
-// Note: The bases can't be created on their own, only the component types built on them, checked while compiling
+TEST( FreeCameraComponentTests, PlanesTypedOutOfOrderStillGiveAProjection )
+{
+	Level   level;
+	Entity* entity = level.CreateEntity( "Camera" );
+
+	shared<FreeCameraComponent> camera = entity->AddComponent<FreeCameraComponent>();
+	camera->SetNearPlane( 0.0f );
+	camera->SetFarPlane( -5.0f );
+
+	// Note: Near is kept at the smallest plane, far at twice it, a point between them is in view
+	const Matrix44 projection = camera->GetProjectionMatrix( rect{ 100, 100 } );
+	const float    middle     = CameraComponent::kMinNearPlane * 1.5f;
+	const Vec4     clip       = projection * Vec4( 0.0f, 0.0f, -middle, 1.0f );
+	EXPECT_GT( clip.z / clip.w, -1.0f );
+	EXPECT_LT( clip.z / clip.w, 1.0f );
+}
+
+TEST( FreeCameraComponentTests, TheViewIgnoresTheEntitysScale )
+{
+	Level   level;
+	Entity* entity = level.CreateEntity( "Camera" );
+	entity->SetPosition( Vec3( 1.0f, 2.0f, 3.0f ) );
+	entity->SetScale( Vec3( 0.0f, 2.0f, 2.0f ) );
+
+	shared<FreeCameraComponent> camera = entity->AddComponent<FreeCameraComponent>();
+	const Vec4                  origin = camera->GetViewMatrix() * Vec4( 1.0f, 2.0f, 3.0f, 1.0f );
+	EXPECT_TRUE( IsClose( Vec3( origin ), Vec3::V_Zero, 1e-5f ) );
+}
+
+// Note: Checked while compiling
 static_assert( std::is_abstract_v<Component> );
 static_assert( std::is_abstract_v<CameraComponent> );
 static_assert( std::is_abstract_v<LightComponent> );
@@ -254,6 +306,7 @@ static_assert( std::is_default_constructible_v<OrbitCameraComponent> );
 static_assert( std::is_default_constructible_v<DirectionalLightComponent> );
 static_assert( std::is_default_constructible_v<PointLightComponent> );
 static_assert( std::is_default_constructible_v<ModelComponent> );
+static_assert( std::is_default_constructible_v<AnimationComponent> );
 
 TEST( CameraComponentTests, BothCameraTypesAreCamerasAndRegisteredComponents )
 {
@@ -261,7 +314,6 @@ TEST( CameraComponentTests, BothCameraTypesAreCamerasAndRegisteredComponents )
 	EXPECT_NE( std::find( names.begin(), names.end(), "FreeCameraComponent" ), names.end() );
 	EXPECT_NE( std::find( names.begin(), names.end(), "OrbitCameraComponent" ), names.end() );
 
-	// Note: The shared base isn't a component of its own
 	EXPECT_EQ( std::find( names.begin(), names.end(), "CameraComponent" ), names.end() );
 
 	Level   level;
@@ -284,11 +336,10 @@ TEST( OrbitCameraComponentTests, LooksAtItsTargetFromItsDistance )
 	shared<OrbitCameraComponent> orbit = entity->AddComponent<OrbitCameraComponent>();
 	orbit->SetOrbit( Vec3( 1.0f, 2.0f, 3.0f ), 10.0f, 0.0f, 0.0f );
 
-	// Note: Zero yaw and pitch looks along -Z, so the camera sits 10 along +Z from the target
+	// Note: Zero yaw and pitch looks along -Z, so the camera sits 10 along +Z
 	EXPECT_TRUE( IsClose( entity->GetPosition(), Vec3( 1.0f, 2.0f, 13.0f ), 1e-4f ) );
 	EXPECT_TRUE( IsClose( entity->GetRotation().Rotate( Vec3::V_Front ), Vec3( 0.0f, 0.0f, -1.0f ), 1e-4f ) );
 
-	// Note: A quarter turn of yaw looks along -X instead
 	orbit->SetOrbit( Vec3::V_Zero, 4.0f, 90.0f, 0.0f );
 	EXPECT_TRUE( IsClose( entity->GetPosition(), Vec3( 4.0f, 0.0f, 0.0f ), 1e-4f ) );
 }
@@ -319,18 +370,16 @@ TEST( OrbitCameraComponentTests, FramingSeesTheWholeBox )
 
 	EXPECT_TRUE( IsClose( orbit->GetTarget(), Vec3( 1.0f, 1.0f, 0.0f ), 1e-5f ) );
 
-	// Note: The camera stays outside the box's sphere, and every corner lands inside the view
 	EXPECT_GT( orbit->GetDistance(), box.GetRadius() );
 	const Matrix44 viewProjection = orbit->GetProjectionMatrix( rect{ 1600, 1000 } ) * orbit->GetViewMatrix();
-	for( const Vec3& corner : { box.min, box.max, Vec3( box.min.x, box.max.y, box.min.z ), Vec3( box.max.x, box.min.y, box.max.z ) } )
+	for( const Vec3& vertex : { box.min, box.max, Vec3( box.min.x, box.max.y, box.min.z ), Vec3( box.max.x, box.min.y, box.max.z ) } )
 	{
-		const Vec4 clip = viewProjection * Vec4( corner, 1.0f );
+		const Vec4 clip = viewProjection * Vec4( vertex, 1.0f );
 		ASSERT_GT( clip.w, 0.0f );
 		EXPECT_LE( fabsf( clip.x / clip.w ), 1.0f );
 		EXPECT_LE( fabsf( clip.y / clip.w ), 1.0f );
 	}
 
-	// Note: An empty box leaves the camera where it is
 	const float distance = orbit->GetDistance();
 	orbit->Frame( AABB() );
 	EXPECT_FLOAT_EQ( orbit->GetDistance(), distance );
@@ -344,10 +393,13 @@ TEST( OrbitCameraComponentTests, ItsPlanesFollowItsDistance )
 	shared<OrbitCameraComponent> orbit = entity->AddComponent<OrbitCameraComponent>();
 	orbit->SetOrbit( Vec3::V_Zero, 1000.0f, 0.0f, 0.0f );
 
-	// Note: A point 2000 away, past the saved far plane of 100, still projects in front of the far plane
 	const Matrix44 viewProjection = orbit->GetProjectionMatrix( rect{ 100, 100 } ) * orbit->GetViewMatrix();
 	const Vec4     clip           = viewProjection * Vec4( 0.0f, 0.0f, -1000.0f, 1.0f );
 	EXPECT_LT( clip.z / clip.w, 1.0f );
+
+	const CameraComponent& camera = *orbit;
+	EXPECT_FLOAT_EQ( camera.GetNearPlane(), 1.0f );
+	EXPECT_FLOAT_EQ( camera.GetFarPlane(), 100000.0f );
 }
 
 TEST( OrbitCameraComponentTests, LookingFromAPlaceKeepsTheView )
@@ -360,7 +412,6 @@ TEST( OrbitCameraComponentTests, LookingFromAPlaceKeepsTheView )
 	const Vec3                   direction = Vec3( 0.3f, -0.5f, -0.8f ).Normalized();
 	orbit->LookFrom( position, direction, 4.0f );
 
-	// Note: The camera stays where it was and looks the same way, turning around the point 4 ahead
 	EXPECT_TRUE( IsClose( entity->GetPosition(), position, 1e-4f ) );
 	EXPECT_TRUE( IsClose( entity->GetRotation().Rotate( Vec3::V_Front ), direction, 1e-4f ) );
 	EXPECT_TRUE( IsClose( orbit->GetTarget(), position + direction * Scalar( 4.0f ), 1e-4f ) );
@@ -369,7 +420,6 @@ TEST( OrbitCameraComponentTests, LookingFromAPlaceKeepsTheView )
 
 TEST( OrbitCameraComponentTests, AFreeCameraTakesOverTheSameView )
 {
-	// Note: The Model Editor swaps one camera type for the other on the same entity, the view must not jump
 	Level   level;
 	Entity* entity = level.CreateEntity( "Camera" );
 
@@ -430,35 +480,124 @@ TEST( ModelComponentTests, DrawWithoutAResourceDoesNothing )
 	renderable.Draw( DrawContext() );
 }
 
-TEST( ModelComponentTests, TheAnimationIsSaved )
+TEST( ModelComponentTests, AModelWithoutAResourceHasNoSkeletonOrPose )
 {
-	Level                  level;
-	Entity*                entity = level.CreateEntity( "Model" );
-	shared<ModelComponent> model  = entity->AddComponent<ModelComponent>();
-	model->SetAnimation( "fly" );
-	model->SetLoopAnimation( false );
-	model->SetAnimationSpeed( 2.0f );
+	Level   level;
+	Entity* entity = level.CreateEntity( "Model" );
+
+	shared<ModelComponent> model = entity->AddComponent<ModelComponent>();
+	model->SetModel( "missing.obj" );
+	entity->Update();
+
+	Renderable& renderable = *model;
+	renderable.PrepareDraw();
+	EXPECT_EQ( model->GetModel(), nullptr );
+	EXPECT_TRUE( model->GetSkeleton().IsEmpty() );
+	EXPECT_TRUE( model->GetPose().IsEmpty() );
+}
+
+TEST( ModelComponentTests, NoAnimationIsSavedWithTheModel )
+{
+	Level   level;
+	Entity* entity = level.CreateEntity( "Model" );
+	entity->AddComponent<ModelComponent>()->SetModel( "cube" );
 
 	Json::Value json;
 	ASSERT_TRUE( entity->SerializeComponents( json ) );
+	EXPECT_FALSE( json[0]["m_Data"].isMember( "m_Animation" ) );
+	EXPECT_FALSE( json[0]["m_Data"].isMember( "m_bLoopAnimation" ) );
+	EXPECT_FALSE( json[0]["m_Data"].isMember( "m_AnimationSpeed" ) );
+}
+
+TEST( AnimationComponentTests, TheAnimationIsSaved )
+{
+	Level                      level;
+	Entity*                    entity    = level.CreateEntity( "Model" );
+	shared<AnimationComponent> animation = entity->AddComponent<AnimationComponent>();
+	animation->SetAnimation( "fly" );
+	animation->SetLoopAnimation( false );
+	animation->SetAnimationSpeed( 2.0f );
+
+	Json::Value json;
+	ASSERT_TRUE( entity->SerializeComponents( json ) );
+	EXPECT_EQ( json[0]["m_TypeName"].asString(), "AnimationComponent" );
 	EXPECT_EQ( json[0]["m_Data"]["m_Animation"].asString(), "fly" );
 	EXPECT_FALSE( json[0]["m_Data"]["m_bLoopAnimation"].asBool() );
 	EXPECT_FLOAT_EQ( json[0]["m_Data"]["m_AnimationSpeed"].asFloat(), 2.0f );
 }
 
-TEST( ModelComponentTests, AnAnimationWithoutAModelStaysAtItsStart )
+TEST( AnimationComponentTests, WithoutAModelComponentItDoesNothing )
 {
-	Level                  level;
-	Entity*                entity = level.CreateEntity( "Model" );
-	shared<ModelComponent> model  = entity->AddComponent<ModelComponent>();
-	model->SetModel( "missing" );
-	model->SetAnimation( "fly" );
+	Level   level;
+	Entity* entity = level.CreateEntity( "Animated" );
 
+	Time::Start();
+	Time::Advance( 0.05f );
+
+	shared<AnimationComponent> animation = entity->AddComponent<AnimationComponent>();
+	animation->SetAnimation( "fly" );
 	entity->Update();
-	EXPECT_EQ( model->GetAnimationTime(), 0.0 );
+	EXPECT_EQ( animation->GetAnimationTime(), 0.0 );
 
-	const Renderable& renderable = *model;
-	renderable.Draw( DrawContext() );
+	// Note: Nor with a ModelComponent whose model doesn't load
+	entity->AddComponent<ModelComponent>()->SetModel( "missing" );
+	entity->Update();
+	EXPECT_EQ( animation->GetAnimationTime(), 0.0 );
+	EXPECT_TRUE( entity->GetComponent<ModelComponent>()->GetSkeleton().IsEmpty() );
+
+	EXPECT_TRUE( entity->RemoveComponent<AnimationComponent>() );
+	Time::Start();
+}
+
+TEST( AnimationComponentTests, ChangingTheClipStartsItAgain )
+{
+	Level                      level;
+	shared<AnimationComponent> animation = level.CreateEntity( "Animated" )->AddComponent<AnimationComponent>();
+	animation->SetAnimation( "fly" );
+
+	Component& component = *animation;
+	component.OnPropertyChanged( "m_Animation" );
+	EXPECT_EQ( animation->GetAnimationTime(), 0.0 );
+}
+
+TEST( AnimationComponentTests, ALevelLoadsItBeforeOrAfterTheModel )
+{
+	ScopedTempDir directory;
+
+	Level level( directory.Write( "animated.lvl", R"({
+		"m_Entities": [ {
+			"m_Name": "Animated",
+			"m_SerializedComponents": [
+				{ "m_TypeName": "AnimationComponent", "m_Data": { "m_Animation": "fly", "m_bLoopAnimation": false, "m_AnimationSpeed": 0.5 } },
+				{ "m_TypeName": "ModelComponent", "m_Data": { "m_Model": "missing" } }
+			]
+		} ]
+	})" ) );
+
+	LogCapture log;
+	ASSERT_TRUE( level.Load() );
+
+	Entity* entity = level.FindEntity( 1 );
+	ASSERT_NE( entity, nullptr );
+	EXPECT_NE( entity->GetComponent<AnimationComponent>(), nullptr );
+	EXPECT_NE( entity->GetComponent<ModelComponent>(), nullptr );
+	entity->Update();
+}
+
+TEST( AnimationComponentTests, OldLevelsWithTheAnimationOnTheModelStillLoad )
+{
+	ScopedTempDir directory;
+
+	Level level( directory.Write( "old.lvl", R"({
+		"m_Entities": [ {
+			"m_Name": "Old",
+			"m_SerializedComponents": [ { "m_TypeName": "ModelComponent", "m_Data": { "m_Model": "missing", "m_Animation": "fly", "m_AnimationSpeed": 2.0 } } ]
+		} ]
+	})" ) );
+
+	LogCapture log;
+	ASSERT_TRUE( level.Load() );
+	EXPECT_EQ( level.FindEntity( 1 )->GetComponent<AnimationComponent>(), nullptr );
 }
 
 TEST( ModelComponentTests, ModelIsSavedAsAResourceName )
@@ -525,9 +664,9 @@ TEST( ModelComponentTests, AnEmptyModelKeepsItsOverride )
 
 TEST( ModelComponentTests, MaterialOverrideIsSavedAsAResourceName )
 {
-	Level   level;
-	Entity* entity = level.CreateEntity( "Model" );
-	shared<ModelComponent> model = entity->AddComponent<ModelComponent>();
+	Level                  level;
+	Entity*                entity = level.CreateEntity( "Model" );
+	shared<ModelComponent> model  = entity->AddComponent<ModelComponent>();
 	model->SetModel( "cube" );
 	model->SetMaterialOverride( "error" );
 
@@ -588,7 +727,7 @@ TEST( ModelComponentTests, AnOverrideIsAcceptedWhenTheModelDoesNotUseIt )
 	Level   level;
 	Entity* entity = level.CreateEntity( "Model" );
 
-	// Note: Without a session the model doesn't load, so it uses no library and nothing is refused
+	// Note: Without a session the model doesn't load, so it uses no library
 	EXPECT_TRUE( entity->AddComponent<ModelComponent>()->SetMaterialOverride( "error" ) );
 }
 

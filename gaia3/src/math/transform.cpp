@@ -30,13 +30,14 @@ Transform& Transform::operator*=( const Transform& rhs )
 	return *this;
 }
 
+bool Transform::IsInvertible() const
+{
+	return fabsf( scale.x ) > eps_6 && fabsf( scale.y ) > eps_6 && fabsf( scale.z ) > eps_6;
+}
+
 Transform Transform::Inverse() const
 {
-	if( fabsf( scale.x ) <= eps_6 || fabsf( scale.y ) <= eps_6 || fabsf( scale.z ) <= eps_6 )
-	{
-		GAIA_WARN( "Transform: inverting a zero scale, using identity" );
-		return Transform();
-	}
+	GAIA_ASSERT( IsInvertible() );
 
 	const Quat inverseRotation = rotation.Normalized().Inverse();
 	const Vec3 inverseScale( 1.0f / scale.x, 1.0f / scale.y, 1.0f / scale.z );

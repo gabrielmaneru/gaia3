@@ -6,6 +6,7 @@
 #include <core/app.h>
 #include <editor/levelEditor.h>
 #include <gfx/renderer.h>
+#include <platform/input.h>
 
 namespace
 {
@@ -44,7 +45,6 @@ TEST( EditorDefaultsTests, AppRunsUntilClosedByDefault )
 
 namespace
 {
-// Note: An editor of its own, like a sample's tool, built on the shared shell
 class ToolEditor : public EditorShell
 {
 public:
@@ -109,7 +109,7 @@ TEST( EditorDefaultsTests, DockedEditorDisplaysTheGameInItsViewport )
 TEST( EditorDefaultsTests, GizmoStartsInSelectionMode )
 {
 	const EditorConfig config;
-	const LevelEditor       editor( config );
+	const LevelEditor  editor( config );
 
 	EXPECT_EQ( config.gizmoMode, GizmoMode::Selection );
 	EXPECT_EQ( editor.GetGizmo().GetMode(), GizmoMode::Selection );
@@ -137,7 +137,7 @@ TEST( EditorDefaultsTests, GizmoModeCanChange )
 TEST( EditorDefaultsTests, GizmoStartsInWorldSpace )
 {
 	const EditorConfig config;
-	const LevelEditor       editor( config );
+	const LevelEditor  editor( config );
 
 	EXPECT_EQ( config.gizmoSpace, GizmoSpace::World );
 	EXPECT_EQ( editor.GetGizmo().GetSpace(), GizmoSpace::World );
@@ -197,7 +197,6 @@ TEST( EditorDefaultsTests, NoLevelMeansNoSelection )
 
 namespace
 {
-// Note: The level editor with its pick hook reachable, as if the Viewport had been clicked
 class ClickableLevelEditor : public LevelEditor
 {
 public:
@@ -207,8 +206,8 @@ public:
 
 TEST_F( EditorTests, ClickingAModelSelectsItsEntity )
 {
-	Entity*                 sponza = GetSessionLevel()->CreateEntity( "Sponza" );
-	shared<ModelComponent>  model  = sponza->AddComponent<ModelComponent>();
+	Entity*                sponza = GetSessionLevel()->CreateEntity( "Sponza" );
+	shared<ModelComponent> model  = sponza->AddComponent<ModelComponent>();
 	GetSessionLevel()->CreateEntity( "Other" );
 
 	ClickableLevelEditor editor;
@@ -281,7 +280,7 @@ TEST_F( EditorTests, GetEntitiesListsEntitiesInCreationOrder )
 	Entity* first  = GetSessionLevel()->CreateEntity( "First" );
 	Entity* second = GetSessionLevel()->CreateEntity( "Second" );
 
-	LevelEditor                             editor;
+	LevelEditor                        editor;
 	const std::vector<unique<Entity>>& entities = editor.GetLevel()->GetEntities();
 
 	ASSERT_EQ( entities.size(), 2u );
@@ -291,15 +290,16 @@ TEST_F( EditorTests, GetEntitiesListsEntitiesInCreationOrder )
 
 TEST( InputCaptureTests, CapturedKeysAndButtonsReportAsUp )
 {
-	Input inputState;
+	Input::SetCaptured( true, true );
 
-	inputState.SetCaptured( true, true );
+	EXPECT_TRUE( Input::IsKeyUp( eInputKeys::W ) );
+	EXPECT_FALSE( Input::IsKeyDown( eInputKeys::W ) );
+	EXPECT_TRUE( Input::IsMouseButtonUp( eInputMouseButtons::RIGHT ) );
+	EXPECT_FALSE( Input::IsMouseButtonDown( eInputMouseButtons::RIGHT ) );
+	EXPECT_FALSE( Input::IsMouseMoving() );
 
-	EXPECT_TRUE( inputState.IsKeyUp( eInputKeys::W ) );
-	EXPECT_FALSE( inputState.IsKeyDown( eInputKeys::W ) );
-	EXPECT_TRUE( inputState.IsMouseButtonUp( eInputMouseButtons::RIGHT ) );
-	EXPECT_FALSE( inputState.IsMouseButtonDown( eInputMouseButtons::RIGHT ) );
-	EXPECT_FALSE( inputState.IsMouseMoving() );
+	// Note: Input is shared by every test
+	Input::SetCaptured( false, false );
 }
 
 TEST( EditorLevelTests, OpenLevelClearsTheSelection )

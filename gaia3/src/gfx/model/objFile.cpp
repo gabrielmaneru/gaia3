@@ -37,8 +37,8 @@ bool ParseVec3( std::istringstream& stream, Vec3& outValue )
 	return true;
 }
 
-// Note: A face corner like "3", "3/1", "3//2" or "3/1/2", its 1-based indices turned 0-based
-bool ParseCorner( std::string_view token, u64 positionCount, u64 uvCount, u64 normalCount, PolygonCorner& outCorner )
+// Note: Its 1-based indices turned 0-based
+bool ParseVertex( std::string_view token, u64 positionCount, u64 uvCount, u64 normalCount, PolygonVertex& outVertex )
 {
 	auto resolveIndex = []( std::string_view text, u64 count, u32& outIndex ) -> bool {
 		const char* begin = text.data();
@@ -55,7 +55,7 @@ bool ParseCorner( std::string_view token, u64 positionCount, u64 uvCount, u64 no
 	};
 
 	const u64 firstSlash = token.find( '/' );
-	if( !resolveIndex( token.substr( 0, firstSlash ), positionCount, outCorner.position ) )
+	if( !resolveIndex( token.substr( 0, firstSlash ), positionCount, outVertex.position ) )
 		return false;
 	if( firstSlash == std::string_view::npos )
 		return true;
@@ -63,15 +63,15 @@ bool ParseCorner( std::string_view token, u64 positionCount, u64 uvCount, u64 no
 
 	const u64              secondSlash = afterPosition.find( '/' );
 	const std::string_view uvText      = afterPosition.substr( 0, secondSlash );
-	if( !uvText.empty() && !resolveIndex( uvText, uvCount, outCorner.uv ) )
+	if( !uvText.empty() && !resolveIndex( uvText, uvCount, outVertex.uv ) )
 		return false;
 	if( secondSlash == std::string_view::npos )
 		return true;
 
-	return resolveIndex( afterPosition.substr( secondSlash + 1 ), normalCount, outCorner.normal );
+	return resolveIndex( afterPosition.substr( secondSlash + 1 ), normalCount, outVertex.normal );
 }
 
-// Note: Names can hold spaces, like "g wall left", so they are the whole rest of the line
+// Note: Names can hold spaces, like "g wall left"
 std::string ReadRestOfLine( std::istringstream& stream )
 {
 	std::string rest;
@@ -85,13 +85,12 @@ std::string ReadRestOfLine( std::istringstream& stream )
 	return rest;
 }
 
-// Note: The object a face is in and its corners as the file numbers them, before objects get geometries of their own
 struct ObjFace
 {
 	u32         object = 0;
 	std::string materialSlot;
-	u32         firstCorner = 0;
-	u32         cornerCount = 0;
+	u32         firstVertex = 0;
+	u32         vertexCount = 0;
 };
 
 u32 FindOrAddObject( std::vector<std::string>& objectNames, const std::string& name )
@@ -106,11 +105,10 @@ u32 FindOrAddObject( std::vector<std::string>& objectNames, const std::string& n
 	return static_cast<u32>( objectNames.size() - 1 );
 }
 
-// Note: The file's numbering of one stream turned into one geometry's: the entries the object uses, in file order
 template <typename T>
 std::vector<u32> TakeUsed( const std::vector<T>& fileValues, const std::vector<bool>& bUsed, std::vector<T>& outValues )
 {
-	std::vector<u32> localIndex( fileValues.size(), PolygonCorner::kNoIndex );
+	std::vector<u32> localIndex( fileValues.size(), PolygonVertex::kNoIndex );
 	for( u64 i = 0; i < fileValues.size(); ++i )
 	{
 		if( bUsed[i] )
@@ -122,8 +120,7 @@ std::vector<u32> TakeUsed( const std::vector<T>& fileValues, const std::vector<b
 	return localIndex;
 }
 
-// Note: One object's faces as a geometry of its own, with the positions, UVs and normals it uses
-PolygonMesh BuildObjectGeometry( u32 object, const std::vector<ObjFace>& faces, const std::vector<PolygonCorner>& fileCorners, const PolygonMesh& fileStreams )
+PolygonMesh BuildObjectGeometry( u32 object, const std::vector<ObjFace>& faces, const std::vector<PolygonVertex>& fileVertices, const PolygonMesh& fileStreams )
 {
 	std::vector<bool> bPositionUsed( fileStreams.positions.size(), false );
 	std::vector<bool> bUVUsed( fileStreams.uvs.size(), false );
@@ -133,14 +130,14 @@ PolygonMesh BuildObjectGeometry( u32 object, const std::vector<ObjFace>& faces, 
 		if( face.object != object )
 			continue;
 
-		for( u32 i = 0; i < face.cornerCount; ++i )
+		for( u32 i = 0; i < face.vertexCount; ++i )
 		{
-			const PolygonCorner& corner = fileCorners[face.firstCorner + i];
-			bPositionUsed[corner.position] = true;
-			if( corner.uv != PolygonCorner::kNoIndex )
-				bUVUsed[corner.uv] = true;
-			if( corner.normal != PolygonCorner::kNoIndex )
-				bNormalUsed[corner.normal] = true;
+			const PolygonVertex& vertex    = fileVertices[face.firstVertex + i];
+			bPositionUsed[vertex.position] = true;
+			if( vertex.uv != PolygonVertex::kNoIndex )
+				bUVUsed[vertex.uv] = true;
+			if( vertex.normal != PolygonVertex::kNoIndex )
+				bNormalUsed[vertex.normal] = true;
 		}
 	}
 
@@ -154,17 +151,17 @@ PolygonMesh BuildObjectGeometry( u32 object, const std::vector<ObjFace>& faces, 
 			continue;
 
 		Polygon polygon;
-		polygon.firstCorner  = static_cast<u32>( geometry.corners.size() );
-		polygon.cornerCount  = face.cornerCount;
+		polygon.firstVertex  = static_cast<u32>( geometry.vertices.size() );
+		polygon.vertexCount  = face.vertexCount;
 		polygon.materialSlot = face.materialSlot;
-		for( u32 i = 0; i < face.cornerCount; ++i )
+		for( u32 i = 0; i < face.vertexCount; ++i )
 		{
-			const PolygonCorner& corner = fileCorners[face.firstCorner + i];
-			PolygonCorner        local;
-			local.position = positionIndex[corner.position];
-			local.uv       = corner.uv != PolygonCorner::kNoIndex ? uvIndex[corner.uv] : PolygonCorner::kNoIndex;
-			local.normal   = corner.normal != PolygonCorner::kNoIndex ? normalIndex[corner.normal] : PolygonCorner::kNoIndex;
-			geometry.corners.push_back( local );
+			const PolygonVertex& vertex = fileVertices[face.firstVertex + i];
+			PolygonVertex        local;
+			local.position = positionIndex[vertex.position];
+			local.uv       = vertex.uv != PolygonVertex::kNoIndex ? uvIndex[vertex.uv] : PolygonVertex::kNoIndex;
+			local.normal   = vertex.normal != PolygonVertex::kNoIndex ? normalIndex[vertex.normal] : PolygonVertex::kNoIndex;
+			geometry.vertices.push_back( local );
 		}
 		geometry.polygons.push_back( polygon );
 	}
@@ -184,23 +181,22 @@ void AppendIndex( std::string& text, u32 index )
 	text += std::to_string( static_cast<u64>( index ) + 1 );
 }
 
-// Note: "v", "v/vt", "v//vn" or "v/vt/vn", whichever the corner has
-void AppendCorner( std::string& text, const PolygonCorner& corner )
+void AppendVertex( std::string& text, const PolygonVertex& vertex )
 {
-	AppendIndex( text, corner.position );
-	if( corner.uv == PolygonCorner::kNoIndex && corner.normal == PolygonCorner::kNoIndex )
+	AppendIndex( text, vertex.position );
+	if( vertex.uv == PolygonVertex::kNoIndex && vertex.normal == PolygonVertex::kNoIndex )
 		return;
 
 	text += '/';
-	if( corner.uv != PolygonCorner::kNoIndex )
+	if( vertex.uv != PolygonVertex::kNoIndex )
 	{
-		AppendIndex( text, corner.uv );
+		AppendIndex( text, vertex.uv );
 	}
 
-	if( corner.normal != PolygonCorner::kNoIndex )
+	if( vertex.normal != PolygonVertex::kNoIndex )
 	{
 		text += '/';
-		AppendIndex( text, corner.normal );
+		AppendIndex( text, vertex.normal );
 	}
 }
 } // namespace
@@ -216,10 +212,9 @@ bool ObjFile::Import( std::string_view path, ModelAsset& outAsset )
 		return false;
 	}
 
-	// Note: The file numbers its positions, UVs and normals across all objects, the objects get their own afterwards.
-	// The current object is looked up on its first face, so object names without faces add no node
+	// Note: Object names without faces add no node
 	PolygonMesh                fileStreams;
-	std::vector<PolygonCorner> fileCorners;
+	std::vector<PolygonVertex> fileVertices;
 	std::vector<ObjFace>       faces;
 	std::vector<std::string>   objectNames;
 	std::string                currentObject;
@@ -278,18 +273,18 @@ bool ObjFile::Import( std::string_view path, ModelAsset& outAsset )
 		else if( keyword == "f" )
 		{
 			ObjFace face;
-			face.firstCorner = static_cast<u32>( fileCorners.size() );
+			face.firstVertex = static_cast<u32>( fileVertices.size() );
 
 			std::string token;
 			while( bLineValid && lineStream >> token )
 			{
-				PolygonCorner corner;
-				bLineValid = ParseCorner( token, fileStreams.positions.size(), fileStreams.uvs.size(), fileStreams.normals.size(), corner );
-				fileCorners.push_back( corner );
+				PolygonVertex vertex;
+				bLineValid = ParseVertex( token, fileStreams.positions.size(), fileStreams.uvs.size(), fileStreams.normals.size(), vertex );
+				fileVertices.push_back( vertex );
 			}
 
-			face.cornerCount = static_cast<u32>( fileCorners.size() ) - face.firstCorner;
-			bLineValid       = bLineValid && face.cornerCount >= 3;
+			face.vertexCount = static_cast<u32>( fileVertices.size() ) - face.firstVertex;
+			bLineValid       = bLineValid && face.vertexCount >= 3;
 			if( bLineValid )
 			{
 				if( !bObjectKnown )
@@ -322,10 +317,10 @@ bool ObjFile::Import( std::string_view path, ModelAsset& outAsset )
 		GAIA_WARN( "ObjFile: {} has no normals, using zero normals", path );
 	}
 
-	// Note: Each object becomes a root node with a geometry of its own, OBJ has no hierarchy
+	// Note: OBJ has no hierarchy
 	for( u32 object = 0; object < objectNames.size(); ++object )
 	{
-		outAsset.AddNode( objectNames[object], BuildObjectGeometry( object, faces, fileCorners, fileStreams ) );
+		outAsset.AddNode( objectNames[object], BuildObjectGeometry( object, faces, fileVertices, fileStreams ) );
 	}
 	return true;
 }
@@ -344,13 +339,12 @@ bool ObjFile::Import( std::string_view path, ModelData& outData )
 
 bool ObjFile::Export( std::string_view path, const ModelAsset& asset )
 {
-	// Note: OBJ has no hierarchy, each node's geometry is written where the node places it, as one object. Nodes without
-	// a geometry, like bones, can't be kept
+	// Note: OBJ has no hierarchy, so nodes without a geometry, like bones, can't be kept
 	std::vector<u32>         writtenNodes;
 	std::vector<PolygonMesh> placed;
 	for( u32 nodeIndex = 0; nodeIndex < asset.nodes.size(); ++nodeIndex )
 	{
-		const ModelNode& node = asset.nodes[nodeIndex];
+		const ModelAsset::Node& node = asset.nodes[nodeIndex];
 		if( node.geometry >= asset.geometries.size() )
 			continue;
 
@@ -417,8 +411,7 @@ bool ObjFile::Export( std::string_view path, const ModelAsset& asset )
 		}
 	}
 
-	// Note: The file numbers its streams across all objects, so each geometry's indices start after the ones before
-	// it. The importer starts without a material, so a usemtl line is only needed when the material changes
+	// Note: The file numbers its streams across all objects, and the importer starts without a material
 	std::string currentSlot;
 	u32         positionOffset = 0;
 	u32         uvOffset       = 0;
@@ -432,20 +425,19 @@ bool ObjFile::Export( std::string_view path, const ModelAsset& asset )
 		{
 			if( polygon.materialSlot != currentSlot )
 			{
-				// Note: A usemtl line without a name goes back to the default material
 				currentSlot = polygon.materialSlot;
 				text += currentSlot.empty() ? std::string( "usemtl\n" ) : "usemtl " + currentSlot + "\n";
 			}
 
 			text += 'f';
-			for( u32 corner = 0; corner < polygon.cornerCount; ++corner )
+			for( u32 vertex = 0; vertex < polygon.vertexCount; ++vertex )
 			{
-				PolygonCorner fileCorner = geometry.corners[polygon.firstCorner + corner];
-				fileCorner.position += positionOffset;
-				fileCorner.uv     = fileCorner.uv != PolygonCorner::kNoIndex ? fileCorner.uv + uvOffset : PolygonCorner::kNoIndex;
-				fileCorner.normal = fileCorner.normal != PolygonCorner::kNoIndex ? fileCorner.normal + normalOffset : PolygonCorner::kNoIndex;
+				PolygonVertex fileVertex = geometry.vertices[polygon.firstVertex + vertex];
+				fileVertex.position += positionOffset;
+				fileVertex.uv     = fileVertex.uv != PolygonVertex::kNoIndex ? fileVertex.uv + uvOffset : PolygonVertex::kNoIndex;
+				fileVertex.normal = fileVertex.normal != PolygonVertex::kNoIndex ? fileVertex.normal + normalOffset : PolygonVertex::kNoIndex;
 				text += ' ';
-				AppendCorner( text, fileCorner );
+				AppendVertex( text, fileVertex );
 			}
 			text += '\n';
 		}

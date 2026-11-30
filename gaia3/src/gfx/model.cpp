@@ -5,6 +5,7 @@
 #include <gfx/material.h>
 #include <gfx/model/fbxFile.h>
 #include <gfx/model/objFile.h>
+#include <gfx/model/matrixPalette.h>
 #include <gfx/shader.h>
 
 #include <glad/glad.h>
@@ -21,17 +22,6 @@ RTTI_DEFINE_RESOURCE( Model,
 
 namespace
 {
-constexpr u32 kPositionAttribute = 0;
-constexpr u32 kNormalAttribute   = 1;
-constexpr u32 kUVAttribute       = 2;
-constexpr u32 kTangentAttribute  = 3;
-constexpr u32 kBoneIndexAttribute  = 4;
-constexpr u32 kBoneWeightAttribute = 5;
-
-// Note: Must match the pose buffer binding in the shaders, which read each matrix as a mat4
-constexpr u32 kPoseBinding = 0;
-static_assert( sizeof( Matrix44 ) == 16 * sizeof( float ), "The pose buffer holds plain 4x4 float matrices" );
-
 template <typename T>
 u32 CreateAttributeBuffer( u32 attribute, const std::vector<T>& data )
 {
@@ -48,7 +38,7 @@ u32 CreateAttributeBuffer( u32 attribute, const std::vector<T>& data )
 	return buffer;
 }
 
-// Note: Four whole numbers per vertex, read as a uvec4 by the shaders
+// Note: Read as a uvec4 by the shaders
 u32 CreateIndexAttributeBuffer( u32 attribute, const std::vector<std::array<u32, 4>>& data )
 {
 	u32 buffer = 0;
@@ -62,7 +52,6 @@ u32 CreateIndexAttributeBuffer( u32 attribute, const std::vector<std::array<u32,
 	return buffer;
 }
 
-// Note: Picks the importer from the file extension
 bool ImportModel( std::string_view path, ModelData& outData )
 {
 	std::string extension = std::filesystem::path( path ).extension().string();
@@ -76,8 +65,7 @@ bool ImportModel( std::string_view path, ModelData& outData )
 	return false;
 }
 
-// Note: Faces without a material use the default library, named ones are looked up in the materials the model holds,
-// then in its own libraries
+// Note: No material uses the default library, a named one the model's own materials first
 const MaterialEntry* FindSlotMaterial( const std::vector<MaterialEntry>& ownMaterials, const std::vector<shared<Material>>& libraries, const Material* defaultLibrary, const std::string& slot, std::string_view requester )
 {
 	if( slot.empty() )
@@ -134,17 +122,24 @@ bool Model::LoadInternal()
 
 bool Model::Build( ModelData data )
 {
-	// Note: Building again replaces everything, like after an edit
 	if( m_VertexArray != 0 )
 	{
 		UnloadInternal();
 	}
 
-	// Note: OBJ files have no tangents, formats like glTF can bring their own
+	// Note: OBJ files have no tangents
 	if( data.tangents.size() != data.positions.size() )
 	{
 		data.ComputeTangents();
 	}
+
+	// Note: Must match the attribute locations in the shaders
+	constexpr u32 kPositionAttribute   = 0;
+	constexpr u32 kNormalAttribute     = 1;
+	constexpr u32 kUVAttribute         = 2;
+	constexpr u32 kTangentAttribute    = 3;
+	constexpr u32 kBoneIndexAttribute  = 4;
+	constexpr u32 kBoneWeightAttribute = 5;
 
 	glGenVertexArrays( 1, &m_VertexArray );
 	glBindVertexArray( m_VertexArray );
@@ -154,13 +149,14 @@ bool Model::Build( ModelData data )
 		m_UVBuffer       = CreateAttributeBuffer( kUVAttribute, data.uvs );
 		m_TangentBuffer  = CreateAttributeBuffer( kTangentAttribute, data.tangents );
 
-		// Note: Without bones for every vertex the model is drawn as built
-		if( !data.skeleton.IsEmpty() && data.boneIndices.size() == data.positions.size() && data.boneWeights.size() == data.positions.size() )
+		if( !data.skeletonData.IsEmpty() && data.boneIndices.size() == data.positions.size() && data.boneWeights.size() == data.positions.size() )
 		{
 			m_BoneIndexBuffer  = CreateIndexAttributeBuffer( kBoneIndexAttribute, data.boneIndices );
 			m_BoneWeightBuffer = CreateAttributeBuffer( kBoneWeightAttribute, data.boneWeights );
 			glGenBuffers( 1, &m_PoseBuffer );
-			m_Skeleton = std::move( data.skeleton );
+			m_SkeletonData = std::move( data.skeletonData );
+			m_Palette      = std::move( data.palette );
+			m_AnimationLib = std::move( data.animationLib );
 		}
 
 		glGenBuffers( 1, &m_IndexBuffer );
@@ -174,7 +170,7 @@ bool Model::Build( ModelData data )
 	const std::string requester = "Model " + std::string( GetName() );
 	ResourceManager&  manager   = App::GetSession().GetResourceManager();
 
-	// Note: Libraries are found by file name like any material, wherever the .mtl file is
+	// Note: Libraries are found by file name, wherever the .mtl file is
 	for( const std::string& libraryFile : data.materialLibraries )
 	{
 		const std::string libraryName = std::filesystem::path( libraryFile ).stem().string();
@@ -200,7 +196,7 @@ bool Model::Build( ModelData data )
 
 	shared<Material> defaultLibrary = manager.FindResource<Material>( Material::kDefaultName, true );
 
-	// Note: Each slot is looked up once, many meshes usually share a material
+	// Note: Many meshes share a material, so each slot is looked up once
 	std::unordered_map<std::string, const MaterialEntry*> slotMaterials;
 	for( const MeshData& mesh : data.meshes )
 	{
@@ -248,7 +244,9 @@ bool Model::UnloadInternal()
 	m_BoneIndexBuffer  = 0;
 	m_BoneWeightBuffer = 0;
 	m_PoseBuffer       = 0;
-	m_Skeleton         = ModelSkeleton();
+	m_SkeletonData     = SkeletonData();
+	m_Palette          = MatrixPaletteData();
+	m_AnimationLib     = AnimationLibrary();
 
 	m_SubMeshes.clear();
 	m_Libraries.clear();
@@ -259,7 +257,7 @@ bool Model::UnloadInternal()
 
 bool Model::UsesMaterialLibrary( std::string_view libraryName ) const
 {
-	// Note: Compares the resources, so "models/sponza" and "sponza" are the same library when they are the same file
+	// Note: "models/sponza" and "sponza" are the same library when they are the same file
 	const shared<Material> library = App::GetSession().GetResourceManager().FindResource<Material>( libraryName );
 	return library != nullptr && std::find( m_Libraries.begin(), m_Libraries.end(), library ) != m_Libraries.end();
 }
@@ -289,20 +287,24 @@ std::vector<const MaterialEntry*> Model::FindMaterials( const Material& library 
 	return materials;
 }
 
-bool Model::BindPose( const std::vector<Matrix44>* pose ) const
+bool Model::BindPose( const SkeletonPose* pose ) const
 {
-	if( pose == nullptr || m_PoseBuffer == 0 || pose->empty() || pose->size() != m_Skeleton.palette.size() )
+	if( pose == nullptr || m_PoseBuffer == 0 || pose->IsEmpty() || pose->matrices.size() != m_Palette.entries.size() )
 		return false;
 
-	// Note: A new buffer each draw, the pose changes every frame and the model can be drawn in several poses
+	// Note: Must match the pose buffer binding in the shaders
+	constexpr u32 kPoseBinding = 0;
+	static_assert( sizeof( Matrix44 ) == 16 * sizeof( float ), "The pose buffer holds plain 4x4 float matrices" );
+
+	// Note: A new buffer each draw, the model can be drawn in several poses
 	glBindBuffer( GL_SHADER_STORAGE_BUFFER, m_PoseBuffer );
-	glBufferData( GL_SHADER_STORAGE_BUFFER, pose->size() * sizeof( Matrix44 ), pose->data(), GL_STREAM_DRAW );
+	glBufferData( GL_SHADER_STORAGE_BUFFER, pose->matrices.size() * sizeof( Matrix44 ), pose->matrices.data(), GL_STREAM_DRAW );
 	glBindBufferBase( GL_SHADER_STORAGE_BUFFER, kPoseBinding, m_PoseBuffer );
 	glBindBuffer( GL_SHADER_STORAGE_BUFFER, 0 );
 	return true;
 }
 
-void Model::Draw( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const std::vector<Matrix44>* pose ) const
+void Model::Draw( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const SkeletonPose* pose ) const
 {
 	const bool bOverride = overrideMaterials.size() == m_SubMeshes.size();
 	const bool bPosed    = BindPose( pose );
@@ -329,17 +331,17 @@ void Model::Draw( const DrawContext& context, const std::vector<const MaterialEn
 	glBindVertexArray( 0 );
 }
 
-void Model::DrawShadow( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shadowShader, const std::vector<Matrix44>* pose ) const
+void Model::DrawShadow( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shadowShader, const SkeletonPose* pose ) const
 {
 	DrawSurface( context, overrideMaterials, shadowShader, context.shadowMatrix, false, pose );
 }
 
-void Model::DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader, const std::vector<Matrix44>* pose ) const
+void Model::DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader, const SkeletonPose* pose ) const
 {
 	DrawSurface( context, overrideMaterials, pickShader, context.projection * context.view, true, pose );
 }
 
-void Model::DrawSurface( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shader, const Matrix44& viewProjection, bool bFirstTriangle, const std::vector<Matrix44>* pose ) const
+void Model::DrawSurface( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shader, const Matrix44& viewProjection, bool bFirstTriangle, const SkeletonPose* pose ) const
 {
 	const bool bOverride = overrideMaterials.size() == m_SubMeshes.size();
 	const bool bPosed    = BindPose( pose );

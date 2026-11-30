@@ -7,7 +7,7 @@ bool Session::Init( std::string_view startLevel, std::string_view commonPath, st
 	if( !m_ResourceManager.Init( commonPath, appPath ) )
 		return false;
 
-	// Note: An empty start level is a valid choice that means starting from a new level
+	// Note: An empty start level means starting from a new level
 	if( startLevel.empty() )
 	{
 		m_CurrentLevel = new_shared<Level>();

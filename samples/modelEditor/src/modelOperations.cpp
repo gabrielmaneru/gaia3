@@ -21,15 +21,14 @@ Vec3 NormalizedOr( const Vec3& value, const Vec3& fallback )
 	return value.LengthSq() > 1e-20f ? value.Normalized() : fallback;
 }
 
-// Note: Newell's method, which gives a sensible normal for any polygon, even one that isn't quite flat. Zero for a
-// polygon with no area
+// Note: Newell's method gives a sensible normal even for a polygon that isn't quite flat
 Vec3 GetPolygonNormal( const PolygonMesh& mesh, const Polygon& polygon )
 {
 	Vec3 normal = Vec3::V_Zero;
-	for( u32 i = 0; i < polygon.cornerCount; ++i )
+	for( u32 i = 0; i < polygon.vertexCount; ++i )
 	{
-		const Vec3& current = mesh.positions[mesh.corners[polygon.firstCorner + i].position];
-		const Vec3& next    = mesh.positions[mesh.corners[polygon.firstCorner + ( i + 1 ) % polygon.cornerCount].position];
+		const Vec3& current = mesh.positions[mesh.vertices[polygon.firstVertex + i].position];
+		const Vec3& next    = mesh.positions[mesh.vertices[polygon.firstVertex + ( i + 1 ) % polygon.vertexCount].position];
 		normal.x += ( current.y - next.y ) * ( current.z + next.z );
 		normal.y += ( current.z - next.z ) * ( current.x + next.x );
 		normal.z += ( current.x - next.x ) * ( current.y + next.y );
@@ -37,22 +36,20 @@ Vec3 GetPolygonNormal( const PolygonMesh& mesh, const Polygon& polygon )
 	return NormalizedOr( normal, Vec3::V_Zero );
 }
 
-// Note: The angle the polygon makes at one of its corners, in radians
-float GetCornerAngle( const PolygonMesh& mesh, const Polygon& polygon, u32 corner )
+// Note: In radians
+float GetVertexAngle( const PolygonMesh& mesh, const Polygon& polygon, u32 vertex )
 {
-	const Vec3& position = mesh.positions[mesh.corners[polygon.firstCorner + corner].position];
-	const Vec3& previous = mesh.positions[mesh.corners[polygon.firstCorner + ( corner + polygon.cornerCount - 1 ) % polygon.cornerCount].position];
-	const Vec3& next     = mesh.positions[mesh.corners[polygon.firstCorner + ( corner + 1 ) % polygon.cornerCount].position];
+	const Vec3& position = mesh.positions[mesh.vertices[polygon.firstVertex + vertex].position];
+	const Vec3& previous = mesh.positions[mesh.vertices[polygon.firstVertex + ( vertex + polygon.vertexCount - 1 ) % polygon.vertexCount].position];
+	const Vec3& next     = mesh.positions[mesh.vertices[polygon.firstVertex + ( vertex + 1 ) % polygon.vertexCount].position];
 
 	const Vec3 toPrevious = NormalizedOr( previous - position, Vec3::V_Zero );
 	const Vec3 toNext     = NormalizedOr( next - position, Vec3::V_Zero );
 	return acosf( Clamp( Dot( toPrevious, toNext ), -1.0f, 1.0f ) );
 }
 
-// Note: The outline with polygon added across a side they share, the outline running from → to along it and the
-// polygon to → from. Where they share more sides than that one, the outline folds back on itself, those folds are taken
-// out. Empty when either doesn't run along that side
-std::vector<PolygonCorner> AddToOutline( const PolygonMesh& mesh, const std::vector<PolygonCorner>& outline, const Polygon& polygon, u32 from, u32 to )
+// Note: Where they share more sides than that one the outline folds back, those folds are taken out
+std::vector<PolygonVertex> AddToOutline( const PolygonMesh& mesh, const std::vector<PolygonVertex>& outline, const Polygon& polygon, u32 from, u32 to )
 {
 	const u64 count = outline.size();
 	u64       side  = count;
@@ -64,30 +61,29 @@ std::vector<PolygonCorner> AddToOutline( const PolygonMesh& mesh, const std::vec
 		}
 	}
 
-	u32 start = polygon.cornerCount;
-	for( u32 k = 0; k < polygon.cornerCount && start == polygon.cornerCount; ++k )
+	u32 start = polygon.vertexCount;
+	for( u32 k = 0; k < polygon.vertexCount && start == polygon.vertexCount; ++k )
 	{
-		if( mesh.corners[polygon.firstCorner + k].position == to && mesh.corners[polygon.firstCorner + ( k + 1 ) % polygon.cornerCount].position == from )
+		if( mesh.vertices[polygon.firstVertex + k].position == to && mesh.vertices[polygon.firstVertex + ( k + 1 ) % polygon.vertexCount].position == from )
 		{
 			start = k;
 		}
 	}
 
-	if( side == count || start == polygon.cornerCount )
+	if( side == count || start == polygon.vertexCount )
 		return {};
 
-	// Note: The outline from to round to from, then the polygon's corners between from and to
-	std::vector<PolygonCorner> joined;
+	std::vector<PolygonVertex> joined;
 	for( u64 i = 1; i <= count; ++i )
 	{
 		joined.push_back( outline[( side + i ) % count] );
 	}
-	for( u32 k = 2; k < polygon.cornerCount; ++k )
+	for( u32 k = 2; k < polygon.vertexCount; ++k )
 	{
-		joined.push_back( mesh.corners[polygon.firstCorner + ( start + k ) % polygon.cornerCount] );
+		joined.push_back( mesh.vertices[polygon.firstVertex + ( start + k ) % polygon.vertexCount] );
 	}
 
-	// Note: A corner whose neighbours are the same position is the tip of a fold, it goes with the repeated neighbour
+	// Note: A vertex whose neighbours are the same position is the tip of a fold
 	bool bFolded = true;
 	while( bFolded && joined.size() >= 3 )
 	{
@@ -107,17 +103,16 @@ std::vector<PolygonCorner> AddToOutline( const PolygonMesh& mesh, const std::vec
 	return joined;
 }
 
-// Note: One polygon the fan can draw: at least three corners, none repeated, all turning the same way around the normal.
-// A straight corner counts too
-bool IsConvexOutline( const PolygonMesh& mesh, const std::vector<PolygonCorner>& outline, const Vec3& normal )
+// Note: A straight vertex counts too
+bool IsConvexOutline( const PolygonMesh& mesh, const std::vector<PolygonVertex>& outline, const Vec3& normal )
 {
 	if( outline.size() < 3 )
 		return false;
 
 	std::unordered_set<u32> positions;
-	for( const PolygonCorner& corner : outline )
+	for( const PolygonVertex& vertex : outline )
 	{
-		if( !positions.insert( corner.position ).second )
+		if( !positions.insert( vertex.position ).second )
 			return false;
 	}
 
@@ -132,9 +127,7 @@ bool IsConvexOutline( const PolygonMesh& mesh, const std::vector<PolygonCorner>&
 	return true;
 }
 
-// Note: How a face's UVs follow its positions across its plane, from three of its corners. Drawing spreads UVs evenly
-// across each triangle, so faces only look the same joined when their UVs follow one such mapping. Neighbours that
-// share UVs along a side can still bend the texture there, like mirrored tiles, joined they would stretch it
+// Note: Drawing spreads UVs evenly over each triangle, so joined faces must share one such mapping
 struct PlanarUVMap
 {
 	bool  bUsable = false;
@@ -147,25 +140,23 @@ struct PlanarUVMap
 	float dot22   = 0.0f;
 	float det     = 0.0f;
 
-	// Note: The UVs at the three corners, the rest follow from where a corner sits between them
 	std::array<Vec2, 3> uvs;
 };
 
-// Note: Takes corners 0, 1 and the first after them that isn't in line with them. Not usable without such a corner, or
-// when only some of those corners have UVs
+// Note: Vertices 0, 1 and the first after them that isn't in line with them
 PlanarUVMap GetPlanarUVMap( const PolygonMesh& mesh, const Polygon& polygon )
 {
 	PlanarUVMap map;
-	auto        corner = [&]( u32 i ) -> const PolygonCorner& { return mesh.corners[polygon.firstCorner + i]; };
-	if( polygon.cornerCount < 3 )
+	auto        vertex = [&]( u32 i ) -> const PolygonVertex& { return mesh.vertices[polygon.firstVertex + i]; };
+	if( polygon.vertexCount < 3 )
 		return map;
 
-	map.bHasUVs = corner( 0 ).uv != PolygonCorner::kNoIndex;
-	map.origin  = mesh.positions[corner( 0 ).position];
-	map.edge1   = mesh.positions[corner( 1 ).position] - map.origin;
-	for( u32 i = 2; i < polygon.cornerCount; ++i )
+	map.bHasUVs = vertex( 0 ).uv != PolygonVertex::kNoIndex;
+	map.origin  = mesh.positions[vertex( 0 ).position];
+	map.edge1   = mesh.positions[vertex( 1 ).position] - map.origin;
+	for( u32 i = 2; i < polygon.vertexCount; ++i )
 	{
-		map.edge2 = mesh.positions[corner( i ).position] - map.origin;
+		map.edge2 = mesh.positions[vertex( i ).position] - map.origin;
 		map.dot11 = Dot( map.edge1, map.edge1 );
 		map.dot12 = Dot( map.edge1, map.edge2 );
 		map.dot22 = Dot( map.edge2, map.edge2 );
@@ -173,11 +164,11 @@ PlanarUVMap GetPlanarUVMap( const PolygonMesh& mesh, const Polygon& polygon )
 		if( map.det <= 1e-6f * map.dot11 * map.dot22 )
 			continue;
 
-		const std::array<u32, 3> corners = { 0, 1, i };
-		for( u64 k = 0; k < corners.size(); ++k )
+		const std::array<u32, 3> vertices = { 0, 1, i };
+		for( u64 k = 0; k < vertices.size(); ++k )
 		{
-			const u32 uv = corner( corners[k] ).uv;
-			if( ( uv != PolygonCorner::kNoIndex ) != map.bHasUVs )
+			const u32 uv = vertex( vertices[k] ).uv;
+			if( ( uv != PolygonVertex::kNoIndex ) != map.bHasUVs )
 				return map;
 
 			map.uvs[k] = map.bHasUVs ? mesh.uvs[uv] : Vec2::V_Zero;
@@ -188,34 +179,33 @@ PlanarUVMap GetPlanarUVMap( const PolygonMesh& mesh, const Polygon& polygon )
 	return map;
 }
 
-// Note: True when every corner's UV is where the mapping puts it, or neither has UVs. Files often write UVs to four
-// decimals, so a little off still counts
+// Note: Files often write UVs to four decimals, so a little off still counts
 bool FollowsPlanarUVMap( const PolygonMesh& mesh, const PlanarUVMap& map, const Polygon& polygon )
 {
 	if( !map.bUsable )
 		return false;
 
-	for( u32 i = 0; i < polygon.cornerCount; ++i )
+	for( u32 i = 0; i < polygon.vertexCount; ++i )
 	{
-		const PolygonCorner& corner = mesh.corners[polygon.firstCorner + i];
-		if( ( corner.uv != PolygonCorner::kNoIndex ) != map.bHasUVs )
+		const PolygonVertex& vertex = mesh.vertices[polygon.firstVertex + i];
+		if( ( vertex.uv != PolygonVertex::kNoIndex ) != map.bHasUVs )
 			return false;
 		if( !map.bHasUVs )
 			continue;
 
 		// Note: Where the position sits along the two edges, then the UV the same distance along theirs
-		const Vec3   offset = mesh.positions[corner.position] - map.origin;
+		const Vec3   offset = mesh.positions[vertex.position] - map.origin;
 		const float  along1 = Dot( offset, map.edge1 );
 		const float  along2 = Dot( offset, map.edge2 );
 		const Scalar s( ( along1 * map.dot22 - along2 * map.dot12 ) / map.det );
 		const Scalar t( ( along2 * map.dot11 - along1 * map.dot12 ) / map.det );
-		const Vec2   error = map.uvs[0] + ( map.uvs[1] - map.uvs[0] ) * s + ( map.uvs[2] - map.uvs[0] ) * t - mesh.uvs[corner.uv];
+		const Vec2   error = map.uvs[0] + ( map.uvs[1] - map.uvs[0] ) * s + ( map.uvs[2] - map.uvs[0] ) * t - mesh.uvs[vertex.uv];
 		if( error.LengthSq() > 2e-3f * 2e-3f )
 			return false;
 	}
 	return true;
 }
-// Note: The exact bits of a vector, so equal normals share one entry
+// Note: The exact bits, so equal normals share one entry
 std::array<u32, 3> GetBits( const Vec3& value )
 {
 	std::array<u32, 3> bits;
@@ -230,11 +220,11 @@ struct BitsHasher
 	u64 operator()( const std::array<u32, 3>& bits ) const { return ( static_cast<u64>( bits[0] ) * 73856093u ) ^ ( static_cast<u64>( bits[1] ) * 19349663u ) ^ ( static_cast<u64>( bits[2] ) * 83492791u ); }
 };
 
-// Note: Keeps the entries of stream that are used, in order, and returns each old index's new one, kNoIndex for dropped
+// Note: Returns each old index's new one, kNoIndex for dropped
 template <typename T>
 std::vector<u32> Compact( std::vector<T>& stream, const std::vector<bool>& bUsed )
 {
-	std::vector<u32> newIndex( stream.size(), PolygonCorner::kNoIndex );
+	std::vector<u32> newIndex( stream.size(), PolygonVertex::kNoIndex );
 	std::vector<T>   kept;
 	for( u64 i = 0; i < stream.size(); ++i )
 	{
@@ -251,48 +241,44 @@ std::vector<u32> Compact( std::vector<T>& stream, const std::vector<bool>& bUsed
 u64 RemoveUnusedNormals( PolygonMesh& mesh )
 {
 	std::vector<bool> bUsed( mesh.normals.size(), false );
-	for( const PolygonCorner& corner : mesh.corners )
+	for( const PolygonVertex& vertex : mesh.vertices )
 	{
-		if( corner.normal != PolygonCorner::kNoIndex )
+		if( vertex.normal != PolygonVertex::kNoIndex )
 		{
-			bUsed[corner.normal] = true;
+			bUsed[vertex.normal] = true;
 		}
 	}
 
 	const u64              before   = mesh.normals.size();
 	const std::vector<u32> newIndex = Compact( mesh.normals, bUsed );
-	for( PolygonCorner& corner : mesh.corners )
+	for( PolygonVertex& vertex : mesh.vertices )
 	{
-		if( corner.normal != PolygonCorner::kNoIndex )
+		if( vertex.normal != PolygonVertex::kNoIndex )
 		{
-			corner.normal = newIndex[corner.normal];
+			vertex.normal = newIndex[vertex.normal];
 		}
 	}
 	return before - mesh.normals.size();
 }
 
-// Note: Keeps the polygons keep says yes to, with their corners packed together again
 void KeepPolygons( PolygonMesh& mesh, const std::function<bool( const Polygon& )>& keep )
 {
 	std::vector<Polygon>       polygons;
-	std::vector<PolygonCorner> corners;
+	std::vector<PolygonVertex> vertices;
 	for( const Polygon& polygon : mesh.polygons )
 	{
 		if( !keep( polygon ) )
 			continue;
 
 		Polygon kept     = polygon;
-		kept.firstCorner = static_cast<u32>( corners.size() );
-		corners.insert( corners.end(), mesh.corners.begin() + polygon.firstCorner, mesh.corners.begin() + polygon.firstCorner + polygon.cornerCount );
+		kept.firstVertex = static_cast<u32>( vertices.size() );
+		vertices.insert( vertices.end(), mesh.vertices.begin() + polygon.firstVertex, mesh.vertices.begin() + polygon.firstVertex + polygon.vertexCount );
 		polygons.push_back( std::move( kept ) );
 	}
 	mesh.polygons = std::move( polygons );
-	mesh.corners  = std::move( corners );
+	mesh.vertices = std::move( vertices );
 }
 
-
-
-// Note: The 3D cell a point falls in, on a grid size wide
 std::array<i64, 3> GetCell( const Vec3& position, float size )
 {
 	return { static_cast<i64>( std::floor( position.x / size ) ), static_cast<i64>( std::floor( position.y / size ) ), static_cast<i64>( std::floor( position.z / size ) ) };
@@ -313,7 +299,7 @@ void ModelOperations::FlipFaces( PolygonMesh& mesh )
 {
 	for( const Polygon& polygon : mesh.polygons )
 	{
-		std::reverse( mesh.corners.begin() + polygon.firstCorner, mesh.corners.begin() + polygon.firstCorner + polygon.cornerCount );
+		std::reverse( mesh.vertices.begin() + polygon.firstVertex, mesh.vertices.begin() + polygon.firstVertex + polygon.vertexCount );
 	}
 
 	for( Vec3& normal : mesh.normals )
@@ -326,8 +312,7 @@ void ModelOperations::AutoSmooth( PolygonMesh& mesh, float smoothingAngle, const
 {
 	const bool bAll = polygonIndices.empty();
 
-	// Note: Only the positions of the polygons being smoothed matter, and only the polygons around them need a normal,
-	// so smoothing a few faces of a large model stays quick, like while a gizmo drags them
+	// Note: Only the polygons around the smoothed ones need a normal, so smoothing a few faces stays quick
 	std::vector<bool> bPositionNeeded( mesh.positions.size(), bAll );
 	for( const u32 polygonIndex : polygonIndices )
 	{
@@ -335,26 +320,25 @@ void ModelOperations::AutoSmooth( PolygonMesh& mesh, float smoothingAngle, const
 			continue;
 
 		const Polygon& polygon = mesh.polygons[polygonIndex];
-		for( u32 corner = 0; corner < polygon.cornerCount; ++corner )
+		for( u32 vertex = 0; vertex < polygon.vertexCount; ++vertex )
 		{
-			bPositionNeeded[mesh.corners[polygon.firstCorner + corner].position] = true;
+			bPositionNeeded[mesh.vertices[polygon.firstVertex + vertex].position] = true;
 		}
 	}
 
-	// Note: The polygon corners at each needed position, as polygon and corner within it, and those polygons' normals
-	std::vector<std::vector<std::pair<u32, u32>>> cornersAtPosition( mesh.positions.size() );
+	std::vector<std::vector<std::pair<u32, u32>>> verticesAtPosition( mesh.positions.size() );
 	std::vector<Vec3>                             polygonNormals( mesh.polygons.size() );
 	std::vector<bool>                             bNormalKnown( mesh.polygons.size(), false );
 	for( u32 polygonIndex = 0; polygonIndex < mesh.polygons.size(); ++polygonIndex )
 	{
 		const Polygon& polygon = mesh.polygons[polygonIndex];
-		for( u32 corner = 0; corner < polygon.cornerCount; ++corner )
+		for( u32 vertex = 0; vertex < polygon.vertexCount; ++vertex )
 		{
-			const u32 position = mesh.corners[polygon.firstCorner + corner].position;
+			const u32 position = mesh.vertices[polygon.firstVertex + vertex].position;
 			if( !bPositionNeeded[position] )
 				continue;
 
-			cornersAtPosition[position].push_back( { polygonIndex, corner } );
+			verticesAtPosition[position].push_back( { polygonIndex, vertex } );
 			if( !bNormalKnown[polygonIndex] )
 			{
 				polygonNormals[polygonIndex] = GetPolygonNormal( mesh, polygon );
@@ -363,22 +347,22 @@ void ModelOperations::AutoSmooth( PolygonMesh& mesh, float smoothingAngle, const
 		}
 	}
 
-	// Note: A small allowance, so polygons exactly at the limit, or flat ones of the same plane, still count
+	// Note: A small allowance, so polygons exactly at the limit still count
 	const float minimumCosine = cosf( ToRadians( Clamp( smoothingAngle, 0.0f, 180.0f ) ) ) - 1e-4f;
 
 	std::unordered_map<std::array<u32, 3>, u32, BitsHasher> normalLookup;
-	auto smoothPolygon = [&]( u32 polygonIndex ) {
+	auto                                                    smoothPolygon = [&]( u32 polygonIndex ) {
 		const Polygon& polygon = mesh.polygons[polygonIndex];
-		for( u32 corner = 0; corner < polygon.cornerCount; ++corner )
+		for( u32 vertex = 0; vertex < polygon.vertexCount; ++vertex )
 		{
-			PolygonCorner& polygonCorner = mesh.corners[polygon.firstCorner + corner];
+			PolygonVertex& polygonVertex = mesh.vertices[polygon.firstVertex + vertex];
 
 			Vec3 sum = Vec3::V_Zero;
-			for( const auto& [otherPolygon, otherCorner] : cornersAtPosition[polygonCorner.position] )
+			for( const auto& [otherPolygon, otherVertex] : verticesAtPosition[polygonVertex.position] )
 			{
 				if( Dot( polygonNormals[polygonIndex], polygonNormals[otherPolygon] ) >= minimumCosine )
 				{
-					sum += polygonNormals[otherPolygon] * Scalar( GetCornerAngle( mesh, mesh.polygons[otherPolygon], otherCorner ) );
+					sum += polygonNormals[otherPolygon] * Scalar( GetVertexAngle( mesh, mesh.polygons[otherPolygon], otherVertex ) );
 				}
 			}
 
@@ -390,7 +374,7 @@ void ModelOperations::AutoSmooth( PolygonMesh& mesh, float smoothingAngle, const
 			{
 				mesh.normals.push_back( normal );
 			}
-			polygonCorner.normal = lookupIt->second;
+			polygonVertex.normal = lookupIt->second;
 		}
 	};
 
@@ -419,7 +403,7 @@ u64 ModelOperations::MergeByDistance( PolygonMesh& mesh, float distance, float s
 {
 	const float cellSize = Max( distance, 1e-7f );
 
-	// Note: Each position goes to the first one kept within distance, found in its own and the 26 cells around it
+	// Note: Found in its own and the 26 cells around it
 	std::unordered_map<std::array<i64, 3>, std::vector<u32>, CellHasher> keptInCell;
 	std::vector<u32>                                                     mergedInto( mesh.positions.size() );
 	std::vector<bool>                                                    bTouched( mesh.positions.size(), false );
@@ -467,42 +451,42 @@ u64 ModelOperations::MergeByDistance( PolygonMesh& mesh, float distance, float s
 	if( mergedCount == 0 )
 		return 0;
 
-	for( PolygonCorner& corner : mesh.corners )
+	for( PolygonVertex& vertex : mesh.vertices )
 	{
-		corner.position = mergedInto[corner.position];
+		vertex.position = mergedInto[vertex.position];
 	}
 
-	// Note: Corners that now sit on the same position as the one before them collapse into it
+	// Note: Vertices on the same position as the one before them collapse into it
 	for( Polygon& polygon : mesh.polygons )
 	{
-		std::vector<PolygonCorner> corners;
-		for( u32 i = 0; i < polygon.cornerCount; ++i )
+		std::vector<PolygonVertex> vertices;
+		for( u32 i = 0; i < polygon.vertexCount; ++i )
 		{
-			const PolygonCorner& corner = mesh.corners[polygon.firstCorner + i];
-			if( corners.empty() || corners.back().position != corner.position )
+			const PolygonVertex& vertex = mesh.vertices[polygon.firstVertex + i];
+			if( vertices.empty() || vertices.back().position != vertex.position )
 			{
-				corners.push_back( corner );
+				vertices.push_back( vertex );
 			}
 		}
-		while( corners.size() > 1 && corners.front().position == corners.back().position )
+		while( vertices.size() > 1 && vertices.front().position == vertices.back().position )
 		{
-			corners.pop_back();
+			vertices.pop_back();
 		}
 
-		std::copy( corners.begin(), corners.end(), mesh.corners.begin() + polygon.firstCorner );
-		polygon.cornerCount = static_cast<u32>( corners.size() );
+		std::copy( vertices.begin(), vertices.end(), mesh.vertices.begin() + polygon.firstVertex );
+		polygon.vertexCount = static_cast<u32>( vertices.size() );
 	}
 
-	KeepPolygons( mesh, []( const Polygon& polygon ) { return polygon.cornerCount >= 3; } );
+	KeepPolygons( mesh, []( const Polygon& polygon ) { return polygon.vertexCount >= 3; } );
 
-	// Note: The polygons around merged positions get new normals, the seam they closed may now be smooth
+	// Note: The seam they closed may now be smooth
 	std::vector<u32> touchedPolygons;
 	for( u32 polygonIndex = 0; polygonIndex < mesh.polygons.size(); ++polygonIndex )
 	{
 		const Polygon& polygon = mesh.polygons[polygonIndex];
-		for( u32 i = 0; i < polygon.cornerCount; ++i )
+		for( u32 i = 0; i < polygon.vertexCount; ++i )
 		{
-			if( bTouched[mesh.corners[polygon.firstCorner + i].position] )
+			if( bTouched[mesh.vertices[polygon.firstVertex + i].position] )
 			{
 				touchedPolygons.push_back( polygonIndex );
 				break;
@@ -522,12 +506,12 @@ u64 ModelOperations::RemoveUnused( PolygonMesh& mesh )
 {
 	std::vector<bool> bPositionUsed( mesh.positions.size(), false );
 	std::vector<bool> bUVUsed( mesh.uvs.size(), false );
-	for( const PolygonCorner& corner : mesh.corners )
+	for( const PolygonVertex& vertex : mesh.vertices )
 	{
-		bPositionUsed[corner.position] = true;
-		if( corner.uv != PolygonCorner::kNoIndex )
+		bPositionUsed[vertex.position] = true;
+		if( vertex.uv != PolygonVertex::kNoIndex )
 		{
-			bUVUsed[corner.uv] = true;
+			bUVUsed[vertex.uv] = true;
 		}
 	}
 
@@ -537,13 +521,13 @@ u64 ModelOperations::RemoveUnused( PolygonMesh& mesh )
 	{
 		Compact( mesh.weights, bPositionUsed );
 	}
-	const std::vector<u32> newUV       = Compact( mesh.uvs, bUVUsed );
-	for( PolygonCorner& corner : mesh.corners )
+	const std::vector<u32> newUV = Compact( mesh.uvs, bUVUsed );
+	for( PolygonVertex& vertex : mesh.vertices )
 	{
-		corner.position = newPosition[corner.position];
-		if( corner.uv != PolygonCorner::kNoIndex )
+		vertex.position = newPosition[vertex.position];
+		if( vertex.uv != PolygonVertex::kNoIndex )
 		{
-			corner.uv = newUV[corner.uv];
+			vertex.uv = newUV[vertex.uv];
 		}
 	}
 
@@ -567,19 +551,19 @@ u64 ModelOperations::Triangulate( PolygonMesh& mesh, const std::vector<u32>& pol
 	}
 
 	std::vector<Polygon>       polygons;
-	std::vector<PolygonCorner> corners;
+	std::vector<PolygonVertex> vertices;
 	u64                        added = 0;
 	for( u32 polygonIndex = 0; polygonIndex < mesh.polygons.size(); ++polygonIndex )
 	{
 		const Polygon& polygon = mesh.polygons[polygonIndex];
-		auto           corner  = [&]( u32 i ) { return mesh.corners[polygon.firstCorner + i]; };
-		if( !bCut[polygonIndex] || polygon.cornerCount <= 3 )
+		auto           vertex  = [&]( u32 i ) { return mesh.vertices[polygon.firstVertex + i]; };
+		if( !bCut[polygonIndex] || polygon.vertexCount <= 3 )
 		{
 			Polygon kept     = polygon;
-			kept.firstCorner = static_cast<u32>( corners.size() );
-			for( u32 i = 0; i < polygon.cornerCount; ++i )
+			kept.firstVertex = static_cast<u32>( vertices.size() );
+			for( u32 i = 0; i < polygon.vertexCount; ++i )
 			{
-				corners.push_back( corner( i ) );
+				vertices.push_back( vertex( i ) );
 			}
 			polygons.push_back( std::move( kept ) );
 			continue;
@@ -591,22 +575,22 @@ u64 ModelOperations::Triangulate( PolygonMesh& mesh, const std::vector<u32>& pol
 		}
 
 		// Note: The same fan as PolygonMesh::BuildModelData, so nothing on screen moves
-		for( u32 i = 1; i + 1 < polygon.cornerCount; ++i )
+		for( u32 i = 1; i + 1 < polygon.vertexCount; ++i )
 		{
 			Polygon triangle     = polygon;
-			triangle.firstCorner = static_cast<u32>( corners.size() );
-			triangle.cornerCount = 3;
-			corners.insert( corners.end(), { corner( 0 ), corner( i ), corner( i + 1 ) } );
+			triangle.firstVertex = static_cast<u32>( vertices.size() );
+			triangle.vertexCount = 3;
+			vertices.insert( vertices.end(), { vertex( 0 ), vertex( i ), vertex( i + 1 ) } );
 			polygons.push_back( std::move( triangle ) );
 		}
-		added += polygon.cornerCount - 3;
+		added += polygon.vertexCount - 3;
 	}
 
 	if( added == 0 )
 		return 0;
 
 	mesh.polygons = std::move( polygons );
-	mesh.corners  = std::move( corners );
+	mesh.vertices = std::move( vertices );
 	return added;
 }
 
@@ -618,9 +602,9 @@ u64 ModelOperations::MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float s
 	}
 
 	const u32 polygonCount = static_cast<u32>( mesh.polygons.size() );
-	auto      getCorner    = [&mesh]( u32 polygonIndex, u32 corner ) -> const PolygonCorner& {
-        const Polygon& polygon = mesh.polygons[polygonIndex];
-        return mesh.corners[polygon.firstCorner + corner % polygon.cornerCount];
+	auto      getVertex    = [&mesh]( u32 polygonIndex, u32 vertex ) -> const PolygonVertex& {
+		const Polygon& polygon = mesh.polygons[polygonIndex];
+		return mesh.vertices[polygon.firstVertex + vertex % polygon.vertexCount];
 	};
 
 	std::vector<Vec3> polygonNormals( polygonCount );
@@ -629,40 +613,38 @@ u64 ModelOperations::MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float s
 		polygonNormals[i] = GetPolygonNormal( mesh, mesh.polygons[i] );
 	}
 
-	// Note: The polygons along each side, by its two positions, with the corner the side starts at
 	std::unordered_map<u64, std::vector<std::pair<u32, u32>>> polygonsAtSide;
-	auto getSideKey = []( u32 a, u32 b ) { return ( static_cast<u64>( Min( a, b ) ) << 32 ) | Max( a, b ); };
+	auto                                                      getSideKey = []( u32 a, u32 b ) { return ( static_cast<u64>( Min( a, b ) ) << 32 ) | Max( a, b ); };
 	for( u32 polygonIndex = 0; polygonIndex < polygonCount; ++polygonIndex )
 	{
-		for( u32 corner = 0; corner < mesh.polygons[polygonIndex].cornerCount; ++corner )
+		for( u32 vertex = 0; vertex < mesh.polygons[polygonIndex].vertexCount; ++vertex )
 		{
-			polygonsAtSide[getSideKey( getCorner( polygonIndex, corner ).position, getCorner( polygonIndex, corner + 1 ).position )].push_back( { polygonIndex, corner } );
+			polygonsAtSide[getSideKey( getVertex( polygonIndex, vertex ).position, getVertex( polygonIndex, vertex + 1 ).position )].push_back( { polygonIndex, vertex } );
 		}
 	}
 
-	// Note: Two faces join across a side only when nothing else uses it, they run along it in opposite directions, and
-	// they agree on everything that would otherwise show a seam
+	// Note: Only when nothing else uses the side, they run along it in opposite directions, and nothing would show a seam
 	const float minimumCosine = cosf( ToRadians( Clamp( flatAngle, 0.0f, 180.0f ) ) ) - 1e-5f;
-	auto        canJoin       = [&]( u32 polygon, u32 corner, u32 other, u32 otherCorner ) {
-        const Polygon& a = mesh.polygons[polygon];
-        const Polygon& b = mesh.polygons[other];
-        if( a.materialSlot != b.materialSlot )
-            return false;
-        if( Dot( polygonNormals[polygon], polygonNormals[other] ) < minimumCosine )
-            return false;
+	auto        canJoin       = [&]( u32 polygon, u32 vertex, u32 other, u32 otherVertex ) {
+		const Polygon& a = mesh.polygons[polygon];
+		const Polygon& b = mesh.polygons[other];
+		if( a.materialSlot != b.materialSlot )
+			return false;
+		if( Dot( polygonNormals[polygon], polygonNormals[other] ) < minimumCosine )
+			return false;
 
-        const PolygonCorner& from      = getCorner( polygon, corner );
-        const PolygonCorner& to        = getCorner( polygon, corner + 1 );
-        const PolygonCorner& otherFrom = getCorner( other, otherCorner );
-        const PolygonCorner& otherTo   = getCorner( other, otherCorner + 1 );
-        return from.position == otherTo.position && to.position == otherFrom.position && from.uv == otherTo.uv && to.uv == otherFrom.uv;
+		const PolygonVertex& from      = getVertex( polygon, vertex );
+		const PolygonVertex& to        = getVertex( polygon, vertex + 1 );
+		const PolygonVertex& otherFrom = getVertex( other, otherVertex );
+		const PolygonVertex& otherTo   = getVertex( other, otherVertex + 1 );
+		return from.position == otherTo.position && to.position == otherFrom.position && from.uv == otherTo.uv && to.uv == otherFrom.uv;
 	};
 
-	// Note: Each face's group, grown from the faces asked for, or from every face. A group keeps its outline as it grows,
-	// a face only joins when the outline stays one convex polygon, so a shape that can't be one polygon becomes several
-	std::vector<u32>                        groupOf( polygonCount, PolygonCorner::kNoIndex );
+	// Each group grows from a face one neighbour at a time, keeping its outline, and a face only joins when the
+	// outline stays one convex polygon the fan can draw, so a shape that can't be one polygon becomes several
+	std::vector<u32>                        groupOf( polygonCount, PolygonVertex::kNoIndex );
 	std::vector<std::vector<u32>>           groups;
-	std::vector<std::vector<PolygonCorner>> outlines;
+	std::vector<std::vector<PolygonVertex>> outlines;
 	std::vector<u32>                        seeds = polygonIndices;
 	if( seeds.empty() )
 	{
@@ -674,35 +656,34 @@ u64 ModelOperations::MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float s
 
 	for( const u32 seed : seeds )
 	{
-		if( seed >= polygonCount || groupOf[seed] != PolygonCorner::kNoIndex )
+		if( seed >= polygonCount || groupOf[seed] != PolygonVertex::kNoIndex )
 			continue;
 
-		const u32                  group     = static_cast<u32>( groups.size() );
-		const Polygon&             first     = mesh.polygons[seed];
-		const PlanarUVMap          uvMap     = GetPlanarUVMap( mesh, first );
+		const u32                  group = static_cast<u32>( groups.size() );
+		const Polygon&             first = mesh.polygons[seed];
+		const PlanarUVMap          uvMap = GetPlanarUVMap( mesh, first );
 		std::vector<u32>           members{ seed };
-		std::vector<PolygonCorner> outline( mesh.corners.begin() + first.firstCorner, mesh.corners.begin() + first.firstCorner + first.cornerCount );
+		std::vector<PolygonVertex> outline( mesh.vertices.begin() + first.firstVertex, mesh.vertices.begin() + first.firstVertex + first.vertexCount );
 		groupOf[seed] = group;
 		for( u64 next = 0; next < members.size(); ++next )
 		{
 			const u32 polygon = members[next];
-			for( u32 corner = 0; corner < mesh.polygons[polygon].cornerCount; ++corner )
+			for( u32 vertex = 0; vertex < mesh.polygons[polygon].vertexCount; ++vertex )
 			{
-				const u32   from    = getCorner( polygon, corner ).position;
-				const u32   to      = getCorner( polygon, corner + 1 ).position;
+				const u32   from    = getVertex( polygon, vertex ).position;
+				const u32   to      = getVertex( polygon, vertex + 1 ).position;
 				const auto& sharers = polygonsAtSide[getSideKey( from, to )];
 				if( sharers.size() != 2 )
 					continue;
 
-				// Note: Compared with the first face too, so a gentle curve doesn't creep in a little at a time, and its UVs
-				// have to carry on the first face's, so the texture isn't stretched
-				const auto& [other, otherCorner] = sharers[0].first == polygon ? sharers[1] : sharers[0];
-				if( other == polygon || groupOf[other] != PolygonCorner::kNoIndex || !canJoin( polygon, corner, other, otherCorner ) || Dot( polygonNormals[seed], polygonNormals[other] ) < minimumCosine )
+				// Note: Compared with the first face too, so a gentle curve doesn't creep in
+				const auto& [other, otherVertex] = sharers[0].first == polygon ? sharers[1] : sharers[0];
+				if( other == polygon || groupOf[other] != PolygonVertex::kNoIndex || !canJoin( polygon, vertex, other, otherVertex ) || Dot( polygonNormals[seed], polygonNormals[other] ) < minimumCosine )
 					continue;
 				if( !FollowsPlanarUVMap( mesh, uvMap, mesh.polygons[other] ) )
 					continue;
 
-				std::vector<PolygonCorner> joined = AddToOutline( mesh, outline, mesh.polygons[other], from, to );
+				std::vector<PolygonVertex> joined = AddToOutline( mesh, outline, mesh.polygons[other], from, to );
 				if( IsConvexOutline( mesh, joined, polygonNormals[seed] ) )
 				{
 					outline        = std::move( joined );
@@ -712,27 +693,27 @@ u64 ModelOperations::MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float s
 			}
 		}
 
-		outlines.push_back( members.size() >= 2 ? std::move( outline ) : std::vector<PolygonCorner>() );
+		outlines.push_back( members.size() >= 2 ? std::move( outline ) : std::vector<PolygonVertex>() );
 		groups.push_back( std::move( members ) );
 	}
 
-	// Note: Each joined group goes where its first face was, the rest of its faces go
+	// Note: Each joined group goes where its first face was
 	std::vector<Polygon>       polygons;
-	std::vector<PolygonCorner> corners;
+	std::vector<PolygonVertex> vertices;
 	std::vector<u32>           joinedPolygons;
 	u64                        joinedAway = 0;
 	for( u32 polygonIndex = 0; polygonIndex < polygonCount; ++polygonIndex )
 	{
 		const u32 group = groupOf[polygonIndex];
-		if( group != PolygonCorner::kNoIndex && !outlines[group].empty() )
+		if( group != PolygonVertex::kNoIndex && !outlines[group].empty() )
 		{
 			if( *std::min_element( groups[group].begin(), groups[group].end() ) != polygonIndex )
 				continue;
 
 			Polygon joined     = mesh.polygons[polygonIndex];
-			joined.firstCorner = static_cast<u32>( corners.size() );
-			joined.cornerCount = static_cast<u32>( outlines[group].size() );
-			corners.insert( corners.end(), outlines[group].begin(), outlines[group].end() );
+			joined.firstVertex = static_cast<u32>( vertices.size() );
+			joined.vertexCount = static_cast<u32>( outlines[group].size() );
+			vertices.insert( vertices.end(), outlines[group].begin(), outlines[group].end() );
 			joinedPolygons.push_back( static_cast<u32>( polygons.size() ) );
 			polygons.push_back( std::move( joined ) );
 			joinedAway += groups[group].size() - 1;
@@ -740,8 +721,8 @@ u64 ModelOperations::MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float s
 		}
 
 		Polygon kept     = mesh.polygons[polygonIndex];
-		kept.firstCorner = static_cast<u32>( corners.size() );
-		corners.insert( corners.end(), mesh.corners.begin() + mesh.polygons[polygonIndex].firstCorner, mesh.corners.begin() + mesh.polygons[polygonIndex].firstCorner + kept.cornerCount );
+		kept.firstVertex = static_cast<u32>( vertices.size() );
+		vertices.insert( vertices.end(), mesh.vertices.begin() + mesh.polygons[polygonIndex].firstVertex, mesh.vertices.begin() + mesh.polygons[polygonIndex].firstVertex + kept.vertexCount );
 		polygons.push_back( std::move( kept ) );
 	}
 
@@ -749,11 +730,9 @@ u64 ModelOperations::MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float s
 		return 0;
 
 	mesh.polygons = std::move( polygons );
-	mesh.corners  = std::move( corners );
+	mesh.vertices = std::move( vertices );
 
-	// Note: The corners the joined faces kept had normals made for the faces around the ones now gone, which the joined
-	// face's fan would spread differently, so they get new ones from the faces as they are now. A model without normals
-	// stays without
+	// Note: The kept vertices' normals were made for faces now gone, so they get new ones
 	if( !mesh.normals.empty() )
 	{
 		AutoSmooth( mesh, smoothingAngle, joinedPolygons );
@@ -785,14 +764,18 @@ bool ModelOperations::SetMaterialSlot( PolygonMesh& mesh, u64 subMeshIndex, std:
 
 void ModelOperations::Transform( ModelAsset& asset, const Matrix44& transform )
 {
-	// Note: Leave the node's space, transform in the model's, come back. The node's transform stays as it is
+	// Note: Leave the node's space, transform in the model's, come back
 	for( u32 nodeIndex = 0; nodeIndex < asset.nodes.size(); ++nodeIndex )
 	{
 		const u32 geometry = asset.nodes[nodeIndex].geometry;
 		if( geometry >= asset.geometries.size() )
 			continue;
 
+		// Note: A node squashed flat has no space of its own to move its vertices in
 		const Matrix44 model = asset.GetGeometryMatrix( nodeIndex );
+		if( !model.IsInvertible() )
+			continue;
+
 		asset.geometries[geometry].Transform( model.Inverse() * transform * model );
 	}
 }
@@ -864,10 +847,7 @@ bool ModelOperations::RenameNode( ModelAsset& asset, u64 nodeIndex, std::string_
 
 namespace
 {
-// Note: Points skins' bones and animation channels at the nodes' new places, newIndex says where each old node went,
-// kNoIndex for one that is gone. A bone that is gone leaves its skin with its weights, each position's remaining
-// weights scaled back up to a whole, a channel that is gone leaves its layer
-// Note: Whether two matrices are the same up to float rounding, relative to how big their values are
+// Note: Up to float rounding, relative to how big the values are
 bool IsCloseMatrix( const Matrix44& a, const Matrix44& b )
 {
 	for( int column = 0; column < 4; ++column )
@@ -883,12 +863,10 @@ bool IsCloseMatrix( const Matrix44& a, const Matrix44& b )
 	return true;
 }
 
-// Note: Sets the curve's value at time, changing the key there or adding one in order. A new key takes the
-// interpolation of the key before it, or the one after for a first key. False when the key was already there with
-// that value
-bool SetCurveKey( AnimationCurve& curve, i64 time, float value )
+// Note: A new key takes the interpolation of its neighbour, false when the key already had that value
+bool SetCurveKey( AnimationClip::Curve& curve, i64 time, float value )
 {
-	auto keyIt = std::lower_bound( curve.keys.begin(), curve.keys.end(), time, []( const AnimationKey& key, i64 value ) { return key.time < value; } );
+	auto keyIt = std::lower_bound( curve.keys.begin(), curve.keys.end(), time, []( const AnimationClip::Key& key, i64 value ) { return key.time < value; } );
 	if( keyIt != curve.keys.end() && keyIt->time == time )
 	{
 		const bool bChanged = keyIt->value != value;
@@ -896,8 +874,8 @@ bool SetCurveKey( AnimationCurve& curve, i64 time, float value )
 		return bChanged;
 	}
 
-	AnimationKey key{ time, value, AnimationKey::kCubic | AnimationKey::kTangentAuto };
-	const AnimationKey* neighbour = keyIt != curve.keys.begin() ? &*( keyIt - 1 ) : ( keyIt != curve.keys.end() ? &*keyIt : nullptr );
+	AnimationClip::Key        key{ time, value, AnimationClip::Key::kCubic | AnimationClip::Key::kTangentAuto };
+	const AnimationClip::Key* neighbour = keyIt != curve.keys.begin() ? &*( keyIt - 1 ) : ( keyIt != curve.keys.end() ? &*keyIt : nullptr );
 	if( neighbour != nullptr )
 	{
 		key.flags = neighbour->flags;
@@ -907,17 +885,16 @@ bool SetCurveKey( AnimationCurve& curve, i64 time, float value )
 	return true;
 }
 
-// Note: Calls edit on every curve of the clip's channels of one node, or of every node for kNoIndex
-void ForEachCurve( AnimationClip& clip, u32 nodeIndex, const std::function<void( AnimationCurve& )>& edit )
+void ForEachCurve( AnimationClip& clip, u32 nodeIndex, const std::function<void( AnimationClip::Curve& )>& edit )
 {
-	for( AnimationLayer& layer : clip.layers )
+	for( AnimationClip::Layer& layer : clip.layers )
 	{
-		for( AnimationChannel& channel : layer.channels )
+		for( AnimationClip::Channel& channel : layer.channels )
 		{
-			if( nodeIndex != ModelNode::kNoIndex && channel.node != nodeIndex )
+			if( nodeIndex != ModelAsset::Node::kNoIndex && channel.node != nodeIndex )
 				continue;
 
-			for( std::optional<AnimationCurve>& curve : channel.curves )
+			for( std::optional<AnimationClip::Curve>& curve : channel.curves )
 			{
 				if( curve.has_value() )
 				{
@@ -927,25 +904,24 @@ void ForEachCurve( AnimationClip& clip, u32 nodeIndex, const std::function<void(
 		}
 	}
 }
-// Note: Where a node is shown at rest, in the model: where it was bound when it has a bind pose, else where its
-// transforms put it. bInModel false gives it in the file's space instead, as bind matrices are
+// Note: Where it was bound when it has a bind pose, bInModel false gives the file's space like bind matrices
 Matrix44 GetBindOrModelMatrix( const ModelAsset& asset, u32 nodeIndex, bool bInModel = true )
 {
-	const ModelNode& node  = asset.nodes[nodeIndex];
-	const Matrix44   model = node.bindPose.has_value() ? asset.fileToModel * *node.bindPose : asset.GetModelMatrix( nodeIndex );
+	const ModelAsset::Node& node  = asset.nodes[nodeIndex];
+	const Matrix44          model = node.bindPose.has_value() ? asset.fileToModel * *node.bindPose : asset.GetModelMatrix( nodeIndex );
 	return bInModel ? model : asset.fileToModel.Inverse() * model;
 }
 void RemapNodeReferences( ModelAsset& asset, const std::vector<u32>& newIndex )
 {
-	for( ModelSkin& skin : asset.skins )
+	for( ModelAsset::Skin& skin : asset.skins )
 	{
-		std::vector<u32> newBone( skin.bones.size(), ModelNode::kNoIndex );
-		std::vector<SkinBone> bones;
+		std::vector<u32>                  newBone( skin.bones.size(), ModelAsset::Node::kNoIndex );
+		std::vector<ModelAsset::SkinBone> bones;
 		for( u64 i = 0; i < skin.bones.size(); ++i )
 		{
-			SkinBone bone = skin.bones[i];
-			bone.node     = bone.node < newIndex.size() ? newIndex[bone.node] : ModelNode::kNoIndex;
-			if( bone.node != ModelNode::kNoIndex )
+			ModelAsset::SkinBone bone = skin.bones[i];
+			bone.node                 = bone.node < newIndex.size() ? newIndex[bone.node] : ModelAsset::Node::kNoIndex;
+			if( bone.node != ModelAsset::Node::kNoIndex )
 			{
 				newBone[i] = static_cast<u32>( bones.size() );
 				bones.push_back( bone );
@@ -961,7 +937,7 @@ void RemapNodeReferences( ModelAsset& asset, const std::vector<u32>& newIndex )
 				{
 					before += weight.weight;
 				}
-				std::erase_if( weights, [&newBone]( const VertexWeight& weight ) { return weight.bone >= newBone.size() || newBone[weight.bone] == ModelNode::kNoIndex; } );
+				std::erase_if( weights, [&newBone]( const VertexWeight& weight ) { return weight.bone >= newBone.size() || newBone[weight.bone] == ModelAsset::Node::kNoIndex; } );
 
 				float after = 0.0f;
 				for( VertexWeight& weight : weights )
@@ -980,13 +956,13 @@ void RemapNodeReferences( ModelAsset& asset, const std::vector<u32>& newIndex )
 
 	for( AnimationClip& clip : asset.clips )
 	{
-		for( AnimationLayer& layer : clip.layers )
+		for( AnimationClip::Layer& layer : clip.layers )
 		{
-			for( AnimationChannel& channel : layer.channels )
+			for( AnimationClip::Channel& channel : layer.channels )
 			{
-				channel.node = channel.node < newIndex.size() ? newIndex[channel.node] : ModelNode::kNoIndex;
+				channel.node = channel.node < newIndex.size() ? newIndex[channel.node] : ModelAsset::Node::kNoIndex;
 			}
-			std::erase_if( layer.channels, []( const AnimationChannel& channel ) { return channel.node == ModelNode::kNoIndex; } );
+			std::erase_if( layer.channels, []( const AnimationClip::Channel& channel ) { return channel.node == ModelAsset::Node::kNoIndex; } );
 		}
 	}
 }
@@ -1000,12 +976,12 @@ bool ModelOperations::DeleteNode( ModelAsset& asset, u64 nodeIndex )
 	std::vector<u32> newIndex( asset.nodes.size() );
 	for( u32 i = 0; i < newIndex.size(); ++i )
 	{
-		newIndex[i] = i < nodeIndex ? i : ( i == nodeIndex ? ModelNode::kNoIndex : i - 1 );
+		newIndex[i] = i < nodeIndex ? i : ( i == nodeIndex ? ModelAsset::Node::kNoIndex : i - 1 );
 	}
 
-	const ModelNode removed = asset.nodes[nodeIndex];
+	const ModelAsset::Node removed = asset.nodes[nodeIndex];
 	asset.nodes.erase( asset.nodes.begin() + static_cast<i64>( nodeIndex ) );
-	for( ModelNode& node : asset.nodes )
+	for( ModelAsset::Node& node : asset.nodes )
 	{
 		// Note: A child takes over its parent's transform, so it stays where it was
 		if( node.parent == nodeIndex )
@@ -1013,7 +989,7 @@ bool ModelOperations::DeleteNode( ModelAsset& asset, u64 nodeIndex )
 			node.parent = removed.parent;
 			node.SetTransform( removed.transform * node.transform );
 		}
-		if( node.parent != ModelNode::kNoIndex && node.parent > nodeIndex )
+		if( node.parent != ModelAsset::Node::kNoIndex && node.parent > nodeIndex )
 		{
 			--node.parent;
 		}
@@ -1022,17 +998,16 @@ bool ModelOperations::DeleteNode( ModelAsset& asset, u64 nodeIndex )
 	if( removed.geometry < asset.geometries.size() )
 	{
 		asset.geometries.erase( asset.geometries.begin() + removed.geometry );
-		for( ModelNode& node : asset.nodes )
+		for( ModelAsset::Node& node : asset.nodes )
 		{
-			if( node.geometry != ModelNode::kNoIndex && node.geometry > removed.geometry )
+			if( node.geometry != ModelAsset::Node::kNoIndex && node.geometry > removed.geometry )
 			{
 				--node.geometry;
 			}
 		}
 
-		// Note: Its skin goes with it
-		std::erase_if( asset.skins, [&removed]( const ModelSkin& skin ) { return skin.geometry == removed.geometry; } );
-		for( ModelSkin& skin : asset.skins )
+		std::erase_if( asset.skins, [&removed]( const ModelAsset::Skin& skin ) { return skin.geometry == removed.geometry; } );
+		for( ModelAsset::Skin& skin : asset.skins )
 		{
 			skin.geometry -= skin.geometry > removed.geometry ? 1 : 0;
 		}
@@ -1047,11 +1022,16 @@ bool ModelOperations::SetNodeModelMatrix( ModelAsset& asset, u64 nodeIndex, cons
 	if( nodeIndex >= asset.nodes.size() )
 		return false;
 
-	ModelNode&     node        = asset.nodes[nodeIndex];
-	const Matrix44 modelToFile = asset.fileToModel.Inverse();
-	const Matrix44 fileMatrix  = modelToFile * modelMatrix;
-	const Matrix44 parentFile  = node.parent < asset.nodes.size() ? modelToFile * asset.GetModelMatrix( node.parent ) : Matrix44();
-	const Matrix44 restFile    = modelToFile * asset.GetModelMatrix( static_cast<u32>( nodeIndex ) );
+	ModelAsset::Node& node        = asset.nodes[nodeIndex];
+	const Matrix44    modelToFile = asset.fileToModel.Inverse();
+	const Matrix44    fileMatrix  = modelToFile * modelMatrix;
+	const Matrix44    parentFile  = node.parent < asset.nodes.size() ? modelToFile * asset.GetModelMatrix( node.parent ) : Matrix44();
+	const Matrix44    restFile    = modelToFile * asset.GetModelMatrix( static_cast<u32>( nodeIndex ) );
+
+	// Note: A node can't be squashed flat, nor placed inside a parent or a bind pose that is
+	if( !fileMatrix.IsInvertible() || !parentFile.IsInvertible() || ( node.bindPose.has_value() && !node.bindPose->IsInvertible() ) )
+		return false;
+
 	if( !node.bindPose.has_value() || IsCloseMatrix( restFile, *node.bindPose ) )
 	{
 		node.SetTransform( Transform::FromMatrix44( parentFile.Inverse() * fileMatrix ) );
@@ -1060,7 +1040,7 @@ bool ModelOperations::SetNodeModelMatrix( ModelAsset& asset, u64 nodeIndex, cons
 		return true;
 
 	// Note: The node and everything under it move from where they were bound by the same matrix
-	const Matrix44 move = fileMatrix * node.bindPose->Inverse();
+	const Matrix44    move = fileMatrix * node.bindPose->Inverse();
 	std::vector<bool> bMoves( asset.nodes.size(), false );
 	for( u64 i = 0; i < asset.nodes.size(); ++i )
 	{
@@ -1085,11 +1065,12 @@ bool ModelOperations::SetNodeModelMatrix( ModelAsset& asset, u64 nodeIndex, cons
 	}
 
 	// Note: Where the mesh was bound stays, only the bone it is seen from moves
-	for( ModelSkin& skin : asset.skins )
+	for( ModelAsset::Skin& skin : asset.skins )
 	{
-		for( SkinBone& bone : skin.bones )
+		for( ModelAsset::SkinBone& bone : skin.bones )
 		{
-			if( bone.node < asset.nodes.size() && bMoves[bone.node] )
+			// Note: A bone bound squashed flat has no space to see the mesh from, it is left as read
+			if( bone.node < asset.nodes.size() && bMoves[bone.node] && bone.boneBindMatrix.IsInvertible() )
 			{
 				const Matrix44 meshPlace = bone.boneBindMatrix * bone.meshBindMatrix;
 				bone.boneBindMatrix      = move * bone.boneBindMatrix;
@@ -1102,12 +1083,12 @@ bool ModelOperations::SetNodeModelMatrix( ModelAsset& asset, u64 nodeIndex, cons
 
 u32 ModelOperations::AddBone( ModelAsset& asset, u32 parent, const Matrix44& modelMatrix )
 {
-	if( parent != ModelNode::kNoIndex && parent >= asset.nodes.size() )
-		return ModelNode::kNoIndex;
+	if( parent != ModelAsset::Node::kNoIndex && parent >= asset.nodes.size() )
+		return ModelAsset::Node::kNoIndex;
 
-	// Note: The first free name of Bone, Bone.001, Bone.002 and on
+	// Note: Bone, Bone.001, Bone.002 like Blender
 	std::string name = "Bone";
-	for( int number = 1; std::any_of( asset.nodes.begin(), asset.nodes.end(), [&name]( const ModelNode& node ) { return node.name == name; } ); ++number )
+	for( int number = 1; std::any_of( asset.nodes.begin(), asset.nodes.end(), [&name]( const ModelAsset::Node& node ) { return node.name == name; } ); ++number )
 	{
 		char suffix[16] = {};
 		std::snprintf( suffix, sizeof( suffix ), ".%03d", number );
@@ -1116,9 +1097,11 @@ u32 ModelOperations::AddBone( ModelAsset& asset, u32 parent, const Matrix44& mod
 
 	const Matrix44 parentShown = parent < asset.nodes.size() ? GetBindOrModelMatrix( asset, parent ) : asset.fileToModel;
 	const bool     bBound      = parent < asset.nodes.size() ? asset.nodes[parent].bindPose.has_value()
-	                                                          : std::any_of( asset.nodes.begin(), asset.nodes.end(), []( const ModelNode& node ) { return node.bindPose.has_value(); } );
+	                                                         : std::any_of( asset.nodes.begin(), asset.nodes.end(), []( const ModelAsset::Node& node ) { return node.bindPose.has_value(); } );
+	if( !parentShown.IsInvertible() )
+		return ModelAsset::Node::kNoIndex;
 
-	ModelNode bone;
+	ModelAsset::Node bone;
 	bone.name           = name;
 	bone.type           = "LimbNode";
 	bone.parent         = parent;
@@ -1141,9 +1124,9 @@ bool ModelOperations::SetBoneWeight( ModelAsset& asset, u32 nodeIndex, const std
 	PolygonMesh& mesh          = asset.geometries[geometryIndex];
 	weight                     = Clamp( weight, 0.0f, 1.0f );
 
-	// Note: The skin and the bone in it are only made when the weight puts the bone on something
-	ModelSkin* skin = nullptr;
-	for( ModelSkin& candidate : asset.skins )
+	// Note: Only made when the weight puts the bone on something
+	ModelAsset::Skin* skin = nullptr;
+	for( ModelAsset::Skin& candidate : asset.skins )
 	{
 		skin = candidate.geometry == geometryIndex ? &candidate : skin;
 	}
@@ -1154,23 +1137,25 @@ bool ModelOperations::SetBoneWeight( ModelAsset& asset, u32 nodeIndex, const std
 	}
 	if( skinBone == ~0u )
 	{
-		if( weight <= 0.0f || positions.empty() )
+		// Note: A bone squashed flat has no space to bind the mesh in
+		const Matrix44 boneBind = GetBindOrModelMatrix( asset, boneNode, false );
+		if( weight <= 0.0f || positions.empty() || !boneBind.IsInvertible() )
 			return false;
 
 		if( skin == nullptr )
 		{
-			ModelSkin newSkin;
+			ModelAsset::Skin newSkin;
 			newSkin.geometry = geometryIndex;
 			asset.skins.push_back( newSkin );
 			skin = &asset.skins.back();
 		}
 
 		// Note: Where the mesh was bound, from a bone already in the skin, or else where it is
-		const Matrix44 meshPlace = !skin->bones.empty() ? skin->bones[0].boneBindMatrix * skin->bones[0].meshBindMatrix : GetBindOrModelMatrix( asset, nodeIndex, false );
-		SkinBone       bone;
+		const Matrix44       meshPlace = !skin->bones.empty() ? skin->bones[0].boneBindMatrix * skin->bones[0].meshBindMatrix : GetBindOrModelMatrix( asset, nodeIndex, false );
+		ModelAsset::SkinBone bone;
 		bone.node           = boneNode;
-		bone.boneBindMatrix = GetBindOrModelMatrix( asset, boneNode, false );
-		bone.meshBindMatrix = bone.boneBindMatrix.Inverse() * meshPlace;
+		bone.boneBindMatrix = boneBind;
+		bone.meshBindMatrix = boneBind.Inverse() * meshPlace;
 		skin->bones.push_back( bone );
 		skinBone = static_cast<u32>( skin->bones.size() - 1 );
 	}
@@ -1186,8 +1171,8 @@ bool ModelOperations::SetBoneWeight( ModelAsset& asset, u32 nodeIndex, const std
 		if( position >= mesh.weights.size() )
 			continue;
 
-		std::vector<VertexWeight>& weights = mesh.weights[position];
-		const std::vector<VertexWeight> before = weights;
+		std::vector<VertexWeight>&      weights = mesh.weights[position];
+		const std::vector<VertexWeight> before  = weights;
 		std::erase_if( weights, [skinBone]( const VertexWeight& entry ) { return entry.bone == skinBone; } );
 
 		float others = 0.0f;
@@ -1224,8 +1209,8 @@ bool ModelOperations::NormalizeWeights( ModelAsset& asset, u32 nodeIndex, const 
 		if( position >= mesh.weights.size() )
 			continue;
 
-		std::vector<VertexWeight>& weights = mesh.weights[position];
-		const std::vector<VertexWeight> before = weights;
+		std::vector<VertexWeight>&      weights = mesh.weights[position];
+		const std::vector<VertexWeight> before  = weights;
 		std::erase_if( weights, []( const VertexWeight& entry ) { return entry.weight <= 0.0f; } );
 		float total = 0.0f;
 		for( const VertexWeight& entry : weights )
@@ -1247,7 +1232,7 @@ bool ModelOperations::KeyNodeTransform( ModelAsset& asset, u64 clipIndex, u32 no
 		return false;
 
 	// Note: Nodes not read from FBX get parts first, animation changes those
-	ModelNode& node = asset.nodes[nodeIndex];
+	ModelAsset::Node& node = asset.nodes[nodeIndex];
 	if( !node.transformParts.has_value() )
 	{
 		node.transformParts = TransformParts();
@@ -1257,20 +1242,20 @@ bool ModelOperations::KeyNodeTransform( ModelAsset& asset, u64 clipIndex, u32 no
 	AnimationClip& clip = asset.clips[clipIndex];
 	if( clip.layers.empty() )
 	{
-		clip.layers.push_back( AnimationLayer{ "BaseLayer" } );
+		clip.layers.push_back( AnimationClip::Layer{ "BaseLayer" } );
 	}
 
-	// Note: What the node has at that time, its rest parts with its channels on top, then what local needs
+	// Note: Its rest parts with its channels on top
 	static const char* kProperties[3] = { "Lcl Translation", "Lcl Rotation", "Lcl Scaling" };
 	TransformParts     current        = *node.transformParts;
-	for( const AnimationLayer& layer : clip.layers )
+	for( const AnimationClip::Layer& layer : clip.layers )
 	{
-		for( const AnimationChannel& channel : layer.channels )
+		for( const AnimationClip::Channel& channel : layer.channels )
 		{
 			if( channel.node != nodeIndex )
 				continue;
 
-			const Vec3 value = channel.Sample( time );
+			const Vec3 value    = channel.Sample( time );
 			current.translation = channel.property == kProperties[0] ? value : current.translation;
 			current.rotation    = channel.property == kProperties[1] ? value : current.rotation;
 			current.scaling     = channel.property == kProperties[2] ? value : current.scaling;
@@ -1279,7 +1264,7 @@ bool ModelOperations::KeyNodeTransform( ModelAsset& asset, u64 clipIndex, u32 no
 	TransformParts wanted = current;
 	wanted.SetFromTransform( local );
 
-	// Note: Each angle a whole number of turns from where it was, the nearest
+	// Note: The nearest whole number of turns from where it was, so the key doesn't spin the long way
 	float* wantedAngles  = &wanted.rotation.x;
 	float* currentAngles = &current.rotation.x;
 	for( int axis = 0; axis < 3; ++axis )
@@ -1293,8 +1278,8 @@ bool ModelOperations::KeyNodeTransform( ModelAsset& asset, u64 clipIndex, u32 no
 	bool       bChanged  = false;
 	for( int property = 0; property < 3; ++property )
 	{
-		const float* from = &before[property].x;
-		const float* to   = &after[property].x;
+		const float* from  = &before[property].x;
+		const float* to    = &after[property].x;
 		bool         bSame = true;
 		for( int axis = 0; axis < 3; ++axis )
 		{
@@ -1303,12 +1288,12 @@ bool ModelOperations::KeyNodeTransform( ModelAsset& asset, u64 clipIndex, u32 no
 		if( bSame && !bKeyAll )
 			continue;
 
-		// Note: The first layer''s channel for it, or a new one holding the rest where it has no curve
-		std::vector<AnimationChannel>& channels = clip.layers[0].channels;
-		auto channelIt = std::find_if( channels.begin(), channels.end(), [nodeIndex, property]( const AnimationChannel& channel ) { return channel.node == nodeIndex && channel.property == kProperties[property]; } );
+		// Note: A new channel holds the rest where it has no curve
+		std::vector<AnimationClip::Channel>& channels  = clip.layers[0].channels;
+		auto                                 channelIt = std::find_if( channels.begin(), channels.end(), [nodeIndex, property]( const AnimationClip::Channel& channel ) { return channel.node == nodeIndex && channel.property == kProperties[property]; } );
 		if( channelIt == channels.end() )
 		{
-			AnimationChannel channel;
+			AnimationClip::Channel channel;
 			channel.node         = nodeIndex;
 			channel.property     = kProperties[property];
 			channel.defaultValue = rest[property];
@@ -1318,14 +1303,14 @@ bool ModelOperations::KeyNodeTransform( ModelAsset& asset, u64 clipIndex, u32 no
 
 		for( int axis = 0; axis < 3; ++axis )
 		{
-			std::optional<AnimationCurve>& curve = channelIt->curves[axis];
+			std::optional<AnimationClip::Curve>& curve = channelIt->curves[axis];
 			if( !curve.has_value() )
 			{
-				curve               = AnimationCurve();
+				curve               = AnimationClip::Curve();
 				curve->defaultValue = ( &channelIt->defaultValue.x )[axis];
 				if( time != clip.start )
 				{
-					curve->keys.push_back( AnimationKey{ clip.start, from[axis], AnimationKey::kCubic | AnimationKey::kTangentAuto } );
+					curve->keys.push_back( AnimationClip::Key{ clip.start, from[axis], AnimationClip::Key::kCubic | AnimationClip::Key::kTangentAuto } );
 				}
 			}
 			bChanged |= SetCurveKey( *curve, time, to[axis] );
@@ -1337,16 +1322,16 @@ bool ModelOperations::KeyNodeTransform( ModelAsset& asset, u64 clipIndex, u32 no
 std::vector<i64> ModelOperations::GetKeyTimes( const AnimationClip& clip, u32 nodeIndex )
 {
 	std::set<i64> times;
-	for( const AnimationLayer& layer : clip.layers )
+	for( const AnimationClip::Layer& layer : clip.layers )
 	{
-		for( const AnimationChannel& channel : layer.channels )
+		for( const AnimationClip::Channel& channel : layer.channels )
 		{
-			if( nodeIndex != ModelNode::kNoIndex && channel.node != nodeIndex )
+			if( nodeIndex != ModelAsset::Node::kNoIndex && channel.node != nodeIndex )
 				continue;
 
-			for( const std::optional<AnimationCurve>& curve : channel.curves )
+			for( const std::optional<AnimationClip::Curve>& curve : channel.curves )
 			{
-				for( const AnimationKey& key : curve.has_value() ? curve->keys : std::vector<AnimationKey>() )
+				for( const AnimationClip::Key& key : curve.has_value() ? curve->keys : std::vector<AnimationClip::Key>() )
 				{
 					times.insert( key.time );
 				}
@@ -1362,9 +1347,9 @@ bool ModelOperations::DeleteKeys( ModelAsset& asset, u64 clipIndex, u32 nodeInde
 		return false;
 
 	bool bChanged = false;
-	ForEachCurve( asset.clips[clipIndex], nodeIndex, [time, &bChanged]( AnimationCurve& curve ) {
+	ForEachCurve( asset.clips[clipIndex], nodeIndex, [time, &bChanged]( AnimationClip::Curve& curve ) {
 		const u64 count = curve.keys.size();
-		std::erase_if( curve.keys, [time]( const AnimationKey& key ) { return key.time == time; } );
+		std::erase_if( curve.keys, [time]( const AnimationClip::Key& key ) { return key.time == time; } );
 		bChanged |= curve.keys.size() != count;
 	} );
 	return bChanged;
@@ -1376,15 +1361,15 @@ bool ModelOperations::MoveKeys( ModelAsset& asset, u64 clipIndex, u32 nodeIndex,
 		return false;
 
 	bool bChanged = false;
-	ForEachCurve( asset.clips[clipIndex], nodeIndex, [from, to, &bChanged]( AnimationCurve& curve ) {
-		auto keyIt = std::find_if( curve.keys.begin(), curve.keys.end(), [from]( const AnimationKey& key ) { return key.time == from; } );
+	ForEachCurve( asset.clips[clipIndex], nodeIndex, [from, to, &bChanged]( AnimationClip::Curve& curve ) {
+		auto keyIt = std::find_if( curve.keys.begin(), curve.keys.end(), [from]( const AnimationClip::Key& key ) { return key.time == from; } );
 		if( keyIt == curve.keys.end() )
 			return;
 
-		AnimationKey moved = *keyIt;
-		moved.time         = to;
-		std::erase_if( curve.keys, [from, to]( const AnimationKey& key ) { return key.time == from || key.time == to; } );
-		curve.keys.insert( std::upper_bound( curve.keys.begin(), curve.keys.end(), to, []( i64 time, const AnimationKey& key ) { return time < key.time; } ), moved );
+		AnimationClip::Key moved = *keyIt;
+		moved.time               = to;
+		std::erase_if( curve.keys, [from, to]( const AnimationClip::Key& key ) { return key.time == from || key.time == to; } );
+		curve.keys.insert( std::upper_bound( curve.keys.begin(), curve.keys.end(), to, []( i64 time, const AnimationClip::Key& key ) { return time < key.time; } ), moved );
 		bChanged = true;
 	} );
 	return bChanged;
@@ -1408,19 +1393,18 @@ bool ModelOperations::SplitSubMesh( ModelAsset& asset, u64 nodeIndex, u64 subMes
 	RemoveUnused( split );
 	RemoveUnused( source );
 
-	// Note: A new node and geometry, not the file's, so it gets ids of its own when written. A skinned geometry's part
-	// keeps its weights and gets a skin of its own on the same bones
-	ModelNode node        = asset.nodes[nodeIndex];
+	// Note: New, not the file's, so it gets ids of its own when written
+	ModelAsset::Node node = asset.nodes[nodeIndex];
 	node.name             = node.name + "_" + ( slot.empty() ? std::string( "default" ) : slot );
 	node.geometry         = static_cast<u32>( asset.geometries.size() );
 	node.sourceId         = 0;
 	node.sourceGeometryId = 0;
-	if( const ModelSkin* skin = asset.FindSkin( asset.nodes[nodeIndex].geometry ) )
+	if( const ModelAsset::Skin* skin = asset.FindSkin( asset.nodes[nodeIndex].geometry ) )
 	{
-		ModelSkin splitSkin = *skin;
-		splitSkin.geometry  = node.geometry;
-		splitSkin.sourceId  = 0;
-		for( SkinBone& bone : splitSkin.bones )
+		ModelAsset::Skin splitSkin = *skin;
+		splitSkin.geometry         = node.geometry;
+		splitSkin.sourceId         = 0;
+		for( ModelAsset::SkinBone& bone : splitSkin.bones )
 		{
 			bone.sourceId = 0;
 		}
@@ -1430,9 +1414,9 @@ bool ModelOperations::SplitSubMesh( ModelAsset& asset, u64 nodeIndex, u64 subMes
 
 	// Note: Inserted right after, so the nodes after it move down one
 	const u32 newIndex = static_cast<u32>( nodeIndex + 1 );
-	for( ModelNode& other : asset.nodes )
+	for( ModelAsset::Node& other : asset.nodes )
 	{
-		if( other.parent != ModelNode::kNoIndex && other.parent >= newIndex )
+		if( other.parent != ModelAsset::Node::kNoIndex && other.parent >= newIndex )
 		{
 			++other.parent;
 		}

@@ -83,7 +83,7 @@ TEST( MaterialTests, ReadsNormalMapsFromEveryBumpKeyword )
 	EXPECT_EQ( result.materials[2].normalTexture, "c_ddn.tga" );
 	EXPECT_EQ( result.materials[3].normalTexture, "d_ddn.tga" );
 
-	// Note: map_Disp is a displacement map, it moves the surface rather than bending its lighting
+	// Note: map_Disp moves the surface rather than bending its lighting
 	EXPECT_TRUE( result.materials[4].normalTexture.empty() );
 }
 
@@ -96,7 +96,6 @@ TEST( MaterialTests, ReadsThePbrLines )
 	EXPECT_FLOAT_EQ( result.materials[0].GetRoughness(), 0.25f );
 	EXPECT_FLOAT_EQ( result.materials[0].GetMetallic(), 1.0f );
 
-	// Note: With only textures, they are used as they are
 	EXPECT_EQ( result.materials[1].roughnessTexture, "stone_rough.tga" );
 	EXPECT_EQ( result.materials[1].metallicTexture, "stone_metal.tga" );
 	EXPECT_FLOAT_EQ( result.materials[1].GetRoughness(), 1.0f );
@@ -112,12 +111,10 @@ TEST( MaterialTests, ReadsTheEmissiveLines )
 	EXPECT_TRUE( result.materials[0].GetEmissiveColor() == Color( 1.0f, 0.5f, 0.25f ) );
 	EXPECT_TRUE( result.materials[0].emissiveTexture.empty() );
 
-	// Note: A texture alone shows as painted, a colour with it scales it, even above 1
 	EXPECT_EQ( result.materials[1].emissiveTexture, "eyes_glow.png" );
 	EXPECT_TRUE( result.materials[1].GetEmissiveColor() == Color::V_White );
 	EXPECT_TRUE( result.materials[2].GetEmissiveColor() == Color( 2.0f, 2.0f, 2.0f ) );
 
-	// Note: Without either it gives off nothing, and a black Ke turns its texture off, as the file says
 	EXPECT_TRUE( result.materials[3].GetEmissiveColor() == Color::V_Black );
 	EXPECT_FALSE( result.materials[3].emissiveColor.has_value() );
 	EXPECT_TRUE( result.materials[4].GetEmissiveColor() == Color::V_Black );
@@ -130,8 +127,6 @@ TEST( MaterialTests, InvalidEmissiveColoursFail )
 
 TEST( MaterialTests, WritingKeepsWhatDidntChange )
 {
-	// Note: Lines this doesn't read and the texture's options stay, the changed colour is replaced where it was and
-	// the new emissive colour goes after the material's last line
 	ScopedTempDir     directory;
 	const std::string path = directory.Write( "library.mtl", "# made by hand\nnewmtl bricks\nKa 0.1 0.1 0.1\nKd 0.5 0.5 0.5\nmap_Kd -bm 1 bricks.png\nillum 2\n\nnewmtl stone\nKd 1 1 1\n" );
 
@@ -167,7 +162,6 @@ TEST( MaterialTests, WrittenMaterialsReadBackTheSame )
 	MaterialData plain;
 	plain.name = "plain";
 
-	// Note: A new file, then a second material added to it
 	ScopedTempDir     directory;
 	const std::string path = directory.PathTo( "new.mtl" );
 	ASSERT_TRUE( Material::WriteMtl( path, { glow } ) );
@@ -221,20 +215,19 @@ TEST( MaterialTests, OldMaterialsGetRoughnessFromTheirShininess )
 	ASSERT_TRUE( result.bRead );
 	ASSERT_EQ( result.materials.size(), 3u );
 
-	// Note: sqrt( 2 / ( Ns + 2 ) ), about 0.45 for Sponza's 7.84
+	// Note: sqrt( 2 / ( Ns + 2 ) ) for Sponza's 7.84
 	EXPECT_NEAR( result.materials[0].GetRoughness(), 0.4508f, 1e-3f );
 	EXPECT_FLOAT_EQ( result.materials[0].GetMetallic(), 0.0f );
 
 	EXPECT_FLOAT_EQ( result.materials[1].GetRoughness(), 0.5f );
 	EXPECT_FLOAT_EQ( result.materials[1].GetMetallic(), 0.0f );
 
-	// Note: Pr wins over Ns
 	EXPECT_FLOAT_EQ( result.materials[2].GetRoughness(), 0.8f );
 }
 
 TEST( MaterialTests, AmbientAndShininessMapsAreNotPbr )
 {
-	// Note: Only the PBR names count, map_Ka is ambient and often the colour texture again, as in the original Sponza
+	// Note: map_Ka is ambient, often the colour texture again as in the original Sponza
 	const ReadResult result = ReadMtlText( "newmtl bricks\nmap_Ka bricks.tga\nmap_Ns bricks_spec.tga\n" );
 
 	ASSERT_TRUE( result.bRead );
@@ -258,7 +251,6 @@ TEST( MaterialTests, ReadsTheTwoSidedLine )
 	ASSERT_EQ( result.materials.size(), 2u );
 	EXPECT_TRUE( result.materials[0].bTwoSided );
 
-	// Note: Materials are one-sided unless they say otherwise
 	EXPECT_FALSE( result.materials[1].bTwoSided );
 }
 
@@ -277,7 +269,7 @@ TEST( MaterialTests, OnlyMaterialsWithAMaskAreAlphaTested )
 
 TEST( MaterialTests, DissolveValuesAreIgnored )
 {
-	// Note: Exporters often write d 0 for opaque materials, like Sponza does, so only map_d turns on cut-outs
+	// Note: Exporters often write d 0 for opaque materials, like Sponza
 	const ReadResult result = ReadMtlText( "newmtl glass\nd 0.000000\nTr 1.0\n" );
 
 	ASSERT_TRUE( result.bRead );
@@ -373,7 +365,7 @@ TEST( MaterialTests, MissingLibrariesFallBackToErrorWithAWarning )
 {
 	LogCapture log;
 
-	// Note: There is no session here, so the error library is missing too
+	// Note: No session, so the error library is missing too
 	EXPECT_EQ( Material::FindOrError( "test", "ModelComponent" ), nullptr );
 	EXPECT_TRUE( log.Contains( "warning: ModelComponent: material test is not available, using error" ) );
 	EXPECT_TRUE( log.Contains( "error: ModelComponent: the error material is not available either" ) );
@@ -383,7 +375,7 @@ TEST( MaterialTests, TheErrorEntryIsReportedWhenItIsMissing )
 {
 	LogCapture log;
 
-	// Note: There is no session here, so the error library can't be found
+	// Note: No session, so the error library is missing too
 	EXPECT_EQ( Material::FindErrorEntry( "Model sponza" ), nullptr );
 	EXPECT_TRUE( log.Contains( "error: Model sponza: the error material is not available" ) );
 }

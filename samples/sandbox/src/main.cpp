@@ -4,6 +4,7 @@
 #include <components/lightComponent.h>
 #include <components/modelComponent.h>
 #include <components/sunComponent.h>
+#include <math/quaternionTransforms.h>
 
 #include <charconv>
 

@@ -6,60 +6,18 @@
 
 namespace
 {
-// Note: A 24 bit BMP, one row with a red then a green pixel, padded to 4 bytes
+// Note: One row with a red then a green pixel, padded to 4 bytes
 std::string MakeTwoPixelBmp()
 {
+	// clang-format off
 	const unsigned char bytes[] = {
-	    'B', 'M', 62, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0, // file header
-	    40,
-	    0,
-	    0,
-	    0,
-	    2,
-	    0,
-	    0,
-	    0,
-	    1,
-	    0,
-	    0,
-	    0,
-	    1,
-	    0,
-	    24,
-	    0,
-	    0,
-	    0,
-	    0,
-	    0,
-	    8,
-	    0,
-	    0,
-	    0, // info header
-	    0,
-	    0,
-	    0,
-	    0,
-	    0,
-	    0,
-	    0,
-	    0,
-	    0,
-	    0,
-	    0,
-	    0,
-	    0,
-	    0,
-	    0,
-	    0, // info header
-	    0,
-	    0,
-	    255,
-	    0,
-	    255,
-	    0,
-	    0,
-	    0 // pixels, blue green red
+	    'B', 'M', 62, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0,    // file header
+	    40, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 1, 0, 24, 0, // info header: size, width, height, planes, bits
+	    0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,   // compression, image size, resolution
+	    0, 0, 0, 0, 0, 0, 0, 0,                           // colours
+	    0, 0, 255, 0, 255, 0, 0, 0,                       // pixels, blue green red, padded to 4 bytes
 	};
+	// clang-format on
 	return std::string( reinterpret_cast<const char*>( bytes ), sizeof( bytes ) );
 }
 
@@ -93,11 +51,12 @@ TEST( TextureTests, ReadsABmpAsRGBA )
 
 TEST( TextureTests, ReadsATgaAsRGBA )
 {
-	// Note: An uncompressed 24 bit TGA, like Sponza's textures, one row with a red then a green pixel
+	// clang-format off
 	const unsigned char bytes[] = {
-		0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0, 24, 0, // header
-		0, 0, 255, 0, 255, 0                                  // pixels, blue green red
+	    0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0, 24, 0, // header
+	    0, 0, 255, 0, 255, 0,                                 // pixels, blue green red
 	};
+	// clang-format on
 
 	ScopedTempDir directory;
 	TextureData   image;
@@ -110,15 +69,16 @@ TEST( TextureTests, ReadsATgaAsRGBA )
 
 TEST( TextureTests, ReportsTheChannelsOfTheFile )
 {
-	// Note: A 32 bit TGA with a transparent and an opaque pixel, like Sponza's leaves with their cut-out in the alpha
+	// clang-format off
 	const unsigned char withAlpha[] = {
-		0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0, 32, 8, // header, 8 alpha bits
-		0, 0, 255, 0, 0, 255, 0, 255                          // pixels, blue green red alpha
+	    0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0, 32, 8, // header, 8 alpha bits
+	    0, 0, 255, 0, 0, 255, 0, 255,                         // pixels, blue green red alpha
 	};
 	const unsigned char withoutAlpha[] = {
-		0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0, 24, 0,
-		0, 0, 255, 0, 255, 0
+	    0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0, 24, 0, // header
+	    0, 0, 255, 0, 255, 0,                                 // pixels, blue green red
 	};
+	// clang-format on
 
 	ScopedTempDir directory;
 	TextureData   rgba;
@@ -151,8 +111,8 @@ TEST( TextureTests, ReadsTheEngineErrorTexture )
 
 TEST( TextureTests, MissingFilesAreReported )
 {
-	LogCapture log;
-	TextureData  image;
+	LogCapture  log;
+	TextureData image;
 
 	EXPECT_FALSE( Texture::ReadImage( "this/file/does/not/exist.png", image ) );
 	EXPECT_TRUE( log.Contains( "error: Texture: failed to read" ) );
@@ -162,7 +122,7 @@ TEST( TextureTests, MissingFilesAreReported )
 TEST( TextureTests, FilesThatAreNotImagesFail )
 {
 	ScopedTempDir directory;
-	TextureData     image;
+	TextureData   image;
 
 	EXPECT_FALSE( Texture::ReadImage( directory.Write( "fake.png", "not an image" ), image ) );
 }
@@ -171,7 +131,7 @@ TEST( TextureTests, MissingTexturesFallBackToErrorWithAWarning )
 {
 	LogCapture log;
 
-	// Note: There is no session here, so the error texture is missing too
+	// Note: No session, so the error texture is missing too
 	EXPECT_EQ( Texture::FindOrError( "bricks.png", "Material wall" ), nullptr );
 	EXPECT_TRUE( log.Contains( "warning: Material wall: texture bricks.png is not available, using error" ) );
 	EXPECT_TRUE( log.Contains( "error: Material wall: the error texture is not available either, using the colour alone" ) );
@@ -287,7 +247,6 @@ TEST( TexturePropertiesTests, RenderTargetPresetsClampWithoutMipmaps )
 	EXPECT_EQ( gbuffer.filter, TextureFilter::Nearest );
 	EXPECT_FALSE( gbuffer.bMipmaps );
 
-	// Note: Linear filtering with depth compare blends the 4 nearest comparisons, which softens shadow edges
 	const TextureProperties& shadow = TextureProperties::V_ShadowMap;
 	EXPECT_EQ( shadow.internalFormat, TextureInternalFormat::Depth24 );
 	EXPECT_EQ( shadow.wrap, TextureWrap::ClampToEdge );

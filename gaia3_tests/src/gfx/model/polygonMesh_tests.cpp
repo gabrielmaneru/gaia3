@@ -10,7 +10,6 @@
 
 namespace
 {
-// Note: The whole asset, and its first geometry, which is all most of these files have
 struct ImportResult
 {
 	bool        bImported = false;
@@ -34,14 +33,13 @@ ImportResult ImportObjText( const std::string& text )
 std::vector<std::string> GetNodeNames( const ModelAsset& asset )
 {
 	std::vector<std::string> names;
-	for( const ModelNode& node : asset.nodes )
+	for( const ModelAsset::Node& node : asset.nodes )
 	{
 		names.push_back( node.name );
 	}
 	return names;
 }
 
-// Note: A unit cube made of quads, with one normal per face, as modelling tools write it
 const char* const kQuadCube = R"(o Cube
 v -1 -1 -1
 v 1 -1 -1
@@ -65,7 +63,6 @@ f 1//5 2//5 6//5 5//5
 f 4//6 8//6 7//6 3//6
 )";
 
-// Note: A six-sided cylinder: each cap is one hexagon and the side is six quads
 const char* const kHexagonalPrism = R"(o Cylinder
 v 1 0 0
 v 0.5 0 0.866
@@ -89,31 +86,31 @@ f 5 11 12 6
 f 6 12 7 1
 )";
 
-std::vector<u32> GetCornerPositions( const PolygonMesh& mesh, u64 polygonIndex )
+std::vector<u32> GetVertexPositions( const PolygonMesh& mesh, u64 polygonIndex )
 {
 	std::vector<u32> positions;
 	const Polygon&   polygon = mesh.polygons[polygonIndex];
-	for( u32 i = 0; i < polygon.cornerCount; ++i )
+	for( u32 i = 0; i < polygon.vertexCount; ++i )
 	{
-		positions.push_back( mesh.corners[polygon.firstCorner + i].position );
+		positions.push_back( mesh.vertices[polygon.firstVertex + i].position );
 	}
 	return positions;
 }
 } // namespace
 
-TEST( PolygonMeshTests, ACubeKeepsItsEightCornersAndSixQuads )
+TEST( PolygonMeshTests, ACubeKeepsItsEightVerticesAndSixQuads )
 {
 	const ImportResult result = ImportObjText( kQuadCube );
 	ASSERT_TRUE( result.bImported );
 
-	// Note: Shared as in the file, so moving a corner moves it for all three faces that touch it
+	// Note: Shared as in the file, so moving a vertex moves it for all three faces
 	EXPECT_EQ( result.mesh.positions.size(), 8u );
 	ASSERT_EQ( result.mesh.polygons.size(), 6u );
 	for( const Polygon& polygon : result.mesh.polygons )
 	{
-		EXPECT_EQ( polygon.cornerCount, 4u );
+		EXPECT_EQ( polygon.vertexCount, 4u );
 	}
-	EXPECT_EQ( GetCornerPositions( result.mesh, 0 ), ( std::vector<u32>{ 0, 3, 2, 1 } ) );
+	EXPECT_EQ( GetVertexPositions( result.mesh, 0 ), ( std::vector<u32>{ 0, 3, 2, 1 } ) );
 	EXPECT_EQ( GetNodeNames( result.asset ), ( std::vector<std::string>{ "Cube" } ) );
 }
 
@@ -125,7 +122,6 @@ TEST( PolygonMeshTests, ACubeHasTwelveEdges )
 	const std::vector<PolygonEdge> edges = result.mesh.GetEdges();
 	ASSERT_EQ( edges.size(), 12u );
 
-	// Note: Lower index first, and no diagonal of a face is an edge
 	std::set<std::pair<u32, u32>> unique;
 	for( const PolygonEdge& edge : edges )
 	{
@@ -142,15 +138,15 @@ TEST( PolygonMeshTests, ACylinderCapIsOnePolygon )
 	ASSERT_TRUE( result.bImported );
 
 	ASSERT_EQ( result.mesh.polygons.size(), 8u );
-	EXPECT_EQ( result.mesh.polygons[0].cornerCount, 6u );
-	EXPECT_EQ( result.mesh.polygons[1].cornerCount, 6u );
+	EXPECT_EQ( result.mesh.polygons[0].vertexCount, 6u );
+	EXPECT_EQ( result.mesh.polygons[1].vertexCount, 6u );
 	EXPECT_EQ( result.mesh.GetEdges().size(), 18u );
 
 	// Note: Two hexagons of four triangles each, and six quads of two
 	EXPECT_EQ( result.mesh.GetTriangleCount(), 20u );
 }
 
-TEST( PolygonMeshTests, PolygonsAreCutIntoAFanFromTheirFirstCorner )
+TEST( PolygonMeshTests, PolygonsAreCutIntoAFanFromTheirFirstVertex )
 {
 	const ImportResult result = ImportObjText( "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n" );
 	ASSERT_TRUE( result.bImported );
@@ -174,7 +170,6 @@ TEST( PolygonMeshTests, LookupsLeadBackToPolygonsAndPositions )
 	ASSERT_EQ( lookups.triangleToPolygon.size(), data.GetTriangleCount() );
 	ASSERT_EQ( lookups.vertexToPosition.size(), data.positions.size() );
 
-	// Note: The first cap's four triangles all lead to it
 	EXPECT_EQ( std::count( lookups.triangleToPolygon.begin(), lookups.triangleToPolygon.end(), 0u ), 4 );
 	EXPECT_EQ( lookups.triangleToPolygon[0], 0u );
 
@@ -184,7 +179,7 @@ TEST( PolygonMeshTests, LookupsLeadBackToPolygonsAndPositions )
 	}
 }
 
-TEST( PolygonMeshTests, CornersWithDifferentNormalsSplitIntoVertices )
+TEST( PolygonMeshTests, VerticesWithDifferentNormalsSplitIntoVertices )
 {
 	const ImportResult result = ImportObjText( kQuadCube );
 	ASSERT_TRUE( result.bImported );
@@ -193,21 +188,21 @@ TEST( PolygonMeshTests, CornersWithDifferentNormalsSplitIntoVertices )
 	PolygonMeshLookups lookups;
 	result.mesh.BuildModelData( data, &lookups );
 
-	// Note: Each of the 8 positions meets three faces with their own normal, so drawing needs 24 vertices
+	// Note: 8 positions meeting three faces each, with their own normal
 	EXPECT_EQ( data.positions.size(), 24u );
 	EXPECT_EQ( data.GetTriangleCount(), 12u );
 	EXPECT_EQ( std::count( lookups.vertexToPosition.begin(), lookups.vertexToPosition.end(), 0u ), 3 );
 }
 
-TEST( PolygonMeshTests, CornersCanLeaveOutUVsAndNormals )
+TEST( PolygonMeshTests, VerticesCanLeaveOutUVsAndNormals )
 {
 	const ImportResult result = ImportObjText( "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0.5 0.5\nf 1/1 2 3\n" );
 	ASSERT_TRUE( result.bImported );
 
-	ASSERT_EQ( result.mesh.corners.size(), 3u );
-	EXPECT_EQ( result.mesh.corners[0].uv, 0u );
-	EXPECT_EQ( result.mesh.corners[0].normal, PolygonCorner::kNoIndex );
-	EXPECT_EQ( result.mesh.corners[1].uv, PolygonCorner::kNoIndex );
+	ASSERT_EQ( result.mesh.vertices.size(), 3u );
+	EXPECT_EQ( result.mesh.vertices[0].uv, 0u );
+	EXPECT_EQ( result.mesh.vertices[0].normal, PolygonVertex::kNoIndex );
+	EXPECT_EQ( result.mesh.vertices[1].uv, PolygonVertex::kNoIndex );
 }
 
 TEST( PolygonMeshTests, MaterialsAndRepeatedObjectNamesGroupLikeTheImporter )
@@ -228,7 +223,6 @@ f 1 2 3
 )" );
 	ASSERT_TRUE( result.bImported );
 
-	// Note: The third face is back in the first object, so it joins the first node's geometry
 	EXPECT_EQ( GetNodeNames( result.asset ), ( std::vector<std::string>{ "first", "second" } ) );
 	ASSERT_EQ( result.asset.geometries.size(), 2u );
 	ASSERT_EQ( result.asset.geometries[0].polygons.size(), 3u );
@@ -238,7 +232,6 @@ f 1 2 3
 	ModelData data;
 	result.asset.BuildModelData( data );
 
-	// Note: The first mesh draws stone before wood, the order they first appear in it
 	ASSERT_EQ( data.meshes.size(), 2u );
 	ASSERT_EQ( data.meshes[0].subMeshes.size(), 2u );
 	EXPECT_EQ( data.meshes[0].subMeshes[0].materialSlot, "stone" );
@@ -257,7 +250,6 @@ TEST( PolygonMeshTests, SidesOfNoLengthAreNotEdges )
 
 TEST( PolygonMeshTests, TheEngineModelsBuildAsBefore )
 {
-	// Note: The counts the importer gave before it went through polygons
 	struct Expected
 	{
 		const char* name;
@@ -265,8 +257,14 @@ TEST( PolygonMeshTests, TheEngineModelsBuildAsBefore )
 		u64         indices;
 	};
 	constexpr Expected kModels[] = {
-	    { "cube", 24, 36 }, { "dodecahedron", 60, 108 }, { "icosahedron", 60, 60 }, { "octahedron", 24, 24 },
-	    { "plane", 4, 6 },  { "quad", 4, 6 },            { "tetrahedron", 12, 12 }, { "triangle", 3, 3 },
+	    { "cube", 24, 36 },
+	    { "dodecahedron", 60, 108 },
+	    { "icosahedron", 60, 60 },
+	    { "octahedron", 24, 24 },
+	    { "plane", 4, 6 },
+	    { "quad", 4, 6 },
+	    { "tetrahedron", 12, 12 },
+	    { "triangle", 3, 3 },
 	};
 
 	for( const Expected& model : kModels )

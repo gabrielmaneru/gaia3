@@ -1,3 +1,5 @@
+#include "testAsserts.h"
+
 #include <gtest/gtest.h>
 
 #include <math/mathHelpers.h>
@@ -70,13 +72,14 @@ TEST( QuatTests, LengthSqNormalizeAndNormalized )
 
 	q.Normalize();
 	EXPECT_NEAR( q.LengthSq(), 1.0f, 1e-5f );
+}
 
-	Quat zero = Quat::V_Zero;
+TEST( QuatTests, NormalizingAZeroQuaternionAsserts )
+{
+	ExpectAsserts expected( 2 );
+	Quat          zero = Quat::V_Zero;
 	zero.Normalize();
-	EXPECT_FLOAT_EQ( zero.x, Quat::V_Identity.x );
-	EXPECT_FLOAT_EQ( zero.y, Quat::V_Identity.y );
-	EXPECT_FLOAT_EQ( zero.z, Quat::V_Identity.z );
-	EXPECT_FLOAT_EQ( zero.w, Quat::V_Identity.w );
+	Quat::V_Zero.Normalized();
 }
 
 TEST( QuatTransformsTests, DotComputesExpectedValue )

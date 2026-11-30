@@ -15,7 +15,7 @@ RTTI_DEFINE_RESOURCE( Level,
 
 namespace
 {
-// Note: Turns "Crate (1)" into "Crate", any name without a number at the end stays the same
+// Note: "Crate (1)" becomes "Crate"
 std::string_view RemoveCloneNumber( std::string_view name )
 {
 	const size_t numberStart = name.rfind( " (" );
@@ -207,7 +207,7 @@ Entity* Level::CloneEntity( u64 id )
 
 	Entity* clone = CreateEntity( MakeCloneName( source->GetName() ) );
 
-	// Note: The transform goes first because components read it when they are added
+	// Note: Components read the transform when they are added
 	clone->SetTransform( source->GetTransform() );
 
 	Json::Value components;
@@ -231,7 +231,7 @@ std::string Level::MakeCloneName( std::string_view sourceName ) const
 
 	const std::string baseName( RemoveCloneNumber( sourceName ) );
 
-	// Note: Names can repeat, entities are told apart by their id, the number only helps to read the Hierarchy
+	// Note: Names can repeat, the number only helps to read the Hierarchy
 	u64         cloneNumber = 1;
 	std::string cloneName   = baseName + " (1)";
 	while( isNameTaken( cloneName ) )

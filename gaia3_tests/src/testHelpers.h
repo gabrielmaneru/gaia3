@@ -1,5 +1,7 @@
 #pragma once
 
+#include "testAsserts.h"
+
 #include <gtest/gtest.h>
 
 #include <core/log.h>
@@ -13,7 +15,7 @@
 #include <string>
 #include <string_view>
 
-// Note: Messages are captured as "level: message" while this object is alive
+// Note: As "level: message"
 class LogCapture
 {
 public:
@@ -34,7 +36,7 @@ private:
 	shared<spdlog::sinks::ostream_sink_mt> m_Sink;
 };
 
-// Note: Named after the running test so tests running in parallel never share a directory
+// Note: Named after the running test, so parallel tests never share a directory
 class ScopedTempDir
 {
 public:

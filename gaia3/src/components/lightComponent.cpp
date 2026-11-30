@@ -19,8 +19,8 @@ RTTI_DEFINE_COMP( PointLightComponent,
 LightParameters DirectionalLightComponent::GetLightParameters() const
 {
 	LightParameters light;
-	light.type      = LightType::Directional;
-	light.color     = m_Color * m_Intensity;
+	light.type         = LightType::Directional;
+	light.color        = m_Color * m_Intensity;
 	light.direction    = GetOwner()->GetTransform().rotation.Normalized().Rotate( Vec3::V_Front );
 	light.position     = GetOwner()->GetTransform().position;
 	light.bCastShadows = m_bCastShadows;

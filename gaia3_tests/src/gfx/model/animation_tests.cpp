@@ -9,9 +9,9 @@ namespace
 {
 constexpr i64 kSecond = AnimationClip::kTicksPerSecond;
 
-AnimationCurve MakeCurve( const std::vector<AnimationKey>& keys )
+AnimationClip::Curve MakeCurve( const std::vector<AnimationClip::Key>& keys )
 {
-	AnimationCurve curve;
+	AnimationClip::Curve curve;
 	curve.defaultValue = 7.0f;
 	curve.keys         = keys;
 	return curve;
@@ -31,80 +31,53 @@ bool IsCloseMatrix( const Matrix44& a, const Matrix44& b, float epsilon )
 	}
 	return true;
 }
-
-// Note: A root at 10 along X with a child 1 above it, the child's translation animated along X from 0 to 4 over a second
-ModelSkeleton MakeTwoNodes()
-{
-	ModelSkeleton skeleton;
-	skeleton.nodes.resize( 2 );
-	skeleton.nodes[0].restMatrix = Matrix44( Vec4( 1.0f, 0.0f, 0.0f, 0.0f ), Vec4( 0.0f, 1.0f, 0.0f, 0.0f ), Vec4( 0.0f, 0.0f, 1.0f, 0.0f ), Vec4( 10.0f, 0.0f, 0.0f, 1.0f ) );
-	skeleton.nodes[1].parent     = 0;
-	skeleton.nodes[1].parts      = TransformParts();
-	skeleton.nodes[1].parts->translation = Vec3( 0.0f, 1.0f, 0.0f );
-	skeleton.nodes[1].restMatrix = skeleton.nodes[1].parts->ToMatrix44();
-
-	AnimationChannel channel;
-	channel.node         = 1;
-	channel.property     = "Lcl Translation";
-	channel.defaultValue = Vec3( 0.0f, 1.0f, 0.0f );
-	channel.curves[0]    = MakeCurve( { AnimationKey{ 0, 0.0f, AnimationKey::kLinear }, AnimationKey{ kSecond, 4.0f, AnimationKey::kLinear } } );
-
-	AnimationClip clip;
-	clip.name = "slide";
-	clip.stop = kSecond;
-	clip.layers.push_back( AnimationLayer{ "base", { channel } } );
-	skeleton.clips.push_back( clip );
-	return skeleton;
-}
 } // namespace
 
 TEST( AnimationTests, ACurveHoldsItsEndsAndItsDefaultWithoutKeys )
 {
 	EXPECT_FLOAT_EQ( MakeCurve( {} ).Sample( 5 ), 7.0f );
 
-	const AnimationCurve curve = MakeCurve( { AnimationKey{ kSecond, 2.0f, AnimationKey::kLinear }, AnimationKey{ 2 * kSecond, 4.0f, AnimationKey::kLinear } } );
+	const AnimationClip::Curve curve = MakeCurve( { AnimationClip::Key{ kSecond, 2.0f, AnimationClip::Key::kLinear }, AnimationClip::Key{ 2 * kSecond, 4.0f, AnimationClip::Key::kLinear } } );
 	EXPECT_FLOAT_EQ( curve.Sample( 0 ), 2.0f );
 	EXPECT_FLOAT_EQ( curve.Sample( 3 * kSecond ), 4.0f );
 }
 
 TEST( AnimationTests, LinearKeysAreJoinedByStraightLines )
 {
-	const AnimationCurve curve = MakeCurve( { AnimationKey{ 0, 2.0f, AnimationKey::kLinear }, AnimationKey{ kSecond, 4.0f, AnimationKey::kLinear } } );
+	const AnimationClip::Curve curve = MakeCurve( { AnimationClip::Key{ 0, 2.0f, AnimationClip::Key::kLinear }, AnimationClip::Key{ kSecond, 4.0f, AnimationClip::Key::kLinear } } );
 	EXPECT_FLOAT_EQ( curve.Sample( kSecond / 4 ), 2.5f );
 }
 
 TEST( AnimationTests, ConstantKeysHoldOrJumpToTheNext )
 {
-	const AnimationCurve held = MakeCurve( { AnimationKey{ 0, 2.0f, AnimationKey::kConstant }, AnimationKey{ kSecond, 4.0f, AnimationKey::kConstant } } );
+	const AnimationClip::Curve held = MakeCurve( { AnimationClip::Key{ 0, 2.0f, AnimationClip::Key::kConstant }, AnimationClip::Key{ kSecond, 4.0f, AnimationClip::Key::kConstant } } );
 	EXPECT_FLOAT_EQ( held.Sample( kSecond / 2 ), 2.0f );
 
-	const AnimationCurve next = MakeCurve( { AnimationKey{ 0, 2.0f, AnimationKey::kConstant | AnimationKey::kConstantNext }, AnimationKey{ kSecond, 4.0f, AnimationKey::kConstant } } );
+	const AnimationClip::Curve next = MakeCurve( { AnimationClip::Key{ 0, 2.0f, AnimationClip::Key::kConstant | AnimationClip::Key::kConstantNext }, AnimationClip::Key{ kSecond, 4.0f, AnimationClip::Key::kConstant } } );
 	EXPECT_FLOAT_EQ( next.Sample( kSecond / 2 ), 4.0f );
 }
 
 TEST( AnimationTests, CubicKeysFollowTheirStoredSlopes )
 {
-	// Note: Flat slopes ease in and out, halfway is still halfway but a quarter in is less than a quarter of the way
-	const i32            flags = AnimationKey::kCubic | AnimationKey::kTangentUser;
-	const AnimationCurve flat  = MakeCurve( { AnimationKey{ 0, 0.0f, flags }, AnimationKey{ kSecond, 1.0f, flags } } );
+	// Note: Flat slopes ease in and out, a quarter in is less than a quarter of the way
+	const i32                  flags = AnimationClip::Key::kCubic | AnimationClip::Key::kTangentUser;
+	const AnimationClip::Curve flat  = MakeCurve( { AnimationClip::Key{ 0, 0.0f, flags }, AnimationClip::Key{ kSecond, 1.0f, flags } } );
 	EXPECT_NEAR( flat.Sample( kSecond / 2 ), 0.5f, 1e-6f );
 	EXPECT_NEAR( flat.Sample( kSecond / 4 ), 0.15625f, 1e-6f );
 
-	// Note: A slope of 1 a second leaving and arriving over a one second rise of 1 is a straight line
-	const AnimationCurve straight = MakeCurve( { AnimationKey{ 0, 0.0f, flags, { 1.0f, 1.0f, 0.0f, 0.0f } }, AnimationKey{ kSecond, 1.0f, flags } } );
+	const AnimationClip::Curve straight = MakeCurve( { AnimationClip::Key{ 0, 0.0f, flags, { 1.0f, 1.0f, 0.0f, 0.0f } }, AnimationClip::Key{ kSecond, 1.0f, flags } } );
 	EXPECT_NEAR( straight.Sample( kSecond / 4 ), 0.25f, 1e-6f );
 }
 
 TEST( AnimationTests, AutoCubicKeysRunThroughTheirNeighboursAndClampedPeaksDontOvershoot )
 {
-	// Note: Evenly rising keys make a straight line through the middle key
-	const i32            flags  = AnimationKey::kCubic;
-	const AnimationCurve rising = MakeCurve( { AnimationKey{ 0, 0.0f, flags }, AnimationKey{ kSecond, 1.0f, flags }, AnimationKey{ 2 * kSecond, 2.0f, flags } } );
+	const i32                  flags  = AnimationClip::Key::kCubic;
+	const AnimationClip::Curve rising = MakeCurve( { AnimationClip::Key{ 0, 0.0f, flags }, AnimationClip::Key{ kSecond, 1.0f, flags }, AnimationClip::Key{ 2 * kSecond, 2.0f, flags } } );
 	EXPECT_FLOAT_EQ( rising.Sample( kSecond ), 1.0f );
 	EXPECT_GT( rising.Sample( kSecond + kSecond / 4 ), 1.0f );
 
-	const i32            clamped = AnimationKey::kCubic | AnimationKey::kTangentClamp;
-	const AnimationCurve peak    = MakeCurve( { AnimationKey{ 0, 0.0f, clamped }, AnimationKey{ kSecond, 1.0f, clamped }, AnimationKey{ 2 * kSecond, 0.0f, clamped } } );
+	const i32                  clamped = AnimationClip::Key::kCubic | AnimationClip::Key::kTangentClamp;
+	const AnimationClip::Curve peak    = MakeCurve( { AnimationClip::Key{ 0, 0.0f, clamped }, AnimationClip::Key{ kSecond, 1.0f, clamped }, AnimationClip::Key{ 2 * kSecond, 0.0f, clamped } } );
 	for( i64 time = 0; time <= 2 * kSecond; time += kSecond / 10 )
 	{
 		EXPECT_LE( peak.Sample( time ), 1.0f + 1e-6f ) << time;
@@ -113,28 +86,27 @@ TEST( AnimationTests, AutoCubicKeysRunThroughTheirNeighboursAndClampedPeaksDontO
 
 TEST( AnimationTests, AChannelTakesItsDefaultWhereAPartHasNoCurve )
 {
-	AnimationChannel channel;
+	AnimationClip::Channel channel;
 	channel.defaultValue = Vec3( 1.0f, 2.0f, 3.0f );
-	channel.curves[1]    = MakeCurve( { AnimationKey{ 0, 5.0f, AnimationKey::kLinear } } );
+	channel.curves[1]    = MakeCurve( { AnimationClip::Key{ 0, 5.0f, AnimationClip::Key::kLinear } } );
 	EXPECT_TRUE( IsClose( channel.Sample( 0 ), Vec3( 1.0f, 5.0f, 3.0f ), 1e-6f ) );
 }
 
 TEST( AnimationTests, TransformPartsFollowTheFbxFormula )
 {
-	// Note: Turned a quarter around Z about a pivot at 1, 0, 0, the origin goes round it to 1, -1, then up 2 to 1, 1
+	// Note: The origin goes round the pivot to 1, -1, then up 2 to 1, 1
 	TransformParts parts;
 	parts.rotation      = Vec3( 0.0f, 0.0f, 90.0f );
 	parts.rotationPivot = Vec3( 1.0f, 0.0f, 0.0f );
 	parts.translation   = Vec3( 0.0f, 2.0f, 0.0f );
 	EXPECT_TRUE( IsClose( Apply( parts.ToMatrix44(), Vec3::V_Zero ), Vec3( 1.0f, 1.0f, 0.0f ), 1e-5f ) );
 
-	// Note: Scaling is about its own pivot
 	TransformParts scaled;
 	scaled.scaling      = Vec3( 2.0f, 2.0f, 2.0f );
 	scaled.scalingPivot = Vec3( 1.0f, 0.0f, 0.0f );
 	EXPECT_TRUE( IsClose( Apply( scaled.ToMatrix44(), Vec3::V_Zero ), Vec3( -1.0f, 0.0f, 0.0f ), 1e-5f ) );
 
-	// Note: The pre-rotation turns after the rotation, so a quarter turn around X then pre-rotated around Z
+	// Note: The pre-rotation turns after the rotation
 	TransformParts preRotated;
 	preRotated.rotation    = Vec3( 90.0f, 0.0f, 0.0f );
 	preRotated.preRotation = Vec3( 0.0f, 0.0f, 90.0f );
@@ -143,92 +115,22 @@ TEST( AnimationTests, TransformPartsFollowTheFbxFormula )
 
 TEST( AnimationTests, RotationOrdersTurnTheirFirstAxisFirst )
 {
-	// Note: XYZ turns X first, taking Y to Z, then Y takes Z to X. ZYX turns Z first, by nothing here, then Y, which
-	// leaves Y where it is, then X takes it to Z
+	// Note: XYZ takes Y to Z then Z to X, ZYX leaves Y then takes it to Z
 	const Vec3 degrees( 90.0f, 90.0f, 0.0f );
 	EXPECT_TRUE( IsClose( Apply( TransformParts::MakeEulerRotation( degrees, 0 ), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( Apply( TransformParts::MakeEulerRotation( degrees, 5 ), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 0.0f, 0.0f, 1.0f ), 1e-5f ) );
 }
 
-TEST( AnimationTests, NodesAtRestSitInsideTheirParents )
-{
-	ModelSkeleton skeleton = MakeTwoNodes();
-	skeleton.fileToModel   = Matrix44( Vec4( 2.0f, 0.0f, 0.0f, 0.0f ), Vec4( 0.0f, 2.0f, 0.0f, 0.0f ), Vec4( 0.0f, 0.0f, 2.0f, 0.0f ), Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
-
-	std::vector<Matrix44> matrices;
-	skeleton.EvaluateNodes( nullptr, 0.5, matrices );
-	ASSERT_EQ( matrices.size(), 2u );
-	EXPECT_TRUE( IsClose( Apply( matrices[1], Vec3::V_Zero ), Vec3( 20.0f, 2.0f, 0.0f ), 1e-5f ) );
-}
-
-TEST( AnimationTests, AClipMovesTheNodesItAnimates )
-{
-	const ModelSkeleton skeleton = MakeTwoNodes();
-
-	std::vector<Matrix44> matrices;
-	skeleton.EvaluateNodes( &skeleton.clips[0], 0.5, matrices );
-	EXPECT_TRUE( IsClose( Apply( matrices[0], Vec3::V_Zero ), Vec3( 10.0f, 0.0f, 0.0f ), 1e-5f ) );
-	EXPECT_TRUE( IsClose( Apply( matrices[1], Vec3::V_Zero ), Vec3( 12.0f, 1.0f, 0.0f ), 1e-5f ) );
-}
-
-TEST( AnimationTests, ParentsAreEvaluatedBeforeChildrenWhateverTheirOrder )
-{
-	// Note: The child first, then its parent
-	ModelSkeleton skeleton;
-	skeleton.nodes.resize( 2 );
-	skeleton.nodes[0].parent             = 1;
-	skeleton.nodes[0].restMatrix.col[3]  = Vec4( 0.0f, 1.0f, 0.0f, 1.0f );
-	skeleton.nodes[1].restMatrix.col[3]  = Vec4( 5.0f, 0.0f, 0.0f, 1.0f );
-
-	std::vector<Matrix44> matrices;
-	skeleton.EvaluateNodes( nullptr, 0.0, matrices );
-	EXPECT_TRUE( IsClose( Apply( matrices[0], Vec3::V_Zero ), Vec3( 5.0f, 1.0f, 0.0f ), 1e-5f ) );
-}
-
-TEST( AnimationTests, AParentLoopStillEvaluates )
-{
-	ModelSkeleton skeleton;
-	skeleton.nodes.resize( 2 );
-	skeleton.nodes[0].parent = 1;
-	skeleton.nodes[1].parent = 0;
-
-	std::vector<Matrix44> matrices;
-	skeleton.EvaluateNodes( nullptr, 0.0, matrices );
-	EXPECT_EQ( matrices.size(), 2u );
-}
-
-TEST( AnimationTests, ThePaletteIsEachNodesMatrixTimesItsOffset )
-{
-	ModelSkeleton skeleton = MakeTwoNodes();
-	Matrix44      offset;
-	offset.col[3] = Vec4( -12.0f, -1.0f, 0.0f, 1.0f );
-	skeleton.palette = { { 1, offset }, { AnimationChannel::kNoNode, offset } };
-
-	std::vector<Matrix44> matrices;
-	std::vector<Matrix44> palette;
-	skeleton.EvaluateNodes( &skeleton.clips[0], 0.5, matrices );
-	skeleton.BuildPalette( matrices, palette );
-	ASSERT_EQ( palette.size(), 2u );
-	EXPECT_TRUE( IsCloseMatrix( palette[0], Matrix44(), 1e-5f ) );
-
-	// Note: An entry without a node stays where it was built
-	EXPECT_TRUE( IsCloseMatrix( palette[1], Matrix44(), 1e-6f ) );
-	EXPECT_EQ( skeleton.FindClip( "slide" ), &skeleton.clips[0] );
-	EXPECT_EQ( skeleton.FindClip( "walk" ), nullptr );
-}
-
 TEST( AnimationTests, EulerAnglesComeBackInEveryRotationOrder )
 {
-	// Note: Each order's axes, first to last, as FBX numbers them. Compared as matrices, as a quarter turn of the middle
-	// axis has many angles for the same rotation
+	// Note: A quarter middle turn has many angles for the same rotation, so matrices are compared
 	static constexpr int kAxesByOrder[6][3] = { { 0, 1, 2 }, { 0, 2, 1 }, { 1, 2, 0 }, { 1, 0, 2 }, { 2, 0, 1 }, { 2, 1, 0 } };
 	const float          turns[][3]         = { { 30.0f, -50.0f, 70.0f }, { -120.0f, 10.0f, 160.0f }, { 20.0f, 90.0f, 40.0f }, { 20.0f, -90.0f, 40.0f }, { 0.0f, 0.0f, 0.0f } };
 	for( int order = 0; order < 6; ++order )
 	{
 		for( const auto& turn : turns )
 		{
-			// Note: The first, middle and last turns go around the order's first, middle and last axes
-			float values[3]                   = {};
+			float values[3]                = {};
 			values[kAxesByOrder[order][0]] = turn[0];
 			values[kAxesByOrder[order][1]] = turn[1];
 			values[kAxesByOrder[order][2]] = turn[2];
@@ -258,15 +160,13 @@ TEST( AnimationTests, PartsSetFromATransformPlaceTheNodeThereAndKeepTheirPivots 
 }
 namespace
 {
-// Note: Five auto cubic keys a second apart, going up and down
-AnimationCurve MakeWave()
+AnimationClip::Curve MakeWave()
 {
-	const i32 flags = AnimationKey::kCubic | AnimationKey::kTangentAuto;
-	return MakeCurve( { AnimationKey{ 0, 0.0f, flags }, AnimationKey{ kSecond, 2.0f, flags }, AnimationKey{ 2 * kSecond, 1.0f, flags }, AnimationKey{ 3 * kSecond, 4.0f, flags },
-	                    AnimationKey{ 4 * kSecond, 3.0f, flags } } );
+	const i32 flags = AnimationClip::Key::kCubic | AnimationClip::Key::kTangentAuto;
+	return MakeCurve( { AnimationClip::Key{ 0, 0.0f, flags }, AnimationClip::Key{ kSecond, 2.0f, flags }, AnimationClip::Key{ 2 * kSecond, 1.0f, flags }, AnimationClip::Key{ 3 * kSecond, 4.0f, flags }, AnimationClip::Key{ 4 * kSecond, 3.0f, flags } } );
 }
 
-std::vector<float> SampleEvery( const AnimationCurve& curve, i64 from, i64 to )
+std::vector<float> SampleEvery( const AnimationClip::Curve& curve, i64 from, i64 to )
 {
 	std::vector<float> values;
 	for( i64 time = from; time <= to; time += kSecond / 20 )
@@ -279,11 +179,10 @@ std::vector<float> SampleEvery( const AnimationCurve& curve, i64 from, i64 to )
 
 TEST( AnimationTests, KeySlopesAreTheOnesTheCurveFollows )
 {
-	// Note: Compared with how the curve moves just after and just before the middle key
-	const AnimationCurve curve = MakeWave();
-	const i64            step  = kSecond / 10000;
-	const double         after  = ( curve.Sample( 2 * kSecond + step ) - curve.Sample( 2 * kSecond ) ) / ( static_cast<double>( step ) / kSecond );
-	const double         before = ( curve.Sample( 2 * kSecond ) - curve.Sample( 2 * kSecond - step ) ) / ( static_cast<double>( step ) / kSecond );
+	const AnimationClip::Curve curve  = MakeWave();
+	const i64                  step   = kSecond / 10000;
+	const double               after  = ( curve.Sample( 2 * kSecond + step ) - curve.Sample( 2 * kSecond ) ) / ( static_cast<double>( step ) / kSecond );
+	const double               before = ( curve.Sample( 2 * kSecond ) - curve.Sample( 2 * kSecond - step ) ) / ( static_cast<double>( step ) / kSecond );
 	EXPECT_NEAR( curve.GetLeavingSlope( 2 ), after, 1e-2 );
 	EXPECT_NEAR( curve.GetArrivingSlope( 2 ), before, 1e-2 );
 	EXPECT_EQ( curve.GetLeavingSlope( 9 ), 0.0 );
@@ -291,7 +190,7 @@ TEST( AnimationTests, KeySlopesAreTheOnesTheCurveFollows )
 
 TEST( AnimationTests, SettingAKeysSlopesOnlyChangesTheCurveAroundIt )
 {
-	AnimationCurve           curve  = MakeWave();
+	AnimationClip::Curve     curve  = MakeWave();
 	const std::vector<float> first  = SampleEvery( curve, 0, kSecond );
 	const std::vector<float> last   = SampleEvery( curve, 3 * kSecond, 4 * kSecond );
 	const std::vector<float> middle = SampleEvery( curve, kSecond, 3 * kSecond );
@@ -299,7 +198,7 @@ TEST( AnimationTests, SettingAKeysSlopesOnlyChangesTheCurveAroundIt )
 	curve.SetSlopes( 2, 3.0, -2.0 );
 	EXPECT_NEAR( curve.GetArrivingSlope( 2 ), 3.0, 1e-6 );
 	EXPECT_NEAR( curve.GetLeavingSlope( 2 ), -2.0, 1e-6 );
-	EXPECT_TRUE( ( curve.keys[2].flags & AnimationKey::kTangentUser ) != 0 );
+	EXPECT_TRUE( ( curve.keys[2].flags & AnimationClip::Key::kTangentUser ) != 0 );
 	const std::vector<float> newFirst = SampleEvery( curve, 0, kSecond );
 	const std::vector<float> newLast  = SampleEvery( curve, 3 * kSecond, 4 * kSecond );
 	for( u64 i = 0; i < first.size(); ++i )
@@ -309,7 +208,6 @@ TEST( AnimationTests, SettingAKeysSlopesOnlyChangesTheCurveAroundIt )
 	}
 	EXPECT_NE( SampleEvery( curve, kSecond, 3 * kSecond ), middle );
 
-	// Note: Back to worked out slopes, the key leaves as it did
 	curve.SetAutoSlopes( 2 );
 	EXPECT_NEAR( curve.GetLeavingSlope( 2 ), MakeWave().GetLeavingSlope( 2 ), 1e-6 );
 	EXPECT_NEAR( curve.GetArrivingSlope( 2 ), MakeWave().GetArrivingSlope( 2 ), 1e-6 );
@@ -317,7 +215,7 @@ TEST( AnimationTests, SettingAKeysSlopesOnlyChangesTheCurveAroundIt )
 
 TEST( AnimationTests, InsertingAKeyKeepsTheCurvesShape )
 {
-	AnimationCurve           curve  = MakeWave();
+	AnimationClip::Curve     curve  = MakeWave();
 	const std::vector<float> before = SampleEvery( curve, -kSecond, 5 * kSecond );
 	const u64                index  = curve.InsertKey( kSecond + kSecond / 3 );
 	EXPECT_EQ( index, 2u );
@@ -328,7 +226,6 @@ TEST( AnimationTests, InsertingAKeyKeepsTheCurvesShape )
 		EXPECT_NEAR( after[i], before[i], 1e-3f ) << i;
 	}
 
-	// Note: A key already there is returned, and keys before the first and after the last hold the ends
 	EXPECT_EQ( curve.InsertKey( kSecond ), 1u );
 	EXPECT_EQ( curve.InsertKey( 6 * kSecond ), 6u );
 	EXPECT_FLOAT_EQ( curve.keys[6].value, 3.0f );
@@ -336,41 +233,117 @@ TEST( AnimationTests, InsertingAKeyKeepsTheCurvesShape )
 
 TEST( AnimationTests, InsertingIntoLinearAndConstantSpansKeepsThem )
 {
-	AnimationCurve linear = MakeCurve( { AnimationKey{ 0, 0.0f, AnimationKey::kLinear }, AnimationKey{ kSecond, 4.0f, AnimationKey::kLinear } } );
+	AnimationClip::Curve linear = MakeCurve( { AnimationClip::Key{ 0, 0.0f, AnimationClip::Key::kLinear }, AnimationClip::Key{ kSecond, 4.0f, AnimationClip::Key::kLinear } } );
 	linear.InsertKey( kSecond / 4 );
 	EXPECT_FLOAT_EQ( linear.keys[1].value, 1.0f );
 	EXPECT_NEAR( linear.Sample( kSecond / 2 ), 2.0f, 1e-5f );
 
-	const i32      next     = AnimationKey::kConstant | AnimationKey::kConstantNext;
-	AnimationCurve constant = MakeCurve( { AnimationKey{ 0, 0.0f, next }, AnimationKey{ kSecond, 4.0f, next }, AnimationKey{ 2 * kSecond, 8.0f, next } } );
+	const i32            next     = AnimationClip::Key::kConstant | AnimationClip::Key::kConstantNext;
+	AnimationClip::Curve constant = MakeCurve( { AnimationClip::Key{ 0, 0.0f, next }, AnimationClip::Key{ kSecond, 4.0f, next }, AnimationClip::Key{ 2 * kSecond, 8.0f, next } } );
 	constant.InsertKey( kSecond + kSecond / 2 );
 	EXPECT_FLOAT_EQ( constant.Sample( kSecond / 2 ), 4.0f );
-	EXPECT_TRUE( ( constant.keys[0].flags & AnimationKey::kConstantNext ) != 0 );
+	EXPECT_TRUE( ( constant.keys[0].flags & AnimationClip::Key::kConstantNext ) != 0 );
 }
 
 TEST( AnimationTests, InterpolationCanBeChangedPerKey )
 {
-	AnimationCurve curve = MakeWave();
-	curve.SetInterpolation( 1, AnimationKey::kConstant );
-	EXPECT_EQ( curve.GetInterpolation( 1 ), AnimationKey::kConstant );
+	AnimationClip::Curve curve = MakeWave();
+	curve.SetInterpolation( 1, AnimationClip::Key::kConstant );
+	EXPECT_EQ( curve.GetInterpolation( 1 ), AnimationClip::Key::kConstant );
 	EXPECT_FLOAT_EQ( curve.Sample( kSecond + kSecond / 2 ), 2.0f );
 
-	curve.SetInterpolation( 1, AnimationKey::kLinear );
-	EXPECT_EQ( curve.GetInterpolation( 1 ), AnimationKey::kLinear );
+	curve.SetInterpolation( 1, AnimationClip::Key::kLinear );
+	EXPECT_EQ( curve.GetInterpolation( 1 ), AnimationClip::Key::kLinear );
 	EXPECT_FLOAT_EQ( curve.Sample( kSecond + kSecond / 2 ), 1.5f );
 
-	curve.SetInterpolation( 1, AnimationKey::kCubic );
-	EXPECT_EQ( curve.GetInterpolation( 1 ), AnimationKey::kCubic );
+	curve.SetInterpolation( 1, AnimationClip::Key::kCubic );
+	EXPECT_EQ( curve.GetInterpolation( 1 ), AnimationClip::Key::kCubic );
 	EXPECT_NEAR( curve.Sample( kSecond + kSecond / 2 ), MakeWave().Sample( kSecond + kSecond / 2 ), 1e-6f );
 }
 
 TEST( AnimationTests, MovedKeysStayBetweenTheirNeighbours )
 {
-	AnimationCurve curve = MakeWave();
+	AnimationClip::Curve curve = MakeWave();
 	ASSERT_TRUE( curve.MoveKey( 2, 10 * kSecond, 5.0f ) );
 	EXPECT_EQ( curve.keys[2].time, 3 * kSecond - 1 );
 	EXPECT_FLOAT_EQ( curve.keys[2].value, 5.0f );
 	ASSERT_TRUE( curve.MoveKey( 0, -kSecond, 1.0f ) );
 	EXPECT_EQ( curve.keys[0].time, -kSecond );
 	EXPECT_FALSE( curve.MoveKey( 7, 0, 0.0f ) );
+}
+
+namespace
+{
+// Note: A root at 10 along X, and a child 1 up it that the clip slides 4 along X in a second
+struct SlidingModel
+{
+	SkeletonData     skeletonData;
+	AnimationLibrary animationLib;
+};
+
+SlidingModel MakeSlidingModel()
+{
+	SlidingModel model;
+	model.skeletonData.defaultTransforms = { Transform( Vec3( 10.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ), Transform( Vec3( 0.0f, 1.0f, 0.0f ), Quat(), Vec3::V_One ) };
+	model.skeletonData.parents           = { SkeletonData::kNoParent, 0 };
+
+	model.animationLib.boneParts.resize( 2 );
+	model.animationLib.boneParts[0].SetFromTransform( model.skeletonData.defaultTransforms[0] );
+	model.animationLib.boneParts[1].SetFromTransform( model.skeletonData.defaultTransforms[1] );
+
+	AnimationClip::Channel channel;
+	channel.node         = 1;
+	channel.property     = "Lcl Translation";
+	channel.defaultValue = Vec3( 0.0f, 1.0f, 0.0f );
+	channel.curves[0]    = MakeCurve( { AnimationClip::Key{ 0, 0.0f, AnimationClip::Key::kLinear }, AnimationClip::Key{ kSecond, 4.0f, AnimationClip::Key::kLinear } } );
+
+	AnimationClip clip;
+	clip.name = "slide";
+	clip.stop = kSecond;
+	clip.layers.push_back( AnimationClip::Layer{ "base", { channel } } );
+	model.animationLib.clips.push_back( clip );
+	return model;
+}
+} // namespace
+
+TEST( AnimationLibraryTests, AClipSetsTheLocalsOfTheBonesItAnimates )
+{
+	const SlidingModel model = MakeSlidingModel();
+
+	Skeleton skeleton;
+	model.animationLib.Sample( &model.animationLib.clips[0], 0.5, model.skeletonData, skeleton );
+	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 0 ), Vec3( 10.0f, 0.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 1 ), Vec3( 2.0f, 1.0f, 0.0f ), 1e-5f ) );
+
+	skeleton.Pose( model.skeletonData );
+	EXPECT_TRUE( IsClose( Apply( skeleton.GetObjectMatrix( 1 ), Vec3::V_Zero ), Vec3( 12.0f, 1.0f, 0.0f ), 1e-5f ) );
+}
+
+TEST( AnimationLibraryTests, NoClipPutsEveryBoneBackAtItsDefault )
+{
+	const SlidingModel model = MakeSlidingModel();
+
+	Skeleton skeleton;
+	model.animationLib.Sample( &model.animationLib.clips[0], 1.0, model.skeletonData, skeleton );
+	model.animationLib.Sample( nullptr, 0.0, model.skeletonData, skeleton );
+	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 1 ), Vec3( 0.0f, 1.0f, 0.0f ), 1e-6f ) );
+}
+
+TEST( AnimationLibraryTests, ChannelsOnBonesWithoutPartsAreSkipped )
+{
+	SlidingModel model = MakeSlidingModel();
+	model.animationLib.boneParts.resize( 1 );
+
+	Skeleton skeleton;
+	model.animationLib.Sample( &model.animationLib.clips[0], 0.5, model.skeletonData, skeleton );
+	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 1 ), Vec3( 0.0f, 1.0f, 0.0f ), 1e-6f ) );
+}
+
+TEST( AnimationLibraryTests, ClipsAreFoundByName )
+{
+	const SlidingModel model = MakeSlidingModel();
+	EXPECT_EQ( model.animationLib.FindClip( "slide" ), &model.animationLib.clips[0] );
+	EXPECT_EQ( model.animationLib.FindClip( "walk" ), nullptr );
+	EXPECT_FALSE( model.animationLib.IsEmpty() );
+	EXPECT_TRUE( AnimationLibrary().IsEmpty() );
 }

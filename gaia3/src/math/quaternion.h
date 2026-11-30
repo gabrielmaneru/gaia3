@@ -26,9 +26,11 @@ struct Quat
 	float w = 1.0f;
 
 	float LengthSq() const;
-	void  Normalize();
-	Quat  Normalized() const;
-	Quat  Inverse() const;
+
+	// Note: Asserts the length isn't 0
+	void Normalize();
+	Quat Normalized() const;
+	Quat Inverse() const;
 
 	Vec3 Rotate( const Vec3& v ) const;
 	Vec4 Rotate( const Vec4& v ) const;

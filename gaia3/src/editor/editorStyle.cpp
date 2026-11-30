@@ -4,11 +4,6 @@
 
 #include <filesystem>
 
-namespace
-{
-constexpr float kFontSize = 15.0f;
-} // namespace
-
 void EditorStyle::ApplyEditorStyle()
 {
 	ImGui::StyleColorsDark();
@@ -82,9 +77,9 @@ void EditorStyle::ApplyEditorStyle()
 	colors[ImGuiCol_TabDimmedSelected]         = kColorPanel;
 	colors[ImGuiCol_TabDimmedSelectedOverline] = kColorInvisible;
 
-	colors[ImGuiCol_DockingPreview] = RGBColor( 0x4C9BE0, 0.5f );
+	colors[ImGuiCol_DockingPreview] = WithAlpha( kColorAccentBright, 0.5f );
 	colors[ImGuiCol_DockingEmptyBg] = kColorStrip;
-	colors[ImGuiCol_TextSelectedBg] = RGBColor( 0x4C9BE0, 0.35f );
+	colors[ImGuiCol_TextSelectedBg] = WithAlpha( kColorAccentBright, 0.35f );
 	colors[ImGuiCol_NavCursor]      = kColorAccentBright;
 }
 
@@ -92,7 +87,9 @@ void EditorStyle::LoadEditorFont( std::string_view commonPath )
 {
 	const std::filesystem::path fontPath = std::filesystem::path( commonPath ) / "fonts" / "CascadiaMono-Regular.ttf";
 
-	// Note: ImGui asserts when a font file is missing, so it is checked first
+	constexpr float kFontSize = 15.0f;
+
+	// Note: ImGui asserts when a font file is missing
 	ImFontAtlas* fonts = ImGui::GetIO().Fonts;
 	if( !std::filesystem::is_regular_file( fontPath ) || fonts->AddFontFromFileTTF( fontPath.string().c_str(), kFontSize ) == nullptr )
 	{

@@ -7,7 +7,7 @@
 
 #include <vector>
 
-// Note: What a click in the Viewport selects, like Blender's edit modes, on the keys 1 to 5
+// Note: Like Blender's edit modes, on the keys 1 to 5
 enum class SelectionMode
 {
 	Vertex,
@@ -19,50 +19,43 @@ enum class SelectionMode
 
 constexpr int kSelectionModeCount = 5;
 
-// Note: Where points of the model land on the render target, in pixels from its top left. modelViewProjection takes
-// the model's own space to clip space
+// Note: In pixels from the render target's top left
 struct ScreenProjection
 {
 	Matrix44 modelViewProjection;
 	rect     size = {};
 
-	// Note: False for a point behind the camera, which has no place on the screen
+	// Note: False for a point behind the camera
 	bool Project( const Vec3& point, Vec2& outPixel ) const;
 };
 
-// Note: Turns a clicked polygon into what each mode selects
 namespace ModelSelection
 {
 const char* GetModeName( SelectionMode mode );
 
-// Note: The sub-mesh the polygon draws in, counted as PolygonMesh::GetMaterialSlots counts them
 u32 GetSubMeshIndex( const PolygonMesh& mesh, u32 polygonIndex );
 
-// Note: The position of the polygon's corner that lands nearest pixel, kNoIndex when every corner is behind the camera
+// Note: kNoIndex when every vertex is behind the camera
 u32 FindNearestVertex( const PolygonMesh& mesh, u32 polygonIndex, const ScreenProjection& projection, Vec2 pixel );
 
-// Note: The polygon's side that lands nearest pixel, false when no side is in front of the camera
+// Note: False when no side is in front of the camera
 bool FindNearestEdge( const PolygonMesh& mesh, u32 polygonIndex, const ScreenProjection& projection, Vec2 pixel, PolygonEdge& outEdge );
 
-// Note: How many polygons use a position, the faces a vertex belongs to
 u32 CountFacesAtVertex( const PolygonMesh& mesh, u32 positionIndex );
 
-// Note: The positions a polygon's corners use, each once
 std::vector<u32> GetPolygonPositions( const PolygonMesh& mesh, u32 polygonIndex );
 
-// Note: The positions a geometry's polygons use, or only its sub-mesh's when subMeshIndex isn't -1, each once
+// Note: Only the sub-mesh's when subMeshIndex isn't -1
 std::vector<u32> GetMeshPositions( const PolygonMesh& mesh, int subMeshIndex );
 
-// Note: All of a geometry's polygons, or only its sub-mesh's when subMeshIndex isn't -1, in order
+// Note: Only the sub-mesh's when subMeshIndex isn't -1
 std::vector<u32> GetMeshPolygons( const PolygonMesh& mesh, int subMeshIndex );
 
-// Note: The polygons that use any of the positions, whose normals change when they move
+// Note: Their normals change when the positions move
 std::vector<u32> GetPolygonsAtPositions( const PolygonMesh& mesh, const std::vector<u32>& positions );
 
-// Note: The average of the positions, where the gizmo sits when they are selected
 Vec3 GetCentre( const PolygonMesh& mesh, const std::vector<u32>& positions );
 
-// Note: A gizmo dragged from start to current moves things in the world. This is the same move for the model's own
-// positions, which the world sees through pending
+// Note: The gizmo's move in the world, as a move of the model's own positions seen through pending
 Matrix44 GetLocalMove( const Matrix44& start, const Matrix44& current, const Matrix44& pending );
 } // namespace ModelSelection

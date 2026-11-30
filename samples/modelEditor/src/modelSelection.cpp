@@ -10,10 +10,9 @@
 
 namespace
 {
-// Note: The squared distance from point to the segment between a and b, all in pixels
 float GetDistanceToSegmentSq( Vec2 point, Vec2 a, Vec2 b )
 {
-	const Vec2  segment = b - a;
+	const Vec2  segment  = b - a;
 	const float lengthSq = segment.LengthSq();
 	const float along    = lengthSq > 0.0f ? Clamp( ( ( point.x - a.x ) * segment.x + ( point.y - a.y ) * segment.y ) / lengthSq, 0.0f, 1.0f ) : 0.0f;
 	const Vec2  closest  = a + segment * Scalar( along );
@@ -59,18 +58,18 @@ u32 ModelSelection::GetSubMeshIndex( const PolygonMesh& mesh, u32 polygonIndex )
 u32 ModelSelection::FindNearestVertex( const PolygonMesh& mesh, u32 polygonIndex, const ScreenProjection& projection, Vec2 pixel )
 {
 	const Polygon& polygon      = mesh.polygons[polygonIndex];
-	u32            nearest      = PolygonCorner::kNoIndex;
+	u32            nearest      = PolygonVertex::kNoIndex;
 	float          bestDistance = 0.0f;
-	for( u32 i = 0; i < polygon.cornerCount; ++i )
+	for( u32 i = 0; i < polygon.vertexCount; ++i )
 	{
-		const u32 position = mesh.corners[polygon.firstCorner + i].position;
+		const u32 position = mesh.vertices[polygon.firstVertex + i].position;
 
 		Vec2 screen;
 		if( !projection.Project( mesh.positions[position], screen ) )
 			continue;
 
 		const float distance = ( screen - pixel ).LengthSq();
-		if( nearest == PolygonCorner::kNoIndex || distance < bestDistance )
+		if( nearest == PolygonVertex::kNoIndex || distance < bestDistance )
 		{
 			nearest      = position;
 			bestDistance = distance;
@@ -84,10 +83,10 @@ bool ModelSelection::FindNearestEdge( const PolygonMesh& mesh, u32 polygonIndex,
 	const Polygon& polygon      = mesh.polygons[polygonIndex];
 	bool           bFound       = false;
 	float          bestDistance = 0.0f;
-	for( u32 i = 0; i < polygon.cornerCount; ++i )
+	for( u32 i = 0; i < polygon.vertexCount; ++i )
 	{
-		const u32 from = mesh.corners[polygon.firstCorner + i].position;
-		const u32 to   = mesh.corners[polygon.firstCorner + ( i + 1 ) % polygon.cornerCount].position;
+		const u32 from = mesh.vertices[polygon.firstVertex + i].position;
+		const u32 to   = mesh.vertices[polygon.firstVertex + ( i + 1 ) % polygon.vertexCount].position;
 		if( from == to )
 			continue;
 
@@ -111,9 +110,9 @@ std::vector<u32> ModelSelection::GetPolygonPositions( const PolygonMesh& mesh, u
 {
 	std::vector<u32> positions;
 	const Polygon&   polygon = mesh.polygons[polygonIndex];
-	for( u32 i = 0; i < polygon.cornerCount; ++i )
+	for( u32 i = 0; i < polygon.vertexCount; ++i )
 	{
-		const u32 position = mesh.corners[polygon.firstCorner + i].position;
+		const u32 position = mesh.vertices[polygon.firstVertex + i].position;
 		if( std::find( positions.begin(), positions.end(), position ) == positions.end() )
 		{
 			positions.push_back( position );
@@ -153,9 +152,9 @@ std::vector<u32> ModelSelection::GetMeshPositions( const PolygonMesh& mesh, int 
 		if( subMeshIndex >= 0 && polygon.materialSlot != slots[subMeshIndex] )
 			continue;
 
-		for( u32 i = 0; i < polygon.cornerCount; ++i )
+		for( u32 i = 0; i < polygon.vertexCount; ++i )
 		{
-			const u32 position = mesh.corners[polygon.firstCorner + i].position;
+			const u32 position = mesh.vertices[polygon.firstVertex + i].position;
 			if( !bUsed[position] )
 			{
 				bUsed[position] = true;
@@ -178,9 +177,9 @@ std::vector<u32> ModelSelection::GetPolygonsAtPositions( const PolygonMesh& mesh
 	for( u32 polygonIndex = 0; polygonIndex < mesh.polygons.size(); ++polygonIndex )
 	{
 		const Polygon& polygon = mesh.polygons[polygonIndex];
-		for( u32 i = 0; i < polygon.cornerCount; ++i )
+		for( u32 i = 0; i < polygon.vertexCount; ++i )
 		{
-			if( bMoved[mesh.corners[polygon.firstCorner + i].position] )
+			if( bMoved[mesh.vertices[polygon.firstVertex + i].position] )
 			{
 				polygons.push_back( polygonIndex );
 				break;
@@ -205,7 +204,7 @@ Vec3 ModelSelection::GetCentre( const PolygonMesh& mesh, const std::vector<u32>&
 
 Matrix44 ModelSelection::GetLocalMove( const Matrix44& start, const Matrix44& current, const Matrix44& pending )
 {
-	// Note: Undo the gizmo's start and redo its current, both in the world, between leaving and entering the model
+	// Note: Undo the gizmo's start and redo its current, both in the world
 	return pending.Inverse() * current * start.Inverse() * pending;
 }
 
@@ -214,9 +213,9 @@ u32 ModelSelection::CountFacesAtVertex( const PolygonMesh& mesh, u32 positionInd
 	u32 count = 0;
 	for( const Polygon& polygon : mesh.polygons )
 	{
-		for( u32 i = 0; i < polygon.cornerCount; ++i )
+		for( u32 i = 0; i < polygon.vertexCount; ++i )
 		{
-			if( mesh.corners[polygon.firstCorner + i].position == positionIndex )
+			if( mesh.vertices[polygon.firstVertex + i].position == positionIndex )
 			{
 				++count;
 				break;

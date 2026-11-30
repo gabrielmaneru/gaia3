@@ -160,7 +160,6 @@ void EditorGizmo::DrawMenu()
 
 bool EditorGizmo::DrawDropdown()
 {
-	// Note: Shows what is chosen, like "Gizmo: Translate, World", and opens the same items as the menu
 	const std::string preview = std::string( "Gizmo: " ) + GetModeName( m_Mode ) + ", " + GetSpaceName( m_Space );
 	const bool        bOpen   = ImGui::BeginCombo( "##Gizmo", preview.c_str(), ImGuiComboFlags_WidthFitPreview );
 	const bool        bOver   = ImGui::IsItemHovered();
