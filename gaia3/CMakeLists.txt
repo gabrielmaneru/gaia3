@@ -20,14 +20,15 @@ add_library(gaia3 STATIC
     src/gfx/material.cpp
     src/gfx/model.cpp
     src/gfx/model/animation.cpp
-    src/gfx/model/modelData.cpp
-    src/gfx/model/fbxDocument.cpp
-    src/gfx/model/fbxFile.cpp
     src/gfx/model/modelAsset.cpp
-    src/gfx/model/objFile.cpp
-    src/gfx/pickBuffer.cpp
+    src/gfx/model/modelData.cpp
     src/gfx/model/polygonMesh.cpp
     src/gfx/model/skeleton.cpp
+    src/gfx/model/utils/fbxDocument.cpp
+    src/gfx/model/utils/fbxFile.cpp
+    src/gfx/model/utils/fbxTransformParts.cpp
+    src/gfx/model/utils/objFile.cpp
+    src/gfx/pickBuffer.cpp
     src/gfx/renderer.cpp
     src/gfx/rendererTypes.cpp
     src/gfx/shader.cpp

@@ -4,6 +4,8 @@
 #include <math/mathHelpers.h>
 #include <math/quaternionTransforms.h>
 
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -28,13 +30,20 @@ Transform MakeTranslation( const Vec3& position )
 	return Transform( position, Quat(), Vec3::V_One );
 }
 
+SkeletonData MakeSkeleton( std::vector<std::pair<u32, Transform>> bones )
+{
+	SkeletonData data;
+	for( u64 i = 0; i < bones.size(); ++i )
+	{
+		data.bones.push_back( BoneData{ "Bone" + std::to_string( i ), bones[i].first, bones[i].second } );
+	}
+	return data;
+}
+
 // Note: A root at 10 along X, and a child 1 up it
 SkeletonData MakeTwoBones()
 {
-	SkeletonData data;
-	data.defaultTransforms = { MakeTranslation( Vec3( 10.0f, 0.0f, 0.0f ) ), MakeTranslation( Vec3( 0.0f, 1.0f, 0.0f ) ) };
-	data.parents           = { SkeletonData::kNoParent, 0 };
-	return data;
+	return MakeSkeleton( { { SkeletonData::kNoParent, MakeTranslation( Vec3( 10.0f, 0.0f, 0.0f ) ) }, { 0, MakeTranslation( Vec3( 0.0f, 1.0f, 0.0f ) ) } } );
 }
 } // namespace
 
@@ -104,20 +113,16 @@ TEST( SkeletonTests, SettingARotationNormalizesIt )
 TEST( SkeletonTests, ObjectMatricesKeepTheShearOfAScaledParent )
 {
 	// Note: A child turned inside a parent stretched along X can't be one Transform in the object space
-	SkeletonData data;
-	data.defaultTransforms = { Transform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 1.0f, 1.0f ) ), Transform( Vec3::V_Zero, QuatFromEuler( Vec3( 0.0f, 0.0f, 45.0f ) ), Vec3::V_One ) };
-	data.parents           = { SkeletonData::kNoParent, 0 };
+	const SkeletonData data = MakeSkeleton( { { SkeletonData::kNoParent, Transform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 1.0f, 1.0f ) ) }, { 0, Transform( Vec3::V_Zero, QuatFromEuler( Vec3( 0.0f, 0.0f, 45.0f ) ), Vec3::V_One ) } } );
 
 	Skeleton skeleton;
 	skeleton.Reset( data );
-	EXPECT_TRUE( IsCloseMatrix( skeleton.GetObjectMatrix( 1 ), data.defaultTransforms[0].ToMatrix44() * data.defaultTransforms[1].ToMatrix44(), 1e-6f ) );
+	EXPECT_TRUE( IsCloseMatrix( skeleton.GetObjectMatrix( 1 ), data.bones[0].defaultTransform.ToMatrix44() * data.bones[1].defaultTransform.ToMatrix44(), 1e-6f ) );
 }
 
 TEST( SkeletonTests, ParentsArePosedBeforeChildrenWhateverTheirOrder )
 {
-	SkeletonData data;
-	data.defaultTransforms = { MakeTranslation( Vec3( 0.0f, 1.0f, 0.0f ) ), MakeTranslation( Vec3( 5.0f, 0.0f, 0.0f ) ) };
-	data.parents           = { 1, SkeletonData::kNoParent };
+	const SkeletonData data = MakeSkeleton( { { 1, MakeTranslation( Vec3( 0.0f, 1.0f, 0.0f ) ) }, { SkeletonData::kNoParent, MakeTranslation( Vec3( 5.0f, 0.0f, 0.0f ) ) } } );
 
 	Skeleton skeleton;
 	skeleton.Reset( data );
@@ -126,9 +131,7 @@ TEST( SkeletonTests, ParentsArePosedBeforeChildrenWhateverTheirOrder )
 
 TEST( SkeletonTests, AParentLoopStillPoses )
 {
-	SkeletonData data;
-	data.defaultTransforms.resize( 2 );
-	data.parents = { 1, 0 };
+	const SkeletonData data = MakeSkeleton( { { 1, Transform() }, { 0, Transform() } } );
 
 	Skeleton skeleton;
 	skeleton.Reset( data );
@@ -148,12 +151,12 @@ TEST( SkeletonTests, PosingNewDataStartsItAtItsDefault )
 	EXPECT_TRUE( skeleton.IsEmpty() );
 }
 
-TEST( SkeletonTests, DataWhoseArraysDisagreeAsserts )
+TEST( SkeletonTests, AParentOutOfRangeSitsUnderTheRoot )
 {
-	SkeletonData data = MakeTwoBones();
-	data.defaultTransforms.pop_back();
+	SkeletonData data = MakeSkeleton( { { 7, MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ) } } );
+	data.rootMatrix   = MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ).ToMatrix44();
 
-	Skeleton      skeleton;
-	ExpectAsserts expected( 1 );
-	skeleton.ResetLocals( data );
+	Skeleton skeleton;
+	skeleton.Reset( data );
+	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 0 ) ), Vec3( 1.0f, 2.0f, 0.0f ), 1e-6f ) );
 }

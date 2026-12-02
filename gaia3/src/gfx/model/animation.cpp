@@ -1,56 +1,13 @@
 #include "animation.h"
 
 #include <math/mathHelpers.h>
+#include <math/quaternionTransforms.h>
 
 #include <algorithm>
 #include <cmath>
 
 namespace
 {
-Matrix44 MakeTranslation( const Vec3& offset )
-{
-	Matrix44 matrix;
-	matrix.col[3] = Vec4( offset, 1.0f );
-	return matrix;
-}
-
-Matrix44 MakeScale( const Vec3& scale )
-{
-	Matrix44 matrix;
-	matrix.col[0].x = scale.x;
-	matrix.col[1].y = scale.y;
-	matrix.col[2].z = scale.z;
-	return matrix;
-}
-
-// Note: 0 for X, 1 for Y and 2 for Z
-Matrix44 MakeAxisRotation( int axis, float degrees )
-{
-	const float c = cosf( ToRadians( degrees ) );
-	const float s = sinf( ToRadians( degrees ) );
-	const int   a = ( axis + 1 ) % 3;
-	const int   b = ( axis + 2 ) % 3;
-
-	Matrix44 matrix;
-	( &matrix.col[a].x )[a] = c;
-	( &matrix.col[a].x )[b] = s;
-	( &matrix.col[b].x )[a] = -s;
-	( &matrix.col[b].x )[b] = c;
-	return matrix;
-}
-
-// Note: Columns are stored one after the other
-float GetElement( const Matrix44& matrix, int row, int column )
-{
-	return ( &matrix.col[column].x )[row];
-}
-
-const int* GetOrderAxes( int order )
-{
-	static constexpr int kAxesByOrder[6][3] = { { 0, 1, 2 }, { 0, 2, 1 }, { 1, 2, 0 }, { 1, 0, 2 }, { 2, 0, 1 }, { 2, 1, 0 } };
-	return kAxesByOrder[order >= 0 && order < 6 ? order : 0];
-}
-
 // Note: A constant key keeps the bit kTangentAuto shares with kConstantNext
 void SetUserTangent( AnimationClip::Key& key )
 {
@@ -265,81 +222,6 @@ Vec3 AnimationClip::Channel::Sample( i64 time ) const
 	return Vec3( values[0], values[1], values[2] );
 }
 
-Matrix44 TransformParts::ToMatrix44() const
-{
-	return MakeTranslation( translation ) * MakeTranslation( rotationOffset ) * MakeTranslation( rotationPivot ) * MakeEulerRotation( preRotation, 0 ) * MakeEulerRotation( rotation, rotationOrder ) * MakeEulerRotation( postRotation, 0 ).Inverse() * MakeTranslation( -rotationPivot ) * MakeTranslation( scalingOffset ) * MakeTranslation( scalingPivot ) * MakeScale( scaling ) * MakeTranslation( -scalingPivot );
-}
-
-void TransformParts::SetFromTransform( const Transform& transform )
-{
-	// Note: Pre * R * Post^-1 = the transform's rotation
-	const Matrix44 rotationMatrix = Transform( Vec3::V_Zero, transform.rotation, Vec3::V_One ).ToMatrix44();
-	rotation                      = GetEulerDegrees( MakeEulerRotation( preRotation, 0 ).Inverse() * rotationMatrix * MakeEulerRotation( postRotation, 0 ), rotationOrder );
-	scaling                       = transform.scale;
-
-	// Note: Translation is added last, so it is whatever is left
-	translation = Vec3::V_Zero;
-	translation = transform.position - Vec3( ToMatrix44().col[3] );
-}
-
-void TransformParts::SetPart( std::string_view property, const Vec3& value )
-{
-	if( property == "Lcl Translation" )
-	{
-		translation = value;
-	}
-	else if( property == "Lcl Rotation" )
-	{
-		rotation = value;
-	}
-	else if( property == "Lcl Scaling" )
-	{
-		scaling = value;
-	}
-}
-
-Vec3 TransformParts::GetEulerDegrees( const Matrix44& rotation, int order )
-{
-	// Note: The matrix is Rk * Rj * Ri, odd shuffles of XYZ flip the signs
-	const int*  axes = GetOrderAxes( order );
-	const int   i    = axes[0];
-	const int   j    = axes[1];
-	const int   k    = axes[2];
-	const float sign = ( j == ( i + 1 ) % 3 ) ? 1.0f : -1.0f;
-
-	const float sinMiddle = Clamp( -sign * GetElement( rotation, k, i ), -1.0f, 1.0f );
-	float       first     = 0.0f;
-	float       last      = 0.0f;
-	if( fabsf( sinMiddle ) < 0.99999f )
-	{
-		first = atan2f( sign * GetElement( rotation, k, j ), GetElement( rotation, k, k ) );
-		last  = atan2f( sign * GetElement( rotation, j, i ), GetElement( rotation, i, i ) );
-	}
-	else
-	{
-		last = atan2f( -sign * GetElement( rotation, i, j ), GetElement( rotation, j, j ) );
-	}
-
-	float angles[3] = {};
-	angles[i]       = ToDegrees( first );
-	angles[j]       = ToDegrees( asinf( sinMiddle ) );
-	angles[k]       = ToDegrees( last );
-	return Vec3( angles[0], angles[1], angles[2] );
-}
-
-Matrix44 TransformParts::MakeEulerRotation( const Vec3& degrees, int order )
-{
-	const int*  axes      = GetOrderAxes( order );
-	const float angles[3] = { degrees.x, degrees.y, degrees.z };
-
-	Matrix44 matrix;
-	for( int i = 0; i < 3; ++i )
-	{
-		matrix = MakeAxisRotation( axes[i], angles[axes[i]] ) * matrix;
-	}
-	return matrix;
-}
-
 const AnimationClip* AnimationLibrary::FindClip( std::string_view name ) const
 {
 	for( const AnimationClip& clip : clips )
@@ -356,28 +238,30 @@ void AnimationLibrary::Sample( const AnimationClip* clip, double seconds, const 
 	if( clip == nullptr )
 		return;
 
-	// Note: A bone's curves each change one part, the rest of its parts stay as read
-	const u64                   boneCount = Min<u64>( skeletonData.GetBoneCount(), boneParts.size() );
-	std::vector<TransformParts> posed( boneParts.begin(), boneParts.begin() + boneCount );
-	std::vector<bool>           bAnimated( boneCount, false );
-	const i64                   time = clip->GetTime( seconds );
+	const i64 time = clip->GetTime( seconds );
 	for( const AnimationClip::Layer& layer : clip->layers )
 	{
 		for( const AnimationClip::Channel& channel : layer.channels )
 		{
-			if( channel.node >= boneCount )
+			if( channel.bone >= skeleton.GetBoneCount() )
 				continue;
 
-			posed[channel.node].SetPart( channel.property, channel.Sample( time ) );
-			bAnimated[channel.node] = true;
-		}
-	}
-
-	for( u32 bone = 0; bone < boneCount; ++bone )
-	{
-		if( bAnimated[bone] )
-		{
-			skeleton.SetLocalTransform( bone, Transform::FromMatrix44( posed[bone].ToMatrix44() ) );
+			const Vec3 value = channel.Sample( time );
+			switch( channel.target )
+			{
+			case AnimationClip::Target::Position:
+				skeleton.SetLocalPosition( channel.bone, value );
+				break;
+			case AnimationClip::Target::Rotation:
+			{
+				const Matrix44 rotation = MakeEulerRotation( value, channel.rotationOrder );
+				skeleton.SetLocalRotation( channel.bone, QuatFromMatrix33( Matrix33( Vec3( rotation.col[0] ), Vec3( rotation.col[1] ), Vec3( rotation.col[2] ) ) ) );
+				break;
+			}
+			case AnimationClip::Target::Scale:
+				skeleton.SetLocalScale( channel.bone, value );
+				break;
+			}
 		}
 	}
 }

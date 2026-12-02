@@ -10,33 +10,36 @@ void Skeleton::Reset( const SkeletonData& data )
 
 void Skeleton::ResetLocals( const SkeletonData& data )
 {
-	GAIA_ASSERT( data.defaultTransforms.size() == data.parents.size() );
-	m_Locals = data.defaultTransforms;
+	m_Locals.resize( data.GetBoneCount() );
+	for( u64 bone = 0; bone < data.GetBoneCount(); ++bone )
+	{
+		m_Locals[bone] = data.bones[bone].defaultTransform;
+	}
 }
 
 void Skeleton::Pose( const SkeletonData& data )
 {
-	const std::vector<u32>& parents = data.parents;
-	if( m_Locals.size() != parents.size() )
+	const u64 boneCount = data.GetBoneCount();
+	if( m_Locals.size() != boneCount )
 	{
 		Reset( data );
 		return;
 	}
 
 	// Note: The step limit stops a broken parent loop
-	m_Objects.assign( parents.size(), Matrix44() );
-	std::vector<bool> bDone( parents.size(), false );
-	for( u64 i = 0; i < parents.size(); ++i )
+	m_Objects.assign( boneCount, Matrix44() );
+	std::vector<bool> bDone( boneCount, false );
+	for( u64 i = 0; i < boneCount; ++i )
 	{
 		std::vector<u32> chain;
 		u32              bone = static_cast<u32>( i );
-		while( bone < parents.size() && !bDone[bone] && chain.size() <= parents.size() )
+		while( bone < boneCount && !bDone[bone] && chain.size() <= boneCount )
 		{
 			chain.push_back( bone );
-			bone = parents[bone];
+			bone = data.bones[bone].parent;
 		}
 
-		Matrix44 parent = bone < parents.size() && bDone[bone] ? m_Objects[bone] : data.rootMatrix;
+		Matrix44 parent = bone < boneCount && bDone[bone] ? m_Objects[bone] : data.rootMatrix;
 		for( auto it = chain.rbegin(); it != chain.rend(); ++it )
 		{
 			if( bDone[*it] )

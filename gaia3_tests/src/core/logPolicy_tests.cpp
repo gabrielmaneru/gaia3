@@ -3,7 +3,7 @@
 #include "scene/testComponents.h"
 
 #include <core/session.h>
-#include <gfx/model/objFile.h>
+#include <gfx/model/utils/objFile.h>
 #include <system/resourceManager.h>
 
 TEST( WarningLogTests, MeshWithoutNormalsLoadsAndWarns )

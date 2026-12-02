@@ -212,7 +212,7 @@ bool ObjFile::Import( std::string_view path, ModelAsset& outAsset )
 		return false;
 	}
 
-	// Note: Object names without faces add no node
+	// Note: Object names without faces add no mesh
 	PolygonMesh                fileStreams;
 	std::vector<PolygonVertex> fileVertices;
 	std::vector<ObjFace>       faces;
@@ -320,7 +320,7 @@ bool ObjFile::Import( std::string_view path, ModelAsset& outAsset )
 	// Note: OBJ has no hierarchy
 	for( u32 object = 0; object < objectNames.size(); ++object )
 	{
-		outAsset.AddNode( objectNames[object], BuildObjectGeometry( object, faces, fileVertices, fileStreams ) );
+		outAsset.AddMesh( objectNames[object], BuildObjectGeometry( object, faces, fileVertices, fileStreams ) );
 	}
 	return true;
 }
@@ -339,17 +339,13 @@ bool ObjFile::Import( std::string_view path, ModelData& outData )
 
 bool ObjFile::Export( std::string_view path, const ModelAsset& asset )
 {
-	// Note: OBJ has no hierarchy, so nodes without a geometry, like bones, can't be kept
-	std::vector<u32>         writtenNodes;
+	// Note: OBJ has no hierarchy, so each mesh is written where its bone places it and the bones are dropped
+	std::vector<u32>         writtenMeshes;
 	std::vector<PolygonMesh> placed;
-	for( u32 nodeIndex = 0; nodeIndex < asset.nodes.size(); ++nodeIndex )
+	for( u32 meshIndex = 0; meshIndex < asset.meshes.size(); ++meshIndex )
 	{
-		const ModelAsset::Node& node = asset.nodes[nodeIndex];
-		if( node.geometry >= asset.geometries.size() )
-			continue;
-
-		PolygonMesh    geometry = asset.geometries[node.geometry];
-		const Matrix44 matrix   = asset.GetGeometryMatrix( nodeIndex );
+		PolygonMesh    geometry = asset.meshes[meshIndex].geometry;
+		const Matrix44 matrix   = asset.GetMeshMatrix( meshIndex );
 		bool           bMoved   = false;
 		for( int column = 0; column < 4; ++column )
 		{
@@ -360,7 +356,7 @@ bool ObjFile::Export( std::string_view path, const ModelAsset& asset )
 			geometry.Transform( matrix );
 		}
 
-		writtenNodes.push_back( nodeIndex );
+		writtenMeshes.push_back( meshIndex );
 		placed.push_back( std::move( geometry ) );
 	}
 
@@ -419,7 +415,7 @@ bool ObjFile::Export( std::string_view path, const ModelAsset& asset )
 	for( u64 i = 0; i < placed.size(); ++i )
 	{
 		const PolygonMesh& geometry = placed[i];
-		text += "o " + asset.nodes[writtenNodes[i]].name + "\n";
+		text += "o " + asset.meshes[writtenMeshes[i]].name + "\n";
 
 		for( const Polygon& polygon : geometry.polygons )
 		{

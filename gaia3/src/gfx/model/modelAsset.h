@@ -5,116 +5,103 @@
 #include <gfx/model/animation.h>
 #include <gfx/model/modelData.h>
 #include <gfx/model/polygonMesh.h>
+#include <gfx/model/skeleton.h>
 #include <math/matrix.h>
 #include <math/transform.h>
 
-#include <memory>
-#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
-class FbxDocument;
-
-// A whole model as the Model Editor edits it, every format reads into one and writes from one
+// A whole model as the Model Editor edits it, every format reads into one and writes from one: a skeleton of bones,
+// meshes that each move with a bone, their materials, and the clips that animate the bones
 struct ModelAsset
 {
-	// Note: A node without a geometry only places its children, like a bone or a group
-	struct Node
+	static constexpr u32 kNoIndex = ~0u;
+
+	// Note: What the editor and the file formats keep of a bone beside the skeleton's name, parent and transform
+	struct BoneDetails
 	{
-		static constexpr u32 kNoIndex = ~0u;
+		// Note: A joint is drawn and animated as a bone, the others only place what hangs from them, like a group
+		bool bJoint = false;
 
-		std::string name;
-		u32         parent = kNoIndex;
-		Transform   transform;
-		u32         geometry = kNoIndex;
-
-		// Note: Moves only the node's geometry, like FBX's geometric transform
-		Transform geometryTransform;
-
-		// Note: The FBX parts its animation changes, empty for nodes that didn't come from FBX
-		std::optional<TransformParts> transformParts;
-
-		// Note: "Mesh", "LimbNode" for a bone or "Null" for a group, empty for OBJ
-		std::string type;
-
-		// Note: In the file's space
-		std::optional<Matrix44> bindPose;
-
-		// Note: 0 for ones made since
-		i64 sourceId         = 0;
-		i64 sourceGeometryId = 0;
-
-		bool IsBone() const { return type == "LimbNode"; }
-
-		void SetTransform( const Transform& newTransform );
+		// Note: Where it was when skins were bound to it, below the root matrix
+		bool     bBound = false;
+		Matrix44 bindMatrix;
 	};
 
-	// Note: FBX's Transform (mesh into bone space when bound) and TransformLink (the bone's place then)
+	// Note: meshBindMatrix takes the mesh, in its own bone's space, into this bone's space as bound, boneBindMatrix is
+	// this bone's place then, below the root matrix
 	struct SkinBone
 	{
-		u32      node = Node::kNoIndex;
+		u32      bone = kNoIndex;
 		Matrix44 meshBindMatrix;
 		Matrix44 boneBindMatrix;
-		i64      sourceId = 0;
 	};
 
-	// Note: Each position's weights are in PolygonMesh::weights, naming these bones by index
+	// Note: Each position's weights in the mesh's geometry name these bones by index
 	struct Skin
 	{
-		u32                   geometry = Node::kNoIndex;
 		std::vector<SkinBone> bones;
-		i64                   sourceId = 0;
+
+		bool IsEmpty() const { return bones.empty(); }
+	};
+
+	// Note: Its geometry is in its bone's space and moves with it, and with its skin's bones where it has one
+	struct Mesh
+	{
+		std::string name;
+		u32         bone = kNoIndex;
+		PolygonMesh geometry;
+		Skin        skin;
 	};
 
 	struct Lookups : PolygonMeshLookups
 	{
-		std::vector<u32> triangleToNode;
+		std::vector<u32> triangleToMesh;
 	};
 
-	std::vector<Node>        nodes;
-	std::vector<PolygonMesh> geometries;
+	SkeletonData skeleton;
 
-	// Note: Identity for OBJ, which has no axes or units
-	Matrix44 fileToModel;
+	// Note: One per bone
+	std::vector<BoneDetails> bones;
+
+	std::vector<Mesh> meshes;
 
 	// Note: Looked up by name before materialLibraries
 	std::vector<MaterialData> materials;
 
 	std::vector<std::string> materialLibraries;
 
-	// Note: At most one skin per geometry
-	std::vector<Skin>          skins;
-	std::vector<AnimationClip> clips;
-
-	// Note: The file's own, so keys land on whole frames
-	double frameRate = 30.0;
-
-	// Note: Kept so writing keeps everything the asset doesn't hold, like cameras. Null for anything else
-	std::shared_ptr<const FbxDocument> sourceDocument;
+	AnimationLibrary animationLib;
 
 	bool IsEmpty() const;
 
-	// Note: Just fileToModel for an index out of range
-	Matrix44 GetModelMatrix( u32 nodeIndex ) const;
+	u64 GetBoneCount() const { return skeleton.GetBoneCount(); }
 
-	Matrix44 GetGeometryMatrix( u32 nodeIndex ) const;
+	// Note: A bone's default place in the model, just the root matrix for an index out of range
+	Matrix44 GetBoneMatrix( u32 bone ) const;
 
-	// Note: kNoIndex when none does
-	u32 FindGeometryNode( u32 geometryIndex ) const;
+	// Note: Where a mesh's geometry is drawn at rest
+	Matrix44 GetMeshMatrix( u32 meshIndex ) const;
 
-	const Skin* FindSkin( u32 geometryIndex ) const;
+	// Note: kNoIndex when none is
+	u32 FindBone( std::string_view name ) const;
 
 	// Note: nullptr when it is in a library or nowhere
 	const MaterialData* FindMaterial( std::string_view name ) const;
 
-	u32 AddNode( const std::string& name, PolygonMesh geometry, u32 parent = Node::kNoIndex );
+	u32 AddBone( const std::string& name, u32 parent, const Transform& transform, bool bJoint = false );
+
+	// Note: On a bone of its own under parent, returns the mesh's index
+	u32 AddMesh( const std::string& name, PolygonMesh geometry, u32 parent = kNoIndex );
 
 	u64 GetTriangleCount() const;
 	u64 GetEdgeCount() const;
 
-	// Note: One mesh per node, so mesh and node indices match
+	// Note: One ModelData mesh per mesh, so their indices match
 	void BuildModelData( ModelData& outData, Lookups* outLookups = nullptr ) const;
 
 private:
-	void AddVertexBones( u32 nodeIndex, const PolygonMesh& geometry, u64 firstVertex, const std::vector<u32>& vertexToPosition, ModelData& outData ) const;
+	void AddVertexBones( u32 meshIndex, u64 firstVertex, const std::vector<u32>& vertexToPosition, ModelData& outData ) const;
 };

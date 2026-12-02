@@ -27,42 +27,36 @@ Vec3 Apply( const Matrix44& matrix, const Vec3& point )
 	return Vec3( matrix * Vec4( point, 1.0f ) );
 }
 
-// Note: Bound where they are, so the rest pose moves nothing, file in half metres
-ModelAsset MakeSkinnedTriangle()
+AnimationClip MakeSlide( u32 bone, const Vec3& rest )
 {
-	ModelAsset asset;
-	asset.fileToModel                   = Matrix44( Vec4( 0.5f, 0.0f, 0.0f, 0.0f ), Vec4( 0.0f, 0.5f, 0.0f, 0.0f ), Vec4( 0.0f, 0.0f, 0.5f, 0.0f ), Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
-	const u32 root                      = asset.AddNode( "root", MakeTriangle() );
-	asset.nodes[root].transform         = Transform( Vec3( 1.0f, 2.0f, 3.0f ), QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ), Vec3::V_One );
-	asset.nodes[root].geometryTransform = Transform( Vec3( 0.0f, 0.0f, 4.0f ), Quat(), Vec3::V_One );
-
-	ModelAsset::Node bone;
-	bone.name                        = "bone";
-	bone.type                        = "LimbNode";
-	bone.transformParts              = TransformParts();
-	bone.transformParts->translation = Vec3( 0.0f, 5.0f, 0.0f );
-	bone.transform                   = Transform( Vec3( 0.0f, 5.0f, 0.0f ), Quat(), Vec3::V_One );
-	asset.nodes.push_back( bone );
-
-	const Matrix44   modelToFile = asset.fileToModel.Inverse();
-	ModelAsset::Skin skin;
-	skin.geometry           = asset.nodes[root].geometry;
-	const Matrix44 boneBind = modelToFile * asset.GetModelMatrix( 1 );
-	skin.bones.push_back( ModelAsset::SkinBone{ 1, boneBind.Inverse() * modelToFile * asset.GetModelMatrix( root ), boneBind } );
-	asset.skins.push_back( skin );
-	asset.geometries[0].weights = { { VertexWeight{ 0, 1.0f } }, { VertexWeight{ 0, 1.0f } }, { VertexWeight{ 0, 1.0f } } };
-
 	AnimationClip::Channel channel;
-	channel.node         = 1;
-	channel.property     = "Lcl Translation";
-	channel.defaultValue = Vec3( 0.0f, 5.0f, 0.0f );
-	channel.curves[0]    = AnimationClip::Curve{ 0.0f, { AnimationClip::Key{ 0, 0.0f, AnimationClip::Key::kLinear }, AnimationClip::Key{ AnimationClip::kTicksPerSecond, 1.0f, AnimationClip::Key::kLinear } } };
+	channel.bone         = bone;
+	channel.target       = AnimationClip::Target::Position;
+	channel.defaultValue = rest;
+	channel.curves[0]    = AnimationClip::Curve{ rest.x, { AnimationClip::Key{ 0, rest.x, AnimationClip::Key::kLinear }, AnimationClip::Key{ AnimationClip::kTicksPerSecond, rest.x + 1.0f, AnimationClip::Key::kLinear } } };
 
 	AnimationClip clip;
 	clip.name = "slide";
 	clip.stop = AnimationClip::kTicksPerSecond;
 	clip.layers.push_back( AnimationClip::Layer{ "base", { channel } } );
-	asset.clips.push_back( clip );
+	return clip;
+}
+
+// Note: Bound where they are, so the rest pose moves nothing, the file in half metres. The clip slides the bone 1 along X
+ModelAsset MakeSkinnedTriangle()
+{
+	ModelAsset asset;
+	asset.skeleton.rootMatrix                     = Matrix44( Vec4( 0.5f, 0.0f, 0.0f, 0.0f ), Vec4( 0.0f, 0.5f, 0.0f, 0.0f ), Vec4( 0.0f, 0.0f, 0.5f, 0.0f ), Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
+	const u32 mesh                                = asset.AddMesh( "root", MakeTriangle() );
+	asset.skeleton.bones[0].defaultTransform      = Transform( Vec3( 1.0f, 2.0f, 3.0f ), QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ), Vec3::V_One );
+	const u32 bone                                = asset.AddBone( "bone", ModelAsset::kNoIndex, Transform( Vec3( 0.0f, 5.0f, 0.0f ), Quat(), Vec3::V_One ), true );
+
+	const Matrix44 modelToFile = asset.skeleton.rootMatrix.Inverse();
+	const Matrix44 boneBind    = modelToFile * asset.GetBoneMatrix( bone );
+	asset.meshes[mesh].skin.bones.push_back( ModelAsset::SkinBone{ bone, boneBind.Inverse() * modelToFile * asset.GetMeshMatrix( mesh ), boneBind } );
+	asset.meshes[mesh].geometry.weights = { { VertexWeight{ 0, 1.0f } }, { VertexWeight{ 0, 1.0f } }, { VertexWeight{ 0, 1.0f } } };
+
+	asset.animationLib.clips.push_back( MakeSlide( bone, Vec3( 0.0f, 5.0f, 0.0f ) ) );
 	return asset;
 }
 
@@ -81,6 +75,14 @@ std::vector<Vec3> GetPosedPositions( const ModelData& data, const SkeletonPose& 
 	}
 	return positions;
 }
+
+std::vector<Vec3> PoseAt( const ModelData& data, const AnimationClip* clip, double seconds )
+{
+	Skeleton skeleton;
+	data.animationLib.Sample( clip, seconds, data.skeletonData, skeleton );
+	skeleton.Pose( data.skeletonData );
+	return GetPosedPositions( data, BuildTestPose( skeleton, data.palette ) );
+}
 } // namespace
 
 TEST( ModelAssetTests, ANewAssetIsEmpty )
@@ -88,72 +90,73 @@ TEST( ModelAssetTests, ANewAssetIsEmpty )
 	ModelAsset asset;
 	EXPECT_TRUE( asset.IsEmpty() );
 
-	asset.AddNode( "triangle", MakeTriangle() );
+	asset.AddBone( "group", ModelAsset::kNoIndex, Transform() );
+	EXPECT_TRUE( asset.IsEmpty() );
+
+	asset.AddMesh( "triangle", MakeTriangle() );
 	EXPECT_FALSE( asset.IsEmpty() );
 	EXPECT_EQ( asset.GetTriangleCount(), 1u );
 	EXPECT_EQ( asset.GetEdgeCount(), 3u );
 }
 
-TEST( ModelAssetTests, AddingANodeGivesItItsOwnGeometry )
+TEST( ModelAssetTests, AddingAMeshPutsItOnABoneOfItsOwn )
 {
 	ModelAsset asset;
-	const u32  first  = asset.AddNode( "first", MakeTriangle() );
-	const u32  second = asset.AddNode( "second", MakeTriangle(), first );
+	const u32  group = asset.AddBone( "group", ModelAsset::kNoIndex, Transform(), false );
+	const u32  mesh  = asset.AddMesh( "triangle", MakeTriangle(), group );
 
-	EXPECT_EQ( second, 1u );
-	EXPECT_EQ( asset.nodes[second].parent, first );
-	EXPECT_EQ( asset.nodes[second].geometry, 1u );
-	EXPECT_EQ( asset.FindGeometryNode( 1 ), second );
-	EXPECT_EQ( asset.FindGeometryNode( 7 ), ModelAsset::Node::kNoIndex );
+	EXPECT_EQ( mesh, 0u );
+	ASSERT_EQ( asset.GetBoneCount(), 2u );
+	ASSERT_EQ( asset.bones.size(), 2u );
+	EXPECT_EQ( asset.meshes[mesh].bone, 1u );
+	EXPECT_EQ( asset.skeleton.bones[1].parent, group );
+	EXPECT_EQ( asset.skeleton.bones[1].name, "triangle" );
+	EXPECT_FALSE( asset.bones[1].bJoint );
+	EXPECT_EQ( asset.FindBone( "triangle" ), 1u );
+	EXPECT_EQ( asset.FindBone( "missing" ), ModelAsset::kNoIndex );
 }
 
-TEST( ModelAssetTests, AChildSitsInsideItsParent )
+TEST( ModelAssetTests, AChildSitsInsideItsParentUnderTheRoot )
 {
 	ModelAsset asset;
-	const u32  parent = asset.AddNode( "parent", MakeTriangle() );
-	const u32  child  = asset.AddNode( "child", MakeTriangle(), parent );
+	asset.skeleton.rootMatrix = Transform( Vec3( 0.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ).ToMatrix44();
+	const u32 parent          = asset.AddBone( "parent", ModelAsset::kNoIndex, Transform( Vec3( 10.0f, 0.0f, 0.0f ), QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ), Vec3::V_One ) );
+	const u32 child           = asset.AddBone( "child", parent, Transform( Vec3( 1.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
 
-	asset.nodes[parent].transform         = Transform( Vec3( 10.0f, 0.0f, 0.0f ), QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ), Vec3::V_One );
-	asset.nodes[child].transform.position = Vec3( 1.0f, 0.0f, 0.0f );
-
-	EXPECT_TRUE( IsClose( Apply( asset.GetModelMatrix( child ), Vec3::V_Zero ), Vec3( 10.0f, 0.0f, -1.0f ), 1e-5f ) );
-	EXPECT_TRUE( IsClose( Apply( asset.GetModelMatrix( 99 ), Vec3( 1.0f, 2.0f, 3.0f ) ), Vec3( 1.0f, 2.0f, 3.0f ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( Apply( asset.GetBoneMatrix( child ), Vec3::V_Zero ), Vec3( 20.0f, 0.0f, -2.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( Apply( asset.GetBoneMatrix( 99 ), Vec3( 1.0f, 2.0f, 3.0f ) ), Vec3( 2.0f, 4.0f, 6.0f ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( Apply( asset.GetMeshMatrix( 5 ), Vec3( 1.0f, 0.0f, 0.0f ) ), Vec3( 2.0f, 0.0f, 0.0f ), 1e-6f ) );
 }
 
-TEST( ModelAssetTests, EveryNodeDrawsAsOneMeshInTheModelsSpace )
+TEST( ModelAssetTests, EveryMeshDrawsAsOneMeshWhereItsBoneIs )
 {
 	ModelAsset asset;
-	asset.AddNode( "triangle", MakeTriangle( "stone" ) );
-	ModelAsset::Node group;
-	group.name               = "group";
-	group.transform.position = Vec3( 0.0f, 5.0f, 0.0f );
-	asset.nodes.push_back( group );
-	asset.AddNode( "moved", MakeTriangle( "wood" ), 1 );
+	asset.AddMesh( "triangle", MakeTriangle( "stone" ) );
+	const u32 group = asset.AddBone( "group", ModelAsset::kNoIndex, Transform( Vec3( 0.0f, 5.0f, 0.0f ), Quat(), Vec3::V_One ) );
+	asset.AddMesh( "moved", MakeTriangle( "wood" ), group );
 	asset.materialLibraries = { "things.mtl" };
 
 	ModelData           data;
 	ModelAsset::Lookups lookups;
 	asset.BuildModelData( data, &lookups );
 
-	ASSERT_EQ( data.meshes.size(), 3u );
-	EXPECT_EQ( data.meshes[1].name, "group" );
-	EXPECT_TRUE( data.meshes[1].subMeshes.empty() );
-	EXPECT_EQ( data.meshes[2].name, "moved" );
-	EXPECT_EQ( data.meshes[2].subMeshes[0].materialSlot, "wood" );
+	ASSERT_EQ( data.meshes.size(), 2u );
+	EXPECT_EQ( data.meshes[1].name, "moved" );
+	EXPECT_EQ( data.meshes[1].subMeshes[0].materialSlot, "wood" );
 	EXPECT_EQ( data.materialLibraries, asset.materialLibraries );
 
-	EXPECT_EQ( lookups.triangleToNode, ( std::vector<u32>{ 0, 2 } ) );
+	EXPECT_EQ( lookups.triangleToMesh, ( std::vector<u32>{ 0, 1 } ) );
 	EXPECT_EQ( lookups.triangleToPolygon, ( std::vector<u32>{ 0, 0 } ) );
 	EXPECT_TRUE( data.positions[data.indices[4]] == Vec3( 1.0f, 5.0f, 0.0f ) );
-	EXPECT_TRUE( asset.geometries[1].positions[1] == Vec3( 1.0f, 0.0f, 0.0f ) );
+	EXPECT_TRUE( asset.meshes[1].geometry.positions[1] == Vec3( 1.0f, 0.0f, 0.0f ) );
 	EXPECT_EQ( lookups.vertexToPosition[data.indices[4]], 1u );
 }
 
-TEST( ModelAssetTests, NormalsTurnWithTheirNode )
+TEST( ModelAssetTests, NormalsTurnWithTheirBone )
 {
 	ModelAsset asset;
-	asset.AddNode( "turned", MakeTriangle() );
-	asset.nodes[0].transform.rotation = QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) );
+	asset.AddMesh( "turned", MakeTriangle() );
+	asset.skeleton.bones[0].defaultTransform.rotation = QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) );
 
 	ModelData data;
 	asset.BuildModelData( data );
@@ -164,27 +167,27 @@ TEST( ModelAssetTests, NormalsTurnWithTheirNode )
 TEST( ModelAssetTests, ModelsNothingMovesGetNoSkeleton )
 {
 	ModelAsset asset;
-	asset.AddNode( "triangle", MakeTriangle() );
+	asset.AddMesh( "triangle", MakeTriangle() );
 
 	ModelData data;
 	asset.BuildModelData( data );
 	EXPECT_TRUE( data.skeletonData.IsEmpty() );
+	EXPECT_TRUE( data.palette.IsEmpty() );
 	EXPECT_TRUE( data.boneIndices.empty() );
 	EXPECT_TRUE( data.boneWeights.empty() );
 }
 
-TEST( ModelAssetTests, SkinnedModelsGetTheirNodesClipsAndAPaletteEntryPerBone )
+TEST( ModelAssetTests, SkinnedModelsGetTheirSkeletonClipsAndAPaletteEntryPerBone )
 {
 	const ModelAsset asset = MakeSkinnedTriangle();
 
 	ModelData data;
 	asset.BuildModelData( data );
 	ASSERT_EQ( data.skeletonData.GetBoneCount(), 2u );
-	EXPECT_EQ( data.skeletonData.parents[1], SkeletonData::kNoParent );
-	EXPECT_EQ( data.animationLib.boneParts.size(), 2u );
+	EXPECT_EQ( data.skeletonData.bones[1].parent, SkeletonData::kNoParent );
 	EXPECT_EQ( data.animationLib.clips.size(), 1u );
 
-	// Note: The root's own entry, then its skin's bone
+	// Note: The mesh's own entry, then its skin's bone
 	ASSERT_EQ( data.palette.entries.size(), 2u );
 	EXPECT_EQ( data.palette.entries[0].bone, 0u );
 	EXPECT_EQ( data.palette.entries[1].bone, 1u );
@@ -194,34 +197,12 @@ TEST( ModelAssetTests, SkinnedModelsGetTheirNodesClipsAndAPaletteEntryPerBone )
 	EXPECT_FLOAT_EQ( data.boneWeights[0].x, 1.0f );
 }
 
-TEST( ModelAssetTests, ANodeWithoutFbxPartsCanStillBeAnimated )
-{
-	ModelAsset asset = MakeSkinnedTriangle();
-	asset.nodes[1].transformParts.reset();
-
-	ModelData data;
-	asset.BuildModelData( data );
-	ASSERT_EQ( data.animationLib.boneParts.size(), 2u );
-	EXPECT_TRUE( IsClose( data.animationLib.boneParts[1].translation, Vec3( 0.0f, 5.0f, 0.0f ), 1e-5f ) );
-
-	Skeleton skeleton;
-	data.animationLib.Sample( &data.animationLib.clips[0], 1.0, data.skeletonData, skeleton );
-	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 1 ), Vec3( 1.0f, 5.0f, 0.0f ), 1e-5f ) );
-}
-
 TEST( ModelAssetTests, TheRestPoseLeavesEveryVertexWhereItIs )
 {
-	const ModelAsset asset = MakeSkinnedTriangle();
-	ModelData        data;
-	asset.BuildModelData( data );
+	ModelData data;
+	MakeSkinnedTriangle().BuildModelData( data );
 
-	Skeleton     skeleton;
-	SkeletonPose pose;
-	data.animationLib.Sample( nullptr, 0.0, data.skeletonData, skeleton );
-	skeleton.Pose( data.skeletonData );
-	pose = BuildTestPose( skeleton, data.palette );
-
-	const std::vector<Vec3> posed = GetPosedPositions( data, pose );
+	const std::vector<Vec3> posed = PoseAt( data, nullptr, 0.0 );
 	for( u64 vertex = 0; vertex < posed.size(); ++vertex )
 	{
 		EXPECT_TRUE( IsClose( posed[vertex], data.positions[vertex], 1e-4f ) ) << vertex;
@@ -231,20 +212,31 @@ TEST( ModelAssetTests, TheRestPoseLeavesEveryVertexWhereItIs )
 TEST( ModelAssetTests, AMovingBoneMovesTheVerticesItWeighs )
 {
 	// Note: 1 along X in the file is half a metre in the model
-	const ModelAsset asset = MakeSkinnedTriangle();
-	ModelData        data;
-	asset.BuildModelData( data );
+	ModelData data;
+	MakeSkinnedTriangle().BuildModelData( data );
 
-	Skeleton     skeleton;
-	SkeletonPose pose;
-	data.animationLib.Sample( &data.animationLib.clips[0], 1.0, data.skeletonData, skeleton );
-	skeleton.Pose( data.skeletonData );
-	pose = BuildTestPose( skeleton, data.palette );
-
-	const std::vector<Vec3> posed = GetPosedPositions( data, pose );
+	const std::vector<Vec3> posed = PoseAt( data, &data.animationLib.clips[0], 1.0 );
 	for( u64 vertex = 0; vertex < posed.size(); ++vertex )
 	{
 		EXPECT_TRUE( IsClose( posed[vertex], data.positions[vertex] + Vec3( 0.5f, 0.0f, 0.0f ), 1e-4f ) ) << vertex;
+	}
+}
+
+TEST( ModelAssetTests, AnAnimatedMeshWithoutASkinFollowsItsOwnBone )
+{
+	ModelAsset asset;
+	asset.AddMesh( "triangle", MakeTriangle() );
+	asset.skeleton.bones[0].defaultTransform.position = Vec3( 0.0f, 2.0f, 0.0f );
+	asset.animationLib.clips.push_back( MakeSlide( 0, Vec3( 0.0f, 2.0f, 0.0f ) ) );
+
+	ModelData data;
+	asset.BuildModelData( data );
+	ASSERT_EQ( data.palette.entries.size(), 1u );
+
+	const std::vector<Vec3> posed = PoseAt( data, &data.animationLib.clips[0], 1.0 );
+	for( u64 vertex = 0; vertex < posed.size(); ++vertex )
+	{
+		EXPECT_TRUE( IsClose( posed[vertex], data.positions[vertex] + Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) ) << vertex;
 	}
 }
 
@@ -253,13 +245,10 @@ TEST( ModelAssetTests, VerticesFollowTheirFourStrongestBonesWeighedToOne )
 	ModelAsset asset = MakeSkinnedTriangle();
 	for( int i = 0; i < 4; ++i )
 	{
-		ModelAsset::Node bone;
-		bone.name = "extra";
-		asset.nodes.push_back( bone );
-		asset.skins[0].bones.push_back( ModelAsset::SkinBone{ static_cast<u32>( asset.nodes.size() - 1 ) } );
+		asset.meshes[0].skin.bones.push_back( ModelAsset::SkinBone{ asset.AddBone( "extra", ModelAsset::kNoIndex, Transform(), true ) } );
 	}
 
-	asset.geometries[0].weights = { { VertexWeight{ 0, 0.1f }, VertexWeight{ 1, 0.2f }, VertexWeight{ 2, 0.3f }, VertexWeight{ 3, 0.4f }, VertexWeight{ 4, 0.5f } }, {}, { VertexWeight{ 2, 0.5f } } };
+	asset.meshes[0].geometry.weights = { { VertexWeight{ 0, 0.1f }, VertexWeight{ 1, 0.2f }, VertexWeight{ 2, 0.3f }, VertexWeight{ 3, 0.4f }, VertexWeight{ 4, 0.5f } }, {}, { VertexWeight{ 2, 0.5f } } };
 
 	ModelData           data;
 	ModelAsset::Lookups lookups;
@@ -285,4 +274,14 @@ TEST( ModelAssetTests, VerticesFollowTheirFourStrongestBonesWeighedToOne )
 			break;
 		}
 	}
+}
+
+TEST( ModelAssetTests, MaterialsAreFoundByName )
+{
+	ModelAsset   asset;
+	MaterialData stone;
+	stone.name = "stone";
+	asset.materials.push_back( stone );
+	EXPECT_EQ( asset.FindMaterial( "stone" ), &asset.materials[0] );
+	EXPECT_EQ( asset.FindMaterial( "wood" ), nullptr );
 }

@@ -1,6 +1,6 @@
 #include "testHelpers.h"
 
-#include <gfx/model/objFile.h>
+#include <gfx/model/utils/objFile.h>
 #include <gfx/model/polygonMesh.h>
 
 #include <algorithm>
@@ -23,19 +23,19 @@ ImportResult ImportObjText( const std::string& text )
 
 	ImportResult result;
 	result.bImported = ObjFile::Import( directory.Write( "mesh.obj", text ), result.asset );
-	if( !result.asset.geometries.empty() )
+	if( !result.asset.meshes.empty() )
 	{
-		result.mesh = result.asset.geometries[0];
+		result.mesh = result.asset.meshes[0].geometry;
 	}
 	return result;
 }
 
-std::vector<std::string> GetNodeNames( const ModelAsset& asset )
+std::vector<std::string> GetMeshNames( const ModelAsset& asset )
 {
 	std::vector<std::string> names;
-	for( const ModelAsset::Node& node : asset.nodes )
+	for( const ModelAsset::Mesh& mesh : asset.meshes )
 	{
-		names.push_back( node.name );
+		names.push_back( mesh.name );
 	}
 	return names;
 }
@@ -111,7 +111,7 @@ TEST( PolygonMeshTests, ACubeKeepsItsEightVerticesAndSixQuads )
 		EXPECT_EQ( polygon.vertexCount, 4u );
 	}
 	EXPECT_EQ( GetVertexPositions( result.mesh, 0 ), ( std::vector<u32>{ 0, 3, 2, 1 } ) );
-	EXPECT_EQ( GetNodeNames( result.asset ), ( std::vector<std::string>{ "Cube" } ) );
+	EXPECT_EQ( GetMeshNames( result.asset ), ( std::vector<std::string>{ "Cube" } ) );
 }
 
 TEST( PolygonMeshTests, ACubeHasTwelveEdges )
@@ -223,11 +223,11 @@ f 1 2 3
 )" );
 	ASSERT_TRUE( result.bImported );
 
-	EXPECT_EQ( GetNodeNames( result.asset ), ( std::vector<std::string>{ "first", "second" } ) );
-	ASSERT_EQ( result.asset.geometries.size(), 2u );
-	ASSERT_EQ( result.asset.geometries[0].polygons.size(), 3u );
-	EXPECT_EQ( result.asset.geometries[0].polygons[1].materialSlot, "wood" );
-	EXPECT_EQ( result.asset.geometries[1].polygons.size(), 1u );
+	EXPECT_EQ( GetMeshNames( result.asset ), ( std::vector<std::string>{ "first", "second" } ) );
+	ASSERT_EQ( result.asset.meshes.size(), 2u );
+	ASSERT_EQ( result.asset.meshes[0].geometry.polygons.size(), 3u );
+	EXPECT_EQ( result.asset.meshes[0].geometry.polygons[1].materialSlot, "wood" );
+	EXPECT_EQ( result.asset.meshes[1].geometry.polygons.size(), 1u );
 
 	ModelData data;
 	result.asset.BuildModelData( data );

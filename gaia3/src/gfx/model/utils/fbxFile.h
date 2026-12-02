@@ -10,8 +10,8 @@
 // hierarchy and own a Geometry and Materials, Textures connect to a material's colour. A Deformer Skin on a
 // geometry holds Cluster deformers, one per bone, connected to the bone's model, and a BindPose lists where
 // models were bound. An AnimationStack holds AnimationLayers, whose AnimationCurveNodes drive a model's property
-// through up to three AnimationCurves (d|X, d|Y, d|Z). FbxFile reads them into a ModelAsset and writes the
-// asset's changes back into the document it kept, so everything it doesn't hold stays as it was
+// through up to three AnimationCurves (d|X, d|Y, d|Z). FbxFile turns every Model into a bone of the ModelAsset,
+// its Mesh geometry into a mesh on that bone, and its curves into plain position, rotation and scale ones
 class FbxFile
 {
 public:
@@ -20,6 +20,7 @@ public:
 
 	static bool Import( std::string_view path, ModelData& outData );
 
-	// Todo: Only assets read from an FBX file can be written
+	// Note: The whole document from the asset, in FBX 7.4 as the FBX SDK lays it out. Bones are written with plain
+	// translation, rotation and scaling, so pivots and pre-rotations read in are already baked away
 	static bool Export( std::string_view path, const ModelAsset& asset );
 };

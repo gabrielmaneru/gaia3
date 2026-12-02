@@ -1,6 +1,6 @@
 #include "testHelpers.h"
 
-#include <gfx/model/objFile.h>
+#include <gfx/model/utils/objFile.h>
 #include <gfx/model/polygonMesh.h>
 #include <math/vectorTransforms.h>
 
@@ -265,7 +265,7 @@ TEST( ObjFileImportTests, EachObjectHasVerticesOfItsOwn )
 	EXPECT_EQ( result.data.indices.size(), 6u );
 }
 
-TEST( ObjFileImportTests, ObjectsBecomeRootNodesWithTheirOwnGeometry )
+TEST( ObjFileImportTests, ObjectsBecomeMeshesOnRootBonesOfTheirOwn )
 {
 	ScopedTempDir     directory;
 	const std::string path = directory.Write( "objects.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 5 5 5\nv 6 5 5\no a\nf 1 2 3\no b\nf 2 5 4\n" );
@@ -273,14 +273,19 @@ TEST( ObjFileImportTests, ObjectsBecomeRootNodesWithTheirOwnGeometry )
 	ModelAsset asset;
 	ASSERT_TRUE( ObjFile::Import( path, asset ) );
 
-	ASSERT_EQ( asset.nodes.size(), 2u );
-	EXPECT_EQ( asset.nodes[1].name, "b" );
-	EXPECT_EQ( asset.nodes[1].parent, ModelAsset::Node::kNoIndex );
-	ASSERT_EQ( asset.geometries.size(), 2u );
-	ASSERT_EQ( asset.geometries[1].positions.size(), 3u );
-	EXPECT_TRUE( asset.geometries[1].positions[0] == Vec3( 1.0f, 0.0f, 0.0f ) );
-	EXPECT_TRUE( asset.geometries[1].positions[2] == Vec3( 6.0f, 5.0f, 5.0f ) );
-	EXPECT_EQ( asset.geometries[1].vertices[1].position, 2u );
+	ASSERT_EQ( asset.GetBoneCount(), 2u );
+	EXPECT_EQ( asset.skeleton.bones[1].name, "b" );
+	EXPECT_EQ( asset.skeleton.bones[1].parent, SkeletonData::kNoParent );
+	EXPECT_FALSE( asset.bones[1].bJoint );
+	ASSERT_EQ( asset.meshes.size(), 2u );
+	EXPECT_EQ( asset.meshes[1].name, "b" );
+	EXPECT_EQ( asset.meshes[1].bone, 1u );
+	const PolygonMesh& geometry = asset.meshes[1].geometry;
+	ASSERT_EQ( geometry.positions.size(), 3u );
+	EXPECT_TRUE( geometry.positions[0] == Vec3( 1.0f, 0.0f, 0.0f ) );
+	EXPECT_TRUE( geometry.positions[2] == Vec3( 6.0f, 5.0f, 5.0f ) );
+	EXPECT_EQ( geometry.vertices[1].position, 2u );
+	EXPECT_TRUE( asset.animationLib.IsEmpty() );
 }
 
 TEST( ObjFileImportTests, ImportingAgainReplacesThePreviousData )
@@ -353,19 +358,20 @@ void ExpectSameMesh( const PolygonMesh& actual, const PolygonMesh& expected )
 
 void ExpectSameAsset( const ModelAsset& actual, const ModelAsset& expected )
 {
-	ASSERT_EQ( actual.nodes.size(), expected.nodes.size() );
-	for( u64 i = 0; i < expected.nodes.size(); ++i )
+	ASSERT_EQ( actual.GetBoneCount(), expected.GetBoneCount() );
+	for( u64 i = 0; i < expected.GetBoneCount(); ++i )
 	{
-		EXPECT_EQ( actual.nodes[i].name, expected.nodes[i].name ) << "node " << i;
-		EXPECT_EQ( actual.nodes[i].parent, expected.nodes[i].parent ) << "node " << i;
-		EXPECT_EQ( actual.nodes[i].geometry, expected.nodes[i].geometry ) << "node " << i;
+		EXPECT_EQ( actual.skeleton.bones[i].name, expected.skeleton.bones[i].name ) << "bone " << i;
+		EXPECT_EQ( actual.skeleton.bones[i].parent, expected.skeleton.bones[i].parent ) << "bone " << i;
 	}
 
-	ASSERT_EQ( actual.geometries.size(), expected.geometries.size() );
-	for( u64 i = 0; i < expected.geometries.size(); ++i )
+	ASSERT_EQ( actual.meshes.size(), expected.meshes.size() );
+	for( u64 i = 0; i < expected.meshes.size(); ++i )
 	{
-		SCOPED_TRACE( "geometry " + std::to_string( i ) );
-		ExpectSameMesh( actual.geometries[i], expected.geometries[i] );
+		SCOPED_TRACE( "mesh " + std::to_string( i ) );
+		EXPECT_EQ( actual.meshes[i].name, expected.meshes[i].name );
+		EXPECT_EQ( actual.meshes[i].bone, expected.meshes[i].bone );
+		ExpectSameMesh( actual.meshes[i].geometry, expected.meshes[i].geometry );
 	}
 
 	EXPECT_EQ( actual.materialLibraries, expected.materialLibraries );
@@ -389,7 +395,7 @@ ModelAsset RoundTrip( const ModelAsset& asset, const ScopedTempDir& directory )
 	return loaded;
 }
 
-ModelAsset MakeSingleNode( const std::string& name, std::vector<PolygonVertex> vertices, std::vector<Polygon> polygons )
+ModelAsset MakeSingleMesh( const std::string& name, std::vector<PolygonVertex> vertices, std::vector<Polygon> polygons )
 {
 	PolygonMesh geometry;
 	geometry.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) };
@@ -397,7 +403,7 @@ ModelAsset MakeSingleNode( const std::string& name, std::vector<PolygonVertex> v
 	geometry.polygons  = std::move( polygons );
 
 	ModelAsset asset;
-	asset.AddNode( name, geometry );
+	asset.AddMesh( name, geometry );
 	return asset;
 }
 } // namespace
@@ -435,8 +441,8 @@ f 1//1 3//1 4//1
 
 TEST( ObjFileExportTests, VerticesOnlyWriteWhatTheyHave )
 {
-	ModelAsset   asset    = MakeSingleNode( "vertices", { PolygonVertex{ 0 }, PolygonVertex{ 1, 0 }, PolygonVertex{ 2, PolygonVertex::kNoIndex, 0 } }, { Polygon{ 0, 3, "" } } );
-	PolygonMesh& geometry = asset.geometries[0];
+	ModelAsset   asset    = MakeSingleMesh( "vertices", { PolygonVertex{ 0 }, PolygonVertex{ 1, 0 }, PolygonVertex{ 2, PolygonVertex::kNoIndex, 0 } }, { Polygon{ 0, 3, "" } } );
+	PolygonMesh& geometry = asset.meshes[0].geometry;
 	geometry.uvs          = { Vec2( 0.5f, 0.5f ) };
 	geometry.normals      = { Vec3( 0.0f, 0.0f, 1.0f ) };
 
@@ -451,8 +457,8 @@ TEST( ObjFileExportTests, VerticesOnlyWriteWhatTheyHave )
 TEST( ObjFileExportTests, NumbersComeBackExactly )
 {
 	// Note: Values with no short decimal form, which a fixed number of digits would round
-	ModelAsset asset              = MakeSingleNode( "numbers", { PolygonVertex{ 0 }, PolygonVertex{ 1 }, PolygonVertex{ 2 } }, { Polygon{ 0, 3, "" } } );
-	asset.geometries[0].positions = { Vec3( 0.1f, 1.0f / 3.0f, 123456.789f ), Vec3( -1e-8f, 3.4e38f, 0.0f ), Vec3( 2.0f / 3.0f, -0.0f, 7.0f ) };
+	ModelAsset asset              = MakeSingleMesh( "numbers", { PolygonVertex{ 0 }, PolygonVertex{ 1 }, PolygonVertex{ 2 } }, { Polygon{ 0, 3, "" } } );
+	asset.meshes[0].geometry.positions = { Vec3( 0.1f, 1.0f / 3.0f, 123456.789f ), Vec3( -1e-8f, 3.4e38f, 0.0f ), Vec3( 2.0f / 3.0f, -0.0f, 7.0f ) };
 
 	ScopedTempDir directory;
 	ExpectSameAsset( RoundTrip( asset, directory ), asset );
@@ -464,9 +470,9 @@ TEST( ObjFileExportTests, MaterialsAreOnlyNamedWhenTheyChange )
 	std::vector<PolygonVertex>       twice    = triangle;
 	twice.insert( twice.end(), triangle.begin(), triangle.end() );
 
-	ModelAsset       asset  = MakeSingleNode( "first", twice, { Polygon{ 0, 3, "stone" }, Polygon{ 3, 3, "stone" } } );
-	const ModelAsset second = MakeSingleNode( "second", triangle, { Polygon{ 0, 3, "" } } );
-	asset.AddNode( "second", second.geometries[0] );
+	ModelAsset       asset  = MakeSingleMesh( "first", twice, { Polygon{ 0, 3, "stone" }, Polygon{ 3, 3, "stone" } } );
+	const ModelAsset second = MakeSingleMesh( "second", triangle, { Polygon{ 0, 3, "" } } );
+	asset.AddMesh( "second", second.meshes[0].geometry );
 
 	ScopedTempDir     directory;
 	const std::string path = directory.PathTo( "materials.obj" );
@@ -480,24 +486,22 @@ TEST( ObjFileExportTests, MaterialsAreOnlyNamedWhenTheyChange )
 	ExpectSameAsset( RoundTrip( asset, directory ), asset );
 }
 
-TEST( ObjFileExportTests, NodesAreWrittenWhereTheyArePlaced )
+TEST( ObjFileExportTests, MeshesAreWrittenWhereTheirBonesPlaceThem )
 {
-	// Note: OBJ has no hierarchy, a child under a moved parent comes back as a root at the same place
-	ModelAsset       asset = MakeSingleNode( "child", { PolygonVertex{ 0 }, PolygonVertex{ 1 }, PolygonVertex{ 2 } }, { Polygon{ 0, 3, "" } } );
-	ModelAsset::Node group;
-	group.name               = "group";
-	group.transform.position = Vec3( 10.0f, 0.0f, 0.0f );
-	asset.nodes.push_back( group );
-	asset.nodes[0].parent             = 1;
-	asset.nodes[0].transform.position = Vec3( 0.0f, 2.0f, 0.0f );
+	// Note: OBJ has no hierarchy, a mesh under a moved bone comes back on a root bone at the same place
+	ModelAsset asset       = MakeSingleMesh( "child", { PolygonVertex{ 0 }, PolygonVertex{ 1 }, PolygonVertex{ 2 } }, { Polygon{ 0, 3, "" } } );
+	const u32  group       = asset.AddBone( "group", ModelAsset::kNoIndex, Transform( Vec3( 10.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
+	BoneData&  child       = asset.skeleton.bones[asset.meshes[0].bone];
+	child.parent           = group;
+	child.defaultTransform = Transform( Vec3( 0.0f, 2.0f, 0.0f ), Quat(), Vec3::V_One );
 
 	ScopedTempDir    directory;
 	const ModelAsset loaded = RoundTrip( asset, directory );
 
-	ASSERT_EQ( loaded.nodes.size(), 1u );
-	EXPECT_EQ( loaded.nodes[0].name, "child" );
-	EXPECT_EQ( loaded.nodes[0].parent, ModelAsset::Node::kNoIndex );
-	EXPECT_TRUE( loaded.geometries[0].positions[1] == Vec3( 11.0f, 2.0f, 0.0f ) );
+	ASSERT_EQ( loaded.GetBoneCount(), 1u );
+	EXPECT_EQ( loaded.skeleton.bones[0].name, "child" );
+	EXPECT_EQ( loaded.skeleton.bones[0].parent, SkeletonData::kNoParent );
+	EXPECT_TRUE( loaded.meshes[0].geometry.positions[1] == Vec3( 11.0f, 2.0f, 0.0f ) );
 }
 
 TEST( ObjFileExportTests, TheEngineModelsComeBackTheSame )
@@ -524,8 +528,8 @@ TEST( ObjFileImportTests, TheBoneShapeRunsFromJointToJointFacingOut )
 	// Note: From one joint at the origin to the next at 0 1 0
 	ModelAsset asset;
 	ASSERT_TRUE( ObjFile::Import( GAIA3_ASSETS_PATH "models/bone.obj", asset ) );
-	ASSERT_EQ( asset.geometries.size(), 1u );
-	const PolygonMesh& bone = asset.geometries[0];
+	ASSERT_EQ( asset.meshes.size(), 1u );
+	const PolygonMesh& bone = asset.meshes[0].geometry;
 	ASSERT_EQ( bone.polygons.size(), 8u );
 
 	float lowest  = 1.0f;

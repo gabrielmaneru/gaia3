@@ -65,8 +65,8 @@ public:
 	// Note: Selection that no longer exists is cleared
 	bool ApplyEdit( std::string_view label, const std::function<bool( ModelAsset& )>& edit );
 
-	// Note: False for a node without a geometry
-	bool ApplyGeometryEdit( std::string_view label, int nodeIndex, const std::function<bool( PolygonMesh& )>& edit );
+	// Note: False for a bone without a mesh
+	bool ApplyGeometryEdit( std::string_view label, int bone, const std::function<bool( PolygonMesh& )>& edit );
 	bool Undo();
 	bool Redo();
 
@@ -110,8 +110,11 @@ private:
 
 	const PolygonMesh* GetSelectedGeometry() const;
 
+	// Note: The draw data's copy of the mesh the bone carries, nullptr for none
+	const MeshData* GetDrawMesh( int bone ) const;
+
 	// Note: Its place in the model, then the pending transform
-	Matrix44 GetSelectedNodeMatrix() const;
+	Matrix44 GetSelectedBoneMatrix() const;
 
 	ScreenProjection GetScreenProjection() const;
 
@@ -119,18 +122,18 @@ private:
 	std::vector<u32> GetSelectedPositions() const;
 
 	// Note: Keeps the selection on what the edit leaves
-	bool RenameMesh( int meshIndex, const std::string& name );
-	bool DeleteMesh( int meshIndex );
-	bool SetSubMeshMaterial( int meshIndex, int subMeshIndex, const std::string& materialSlot );
-	bool SplitSubMesh( int meshIndex, int subMeshIndex );
-	void RequestRename( int meshIndex );
+	bool RenameBone( int bone, const std::string& name );
+	bool DeleteBone( int bone );
+	bool SetSubMeshMaterial( int bone, int subMeshIndex, const std::string& materialSlot );
+	bool SplitSubMesh( int bone, int subMeshIndex );
+	void RequestRename( int bone );
 
 	// Note: True once one of them made an edit
-	bool DrawMaterialChoices( int meshIndex, int subMeshIndex );
-	bool DrawMeshContextMenu( int meshIndex );
-	bool DrawSubMeshContextMenu( int meshIndex, int subMeshIndex );
+	bool DrawMaterialChoices( int bone, int subMeshIndex );
+	bool DrawBoneContextMenu( int bone );
+	bool DrawSubMeshContextMenu( int bone, int subMeshIndex );
 
-	void DrawNodeRow( int nodeIndex, bool& bEdited, bool bSkeleton );
+	void DrawBoneRow( int bone, bool& bEdited, bool bSkeleton );
 	void DrawModelPanel();
 	void DrawStatistics();
 	void DrawImportPopup();
@@ -145,9 +148,9 @@ private:
 	bool ApplyMaterialEdit();
 
 	// Note: In a .mtl of its own in the project's materials folder
-	void RequestNewMaterial( int meshIndex, int subMeshIndex );
+	void RequestNewMaterial( int bone, int subMeshIndex );
 	void DrawNewMaterialPopup();
-	bool CreateMaterial( const std::string& name, int meshIndex, int subMeshIndex );
+	bool CreateMaterial( const std::string& name, int bone, int subMeshIndex );
 
 	bool DrawTexturePicker( const char* label, std::string& textureName, const char* tooltip );
 
@@ -162,14 +165,14 @@ private:
 	void UpdateAnimation();
 
 	void DrawTimeline();
-	void DrawKeyTrack( const AnimationClip& clip, u32 keyNode );
+	void DrawKeyTrack( const AnimationClip& clip, u32 keyBone );
 
 	void DrawTimeHandle( float top, float bottom, float x ) const;
 
 	void DrawCurvesTab( const AnimationClip& shownClip );
-	void DrawCurveList( const AnimationClip& clip, u32 node );
+	void DrawCurveList( const AnimationClip& clip, u32 bone );
 	void DrawSelectedKeyTools( const AnimationClip& clip );
-	void DrawCurveGraph( const AnimationClip& clip, u32 node );
+	void DrawCurveGraph( const AnimationClip& clip, u32 bone );
 
 	// Note: One live edit while a field or handle is dragged, otherwise one undo step
 	void EditSelectedCurve( const char* label, bool bLive, const std::function<bool( AnimationClip::Curve& )>& edit );
@@ -181,9 +184,9 @@ private:
 	// Note: nullptr at rest
 	const AnimationClip* GetShownClip() const;
 
-	void MoveSelectedNode( const Matrix44& modelMatrix, const char* verb );
+	void MoveSelectedBone( const Matrix44& modelMatrix, const char* verb );
 
-	void DrawNodeTransformTools();
+	void DrawBoneTransformTools();
 
 	void DrawWeightTools();
 
@@ -193,8 +196,8 @@ private:
 	void AddBoneUnder( u32 parent );
 
 	// Note: In the shown clip's pose, or where it was bound at rest
-	Matrix44  GetPosedObjectMatrix( u32 nodeIndex ) const;
-	Transform GetPosedLocal( u32 nodeIndex ) const;
+	Matrix44  GetPosedObjectMatrix( u32 bone ) const;
+	Transform GetPosedLocal( u32 bone ) const;
 
 	void DrawDebugShapes();
 	void DrawMeshDebug( const Matrix44& transform );
@@ -215,9 +218,9 @@ private:
 	u64 m_SunId    = 0;
 	u64 m_GroundId = 0;
 
-	// Note: -1 when nothing is selected, a node alone selects all its sub-meshes
+	// Note: -1 when nothing is selected, a bone carrying a mesh selects all its sub-meshes
 	SelectionMode m_SelectionMode   = SelectionMode::Face;
-	int           m_SelectedNode    = -1;
+	int           m_SelectedBone    = -1;
 	int           m_SelectedSubMesh = -1;
 
 	// Note: kNoIndex when none, the vertex is a shared position and the face a polygon
@@ -237,7 +240,7 @@ private:
 		std::vector<Vec3> startPositions;
 		std::vector<u32>  polygons;
 
-		Matrix44 startNodeMatrix;
+		Matrix44 startBoneMatrix;
 	};
 	SelectionDrag m_SelectionDrag;
 
@@ -285,7 +288,7 @@ private:
 	bool  m_bSaveAsRequested = false;
 	char  m_SaveAsPath[512]  = {};
 	bool  m_bRenameRequested = false;
-	int   m_RenameMeshIndex  = -1;
+	int   m_RenameBone       = -1;
 
 	// Note: The model's material, or the library named here
 	bool         m_bMaterialEditRequested = false;
@@ -295,12 +298,12 @@ private:
 
 	bool  m_bNewMaterialRequested = false;
 	char  m_NewMaterialName[64]   = {};
-	int   m_NewMaterialMeshIndex  = -1;
+	int   m_NewMaterialBone       = -1;
 	int   m_NewMaterialSubMesh    = -1;
 	bool  m_bShowInspectorTab     = true;
 	char  m_RenameName[128]       = {};
-	char  m_MeshName[128]         = {};
-	int   m_MeshNameIndex         = -1;
+	char  m_BoneName[128]         = {};
+	int   m_BoneNameIndex         = -1;
 	float m_AutoSmoothAngle       = 30.0f; // deg
 	float m_MergeDistance         = 0.0001f;
 	float m_FlatAngle             = 1.0f; // deg

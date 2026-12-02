@@ -6,6 +6,38 @@
 
 #include <math.h>
 
+namespace
+{
+// Note: 0 for X, 1 for Y and 2 for Z
+Matrix44 MakeAxisRotation( int axis, float degrees )
+{
+	const float c = cosf( ToRadians( degrees ) );
+	const float s = sinf( ToRadians( degrees ) );
+	const int   a = ( axis + 1 ) % 3;
+	const int   b = ( axis + 2 ) % 3;
+
+	Matrix44 matrix;
+	( &matrix.col[a].x )[a] = c;
+	( &matrix.col[a].x )[b] = s;
+	( &matrix.col[b].x )[a] = -s;
+	( &matrix.col[b].x )[b] = c;
+	return matrix;
+}
+
+// Note: Columns are stored one after the other
+float GetElement( const Matrix44& matrix, int row, int column )
+{
+	return ( &matrix.col[column].x )[row];
+}
+
+const int* GetOrderAxes( EulerOrder order )
+{
+	static constexpr int kAxesByOrder[6][3] = { { 0, 1, 2 }, { 0, 2, 1 }, { 1, 2, 0 }, { 1, 0, 2 }, { 2, 0, 1 }, { 2, 1, 0 } };
+	const u8             index              = static_cast<u8>( order );
+	return kAxesByOrder[index < 6 ? index : 0];
+}
+} // namespace
+
 Matrix33 LookAt33( const Vec3& forwardDir, const Vec3& upAxis )
 {
 	// Build a right-handed orthonormal basis from the input direction and
@@ -63,4 +95,46 @@ Matrix44 Orthographic( float left, float right, float bottom, float top, float n
 	projection.SetRow( 3, Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
 
 	return projection;
+}
+
+Matrix44 MakeEulerRotation( const Vec3& degrees, EulerOrder order )
+{
+	const int*  axes      = GetOrderAxes( order );
+	const float angles[3] = { degrees.x, degrees.y, degrees.z };
+
+	Matrix44 matrix;
+	for( int i = 0; i < 3; ++i )
+	{
+		matrix = MakeAxisRotation( axes[i], angles[axes[i]] ) * matrix;
+	}
+	return matrix;
+}
+
+Vec3 GetEulerDegrees( const Matrix44& rotation, EulerOrder order )
+{
+	// Note: The matrix is Rk * Rj * Ri, odd shuffles of XYZ flip the signs
+	const int*  axes = GetOrderAxes( order );
+	const int   i    = axes[0];
+	const int   j    = axes[1];
+	const int   k    = axes[2];
+	const float sign = ( j == ( i + 1 ) % 3 ) ? 1.0f : -1.0f;
+
+	const float sinMiddle = Clamp( -sign * GetElement( rotation, k, i ), -1.0f, 1.0f );
+	float       first     = 0.0f;
+	float       last      = 0.0f;
+	if( fabsf( sinMiddle ) < 0.99999f )
+	{
+		first = atan2f( sign * GetElement( rotation, k, j ), GetElement( rotation, k, k ) );
+		last  = atan2f( sign * GetElement( rotation, j, i ), GetElement( rotation, i, i ) );
+	}
+	else
+	{
+		last = atan2f( -sign * GetElement( rotation, i, j ), GetElement( rotation, j, j ) );
+	}
+
+	float angles[3] = {};
+	angles[i]       = ToDegrees( first );
+	angles[j]       = ToDegrees( asinf( sinMiddle ) );
+	angles[k]       = ToDegrees( last );
+	return Vec3( angles[0], angles[1], angles[2] );
 }

@@ -3,9 +3,9 @@
 #include <core/app.h>
 #include <core/log.h>
 #include <gfx/material.h>
-#include <gfx/model/fbxFile.h>
-#include <gfx/model/objFile.h>
 #include <gfx/model/matrixPalette.h>
+#include <gfx/model/utils/fbxFile.h>
+#include <gfx/model/utils/objFile.h>
 #include <gfx/shader.h>
 
 #include <glad/glad.h>

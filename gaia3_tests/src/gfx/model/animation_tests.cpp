@@ -2,6 +2,7 @@
 
 #include <gfx/model/animation.h>
 #include <math/mathHelpers.h>
+#include <math/matrixTransforms.h>
 
 #include <vector>
 
@@ -22,15 +23,6 @@ Vec3 Apply( const Matrix44& matrix, const Vec3& point )
 	return Vec3( matrix * Vec4( point, 1.0f ) );
 }
 
-bool IsCloseMatrix( const Matrix44& a, const Matrix44& b, float epsilon )
-{
-	for( int column = 0; column < 4; ++column )
-	{
-		if( !IsClose( a.col[column], b.col[column], epsilon ) )
-			return false;
-	}
-	return true;
-}
 } // namespace
 
 TEST( AnimationTests, ACurveHoldsItsEndsAndItsDefaultWithoutKeys )
@@ -92,72 +84,6 @@ TEST( AnimationTests, AChannelTakesItsDefaultWhereAPartHasNoCurve )
 	EXPECT_TRUE( IsClose( channel.Sample( 0 ), Vec3( 1.0f, 5.0f, 3.0f ), 1e-6f ) );
 }
 
-TEST( AnimationTests, TransformPartsFollowTheFbxFormula )
-{
-	// Note: The origin goes round the pivot to 1, -1, then up 2 to 1, 1
-	TransformParts parts;
-	parts.rotation      = Vec3( 0.0f, 0.0f, 90.0f );
-	parts.rotationPivot = Vec3( 1.0f, 0.0f, 0.0f );
-	parts.translation   = Vec3( 0.0f, 2.0f, 0.0f );
-	EXPECT_TRUE( IsClose( Apply( parts.ToMatrix44(), Vec3::V_Zero ), Vec3( 1.0f, 1.0f, 0.0f ), 1e-5f ) );
-
-	TransformParts scaled;
-	scaled.scaling      = Vec3( 2.0f, 2.0f, 2.0f );
-	scaled.scalingPivot = Vec3( 1.0f, 0.0f, 0.0f );
-	EXPECT_TRUE( IsClose( Apply( scaled.ToMatrix44(), Vec3::V_Zero ), Vec3( -1.0f, 0.0f, 0.0f ), 1e-5f ) );
-
-	// Note: The pre-rotation turns after the rotation
-	TransformParts preRotated;
-	preRotated.rotation    = Vec3( 90.0f, 0.0f, 0.0f );
-	preRotated.preRotation = Vec3( 0.0f, 0.0f, 90.0f );
-	EXPECT_TRUE( IsClose( Apply( preRotated.ToMatrix44(), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( -0.0f, 0.0f, 1.0f ), 1e-5f ) );
-}
-
-TEST( AnimationTests, RotationOrdersTurnTheirFirstAxisFirst )
-{
-	// Note: XYZ takes Y to Z then Z to X, ZYX leaves Y then takes it to Z
-	const Vec3 degrees( 90.0f, 90.0f, 0.0f );
-	EXPECT_TRUE( IsClose( Apply( TransformParts::MakeEulerRotation( degrees, 0 ), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
-	EXPECT_TRUE( IsClose( Apply( TransformParts::MakeEulerRotation( degrees, 5 ), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 0.0f, 0.0f, 1.0f ), 1e-5f ) );
-}
-
-TEST( AnimationTests, EulerAnglesComeBackInEveryRotationOrder )
-{
-	// Note: A quarter middle turn has many angles for the same rotation, so matrices are compared
-	static constexpr int kAxesByOrder[6][3] = { { 0, 1, 2 }, { 0, 2, 1 }, { 1, 2, 0 }, { 1, 0, 2 }, { 2, 0, 1 }, { 2, 1, 0 } };
-	const float          turns[][3]         = { { 30.0f, -50.0f, 70.0f }, { -120.0f, 10.0f, 160.0f }, { 20.0f, 90.0f, 40.0f }, { 20.0f, -90.0f, 40.0f }, { 0.0f, 0.0f, 0.0f } };
-	for( int order = 0; order < 6; ++order )
-	{
-		for( const auto& turn : turns )
-		{
-			float values[3]                = {};
-			values[kAxesByOrder[order][0]] = turn[0];
-			values[kAxesByOrder[order][1]] = turn[1];
-			values[kAxesByOrder[order][2]] = turn[2];
-			const Vec3 angles( values[0], values[1], values[2] );
-
-			const Matrix44 rotation = TransformParts::MakeEulerRotation( angles, order );
-			const Vec3     found    = TransformParts::GetEulerDegrees( rotation, order );
-			EXPECT_TRUE( IsCloseMatrix( TransformParts::MakeEulerRotation( found, order ), rotation, 1e-4f ) ) << "order " << order << " turns " << turn[0] << ", " << turn[1] << ", " << turn[2];
-		}
-	}
-}
-TEST( AnimationTests, PartsSetFromATransformPlaceTheNodeThereAndKeepTheirPivots )
-{
-	TransformParts parts;
-	parts.rotationOrder  = 3;
-	parts.preRotation    = Vec3( -90.0f, 0.0f, 0.0f );
-	parts.postRotation   = Vec3( 0.0f, 30.0f, 0.0f );
-	parts.rotationPivot  = Vec3( 1.0f, 2.0f, 3.0f );
-	parts.rotationOffset = Vec3( 0.5f, 0.0f, 0.0f );
-	parts.scalingPivot   = Vec3( 0.0f, 1.0f, 0.0f );
-
-	const Transform transform( Vec3( 4.0f, -2.0f, 7.0f ), Transform::FromMatrix44( TransformParts::MakeEulerRotation( Vec3( 10.0f, 20.0f, 30.0f ), 0 ) ).rotation, Vec3( 2.0f, 2.0f, 2.0f ) );
-	parts.SetFromTransform( transform );
-	EXPECT_TRUE( IsCloseMatrix( parts.ToMatrix44(), transform.ToMatrix44(), 1e-4f ) );
-	EXPECT_TRUE( IsClose( parts.preRotation, Vec3( -90.0f, 0.0f, 0.0f ), 1e-6f ) );
-	EXPECT_TRUE( IsClose( parts.rotationPivot, Vec3( 1.0f, 2.0f, 3.0f ), 1e-6f ) );
-}
 namespace
 {
 AnimationClip::Curve MakeWave()
@@ -281,21 +207,22 @@ struct SlidingModel
 	AnimationLibrary animationLib;
 };
 
+AnimationClip::Channel MakeChannel( u32 bone, AnimationClip::Target target, const Vec3& defaultValue )
+{
+	AnimationClip::Channel channel;
+	channel.bone         = bone;
+	channel.target       = target;
+	channel.defaultValue = defaultValue;
+	return channel;
+}
+
 SlidingModel MakeSlidingModel()
 {
 	SlidingModel model;
-	model.skeletonData.defaultTransforms = { Transform( Vec3( 10.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ), Transform( Vec3( 0.0f, 1.0f, 0.0f ), Quat(), Vec3::V_One ) };
-	model.skeletonData.parents           = { SkeletonData::kNoParent, 0 };
+	model.skeletonData.bones = { BoneData{ "Root", SkeletonData::kNoParent, Transform( Vec3( 10.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) }, BoneData{ "Child", 0, Transform( Vec3( 0.0f, 1.0f, 0.0f ), Quat(), Vec3::V_One ) } };
 
-	model.animationLib.boneParts.resize( 2 );
-	model.animationLib.boneParts[0].SetFromTransform( model.skeletonData.defaultTransforms[0] );
-	model.animationLib.boneParts[1].SetFromTransform( model.skeletonData.defaultTransforms[1] );
-
-	AnimationClip::Channel channel;
-	channel.node         = 1;
-	channel.property     = "Lcl Translation";
-	channel.defaultValue = Vec3( 0.0f, 1.0f, 0.0f );
-	channel.curves[0]    = MakeCurve( { AnimationClip::Key{ 0, 0.0f, AnimationClip::Key::kLinear }, AnimationClip::Key{ kSecond, 4.0f, AnimationClip::Key::kLinear } } );
+	AnimationClip::Channel channel = MakeChannel( 1, AnimationClip::Target::Position, Vec3( 0.0f, 1.0f, 0.0f ) );
+	channel.curves[0]              = MakeCurve( { AnimationClip::Key{ 0, 0.0f, AnimationClip::Key::kLinear }, AnimationClip::Key{ kSecond, 4.0f, AnimationClip::Key::kLinear } } );
 
 	AnimationClip clip;
 	clip.name = "slide";
@@ -319,6 +246,23 @@ TEST( AnimationLibraryTests, AClipSetsTheLocalsOfTheBonesItAnimates )
 	EXPECT_TRUE( IsClose( Apply( skeleton.GetObjectMatrix( 1 ), Vec3::V_Zero ), Vec3( 12.0f, 1.0f, 0.0f ), 1e-5f ) );
 }
 
+TEST( AnimationLibraryTests, RotationsAreEulerAnglesTurnedInTheirChannelsOrder )
+{
+	SlidingModel           model    = MakeSlidingModel();
+	AnimationClip::Channel rotation = MakeChannel( 0, AnimationClip::Target::Rotation, Vec3( 90.0f, 90.0f, 0.0f ) );
+	rotation.rotationOrder          = EulerOrder::ZYX;
+	AnimationClip::Channel scale    = MakeChannel( 0, AnimationClip::Target::Scale, Vec3( 2.0f, 3.0f, 4.0f ) );
+	model.animationLib.clips[0].layers[0].channels.push_back( rotation );
+	model.animationLib.clips[0].layers[0].channels.push_back( scale );
+
+	Skeleton skeleton;
+	model.animationLib.Sample( &model.animationLib.clips[0], 0.0, model.skeletonData, skeleton );
+	const Vec3 expected = Apply( MakeEulerRotation( Vec3( 90.0f, 90.0f, 0.0f ), EulerOrder::ZYX ), Vec3( 0.0f, 1.0f, 0.0f ) );
+	EXPECT_TRUE( IsClose( skeleton.GetLocalRotation( 0 ).Rotate( Vec3( 0.0f, 1.0f, 0.0f ) ), expected, 1e-5f ) );
+	EXPECT_TRUE( IsClose( skeleton.GetLocalScale( 0 ), Vec3( 2.0f, 3.0f, 4.0f ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 0 ), Vec3( 10.0f, 0.0f, 0.0f ), 1e-6f ) );
+}
+
 TEST( AnimationLibraryTests, NoClipPutsEveryBoneBackAtItsDefault )
 {
 	const SlidingModel model = MakeSlidingModel();
@@ -329,10 +273,10 @@ TEST( AnimationLibraryTests, NoClipPutsEveryBoneBackAtItsDefault )
 	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 1 ), Vec3( 0.0f, 1.0f, 0.0f ), 1e-6f ) );
 }
 
-TEST( AnimationLibraryTests, ChannelsOnBonesWithoutPartsAreSkipped )
+TEST( AnimationLibraryTests, ChannelsOnBonesTheSkeletonDoesntHaveAreSkipped )
 {
-	SlidingModel model = MakeSlidingModel();
-	model.animationLib.boneParts.resize( 1 );
+	SlidingModel model                                     = MakeSlidingModel();
+	model.animationLib.clips[0].layers[0].channels[0].bone = 5;
 
 	Skeleton skeleton;
 	model.animationLib.Sample( &model.animationLib.clips[0], 0.5, model.skeletonData, skeleton );

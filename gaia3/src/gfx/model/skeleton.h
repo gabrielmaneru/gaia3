@@ -6,20 +6,30 @@
 #include <math/transform.h>
 #include <math/vector.h>
 
+#include <string>
 #include <vector>
 
-// What a skeleton starts from, one per model resource. Bone i has defaultTransforms[i] inside parents[i], and the
-// root matrix sits above the bones without a parent. It resets and poses the Skeleton each instance of the model has
-struct SkeletonData
+// Note: Its default transform is its place inside its parent
+struct BoneData
 {
 	static constexpr u32 kNoParent = ~0u;
 
-	std::vector<Transform> defaultTransforms;
-	std::vector<u32>       parents;
-	Matrix44               rootMatrix;
+	std::string name;
+	u32         parent = kNoParent;
+	Transform   defaultTransform;
+};
 
-	u64  GetBoneCount() const { return parents.size(); }
-	bool IsEmpty() const { return parents.empty(); }
+// What a skeleton starts from, one per model resource. The root matrix sits above the bones without a parent. It
+// resets and poses the Skeleton each instance has
+struct SkeletonData
+{
+	static constexpr u32 kNoParent = BoneData::kNoParent;
+
+	std::vector<BoneData> bones;
+	Matrix44              rootMatrix;
+
+	u64  GetBoneCount() const { return bones.size(); }
+	bool IsEmpty() const { return bones.empty(); }
 };
 
 // One instance's pose of a SkeletonData, one per model component: each bone's place in its parent, and in the model

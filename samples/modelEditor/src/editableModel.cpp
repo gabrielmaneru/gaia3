@@ -1,10 +1,11 @@
 #include "editableModel.h"
 
+#include <core/app.h>
 #include <core/log.h>
+#include <gfx/material.h>
 #include <gfx/model.h>
-#include <gfx/model/fbxFile.h>
-#include <gfx/model/fbxDocument.h>
-#include <gfx/model/objFile.h>
+#include <gfx/model/utils/fbxFile.h>
+#include <gfx/model/utils/objFile.h>
 
 #include <algorithm>
 #include <cctype>
@@ -18,29 +19,41 @@ std::string GetLowerExtension( std::string_view path )
 	std::transform( extension.begin(), extension.end(), extension.begin(), []( unsigned char c ) { return static_cast<char>( std::tolower( c ) ); } );
 	return extension;
 }
+
+// Note: FBX can't point at .mtl libraries, so the library materials the meshes use are copied into the asset
+void AddLibraryMaterials( ModelAsset& asset )
+{
+	ResourceManager& manager = App::GetSession().GetResourceManager();
+	for( const ModelAsset::Mesh& mesh : asset.meshes )
+	{
+		for( const std::string& slot : mesh.geometry.GetMaterialSlots() )
+		{
+			for( u64 i = 0; i < asset.materialLibraries.size() && !slot.empty() && asset.FindMaterial( slot ) == nullptr; ++i )
+			{
+				const shared<Material> library = manager.FindResource<Material>( std::filesystem::path( asset.materialLibraries[i] ).stem().string(), true );
+				if( const MaterialEntry* entry = library != nullptr ? library->FindEntry( slot ) : nullptr )
+				{
+					asset.materials.push_back( entry->data );
+				}
+			}
+		}
+	}
+}
 } // namespace
 
 void EditableModel::WarnAboutObjLosses() const
 {
 	// Note: OBJ keeps polygons and material names only
-	u64 nodesWithoutGeometry = 0;
-	for( const ModelAsset::Node& node : m_Asset.nodes )
+	u64 bonesWithoutMesh = 0;
+	for( u32 bone = 0; bone < m_Asset.GetBoneCount(); ++bone )
 	{
-		nodesWithoutGeometry += node.geometry >= m_Asset.geometries.size() ? 1 : 0;
+		bonesWithoutMesh += GetBoneMesh( static_cast<int>( bone ) ) < 0 ? 1 : 0;
 	}
 
-	bool bHasSkinOrAnimation = false;
-	if( m_Asset.sourceDocument != nullptr )
+	const bool bHasSkinOrAnimation = !m_Asset.animationLib.IsEmpty() || std::any_of( m_Asset.meshes.begin(), m_Asset.meshes.end(), []( const ModelAsset::Mesh& mesh ) { return !mesh.skin.IsEmpty(); } );
+	if( bonesWithoutMesh > 0 || bHasSkinOrAnimation || !m_Asset.materials.empty() )
 	{
-		if( const FbxNode* objects = m_Asset.sourceDocument->FindNode( "Objects" ) )
-		{
-			bHasSkinOrAnimation = objects->FindChild( "Deformer" ) != nullptr || objects->FindChild( "AnimationStack" ) != nullptr;
-		}
-	}
-
-	if( nodesWithoutGeometry > 0 || bHasSkinOrAnimation || !m_Asset.materials.empty() )
-	{
-		GAIA_WARN( "Model Editor: OBJ can't keep {} nodes without a geometry, the hierarchy{}{}, they are left out of the saved file", nodesWithoutGeometry, bHasSkinOrAnimation ? ", skins and animation" : "", !m_Asset.materials.empty() ? ", and the materials stored in the model, which only keep their names" : "" );
+		GAIA_WARN( "Model Editor: OBJ can't keep {} bones without a mesh, the hierarchy{}{}, they are left out of the saved file", bonesWithoutMesh, bHasSkinOrAnimation ? ", skins and animation" : "", !m_Asset.materials.empty() ? ", and the materials stored in the model, which only keep their names" : "" );
 	}
 }
 
@@ -117,13 +130,15 @@ bool EditableModel::SaveAs( std::string_view path )
 	std::filesystem::path filePath( path );
 	if( !filePath.has_extension() )
 	{
-		filePath.replace_extension( m_Asset.sourceDocument != nullptr ? ".fbx" : ".obj" );
+		filePath.replace_extension( GetLowerExtension( m_SourcePath ) == ".fbx" ? ".fbx" : ".obj" );
 	}
 
 	const std::string extension = GetLowerExtension( filePath.string() );
 	if( extension == ".fbx" )
 	{
-		if( !FbxFile::Export( filePath.string(), m_Asset ) )
+		ModelAsset withLibraries = m_Asset;
+		AddLibraryMaterials( withLibraries );
+		if( !FbxFile::Export( filePath.string(), withLibraries ) )
 			return false;
 	}
 	else
@@ -258,11 +273,18 @@ void EditableModel::ReleaseGpuModel()
 	}
 }
 
-const PolygonMesh* EditableModel::GetNodeGeometry( int nodeIndex ) const
+int EditableModel::GetBoneMesh( int bone ) const
 {
-	if( nodeIndex < 0 || nodeIndex >= static_cast<int>( m_Asset.nodes.size() ) )
-		return nullptr;
+	for( int meshIndex = 0; bone >= 0 && meshIndex < static_cast<int>( m_Asset.meshes.size() ); ++meshIndex )
+	{
+		if( m_Asset.meshes[meshIndex].bone == static_cast<u32>( bone ) )
+			return meshIndex;
+	}
+	return -1;
+}
 
-	const u32 geometry = m_Asset.nodes[nodeIndex].geometry;
-	return geometry < m_Asset.geometries.size() ? &m_Asset.geometries[geometry] : nullptr;
+const PolygonMesh* EditableModel::GetBoneGeometry( int bone ) const
+{
+	const int meshIndex = GetBoneMesh( bone );
+	return meshIndex >= 0 ? &m_Asset.meshes[meshIndex].geometry : nullptr;
 }

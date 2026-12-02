@@ -57,7 +57,9 @@ public:
 	const ModelAsset::Lookups& GetLookups() const { return m_Lookups; }
 	u64                        GetEdgeCount() const { return m_EdgeCount; }
 
-	const PolygonMesh* GetNodeGeometry( int nodeIndex ) const;
+	// Note: The editor shows a bone and the mesh it carries as one row, so it keeps at most one mesh per bone, -1 for none
+	int                GetBoneMesh( int bone ) const;
+	const PolygonMesh* GetBoneGeometry( int bone ) const;
 
 	const std::string&   GetName() const { return m_Name; }
 	const std::string&   GetSourcePath() const { return m_SourcePath; }

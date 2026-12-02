@@ -1,7 +1,7 @@
 #include "testHelpers.h"
 
 #include <gfx/model/modelData.h>
-#include <gfx/model/objFile.h>
+#include <gfx/model/utils/objFile.h>
 #include <math/vectorTransforms.h>
 
 #include <math.h>

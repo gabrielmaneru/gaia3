@@ -2,8 +2,7 @@
 
 #include <core/types.h>
 #include <gfx/model/skeleton.h>
-#include <math/matrix.h>
-#include <math/transform.h>
+#include <math/matrixTransforms.h>
 #include <math/vector.h>
 
 #include <array>
@@ -12,19 +11,18 @@
 #include <string_view>
 #include <vector>
 
-// An FBX animation stack, like "fly", playing from start to stop. Its layers' channels each move one part of a node,
-// translation, rotation or scaling, through up to three curves of keys
 struct AnimationClip
 {
+	// Note: Fine enough to land on a whole frame at any common frame rate
 	static constexpr i64 kTicksPerSecond = 46186158000;
 
 	// A key of a curve, its time in ticks
 	struct Key
 	{
-		// FBX's key flags. Constant holds the value until the next key, or jumps to it with kConstantNext. Cubic
-		// follows the slopes: kTangentUser ones stored in data, data[0] leaving this key and data[1] arriving at the
-		// next, in value per second, or else ones worked out from the keys around (kTangentAuto, the same bit as
-		// kConstantNext). kTangentClamp keeps a peak or a dip flat, kTangentBreak lets a key's two slopes differ
+		// Constant holds the value until the next key, or jumps to it with kConstantNext. Cubic follows the slopes:
+		// kTangentUser ones stored in data, data[0] leaving this key and data[1] arriving at the next, in value per
+		// second, or else ones worked out from the keys around (kTangentAuto, the same bit as kConstantNext).
+		// kTangentClamp keeps a peak or a dip flat, kTangentBreak lets a key's two slopes differ
 		static constexpr i32 kConstant      = 0x02;
 		static constexpr i32 kLinear        = 0x04;
 		static constexpr i32 kCubic         = 0x08;
@@ -48,9 +46,8 @@ struct AnimationClip
 	{
 		float            defaultValue = 0.0f;
 		std::vector<Key> keys;
-		i64              sourceId = 0;
 
-		// Note: Holds the first and last keys' values outside them, weighted tangents are read as plain ones
+		// Note: Holds the first and last keys' values outside them
 		float Sample( i64 time ) const;
 
 		// Note: In value per second
@@ -72,17 +69,26 @@ struct AnimationClip
 		u64 InsertKey( i64 time );
 	};
 
+	enum class Target : u8
+	{
+		Position,
+		Rotation,
+		Scale
+	};
+
 	struct Channel
 	{
-		static constexpr u32 kNoNode = ~0u;
+		static constexpr u32 kNoBone = ~0u;
 
-		u32         node = kNoNode;
-		std::string property;
+		u32    bone   = kNoBone;
+		Target target = Target::Position;
 
-		// Note: The value where a part has no curve
+		// Note: Only for a rotation, its curves are Euler angles in degrees turned in this order
+		EulerOrder rotationOrder = EulerOrder::XYZ;
+
+		// Note: The value where an axis has no curve
 		Vec3                                defaultValue = Vec3::V_Zero;
 		std::array<std::optional<Curve>, 3> curves;
-		i64                                 sourceId = 0;
 
 		Vec3 Sample( i64 time ) const;
 	};
@@ -91,60 +97,25 @@ struct AnimationClip
 	{
 		std::string          name;
 		std::vector<Channel> channels;
-		i64                  sourceId = 0;
 	};
 
 	std::string        name;
 	i64                start = 0;
 	i64                stop  = 0;
 	std::vector<Layer> layers;
-	i64                sourceId = 0;
 
 	double GetLength() const { return static_cast<double>( stop - start ) / static_cast<double>( kTicksPerSecond ); }
 
 	i64 GetTime( double seconds ) const { return start + static_cast<i64>( seconds * static_cast<double>( kTicksPerSecond ) ); }
 };
 
-// A node's place in its parent in the parts FBX keeps it in, which its curves change one at a time. Angles in
-// degrees, rotationOrder 0 is XYZ turning around X first, then XZY, YZX, YXZ, ZXY and ZYX
-struct TransformParts
-{
-	Vec3 translation   = Vec3::V_Zero;
-	Vec3 rotation      = Vec3::V_Zero;
-	Vec3 scaling       = Vec3::V_One;
-	int  rotationOrder = 0;
-
-	Vec3 preRotation    = Vec3::V_Zero;
-	Vec3 postRotation   = Vec3::V_Zero;
-	Vec3 rotationOffset = Vec3::V_Zero;
-	Vec3 rotationPivot  = Vec3::V_Zero;
-	Vec3 scalingOffset  = Vec3::V_Zero;
-	Vec3 scalingPivot   = Vec3::V_Zero;
-
-	// Note: T * Roff * Rp * Rpre * R * Rpost^-1 * Rp^-1 * Soff * Sp * S * Sp^-1, pre and post rotations always XYZ
-	Matrix44 ToMatrix44() const;
-
-	// Note: Keeps the pivots, offsets, pre and post rotations and rotation order
-	void SetFromTransform( const Transform& transform );
-
-	// Note: The part an FBX property like "Lcl Rotation" names, others are ignored
-	void SetPart( std::string_view property, const Vec3& value );
-
-	// Note: Where the middle turn is a quarter, the first angle is 0 and the last takes the whole turn
-	static Vec3 GetEulerDegrees( const Matrix44& rotation, int order );
-
-	// Note: The spheric order is read as XYZ
-	static Matrix44 MakeEulerRotation( const Vec3& degrees, int order );
-};
-
-// A model's clips, one per model resource, which pose the Skeleton of each instance. A channel's node is the bone
-// with the same index, and its curves change that bone's FBX parts
+// A model's clips, one per model resource, which pose the Skeleton of each instance
 struct AnimationLibrary
 {
 	std::vector<AnimationClip> clips;
 
-	// Note: One per bone, made from its default transform where the file had none
-	std::vector<TransformParts> boneParts;
+	// Note: The frames keys land on
+	double frameRate = 30.0;
 
 	bool IsEmpty() const { return clips.empty(); }
 

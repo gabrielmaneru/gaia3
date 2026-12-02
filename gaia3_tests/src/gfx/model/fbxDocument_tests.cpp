@@ -1,6 +1,6 @@
 #include "testHelpers.h"
 
-#include <gfx/model/fbxDocument.h>
+#include <gfx/model/utils/fbxDocument.h>
 
 #include <cstring>
 #include <filesystem>
