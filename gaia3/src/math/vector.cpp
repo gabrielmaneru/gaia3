@@ -1,6 +1,7 @@
 #include "vector.h"
 
 #include <core/log.h>
+#include <math/mathHelpers.h>
 
 #include <math.h>
 
@@ -96,6 +97,16 @@ Vec2 Vec2::Normalized() const
 	Vec2 v = *this;
 	v.Normalize();
 	return v;
+}
+
+Vec2 Vec2::NormalizedSafe() const
+{
+	return LengthSq() > eps_12 ? Normalized() : V_Zero;
+}
+
+bool Vec2::IsZero() const
+{
+	return *this == V_Zero;
 }
 
 /// Vec3
@@ -207,6 +218,16 @@ Vec3 Vec3::Normalized() const
 	return v;
 }
 
+Vec3 Vec3::NormalizedSafe() const
+{
+	return LengthSq() > eps_12 ? Normalized() : V_Zero;
+}
+
+bool Vec3::IsZero() const
+{
+	return *this == V_Zero;
+}
+
 /// Vec4
 const Vec4 Vec4::V_Zero = Vec4();
 const Vec4 Vec4::V_One( 1.0f, 1.0f, 1.0f, 1.0f );
@@ -311,4 +332,14 @@ Vec4 Vec4::Normalized() const
 	Vec4 v = *this;
 	v.Normalize();
 	return v;
+}
+
+Vec4 Vec4::NormalizedSafe() const
+{
+	return LengthSq() > eps_12 ? Normalized() : V_Zero;
+}
+
+bool Vec4::IsZero() const
+{
+	return *this == V_Zero;
 }

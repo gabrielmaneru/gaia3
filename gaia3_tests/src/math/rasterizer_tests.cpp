@@ -1,0 +1,139 @@
+#include <gtest/gtest.h>
+
+#include <math/mathHelpers.h>
+#include <math/matrixTransforms.h>
+#include <math/quaternionTransforms.h>
+#include <math/rasterizer.h>
+#include <math/transform.h>
+#include <math/utils/box.h>
+#include <math/vectorTransforms.h>
+
+namespace
+{
+// Note: With no camera, clip space is the points' space, so -0.5 and 0.5 land at 25 and 75 pixels
+ScreenProjection MakeFlatProjection()
+{
+	ScreenProjection projection;
+	projection.size = rect{ 100, 100 };
+	return projection;
+}
+
+// Note: Six away, from above and to the right, so three faces of a two unit cube show and corner 0 is hidden
+ScreenProjection MakeCubeProjection( bool bOrthographic )
+{
+	const Vec3      look = Vec3( -0.5f, -0.4f, -0.77f ).Normalized();
+	const Transform camera( look * Scalar( -6.0f ), LookAtQuat( look, Vec3::V_Up ), Vec3::V_One );
+
+	ScreenProjection projection;
+	projection.size                = rect{ 100, 100 };
+	projection.modelView           = camera.Inverse().ToMatrix44();
+	const Matrix44 lens            = bOrthographic ? Orthographic( -3.0f, 3.0f, -3.0f, 3.0f, 0.1f, 100.0f ) : Perspective( ToRadians( 60.0f ), 1.0f, 0.1f, 100.0f );
+	projection.modelViewProjection = lens * projection.modelView;
+	return projection;
+}
+} // namespace
+
+TEST( RasterizerTests, PointsLandOnThePixelsTheyCover )
+{
+	const ScreenProjection projection = MakeFlatProjection();
+
+	Vec2 pixel;
+	ASSERT_TRUE( projection.Project( Vec3( -0.5f, 0.5f, 0.0f ), pixel ) );
+	EXPECT_TRUE( pixel == Vec2( 25.0f, 25.0f ) );
+	ASSERT_TRUE( projection.Project( Vec3( 0.5f, -0.5f, 0.0f ), pixel ) );
+	EXPECT_TRUE( pixel == Vec2( 75.0f, 75.0f ) );
+}
+
+TEST( RasterizerTests, PointsBehindTheCameraHaveNoPixel )
+{
+	ScreenProjection projection             = MakeFlatProjection();
+	projection.modelViewProjection.col[3].w = -1.0f;
+
+	Vec2 pixel;
+	EXPECT_FALSE( projection.Project( Vec3( 0.0f, 0.0f, 0.0f ), pixel ) );
+}
+
+TEST( RasterizerTests, DepthIsTheDistanceAlongTheView )
+{
+	const ScreenProjection projection = MakeCubeProjection( false );
+	const Vec3             look       = Vec3( -0.5f, -0.4f, -0.77f ).Normalized();
+
+	Vec2  pixel;
+	float depth = 0.0f;
+	ASSERT_TRUE( projection.Project( Vec3::V_Zero, pixel, depth ) );
+	EXPECT_NEAR( depth, 6.0f, 1e-4f );
+	EXPECT_TRUE( IsClose( pixel, Vec2( 50.0f, 50.0f ), 1e-3f ) );
+
+	ASSERT_TRUE( projection.Project( look, pixel, depth ) );
+	EXPECT_NEAR( depth, 7.0f, 1e-4f );
+}
+
+TEST( RasterizerTests, APixelsRayGoesBackThroughWhatItShows )
+{
+	for( const bool bOrthographic : { true, false } )
+	{
+		SCOPED_TRACE( bOrthographic ? "orthographic" : "perspective" );
+		const ScreenProjection projection = MakeCubeProjection( bOrthographic );
+		const Vec3             point( 1.0f, 1.0f, 1.0f );
+
+		Vec2 pixel;
+		ASSERT_TRUE( projection.Project( point, pixel ) );
+		Vec3 origin;
+		Vec3 direction;
+		ASSERT_TRUE( projection.GetPixelRay( pixel, origin, direction ) );
+
+		// Note: The point is on the ray, so no part of it is off to the side
+		const Vec3 offset = point - origin;
+		EXPECT_GT( Dot( offset, direction ), 0.0f );
+		EXPECT_TRUE( IsClose( offset, direction * Scalar( Dot( offset, direction ) ), 1e-3f ) );
+	}
+
+	ScreenProjection flattened = MakeFlatProjection();
+	flattened.modelViewProjection.col[2] = Vec4( 0.0f, 0.0f, 0.0f, 0.0f );
+	Vec3 origin;
+	Vec3 direction;
+	EXPECT_FALSE( flattened.GetPixelRay( Vec2( 50.0f, 50.0f ), origin, direction ) );
+}
+
+TEST( RasterizerTests, ADepthMapHidesWhatIsBehindTheNearestFaces )
+{
+	Vec3 corners[BoxTopology::kVertexCount];
+	BoxTopology::GetVertices( Vec3( -1.0f, -1.0f, -1.0f ), Vec3( 1.0f, 1.0f, 1.0f ), corners );
+	const std::vector<Vec3> positions( std::begin( corners ), std::end( corners ) );
+	std::vector<u32>        indices;
+	for( const auto& triangle : BoxTopology::kTriangles )
+	{
+		indices.insert( indices.end(), { triangle[0], triangle[1], triangle[2] } );
+	}
+
+	BoundingBox2D screen;
+	screen.Add( Vec2( 0.0f, 0.0f ) );
+	screen.Add( Vec2( 100.0f, 100.0f ) );
+	for( const bool bOrthographic : { true, false } )
+	{
+		SCOPED_TRACE( bOrthographic ? "orthographic" : "perspective" );
+		const ScreenProjection projection = MakeCubeProjection( bOrthographic );
+		DepthMap               depthMap;
+		depthMap.Build( positions, indices, projection, screen );
+
+		// Note: Corner 0, -1 -1 -1, is the one away from the camera
+		for( u32 i = 0; i < BoxTopology::kVertexCount; ++i )
+		{
+			Vec2  pixel;
+			float depth = 0.0f;
+			ASSERT_TRUE( projection.Project( positions[i], pixel, depth ) );
+			EXPECT_EQ( depthMap.IsVisible( pixel, depth, 1e-3f ), i != 0 ) << "corner " << i;
+		}
+
+		// Note: The three faces toward the camera, two triangles each, none touching the hidden corner
+		const std::vector<u32> seen = depthMap.GetSeenTriangles();
+		EXPECT_EQ( seen.size(), 6u );
+		for( const u32 triangle : seen )
+		{
+			EXPECT_TRUE( indices[triangle * 3] != 0 && indices[triangle * 3 + 1] != 0 && indices[triangle * 3 + 2] != 0 ) << "triangle " << triangle;
+		}
+
+		// Note: Outside the map nothing is hidden
+		EXPECT_TRUE( depthMap.IsVisible( Vec2( -10.0f, -10.0f ), 1000.0f, 0.0f ) );
+	}
+}

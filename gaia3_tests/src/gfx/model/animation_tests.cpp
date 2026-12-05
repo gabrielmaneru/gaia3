@@ -18,11 +18,6 @@ AnimationClip::Curve MakeCurve( const std::vector<AnimationClip::Key>& keys )
 	return curve;
 }
 
-Vec3 Apply( const Matrix44& matrix, const Vec3& point )
-{
-	return Vec3( matrix * Vec4( point, 1.0f ) );
-}
-
 } // namespace
 
 TEST( AnimationTests, ACurveHoldsItsEndsAndItsDefaultWithoutKeys )
@@ -61,7 +56,7 @@ TEST( AnimationTests, CubicKeysFollowTheirStoredSlopes )
 	EXPECT_NEAR( straight.Sample( kSecond / 4 ), 0.25f, 1e-6f );
 }
 
-TEST( AnimationTests, AutoCubicKeysRunThroughTheirNeighboursAndClampedPeaksDontOvershoot )
+TEST( AnimationTests, AutoCubicKeysRunThroughTheirNeighborsAndClampedPeaksDontOvershoot )
 {
 	const i32                  flags  = AnimationClip::Key::kCubic;
 	const AnimationClip::Curve rising = MakeCurve( { AnimationClip::Key{ 0, 0.0f, flags }, AnimationClip::Key{ kSecond, 1.0f, flags }, AnimationClip::Key{ 2 * kSecond, 2.0f, flags } } );
@@ -187,7 +182,7 @@ TEST( AnimationTests, InterpolationCanBeChangedPerKey )
 	EXPECT_NEAR( curve.Sample( kSecond + kSecond / 2 ), MakeWave().Sample( kSecond + kSecond / 2 ), 1e-6f );
 }
 
-TEST( AnimationTests, MovedKeysStayBetweenTheirNeighbours )
+TEST( AnimationTests, MovedKeysStayBetweenTheirNeighbors )
 {
 	AnimationClip::Curve curve = MakeWave();
 	ASSERT_TRUE( curve.MoveKey( 2, 10 * kSecond, 5.0f ) );
@@ -243,7 +238,7 @@ TEST( AnimationLibraryTests, AClipSetsTheLocalsOfTheBonesItAnimates )
 	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 1 ), Vec3( 2.0f, 1.0f, 0.0f ), 1e-5f ) );
 
 	skeleton.Pose( model.skeletonData );
-	EXPECT_TRUE( IsClose( Apply( skeleton.GetObjectMatrix( 1 ), Vec3::V_Zero ), Vec3( 12.0f, 1.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( skeleton.GetObjectMatrix( 1 ), Vec3::V_Zero ), Vec3( 12.0f, 1.0f, 0.0f ), 1e-5f ) );
 }
 
 TEST( AnimationLibraryTests, RotationsAreEulerAnglesTurnedInTheirChannelsOrder )
@@ -257,7 +252,7 @@ TEST( AnimationLibraryTests, RotationsAreEulerAnglesTurnedInTheirChannelsOrder )
 
 	Skeleton skeleton;
 	model.animationLib.Sample( &model.animationLib.clips[0], 0.0, model.skeletonData, skeleton );
-	const Vec3 expected = Apply( MakeEulerRotation( Vec3( 90.0f, 90.0f, 0.0f ), EulerOrder::ZYX ), Vec3( 0.0f, 1.0f, 0.0f ) );
+	const Vec3 expected = TransformPoint( MakeEulerRotation( Vec3( 90.0f, 90.0f, 0.0f ), EulerOrder::ZYX ), Vec3( 0.0f, 1.0f, 0.0f ) );
 	EXPECT_TRUE( IsClose( skeleton.GetLocalRotation( 0 ).Rotate( Vec3( 0.0f, 1.0f, 0.0f ) ), expected, 1e-5f ) );
 	EXPECT_TRUE( IsClose( skeleton.GetLocalScale( 0 ), Vec3( 2.0f, 3.0f, 4.0f ), 1e-6f ) );
 	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 0 ), Vec3( 10.0f, 0.0f, 0.0f ), 1e-6f ) );

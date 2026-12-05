@@ -14,7 +14,7 @@ std::string MakeTwoPixelBmp()
 	    'B', 'M', 62, 0, 0, 0, 0, 0, 0, 0, 54, 0, 0, 0,    // file header
 	    40, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 1, 0, 24, 0, // info header: size, width, height, planes, bits
 	    0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,   // compression, image size, resolution
-	    0, 0, 0, 0, 0, 0, 0, 0,                           // colours
+	    0, 0, 0, 0, 0, 0, 0, 0,                           // colors
 	    0, 0, 255, 0, 255, 0, 0, 0,                       // pixels, blue green red, padded to 4 bytes
 	};
 	// clang-format on
@@ -134,7 +134,7 @@ TEST( TextureTests, MissingTexturesFallBackToErrorWithAWarning )
 	// Note: No session, so the error texture is missing too
 	EXPECT_EQ( Texture::FindOrError( "bricks.png", "Material wall" ), nullptr );
 	EXPECT_TRUE( log.Contains( "warning: Material wall: texture bricks.png is not available, using error" ) );
-	EXPECT_TRUE( log.Contains( "error: Material wall: the error texture is not available either, using the colour alone" ) );
+	EXPECT_TRUE( log.Contains( "error: Material wall: the error texture is not available either, using the color alone" ) );
 }
 
 TEST( TextureTests, WithoutImportSettingsTheDefaultsStay )
@@ -191,13 +191,13 @@ TEST( TextureTests, FlipGreenInvertsOnlyTheGreenChannel )
 TEST( TextureTests, UnknownImportSettingsAreIgnoredWithAWarning )
 {
 	LogCapture           log;
-	const SettingsResult result = ReadSettingsText( R"({ "filter": "blurry", "colour": "red", "wrap": "clamp" })" );
+	const SettingsResult result = ReadSettingsText( R"({ "filter": "blurry", "color": "red", "wrap": "clamp" })" );
 
 	EXPECT_FALSE( result.bAllUsed );
 	EXPECT_EQ( result.settings.properties.filter, TextureFilter::Linear );
 	EXPECT_EQ( result.settings.properties.wrap, TextureWrap::ClampToEdge );
 	EXPECT_TRUE( log.Contains( "ignoring the filter setting" ) );
-	EXPECT_TRUE( log.Contains( "ignoring the colour setting" ) );
+	EXPECT_TRUE( log.Contains( "ignoring the color setting" ) );
 }
 
 TEST( TextureTests, ImportSettingsThatAreNotJsonAreIgnored )
@@ -217,7 +217,7 @@ TEST( TextureTests, TheErrorTextureIsNotSmoothed )
 	EXPECT_EQ( settings.properties.filter, TextureFilter::Nearest );
 }
 
-TEST( TexturePropertiesTests, ColourPresetsRepeatAndUseMipmaps )
+TEST( TexturePropertiesTests, ColorPresetsRepeatAndUseMipmaps )
 {
 	const TextureProperties& rgba = TextureProperties::V_DefaultColorRGBA;
 	EXPECT_EQ( rgba.internalFormat, TextureInternalFormat::RGBA8 );

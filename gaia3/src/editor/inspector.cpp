@@ -20,13 +20,13 @@ u32 GetCallbackTexture( const ImDrawCmd* command )
 	return static_cast<u32>( reinterpret_cast<intptr_t>( command->UserCallbackData ) );
 }
 
-// Note: Depth textures only compare with shadow samplers, and only fill red, so it is spread to grey
-void ShowDepthAsGrey( const ImDrawList*, const ImDrawCmd* command )
+// Note: Depth textures only compare with shadow samplers, and only fill red, so it is spread to gray
+void ShowDepthAsGray( const ImDrawList*, const ImDrawCmd* command )
 {
-	const GLint grey[] = { GL_RED, GL_RED, GL_RED, GL_ONE };
+	const GLint gray[] = { GL_RED, GL_RED, GL_RED, GL_ONE };
 	glBindTexture( GL_TEXTURE_2D, GetCallbackTexture( command ) );
 	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE );
-	glTexParameteriv( GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, grey );
+	glTexParameteriv( GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, gray );
 }
 
 void RestoreDepthCompare( const ImDrawList*, const ImDrawCmd* command )
@@ -364,7 +364,7 @@ void Inspector::ShowDepthTexture( u32 textureId, float maxSize )
 
 	// Note: The callbacks run while ImGui renders, around the one image they surround
 	ImDrawList* drawList = ImGui::GetWindowDrawList();
-	drawList->AddCallback( ShowDepthAsGrey, reinterpret_cast<void*>( static_cast<intptr_t>( textureId ) ) );
+	drawList->AddCallback( ShowDepthAsGray, reinterpret_cast<void*>( static_cast<intptr_t>( textureId ) ) );
 
 	// Note: OpenGL textures start at the bottom left
 	ImGui::Image( static_cast<ImTextureID>( textureId ), ImVec2( size, size ), ImVec2( 0.0f, 1.0f ), ImVec2( 1.0f, 0.0f ) );

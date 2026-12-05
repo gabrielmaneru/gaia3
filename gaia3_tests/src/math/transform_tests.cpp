@@ -227,3 +227,11 @@ TEST( TransformTests, ComposingTransformsMatchesMultiplyingTheirMatrices )
 		EXPECT_TRUE( IsClose( composed.GetRow( row ), multiplied.GetRow( row ), 1e-4f ) );
 	}
 }
+
+TEST( TransformTests, OnlyNoMoveTurnOrScaleIsTheIdentity )
+{
+	EXPECT_TRUE( Transform().IsIdentity() );
+	EXPECT_FALSE( Transform( Vec3( 0.0f, 1e-6f, 0.0f ), Quat(), Vec3::V_One ).IsIdentity() );
+	EXPECT_FALSE( Transform( Vec3::V_Zero, Quat( 0.0f, 0.0f, 0.0f, -1.0f ), Vec3::V_One ).IsIdentity() );
+	EXPECT_TRUE( Quat() == Quat::V_Identity );
+}

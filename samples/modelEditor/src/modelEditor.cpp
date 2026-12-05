@@ -1,6 +1,7 @@
 #include "modelEditor.h"
 
 #include "components/previewModelComponent.h"
+#include "gmodelFile.h"
 #include "modelOperations.h"
 
 #include <components/cameraComponent.h>
@@ -15,14 +16,18 @@
 #include <gfx/color.h>
 #include <gfx/material.h>
 #include <gfx/model.h>
+#include <gfx/model/polygonPrimitives.h>
 #include <gfx/model/utils/objFile.h>
 #include <gfx/shader.h>
 #include <gfx/texture.h>
+#include <math/geometry.h>
 #include <math/mathHelpers.h>
 #include <math/matrix.h>
+#include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
-#include <math/utils/box.h>
 #include <math/vectorTransforms.h>
+#include <platform/input.h>
+#include <system/resourceManager.h>
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -33,6 +38,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <set>
 #include <string>
 #include <unordered_set>
@@ -54,10 +60,10 @@ constexpr const char* kGroundModel = "plane";
 const Vec3 kSunDirection = Vec3( -0.4f, -0.8f, -0.6f ).Normalized();
 
 // Note: Of one sub-mesh when subMeshIndex is not -1
-AABB GetSelectionBoundingVolume( const ModelData& data, int meshIndex, int subMeshIndex )
+BoundingBox GetSelectionBoundingVolume( const ModelData& data, int meshIndex, int subMeshIndex )
 {
 	if( meshIndex < 0 )
-		return AABB();
+		return BoundingBox();
 
 	return subMeshIndex < 0 ? data.GetMeshBoundingVolume( meshIndex ) : data.GetSubMeshBoundingVolume( meshIndex, subMeshIndex );
 }
@@ -75,16 +81,6 @@ u64 GetMeshTriangleCount( const MeshData& mesh )
 const char* GetSlotLabel( const std::string& slot )
 {
 	return slot.empty() ? "(no material)" : slot.c_str();
-}
-
-bool IsSameRotation( const Quat& a, const Quat& b )
-{
-	return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w;
-}
-
-bool IsIdentity( const Transform& transform )
-{
-	return transform.position == Vec3::V_Zero && IsSameRotation( transform.rotation, Quat() ) && transform.scale == Vec3::V_One;
 }
 
 std::vector<std::string> GetMaterialChoices( const ModelData& data )
@@ -138,10 +134,10 @@ bool ToolButton( const char* label, const char* tooltip )
 // Note: In AnimationClip::Target's order
 const char* const kCurveTargetLabels[3] = { "Position", "Rotation", "Scale" };
 
-ImU32 GetAxisColour( int axis, bool bSelected )
+ImU32 GetAxisColor( int axis, bool bSelected )
 {
-	const ImVec4 colour = axis == 0 ? kColorAxisX : ( axis == 1 ? kColorAxisY : kColorAxisZ );
-	return ImGui::ColorConvertFloat4ToU32( WithAlpha( colour, bSelected ? 1.0f : 150.0f / 255.0f ) );
+	const ImVec4 color = axis == 0 ? kColorAxisX : ( axis == 1 ? kColorAxisY : kColorAxisZ );
+	return ImGui::ColorConvertFloat4ToU32( WithAlpha( color, bSelected ? 1.0f : 150.0f / 255.0f ) );
 }
 
 AnimationClip::Curve* FindCurve( AnimationClip& clip, const CurveRef& ref )
@@ -159,6 +155,111 @@ AnimationClip::Curve* FindCurve( AnimationClip& clip, const CurveRef& ref )
 const AnimationClip::Curve* FindCurve( const AnimationClip& clip, const CurveRef& ref )
 {
 	return FindCurve( const_cast<AnimationClip&>( clip ), ref );
+}
+
+// Note: Edges by their first position, then their second
+bool IsBefore( u32 a, u32 b )
+{
+	return a < b;
+}
+
+bool IsBefore( int a, int b )
+{
+	return a < b;
+}
+
+bool IsBefore( const PolygonEdge& a, const PolygonEdge& b )
+{
+	return a.a != b.a ? a.a < b.a : a.b < b.b;
+}
+
+// Note: A sorted selection becomes just the value, or has it taken off or added when bToggle
+template <typename T>
+void ToggleSelected( std::vector<T>& selection, const T& value, bool bToggle )
+{
+	if( !bToggle )
+	{
+		selection = { value };
+		return;
+	}
+
+	const auto valueIt = std::lower_bound( selection.begin(), selection.end(), value, []( const T& a, const T& b ) { return IsBefore( a, b ); } );
+	if( valueIt != selection.end() && *valueIt == value )
+	{
+		selection.erase( valueIt );
+	}
+	else
+	{
+		selection.insert( valueIt, value );
+	}
+}
+
+// Note: how 0 replaces the sorted selection with what was found, 1 adds it and -1 takes it off
+template <typename T>
+void CombineSelected( std::vector<T>& selection, std::vector<T> found, int how )
+{
+	auto before = []( const T& a, const T& b ) { return IsBefore( a, b ); };
+	std::sort( found.begin(), found.end(), before );
+	found.erase( std::unique( found.begin(), found.end() ), found.end() );
+
+	std::vector<T> combined;
+	if( how == 0 )
+	{
+		combined = std::move( found );
+	}
+	else if( how > 0 )
+	{
+		std::set_union( selection.begin(), selection.end(), found.begin(), found.end(), std::back_inserter( combined ), before );
+	}
+	else
+	{
+		std::set_difference( selection.begin(), selection.end(), found.begin(), found.end(), std::back_inserter( combined ), before );
+	}
+	selection = std::move( combined );
+}
+
+// Note: Weights are part of the geometry, a primitive given them is a plain mesh from then on
+bool SetWeightOf( EditableModelAsset& asset, u32 meshIndex, const std::vector<u32>& positions, u32 bone, float weight )
+{
+	if( !ModelOperations::SetBoneWeight( asset, meshIndex, positions, bone, weight ) )
+		return false;
+
+	asset.MakeEditable( meshIndex );
+	return true;
+}
+
+// Note: An eye, open while shown, dimmed and struck through while hidden. True when clicked
+bool DrawEyeButton( bool bShown )
+{
+	const float  size     = ImGui::GetFrameHeight();
+	const bool   bPushed  = ImGui::InvisibleButton( "eye", ImVec2( size, size ) );
+	const ImVec2 center   = ImVec2( ( ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x ) * 0.5f, ( ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y ) * 0.5f );
+	const ImU32  color    = ImGui::GetColorU32( bShown || ImGui::IsItemHovered() ? ImGuiCol_Text : ImGuiCol_TextDisabled );
+	const float  width    = size * 0.36f;
+	const float  height   = size * 0.22f;
+	ImDrawList*  drawList = ImGui::GetWindowDrawList();
+
+	// Note: The lids are two curves meeting at the corners, the pupil a dot
+	const ImVec2 left( center.x - width, center.y );
+	const ImVec2 right( center.x + width, center.y );
+	drawList->AddBezierQuadratic( left, ImVec2( center.x, center.y - height * 2.0f ), right, color, 1.5f );
+	drawList->AddBezierQuadratic( left, ImVec2( center.x, center.y + height * 2.0f ), right, color, 1.5f );
+	drawList->AddCircleFilled( center, height * 0.8f, color );
+	if( !bShown )
+	{
+		drawList->AddLine( ImVec2( center.x - width, center.y + width ), ImVec2( center.x + width, center.y - width ), color, 1.5f );
+	}
+	return bPushed;
+}
+
+// Note: A small wire cube, its size a share of the distance from eye so it looks the same near or far
+void DrawPointBox( const Vec3& point, const Vec3& eye, float share, const Color& color, bool bDepthTest )
+{
+	const Vec3  half( Scalar( Max( sqrtf( ( eye - point ).LengthSq() ), eps_6 ) * share ) );
+	BoundingBox box;
+	box.Add( point - half );
+	box.Add( point + half );
+	debugDraw::DrawBox( box, Matrix44(), color, bDepthTest );
 }
 } // namespace
 
@@ -182,22 +283,79 @@ ModelEditor::~ModelEditor()
 
 bool ModelEditor::OpenModel( std::string_view modelName )
 {
-	const shared<Model> model = App::GetSession().GetResourceManager().FindResource<Model>( modelName );
-	if( model == nullptr )
-	{
-		GAIA_ERROR( "Model Editor: there is no model called {} in the project", modelName );
-		return false;
-	}
-
-	return ImportModel( model->GetPath() );
+	ResourceManager& resources = App::GetSession().GetResourceManager();
+	return resources.FindResource<GModel>( modelName ) != nullptr ? LoadModel( modelName ) : ImportModel( modelName );
 }
 
-bool ModelEditor::ImportModel( std::string_view path )
+bool ModelEditor::LoadModel( std::string_view name )
 {
-	if( !m_Model.Import( path ) )
+	const shared<GModel> model = App::GetSession().GetResourceManager().FindResource<GModel>( name );
+	if( model == nullptr )
+	{
+		GAIA_ERROR( "Model Editor: there is no .gmodel called {} in the project", name );
+		return false;
+	}
+	return OpenFile( model->GetPath() );
+}
+
+bool ModelEditor::ImportModel( std::string_view name )
+{
+	const shared<Model> model = App::GetSession().GetResourceManager().FindResource<Model>( name );
+	if( model == nullptr )
+	{
+		GAIA_ERROR( "Model Editor: there is no model called {} in the project", name );
+		return false;
+	}
+	return OpenFile( model->GetPath() );
+}
+
+std::string ModelEditor::GetProjectModelPath( std::string_view name, const char* extension, bool bReplaceExtension )
+{
+	// Note: The models folder is made on the first save, a project may keep its models elsewhere
+	const std::string& appPath = App::GetSession().GetResourceManager().GetAppPath();
+	if( appPath.empty() )
+	{
+		GAIA_ERROR( "Model Editor: there is no project to save {} into", name );
+		return "";
+	}
+
+	std::filesystem::path path = std::filesystem::path( appPath ) / "models" / std::string( name );
+	if( bReplaceExtension || !path.has_extension() )
+	{
+		path.replace_extension( extension );
+	}
+	std::error_code ec;
+	std::filesystem::create_directories( path.parent_path(), ec );
+	return path.string();
+}
+
+bool ModelEditor::SaveModelAs( std::string_view name )
+{
+	const std::string path = GetProjectModelPath( name, ".gmodel", true );
+	if( path.empty() || !m_Model.SaveAs( path ) )
 		return false;
 
-	m_SelectedBone    = -1;
+	App::GetSession().GetResourceManager().AddFile( path );
+	return true;
+}
+
+bool ModelEditor::ExportModel( std::string_view name )
+{
+	const std::string path = GetProjectModelPath( name, ".fbx", false );
+	if( path.empty() || !m_Model.Export( path ) )
+		return false;
+
+	App::GetSession().GetResourceManager().AddFile( path );
+	return true;
+}
+
+bool ModelEditor::OpenFile( std::string_view path )
+{
+	const bool bGModel = std::filesystem::path( path ).extension() == ".gmodel";
+	if( !( bGModel ? m_Model.Load( path ) : m_Model.Import( path ) ) )
+		return false;
+
+	SelectBone( -1 );
 	m_SelectedSubMesh = -1;
 	ClearElementSelection();
 	SetPendingTransform( Transform() );
@@ -212,7 +370,7 @@ bool ModelEditor::ImportModel( std::string_view path )
 void ModelEditor::NewModel()
 {
 	m_Model.Clear();
-	m_SelectedBone    = -1;
+	SelectBone( -1 );
 	m_SelectedSubMesh = -1;
 	ClearElementSelection();
 	SetPendingTransform( Transform() );
@@ -222,7 +380,7 @@ void ModelEditor::NewModel()
 void ModelEditor::FrameModel()
 {
 	Entity*    camera         = FindPreviewEntity( m_CameraId );
-	const AABB boundingVolume = GetShownBoundingVolume();
+	const BoundingBox boundingVolume = GetShownBoundingVolume();
 	if( camera == nullptr || boundingVolume.IsEmpty() )
 		return;
 
@@ -242,7 +400,7 @@ void ModelEditor::FrameModel()
 
 void ModelEditor::FitFreeCamera( FreeCameraComponent& free ) const
 {
-	// Note: A model in centimetres is resized in the Asset tab rather than changing the speed
+	// Note: A model in centimeters is resized in the Asset tab rather than changing the speed
 	free.SetNearPlane( m_OrbitDistance * 0.001f );
 	free.SetFarPlane( m_OrbitDistance * 100.0f );
 }
@@ -278,10 +436,72 @@ void ModelEditor::SetCameraMode( CameraMode mode )
 		orbit->LookFrom( position, direction, m_OrbitDistance );
 	}
 
-	m_CameraMode = mode;
+	m_CameraMode        = mode;
+	m_View              = ViewPreset::User;
+	m_bAutoOrthographic = false;
+	PlaceSunAndGround();
 }
 
-bool ModelEditor::ApplyEdit( std::string_view label, const std::function<bool( ModelAsset& )>& edit )
+OrbitCameraComponent* ModelEditor::GetOrbitCamera() const
+{
+	Entity* camera = FindPreviewEntity( m_CameraId );
+	return camera != nullptr ? camera->GetComponent<OrbitCameraComponent>() : nullptr;
+}
+
+bool ModelEditor::IsOrthographic() const
+{
+	const OrbitCameraComponent* orbit = GetOrbitCamera();
+	return orbit != nullptr && orbit->IsOrthographic();
+}
+
+void ModelEditor::SetView( ViewPreset view )
+{
+	SetCameraMode( CameraMode::Orbit );
+	OrbitCameraComponent* orbit = GetOrbitCamera();
+	if( orbit == nullptr || view == ViewPreset::User )
+		return;
+
+	float yaw   = 0.0f;
+	float pitch = 0.0f;
+	ViewPresets::GetAngles( view, yaw, pitch );
+	orbit->SetOrbit( orbit->GetTarget(), orbit->GetDistance(), yaw, pitch );
+	if( !orbit->IsOrthographic() )
+	{
+		orbit->SetOrthographic( true );
+		m_bAutoOrthographic = true;
+	}
+	m_View = view;
+	PlaceSunAndGround();
+}
+
+void ModelEditor::ToggleOrthographic()
+{
+	SetCameraMode( CameraMode::Orbit );
+	if( OrbitCameraComponent* orbit = GetOrbitCamera() )
+	{
+		orbit->SetOrthographic( !orbit->IsOrthographic() );
+		m_View              = ViewPresets::Find( orbit->GetYaw(), orbit->GetPitch() );
+		m_bAutoOrthographic = false;
+	}
+	PlaceSunAndGround();
+}
+
+void ModelEditor::UpdateView()
+{
+	OrbitCameraComponent* orbit = GetOrbitCamera();
+	if( orbit == nullptr || m_View == ViewPreset::User || ViewPresets::Find( orbit->GetYaw(), orbit->GetPitch() ) == m_View )
+		return;
+
+	m_View = ViewPreset::User;
+	if( m_bAutoOrthographic )
+	{
+		orbit->SetOrthographic( false );
+		m_bAutoOrthographic = false;
+		PlaceSunAndGround();
+	}
+}
+
+bool ModelEditor::ApplyEdit( std::string_view label, const std::function<bool( EditableModelAsset& )>& edit )
 {
 	if( !m_Model.Apply( label, edit ) )
 		return false;
@@ -297,7 +517,31 @@ bool ModelEditor::ApplyGeometryEdit( std::string_view label, int bone, const std
 	if( meshIndex < 0 )
 		return false;
 
-	return ApplyEdit( label, [meshIndex, &edit]( ModelAsset& asset ) { return edit( asset.meshes[meshIndex].geometry ); } );
+	// Note: A primitive whose geometry changes is a plain mesh from then on
+	return ApplyEdit( label, [meshIndex, &edit]( EditableModelAsset& asset ) {
+		if( !edit( asset.meshes[meshIndex].geometry ) )
+			return false;
+
+		asset.MakeEditable( static_cast<u32>( meshIndex ) );
+		return true;
+	} );
+}
+
+bool ModelEditor::ApplyToEveryGeometry( std::string_view label, const std::function<bool( PolygonMesh& )>& edit )
+{
+	// Note: Only the meshes it changes stop being primitives
+	return ApplyEdit( label, [&edit]( EditableModelAsset& asset ) {
+		bool bChanged = false;
+		for( u32 meshIndex = 0; meshIndex < asset.meshes.size(); ++meshIndex )
+		{
+			if( edit( asset.meshes[meshIndex].geometry ) )
+			{
+				asset.MakeEditable( meshIndex );
+				bChanged = true;
+			}
+		}
+		return bChanged;
+	} );
 }
 
 const PolygonMesh* ModelEditor::GetSelectedGeometry() const
@@ -313,9 +557,14 @@ const MeshData* ModelEditor::GetDrawMesh( int bone ) const
 
 Matrix44 ModelEditor::GetSelectedBoneMatrix() const
 {
+	return GetBoneDrawMatrix( m_SelectedBone );
+}
+
+Matrix44 ModelEditor::GetBoneDrawMatrix( int bone ) const
+{
 	// Note: A mesh's geometry is drawn at its bone's place
 	const Matrix44 pending = GetPendingTransform().ToMatrix44();
-	return m_SelectedBone >= 0 ? pending * m_Model.GetAsset().GetBoneMatrix( static_cast<u32>( m_SelectedBone ) ) : pending;
+	return bone >= 0 ? pending * m_Model.GetAsset().GetBoneMatrix( static_cast<u32>( bone ) ) : pending;
 }
 
 bool ModelEditor::Undo()
@@ -341,13 +590,14 @@ bool ModelEditor::Redo()
 bool ModelEditor::ApplyPendingTransform()
 {
 	const Transform pending = GetPendingTransform();
-	if( IsIdentity( pending ) )
+	if( pending.IsIdentity() )
 		return false;
 
 	const Matrix44 matrix = pending.ToMatrix44();
 	SetPendingTransform( Transform() );
-	return ApplyEdit( "Apply Transform", [&matrix]( ModelAsset& asset ) {
+	return ApplyEdit( "Apply Transform", [&matrix]( EditableModelAsset& asset ) {
 		ModelOperations::Transform( asset, matrix );
+		asset.MakeAllEditable();
 		return true;
 	} );
 }
@@ -355,157 +605,270 @@ bool ModelEditor::ApplyPendingTransform()
 std::vector<u32> ModelEditor::GetSelectedPositions() const
 {
 	const PolygonMesh* geometry = GetSelectedGeometry();
-	if( geometry == nullptr )
+	if( geometry == nullptr || m_EditorMode == EditorMode::Object )
 		return {};
 
-	if( m_SelectedVertex != PolygonVertex::kNoIndex )
-		return { m_SelectedVertex };
+	// Note: The active mesh's, the whole mesh or sub-mesh only while no other mesh has elements selected
+	const ElementSelection active{ m_SelectedVertices, m_SelectedEdges, m_SelectedFaces };
+	if( active.IsEmpty() )
+		return m_OtherElements.empty() ? ModelSelection::GetMeshPositions( *geometry, m_SelectedSubMesh ) : std::vector<u32>();
 
-	if( m_bEdgeSelected )
-		return { m_SelectedEdge.a, m_SelectedEdge.b };
-
-	if( m_SelectedFace != PolygonVertex::kNoIndex )
-		return ModelSelection::GetPolygonPositions( *geometry, m_SelectedFace );
-
-	return ModelSelection::GetMeshPositions( *geometry, m_SelectedSubMesh );
+	return GetElementPositions( m_SelectedBone, active );
 }
 
 bool ModelEditor::GetGizmoTarget( Transform& outTransform ) const
 {
-	if( m_Model.IsEmpty() )
-		return false;
-
-	if( m_Model.IsLiveEditing() )
+	if( m_Model.IsLiveEditing() || m_bPoseDragging )
 	{
 		outTransform = m_SelectionDrag.current;
 		return true;
 	}
 
-	// Note: While a clip is shown it moves only to set keys
-	if( m_SelectedBone >= 0 && GetSelectedGeometry() == nullptr )
+	if( m_Model.IsEmpty() && m_SelectedBone < 0 )
+		return false;
+
+	// Note: While a clip is shown it moves only to set keys. Several bones turn around their middle
+	if( MovesSelectedBone() )
 	{
 		if( GetShownClip() != nullptr && !m_bAutoKey )
 			return false;
 
-		const Matrix44 world = GetPendingTransform().ToMatrix44() * GetPosedObjectMatrix( static_cast<u32>( m_SelectedBone ) );
-		outTransform         = Transform( Vec3( world.col[3] ), Transform::FromMatrix44( world ).rotation, Vec3::V_One );
+		const Matrix44         pending = GetPendingTransform().ToMatrix44();
+		const std::vector<u32> bones   = GetMovedBones();
+		Vec3                   center  = Vec3::V_Zero;
+		for( const u32 bone : bones )
+		{
+			center += Vec3( ( pending * GetPosedObjectMatrix( bone ) ).col[3] );
+		}
+		const Matrix44 active = pending * GetPosedObjectMatrix( static_cast<u32>( m_SelectedBone ) );
+		outTransform          = Transform( center * Scalar( 1.0f / static_cast<float>( bones.size() ) ), bones.size() == 1 ? Transform::FromMatrix44( active ).rotation : Quat(), Vec3::V_One );
 		return true;
 	}
 
-	const std::vector<u32> positions = GetSelectedPositions();
-	if( positions.empty() )
+	if( m_Model.IsEmpty() )
+		return false;
+
+	// Note: At the middle of the selected vertices of every mesh
+	std::vector<Vec3> points;
+	for( const auto& [bone, positions] : GetMovedPositions() )
 	{
-		outTransform = GetPendingTransform();
-		return true;
+		const Matrix44     matrix = GetBoneDrawMatrix( bone );
+		const PolygonMesh& mesh   = *m_Model.GetBoneGeometry( bone );
+		for( const u32 position : positions )
+		{
+			points.push_back( TransformPoint( matrix, mesh.positions[position] ) );
+		}
 	}
-
-	const Vec3 centre = Vec3( GetSelectedBoneMatrix() * Vec4( ModelSelection::GetCentre( *GetSelectedGeometry(), positions ), 1.0f ) );
-	outTransform      = Transform( centre, Quat(), Vec3::V_One );
+	// Note: Local turns it with the active mesh, like Blender's Local orientation in Edit mode
+	const bool bLocal = GetGizmo().GetSpace() == GizmoSpace::Local && m_SelectedBone >= 0;
+	const Quat facing = bLocal ? Transform::FromMatrix44( GetBoneDrawMatrix( m_SelectedBone ) ).rotation : Quat();
+	outTransform      = points.empty() ? GetPendingTransform() : Transform( GetCentroid( points ), facing, Vec3::V_One );
 	return true;
+}
+
+std::vector<std::pair<int, std::vector<u32>>> ModelEditor::GetMovedPositions() const
+{
+	// Note: Every mesh with elements selected, or the active mesh or sub-mesh whole
+	std::vector<std::pair<int, std::vector<u32>>> moved;
+	if( m_EditorMode != EditorMode::Edit )
+		return moved;
+
+	for( const auto& [bone, elements] : GetElementMeshes() )
+	{
+		moved.emplace_back( bone, GetElementPositions( bone, elements ) );
+	}
+	if( moved.empty() && !GetSelectedPositions().empty() )
+	{
+		moved.emplace_back( m_SelectedBone, GetSelectedPositions() );
+	}
+	return moved;
 }
 
 void ModelEditor::SetGizmoTarget( const Transform& transform )
 {
-	if( m_SelectedBone >= 0 && GetSelectedGeometry() == nullptr )
+	if( MovesSelectedBone() )
 	{
-		if( !m_Model.IsLiveEditing() )
+		if( !m_Model.IsLiveEditing() && !m_bPoseDragging )
 		{
 			GetGizmoTarget( m_SelectionDrag.start );
-			m_SelectionDrag.startBoneMatrix = GetPosedObjectMatrix( static_cast<u32>( m_SelectedBone ) );
+			m_SelectionDrag.bones = GetMovedBones();
+			m_SelectionDrag.startBoneMatrices.clear();
+			for( const u32 bone : m_SelectionDrag.bones )
+			{
+				m_SelectionDrag.startBoneMatrices.push_back( GetPosedObjectMatrix( bone ) );
+			}
 		}
 
-		const Transform& start   = m_SelectionDrag.start;
-		const char*      verb    = !IsSameRotation( transform.rotation, start.rotation ) ? "Rotate" : !( transform.scale == start.scale ) ? "Scale"
-		                                                                                                                                  : "Move";
-		const Matrix44   pending = GetPendingTransform().ToMatrix44();
-		const Matrix44   world   = transform.ToMatrix44() * start.ToMatrix44().Inverse() * pending * m_SelectionDrag.startBoneMatrix;
-		MoveSelectedBone( pending.Inverse() * world, verb );
+		// Note: Every bone moves by the gizmo's move from where it started
+		const Transform& start = m_SelectionDrag.start;
+		if( m_bAffectPivotOnly && CanMovePivot() && m_SelectionDrag.bones.size() == 1 )
+		{
+			const Matrix44 pivot     = TransformInSpace( transform.ToMatrix44() * start.ToMatrix44().Inverse(), GetPendingTransform().ToMatrix44() ) * m_SelectionDrag.startBoneMatrices[0];
+			const u32      meshIndex = static_cast<u32>( m_Model.GetBoneMesh( m_SelectedBone ) );
+			if( !m_Model.IsLiveEditing() )
+			{
+				m_Model.BeginLiveEdit( "Move Pivot" );
+			}
+			m_Model.UpdateLiveEdit( [meshIndex, &pivot]( EditableModelAsset& asset ) {
+				if( ModelOperations::SetMeshPivot( asset, meshIndex, pivot ) )
+				{
+					asset.MakeEditable( meshIndex );
+				}
+			} );
+			m_SelectionDrag.current = transform;
+			return;
+		}
+
+		const char*           verb    = !( transform.rotation == start.rotation ) ? "Rotate" : !( transform.scale == start.scale ) ? "Scale"
+		                                                                                                                                       : "Move";
+		const Matrix44        move    = TransformInSpace( transform.ToMatrix44() * start.ToMatrix44().Inverse(), GetPendingTransform().ToMatrix44() );
+		std::vector<Matrix44> matrices;
+		for( const Matrix44& startMatrix : m_SelectionDrag.startBoneMatrices )
+		{
+			matrices.push_back( move * startMatrix );
+		}
+		MoveBones( m_SelectionDrag.bones, matrices, verb );
 		m_SelectionDrag.current = transform;
 		return;
 	}
 
 	if( !m_Model.IsLiveEditing() )
 	{
-		const std::vector<u32> positions = GetSelectedPositions();
-		if( positions.empty() )
+		const std::vector<std::pair<int, std::vector<u32>>> moved = GetMovedPositions();
+		if( moved.empty() )
 		{
 			SetPendingTransform( transform );
 			return;
 		}
 
-		// Note: A bone squashed flat has no space of its own to move its vertices in
-		if( !GetSelectedBoneMatrix().IsInvertible() )
+		// Note: Every frame moves the vertices from where they started. A bone squashed flat has no space of its own to
+		// move its vertices in
+		m_SelectionDrag.meshes.clear();
+		for( const auto& [bone, positions] : moved )
+		{
+			SelectionDrag::Mesh dragged;
+			dragged.matrix = GetBoneDrawMatrix( bone );
+			if( !dragged.matrix.IsInvertible() )
+				continue;
+
+			const PolygonMesh& mesh = *m_Model.GetBoneGeometry( bone );
+			dragged.meshIndex       = static_cast<u32>( m_Model.GetBoneMesh( bone ) );
+			dragged.positions       = positions;
+			dragged.polygons        = ModelSelection::GetPolygonsAtPositions( mesh, positions );
+			for( const u32 position : positions )
+			{
+				dragged.startPositions.push_back( mesh.positions[position] );
+			}
+			m_SelectionDrag.meshes.push_back( std::move( dragged ) );
+		}
+		if( m_SelectionDrag.meshes.empty() )
 			return;
 
-		// Note: Every frame moves the vertices from where they started
-		const PolygonMesh& mesh = *GetSelectedGeometry();
 		GetGizmoTarget( m_SelectionDrag.start );
-		m_SelectionDrag.positions = positions;
-		m_SelectionDrag.polygons  = ModelSelection::GetPolygonsAtPositions( mesh, positions );
-		m_SelectionDrag.startPositions.clear();
-		for( const u32 position : positions )
-		{
-			m_SelectionDrag.startPositions.push_back( mesh.positions[position] );
-		}
 
 		// Note: Named after what the first change did, like "Rotate Face"
 		const Transform& start = m_SelectionDrag.start;
-		const char*      verb  = !IsSameRotation( transform.rotation, start.rotation ) ? "Rotate" : !( transform.scale == start.scale ) ? "Scale"
+		const char*      verb  = !( transform.rotation == start.rotation ) ? "Rotate" : !( transform.scale == start.scale ) ? "Scale"
 		                                                                                                                                : "Move";
 		m_Model.BeginLiveEdit( std::string( verb ) + " " + ModelSelection::GetModeName( m_SelectionMode ) );
 	}
 
 	m_SelectionDrag.current = transform;
 
-	// Note: In the selected bone's own space, where its mesh is
-	const Matrix44 move      = ModelSelection::GetLocalMove( m_SelectionDrag.start.ToMatrix44(), transform.ToMatrix44(), GetSelectedBoneMatrix() );
-	const float    angle     = m_AutoSmoothAngle;
-	const int      meshIndex = m_Model.GetBoneMesh( m_SelectedBone );
-	m_Model.UpdateLiveEdit( [this, &move, angle, meshIndex]( ModelAsset& asset ) {
-		PolygonMesh& mesh = asset.meshes[meshIndex].geometry;
-		for( u64 i = 0; i < m_SelectionDrag.positions.size(); ++i )
+	// Note: Each mesh in its bone's own space
+	const Matrix44 delta = transform.ToMatrix44() * m_SelectionDrag.start.ToMatrix44().Inverse();
+	const float    angle = m_AutoSmoothAngle;
+	m_Model.UpdateLiveEdit( [this, &delta, angle]( EditableModelAsset& asset ) {
+		for( const SelectionDrag::Mesh& dragged : m_SelectionDrag.meshes )
 		{
-			mesh.positions[m_SelectionDrag.positions[i]] = Vec3( move * Vec4( m_SelectionDrag.startPositions[i], 1.0f ) );
-		}
+			asset.MakeEditable( dragged.meshIndex );
+			const Matrix44 move = TransformInSpace( delta, dragged.matrix );
+			PolygonMesh&   mesh = asset.meshes[dragged.meshIndex].geometry;
+			for( u64 i = 0; i < dragged.positions.size(); ++i )
+			{
+				mesh.positions[dragged.positions[i]] = TransformPoint( move, dragged.startPositions[i] );
+			}
 
-		// Note: Smoothed again as they move, like Blender's Auto Smooth
-		ModelOperations::AutoSmooth( mesh, angle, m_SelectionDrag.polygons );
+			// Note: Smoothed again as they move, like Blender's Auto Smooth
+			ModelOperations::AutoSmooth( mesh, angle, dragged.polygons );
+		}
 	} );
 }
 
-void ModelEditor::MoveSelectedBone( const Matrix44& modelMatrix, const char* verb )
+void ModelEditor::MoveBones( const std::vector<u32>& bones, const std::vector<Matrix44>& modelMatrices, const char* verb )
 {
-	const u32  bone = static_cast<u32>( m_SelectedBone );
 	const bool bKey = GetShownClip() != nullptr;
-	if( !m_Model.IsLiveEditing() )
+	if( bones.empty() )
+		return;
+
+	// Note: Only the editor's test pose changes, not an edit, so it is neither saved nor undone
+	if( IsTestPosing() )
 	{
-		const bool bJoint = m_Model.GetAsset().bones[bone].bJoint;
-		m_Model.BeginLiveEdit( std::string( verb ) + ( bJoint ? " Bone" : " Group" ) + ( bKey ? ", Auto Key" : "" ) );
+		m_bPoseDragging = true;
+		for( u64 i = 0; i < bones.size(); ++i )
+		{
+			const u32      parent     = m_Model.GetAsset().skeleton.bones[bones[i]].parent;
+			const Matrix44 parentPose = parent < m_Model.GetAsset().GetBoneCount() ? GetPosedObjectMatrix( parent ) : m_Model.GetAsset().skeleton.rootMatrix;
+			if( bones[i] < m_TestPose.size() && parentPose.IsInvertible() )
+			{
+				m_TestPose[bones[i]] = Transform::FromMatrix44( parentPose.Inverse() * modelMatrices[i] );
+			}
+		}
+		PoseTestSkeleton();
+		const Matrix44 world    = GetPendingTransform().ToMatrix44() * modelMatrices[0];
+		m_SelectionDrag.current = Transform( Vec3( world.col[3] ), Transform::FromMatrix44( world ).rotation, Vec3::V_One );
+		return;
 	}
 
-	const Matrix44 world    = GetPendingTransform().ToMatrix44() * modelMatrix;
+	if( !m_Model.IsLiveEditing() )
+	{
+		const u32   first  = bones[0];
+		const bool  bJoint = m_Model.GetAsset().bones[first].bJoint;
+		const char* what   = m_Model.GetBoneMesh( static_cast<int>( first ) ) >= 0 ? " Mesh" : ( bJoint ? " Bone" : " Group" );
+		const char* plural = m_Model.GetBoneMesh( static_cast<int>( first ) ) >= 0 ? "es" : "s";
+		m_Model.BeginLiveEdit( std::string( verb ) + what + ( bones.size() > 1 ? plural : "" ) + ( bKey ? ", Auto Key" : "" ) );
+	}
+
+	const Matrix44 world    = GetPendingTransform().ToMatrix44() * modelMatrices[0];
 	m_SelectionDrag.current = Transform( Vec3( world.col[3] ), Transform::FromMatrix44( world ).rotation, Vec3::V_One );
 
 	if( !bKey )
 	{
-		m_Model.UpdateLiveEdit( [bone, &modelMatrix]( ModelAsset& asset ) { ModelOperations::SetBoneModelMatrix( asset, bone, modelMatrix ); } );
+		m_Model.UpdateLiveEdit( [&bones, &modelMatrices]( ModelAsset& asset ) {
+			for( u64 i = 0; i < bones.size(); ++i )
+			{
+				ModelOperations::SetBoneModelMatrix( asset, bones[i], modelMatrices[i] );
+			}
+		} );
 		return;
 	}
 
-	m_bAnimationPlays            = false;
-	m_AnimationTime              = static_cast<double>( GetCurrentFrame() ) / m_Model.GetAsset().animationLib.frameRate;
-	const ModelAsset& asset      = m_Model.GetAsset();
-	const u32         parent     = asset.skeleton.bones[bone].parent;
-	const Matrix44    parentPose = parent < asset.GetBoneCount() ? GetPosedObjectMatrix( parent ) : asset.skeleton.rootMatrix;
-	if( !parentPose.IsInvertible() )
-		return;
+	// Note: Inside each bone's posed parent, which doesn't move, as no moved bone is under another
+	m_bAnimationPlays = false;
+	m_AnimationTime   = static_cast<double>( GetCurrentFrame() ) / m_Model.GetAsset().animationLib.frameRate;
+	const ModelAsset&      asset = m_Model.GetAsset();
+	std::vector<u32>       keyed;
+	std::vector<Transform> locals;
+	for( u64 i = 0; i < bones.size(); ++i )
+	{
+		const u32      parent     = asset.skeleton.bones[bones[i]].parent;
+		const Matrix44 parentPose = parent < asset.GetBoneCount() ? GetPosedObjectMatrix( parent ) : asset.skeleton.rootMatrix;
+		if( parentPose.IsInvertible() )
+		{
+			keyed.push_back( bones[i] );
+			locals.push_back( Transform::FromMatrix44( parentPose.Inverse() * modelMatrices[i] ) );
+		}
+	}
 
-	const ::Transform local     = Transform::FromMatrix44( parentPose.Inverse() * modelMatrix );
-	const u64         clipIndex = static_cast<u64>( m_AnimationClip );
-	const i64         time      = GetCurrentKeyTime();
-	m_Model.UpdateLiveEdit( [clipIndex, bone, time, &local]( ModelAsset& edited ) { ModelOperations::KeyBoneTransform( edited, clipIndex, bone, time, local ); } );
+	const u64 clipIndex = static_cast<u64>( m_AnimationClip );
+	const i64 time      = GetCurrentKeyTime();
+	m_Model.UpdateLiveEdit( [clipIndex, &keyed, time, &locals]( ModelAsset& edited ) {
+		for( u64 i = 0; i < keyed.size(); ++i )
+		{
+			ModelOperations::KeyBoneTransform( edited, clipIndex, keyed[i], time, locals[i] );
+		}
+	} );
 }
-
 void ModelEditor::CreatePreviewScene()
 {
 	Level* level = App::GetSession().GetCurrentLevel();
@@ -553,7 +916,7 @@ void ModelEditor::ShowModel()
 void ModelEditor::PlaceSunAndGround()
 {
 	// Note: Without a model, a unit box, so the scene still shows a ground
-	AABB placed = GetShownBoundingVolume();
+	BoundingBox placed = GetShownBoundingVolume();
 	if( placed.IsEmpty() )
 	{
 		placed.Add( Vec3( -0.5f, 0.0f, -0.5f ) );
@@ -579,7 +942,8 @@ void ModelEditor::PlaceSunAndGround()
 		ground->SetScale( Vec3( radius * 4.0f, 1.0f, radius * 4.0f ) );
 		if( ModelComponent* groundModel = ground->GetComponent<ModelComponent>() )
 		{
-			groundModel->SetModel( m_bShowGround ? kGroundModel : "" );
+			// Note: The grid takes its place in orthographic views, where the ground would hide or cut the model
+			groundModel->SetModel( m_bShowGround && !IsOrthographic() ? kGroundModel : "" );
 		}
 	}
 }
@@ -610,31 +974,21 @@ void ModelEditor::SetPendingTransform( const Transform& transform )
 	PlaceSunAndGround();
 }
 
-AABB ModelEditor::GetShownBoundingVolume() const
+BoundingBox ModelEditor::GetShownBoundingVolume() const
 {
-	const AABB boundingVolume = m_Model.GetDrawData().GetBoundingVolume();
-	if( boundingVolume.IsEmpty() )
-		return boundingVolume;
-
-	const Matrix44 matrix = GetPendingTransform().ToMatrix44();
-	Vec3           vertices[BoxTopology::kVertexCount];
-	BoxTopology::GetVertices( boundingVolume.min, boundingVolume.max, vertices );
-
-	AABB shown;
-	for( const Vec3& vertex : vertices )
-	{
-		shown.Add( Vec3( matrix * Vec4( vertex, 1.0f ) ) );
-	}
-	return shown;
+	return m_Model.GetDrawData().GetBoundingVolume().Transformed( GetPendingTransform().ToMatrix44() );
 }
 
 void ModelEditor::ClampSelection()
 {
-	if( m_SelectedBone >= static_cast<int>( m_Model.GetAsset().GetBoneCount() ) )
+	const int boneCount = static_cast<int>( m_Model.GetAsset().GetBoneCount() );
+	std::erase_if( m_OtherSelectedBones, [boneCount]( int bone ) { return bone >= boneCount; } );
+	std::erase_if( m_OtherElements, [boneCount]( const auto& entry ) { return entry.first >= boneCount; } );
+	if( m_SelectedBone >= boneCount )
 	{
-		m_SelectedBone    = -1;
+		SelectBone( -1 );
 		m_SelectedSubMesh = -1;
-		return;
+		SetActiveElements( {} );
 	}
 
 	const MeshData* drawMesh = GetDrawMesh( m_SelectedBone );
@@ -643,96 +997,680 @@ void ModelEditor::ClampSelection()
 		m_SelectedSubMesh = -1;
 	}
 
-	// Note: Edits that keep the vertices and faces where they are keep the selection
-	const PolygonMesh* geometry = GetSelectedGeometry();
-	if( geometry == nullptr )
-	{
-		ClearElementSelection();
-		return;
-	}
+	// Note: Edits that keep the vertices and faces where they are keep the selection, in every mesh
+	ForEachEditedMesh( false, [this] {
+		const PolygonMesh* geometry = GetSelectedGeometry();
+		if( geometry == nullptr )
+		{
+			ClearElementSelection();
+			return;
+		}
 
-	const PolygonMesh& mesh = *geometry;
-	if( m_SelectedVertex != PolygonVertex::kNoIndex && m_SelectedVertex >= mesh.positions.size() )
-	{
-		m_SelectedVertex = PolygonVertex::kNoIndex;
-	}
-	if( m_SelectedFace != PolygonVertex::kNoIndex && m_SelectedFace >= mesh.polygons.size() )
-	{
-		m_SelectedFace = PolygonVertex::kNoIndex;
-	}
-	if( m_bEdgeSelected && m_SelectedEdge.b >= mesh.positions.size() )
-	{
-		m_bEdgeSelected = false;
-	}
+		const u32 positionCount = static_cast<u32>( geometry->positions.size() );
+		const u32 polygonCount  = static_cast<u32>( geometry->polygons.size() );
+		std::erase_if( m_SelectedVertices, [positionCount]( u32 position ) { return position >= positionCount; } );
+		std::erase_if( m_SelectedEdges, [positionCount]( const PolygonEdge& edge ) { return edge.b >= positionCount; } );
+		std::erase_if( m_SelectedFaces, [polygonCount]( u32 polygon ) { return polygon >= polygonCount; } );
+	} );
+	PickActiveElementMesh();
 }
 
 void ModelEditor::ClearElementSelection()
 {
-	m_SelectedVertex = PolygonVertex::kNoIndex;
-	m_SelectedFace   = PolygonVertex::kNoIndex;
-	m_bEdgeSelected  = false;
+	m_SelectedVertices.clear();
+	m_SelectedEdges.clear();
+	m_SelectedFaces.clear();
+	m_OtherElements.clear();
 }
 
 bool ModelEditor::HasElementSelection() const
 {
-	return m_SelectedVertex != PolygonVertex::kNoIndex || m_SelectedFace != PolygonVertex::kNoIndex || m_bEdgeSelected;
+	return !m_SelectedVertices.empty() || !m_SelectedEdges.empty() || !m_SelectedFaces.empty() || !m_OtherElements.empty();
+}
+
+ModelEditor::ElementSelection ModelEditor::TakeActiveElements()
+{
+	return ElementSelection{ std::exchange( m_SelectedVertices, {} ), std::exchange( m_SelectedEdges, {} ), std::exchange( m_SelectedFaces, {} ) };
+}
+
+void ModelEditor::SetActiveElements( ElementSelection elements )
+{
+	m_SelectedVertices = std::move( elements.vertices );
+	m_SelectedEdges    = std::move( elements.edges );
+	m_SelectedFaces    = std::move( elements.faces );
+}
+
+void ModelEditor::ActivateElementMesh( int bone )
+{
+	if( bone == m_SelectedBone )
+		return;
+
+	ElementSelection active = TakeActiveElements();
+	if( m_SelectedBone >= 0 && !active.IsEmpty() )
+	{
+		m_OtherElements[m_SelectedBone] = std::move( active );
+	}
+
+	const auto elementsIt = m_OtherElements.find( bone );
+	if( elementsIt != m_OtherElements.end() )
+	{
+		SetActiveElements( std::move( elementsIt->second ) );
+		m_OtherElements.erase( elementsIt );
+	}
+	m_SelectedBone    = bone;
+	m_SelectedSubMesh = -1;
+	m_OtherSelectedBones.clear();
+}
+
+bool ModelEditor::HasElementsIn( int bone ) const
+{
+	const bool bActive = !m_SelectedVertices.empty() || !m_SelectedEdges.empty() || !m_SelectedFaces.empty();
+	return bone == m_SelectedBone ? bActive : m_OtherElements.contains( bone );
+}
+
+void ModelEditor::SelectWholeMesh( int bone, RowClick click )
+{
+	// Note: In Edit mode a mesh's row stands for all of it, as vertices, edges or faces by the selection mode
+	if( click == RowClick::Replace )
+	{
+		ClearElementSelection();
+	}
+	const bool bHad = HasElementsIn( bone );
+	ActivateElementMesh( bone );
+	if( click == RowClick::Toggle && bHad )
+	{
+		SetActiveElements( {} );
+		PickActiveElementMesh();
+		return;
+	}
+	SelectAllInMesh();
+}
+
+void ModelEditor::PickActiveElementMesh()
+{
+	const bool bActiveEmpty = m_SelectedVertices.empty() && m_SelectedEdges.empty() && m_SelectedFaces.empty();
+	if( bActiveEmpty && !m_OtherElements.empty() )
+	{
+		ActivateElementMesh( m_OtherElements.begin()->first );
+	}
+}
+
+void ModelEditor::ForEachEditedMesh( bool bAllShown, const std::function<void()>& fn )
+{
+	const int                       activeBone    = m_SelectedBone;
+	int                             activeSubMesh = m_SelectedSubMesh;
+	std::map<int, ElementSelection> elements      = std::exchange( m_OtherElements, {} );
+	elements[activeBone]                          = TakeActiveElements();
+
+	std::vector<int> bones;
+	if( bAllShown )
+	{
+		const EditableModelAsset& asset = m_Model.GetAsset();
+		for( u64 meshIndex = 0; meshIndex < asset.meshes.size(); ++meshIndex )
+		{
+			const int bone = static_cast<int>( asset.meshes[meshIndex].bone );
+			if( !asset.meshStates[meshIndex].bHidden && bone != activeBone )
+			{
+				bones.push_back( bone );
+			}
+		}
+	}
+	else
+	{
+		for( const auto& [bone, selection] : elements )
+		{
+			if( bone != activeBone )
+			{
+				bones.push_back( bone );
+			}
+		}
+	}
+	const bool bActiveShown = m_Model.GetBoneMesh( activeBone ) >= 0 && !IsMeshHidden( activeBone );
+	if( activeBone >= 0 && ( !bAllShown || bActiveShown ) )
+	{
+		bones.push_back( activeBone );
+	}
+
+	for( const int bone : bones )
+	{
+		m_SelectedBone    = bone;
+		m_SelectedSubMesh = bone == activeBone ? activeSubMesh : -1;
+		SetActiveElements( std::move( elements[bone] ) );
+		fn();
+		elements[bone] = TakeActiveElements();
+		if( bone == activeBone )
+		{
+			activeSubMesh = m_SelectedSubMesh;
+		}
+	}
+
+	m_SelectedBone    = activeBone;
+	m_SelectedSubMesh = activeSubMesh;
+	SetActiveElements( std::move( elements[activeBone] ) );
+	for( auto& [bone, selection] : elements )
+	{
+		if( bone != activeBone && !selection.IsEmpty() )
+		{
+			m_OtherElements[bone] = std::move( selection );
+		}
+	}
+}
+
+void ModelEditor::ApplyToEachMesh( const std::function<void()>& edit )
+{
+	m_Model.BeginGroup();
+	ForEachEditedMesh( false, edit );
+	m_Model.EndGroup();
+}
+
+std::vector<std::pair<int, ModelEditor::ElementSelection>> ModelEditor::GetElementMeshes() const
+{
+	std::vector<std::pair<int, ElementSelection>> meshes( m_OtherElements.begin(), m_OtherElements.end() );
+	ElementSelection                              active{ m_SelectedVertices, m_SelectedEdges, m_SelectedFaces };
+	if( m_SelectedBone >= 0 && !active.IsEmpty() )
+	{
+		meshes.emplace_back( m_SelectedBone, std::move( active ) );
+	}
+	return meshes;
+}
+
+std::vector<u32> ModelEditor::GetElementPositions( int bone, const ElementSelection& elements ) const
+{
+	const PolygonMesh* geometry = m_Model.GetBoneGeometry( bone );
+	if( geometry == nullptr )
+		return {};
+
+	std::vector<u32> positions = elements.vertices;
+	for( const PolygonEdge& edge : elements.edges )
+	{
+		positions.insert( positions.end(), { edge.a, edge.b } );
+	}
+	for( const u32 face : elements.faces )
+	{
+		const std::vector<u32> facePositions = ModelSelection::GetPolygonPositions( *geometry, face );
+		positions.insert( positions.end(), facePositions.begin(), facePositions.end() );
+	}
+	std::sort( positions.begin(), positions.end() );
+	positions.erase( std::unique( positions.begin(), positions.end() ), positions.end() );
+	return positions;
+}
+
+u64 ModelEditor::CountSelectedPositions() const
+{
+	if( m_OtherElements.empty() )
+		return GetSelectedPositions().size();
+
+	u64 count = 0;
+	for( const auto& [bone, elements] : GetElementMeshes() )
+	{
+		count += GetElementPositions( bone, elements ).size();
+	}
+	return count;
+}
+
+void ModelEditor::SelectAllInMesh()
+{
+	const PolygonMesh* geometry = GetSelectedGeometry();
+	if( geometry == nullptr )
+		return;
+
+	// Note: The other meshes' elements stay
+	SetActiveElements( {} );
+	switch( m_SelectionMode )
+	{
+	case SelectionMode::Vertex:
+		m_SelectedVertices = ModelSelection::GetMeshPositions( *geometry, -1 );
+		std::sort( m_SelectedVertices.begin(), m_SelectedVertices.end() );
+		break;
+	case SelectionMode::Edge:
+		CombineSelected( m_SelectedEdges, geometry->GetEdges(), 0 );
+		break;
+	case SelectionMode::Face:
+		m_SelectedFaces = ModelSelection::GetMeshPolygons( *geometry, -1 );
+		break;
+	default:
+		m_SelectedSubMesh = -1;
+		break;
+	}
 }
 
 void ModelEditor::SetSelectionMode( SelectionMode mode )
 {
+	SetEditorMode( EditorMode::Edit );
 	m_SelectionMode = mode;
 	ClearElementSelection();
 }
 
-ScreenProjection ModelEditor::GetScreenProjection() const
+void ModelEditor::SetEditorMode( EditorMode mode )
+{
+	// Note: Edit mode edits every shown mesh, the selected one is the active one
+	m_Model.EndLiveEdit();
+	m_EditorMode = mode;
+	ClearElementSelection();
+	if( mode == EditorMode::Edit )
+	{
+		m_OtherSelectedBones.clear();
+	}
+}
+
+bool ModelEditor::MovesSelectedBone() const
+{
+	return m_SelectedBone >= 0 && ( m_EditorMode == EditorMode::Object || GetSelectedGeometry() == nullptr );
+}
+
+void ModelEditor::SelectBone( int bone )
+{
+	m_SelectedBone = bone;
+	m_OtherSelectedBones.clear();
+}
+
+void ModelEditor::ToggleBone( int bone )
+{
+	// Note: A bone added becomes the active one, like in Blender
+	if( bone == m_SelectedBone )
+	{
+		m_SelectedBone = m_OtherSelectedBones.empty() ? -1 : m_OtherSelectedBones.back();
+		if( !m_OtherSelectedBones.empty() )
+		{
+			m_OtherSelectedBones.pop_back();
+		}
+		return;
+	}
+
+	const auto boneIt = std::find( m_OtherSelectedBones.begin(), m_OtherSelectedBones.end(), bone );
+	if( boneIt != m_OtherSelectedBones.end() )
+	{
+		m_OtherSelectedBones.erase( boneIt );
+		return;
+	}
+
+	if( m_SelectedBone >= 0 )
+	{
+		m_OtherSelectedBones.push_back( m_SelectedBone );
+	}
+	m_SelectedBone = bone;
+}
+
+bool ModelEditor::IsBoneSelected( int bone ) const
+{
+	return bone >= 0 && ( bone == m_SelectedBone || std::find( m_OtherSelectedBones.begin(), m_OtherSelectedBones.end(), bone ) != m_OtherSelectedBones.end() );
+}
+
+std::vector<u32> ModelEditor::GetMovedBones() const
+{
+	const ModelAsset& asset = m_Model.GetAsset();
+	std::vector<int>  selected( m_OtherSelectedBones );
+	selected.insert( selected.begin(), m_SelectedBone );
+
+	std::vector<u32> moved;
+	for( const int bone : selected )
+	{
+		// Note: The step limit stops a broken parent loop
+		bool bUnderSelected = false;
+		u64  steps          = 0;
+		for( u32 parent = asset.skeleton.bones[bone].parent; parent < asset.GetBoneCount() && steps++ <= asset.GetBoneCount() && !bUnderSelected; parent = asset.skeleton.bones[parent].parent )
+		{
+			bUnderSelected = IsBoneSelected( static_cast<int>( parent ) );
+		}
+		if( !bUnderSelected )
+		{
+			moved.push_back( static_cast<u32>( bone ) );
+		}
+	}
+	return moved;
+}
+
+std::vector<ModelEditor::BoneSegment> ModelEditor::GetBoneSegments() const
+{
+	// Note: A bone is only a place, it gets a length once it is away from its parent joint, a root is a reference frame
+	const ModelAsset&        asset = m_Model.GetAsset();
+	const u32                count = static_cast<u32>( asset.GetBoneCount() );
+	auto                     joint = [&]( u32 bone ) { return Vec3( GetPosedObjectMatrix( bone ).col[3] ); };
+	std::vector<BoneSegment> segments;
+	for( u32 bone = 0; bone < count; ++bone )
+	{
+		if( !asset.bones[bone].bJoint )
+			continue;
+
+		const u32  parent = asset.skeleton.bones[bone].parent;
+		const Vec3 place  = joint( bone );
+		segments.push_back( { bone, parent < count && asset.bones[parent].bJoint ? joint( parent ) : place, place } );
+	}
+	return segments;
+}
+
+int ModelEditor::FindBoneAt( Vec2 pixel ) const
+{
+	if( !m_bDrawSkeleton )
+		return -1;
+
+	// Note: In pixels at a 100% display
+	// Note: A joint wins over the bones meeting at it, then the bone along its parent's line
+	const ScreenProjection         projection = GetModelProjection( GetPendingTransform().ToMatrix44() );
+	const float                    reach      = 8.0f * GetDisplayScale();
+	const std::vector<BoneSegment> segments   = GetBoneSegments();
+	for( const bool bJoints : { true, false } )
+	{
+		int   nearest = -1;
+		float best    = reach * reach;
+		for( const BoneSegment& segment : segments )
+		{
+			Vec2 from;
+			Vec2 to;
+			if( !projection.Project( bJoints ? segment.to : segment.from, from ) || !projection.Project( segment.to, to ) )
+				continue;
+
+			const float distance = GetDistanceToSegmentSq( pixel, from, to );
+			if( distance <= best )
+			{
+				best    = distance;
+				nearest = static_cast<int>( segment.bone );
+			}
+		}
+		if( nearest >= 0 )
+			return nearest;
+	}
+	return -1;
+}
+
+ScreenProjection ModelEditor::GetModelProjection( const Matrix44& matrix ) const
 {
 	ScreenProjection    projection;
 	const RenderCamera* camera = App::GetRenderer().GetCamera();
 	projection.size            = App::GetRenderer().GetRenderTarget().GetSize();
 	if( camera != nullptr )
 	{
-		projection.modelViewProjection = camera->GetProjectionMatrix( projection.size ) * camera->GetViewMatrix() * GetSelectedBoneMatrix();
+		projection.modelView           = camera->GetViewMatrix() * matrix;
+		projection.modelViewProjection = camera->GetProjectionMatrix( projection.size ) * projection.modelView;
 	}
 	return projection;
 }
 
+ScreenProjection ModelEditor::GetScreenProjection() const
+{
+	return GetModelProjection( GetSelectedBoneMatrix() );
+}
+
 void ModelEditor::OnViewportPicked( const PickResult& result, Vec2 pixel )
 {
-	ClearElementSelection();
+	// Note: Ctrl adds to the selection or takes off what is in it, like Windows
+	const bool bToggle = ImGui::GetIO().KeyCtrl;
+	m_BoneNameIndex    = -1;
 
-	// Note: A click on the ground or the sky clears the selection
+	// Note: Drawn bones are picked first, they are drawn over the model
+	const int pickedBone = m_EditorMode == EditorMode::Object ? FindBoneAt( pixel ) : -1;
+	if( pickedBone >= 0 )
+	{
+		bToggle ? ToggleBone( pickedBone ) : SelectBone( pickedBone );
+		m_SelectedSubMesh  = -1;
+		m_bRevealSelection = true;
+		return;
+	}
+
+	// Note: A click on the ground or the sky clears the selection, unless adding to it. Edit mode keeps its mesh
 	const Entity*                modelEntity = FindPreviewEntity( m_ModelId );
 	const PreviewModelComponent* preview     = modelEntity != nullptr ? modelEntity->GetComponent<PreviewModelComponent>() : nullptr;
 	const ModelAsset::Lookups&   lookups     = m_Model.GetLookups();
 	if( preview == nullptr || result.renderable != static_cast<const Renderable*>( preview ) || result.triangle >= lookups.triangleToPolygon.size() )
 	{
-		m_SelectedBone    = -1;
+		if( !bToggle )
+		{
+			ClearElementSelection();
+			m_SelectedSubMesh = -1;
+			if( m_EditorMode == EditorMode::Object )
+			{
+				SelectBone( -1 );
+			}
+		}
+		return;
+	}
+
+	const int bone     = static_cast<int>( m_Model.GetAsset().meshes[lookups.triangleToMesh[result.triangle]].bone );
+	m_bRevealSelection = true;
+	if( m_EditorMode == EditorMode::Object )
+	{
+		bToggle ? ToggleBone( bone ) : SelectBone( bone );
 		m_SelectedSubMesh = -1;
 		return;
 	}
 
+	// Note: Every shown mesh is edited, the clicked one becomes the active one. Ctrl keeps the other meshes' elements
+	if( !bToggle )
+	{
+		ClearElementSelection();
+	}
+	ActivateElementMesh( bone );
+
 	// Note: The vertex and edge are found in the bone's own space
-	m_SelectedBone             = static_cast<int>( m_Model.GetAsset().meshes[lookups.triangleToMesh[result.triangle]].bone );
 	const PolygonMesh& mesh    = *GetSelectedGeometry();
 	const u32          polygon = lookups.triangleToPolygon[result.triangle];
-	m_SelectedSubMesh          = m_SelectionMode == SelectionMode::Mesh ? -1 : static_cast<int>( ModelSelection::GetSubMeshIndex( mesh, polygon ) );
-	m_BoneNameIndex            = -1;
-	m_bRevealSelection         = true;
-
+	m_SelectedSubMesh          = static_cast<int>( ModelSelection::GetSubMeshIndex( mesh, polygon ) );
 	switch( m_SelectionMode )
 	{
 	case SelectionMode::Vertex:
-		m_SelectedVertex = ModelSelection::FindNearestVertex( mesh, polygon, GetScreenProjection(), pixel );
-		break;
-	case SelectionMode::Edge:
-		m_bEdgeSelected = ModelSelection::FindNearestEdge( mesh, polygon, GetScreenProjection(), pixel, m_SelectedEdge );
-		break;
-	case SelectionMode::Face:
-		m_SelectedFace = polygon;
-		break;
-	default:
+	{
+		const u32 vertex = ModelSelection::FindNearestVertex( mesh, polygon, GetScreenProjection(), pixel );
+		if( vertex != PolygonVertex::kNoIndex )
+		{
+			ToggleSelected( m_SelectedVertices, vertex, bToggle );
+		}
 		break;
 	}
+	case SelectionMode::Edge:
+	{
+		PolygonEdge edge;
+		if( ModelSelection::FindNearestEdge( mesh, polygon, GetScreenProjection(), pixel, edge ) )
+		{
+			ToggleSelected( m_SelectedEdges, edge, bToggle );
+		}
+		break;
+	}
+	case SelectionMode::Face:
+		ToggleSelected( m_SelectedFaces, polygon, bToggle );
+		break;
+	default:
+		ClearElementSelection();
+		break;
+	}
+}
+
+DepthMap ModelEditor::BuildViewDepthMap( const BoundingBox2D& area ) const
+{
+	// Note: Hidden meshes' triangles are folded to a point, so they hide nothing and the others keep their numbers
+	const ModelData&           data    = m_Model.GetDrawData();
+	const ModelAsset::Lookups& lookups = m_Model.GetLookups();
+	const EditableModelAsset&  asset   = m_Model.GetAsset();
+	std::vector<u32>           indices = data.indices;
+	for( u64 triangle = 0; triangle < lookups.triangleToMesh.size() && triangle * 3 + 2 < indices.size(); ++triangle )
+	{
+		if( asset.meshStates[lookups.triangleToMesh[triangle]].bHidden )
+		{
+			indices[triangle * 3 + 1] = indices[triangle * 3];
+			indices[triangle * 3 + 2] = indices[triangle * 3];
+		}
+	}
+
+	DepthMap depthMap;
+	depthMap.Build( data.positions, indices, GetModelProjection( GetPendingTransform().ToMatrix44() ), area );
+	return depthMap;
+}
+
+bool ModelEditor::IsMeshHidden( int bone ) const
+{
+	const int meshIndex = m_Model.GetBoneMesh( bone );
+	return meshIndex >= 0 && m_Model.GetAsset().meshStates[meshIndex].bHidden;
+}
+
+void ModelEditor::SetMeshHidden( int bone, bool bHidden )
+{
+	const int meshIndex = m_Model.GetBoneMesh( bone );
+	if( meshIndex < 0 )
+		return;
+
+	m_Model.SetMeshHidden( static_cast<u32>( meshIndex ), bHidden );
+	if( !bHidden )
+		return;
+
+	m_OtherElements.erase( bone );
+	if( !IsBoneSelected( bone ) )
+		return;
+
+	// Note: What can't be seen can't stay selected
+	if( bone == m_SelectedBone )
+	{
+		SetActiveElements( {} );
+		m_SelectedSubMesh = -1;
+	}
+	ToggleBone( bone );
+	PickActiveElementMesh();
+}
+
+std::vector<u32> ModelEditor::FindSeenPolygons( const DepthMap& depthMap ) const
+{
+	// Note: Any face of the edited mesh with a pixel showing in the rectangle
+	const ModelAsset::Lookups& lookups   = m_Model.GetLookups();
+	const int                  meshIndex = m_Model.GetBoneMesh( m_SelectedBone );
+	std::vector<u32>           polygons;
+	for( const u32 triangle : depthMap.GetSeenTriangles() )
+	{
+		if( triangle < lookups.triangleToPolygon.size() && static_cast<int>( lookups.triangleToMesh[triangle] ) == meshIndex )
+		{
+			polygons.push_back( lookups.triangleToPolygon[triangle] );
+		}
+	}
+	std::sort( polygons.begin(), polygons.end() );
+	polygons.erase( std::unique( polygons.begin(), polygons.end() ), polygons.end() );
+	return polygons;
+}
+
+void ModelEditor::OnViewportBoxSelected( Vec2 from, Vec2 to )
+{
+	// Note: Ctrl adds, like Windows. A thousandth of the model's size counts as on the surface
+	const ImGuiIO&   io        = ImGui::GetIO();
+	BoundingBox2D area;
+	area.Add( from );
+	area.Add( to );
+	const float      tolerance = Max( GetShownBoundingVolume().GetRadius(), eps_6 ) * 1e-3f;
+	const DepthMap   depthMap  = m_bSelectThrough ? DepthMap() : BuildViewDepthMap( area );
+	const DepthMap*  seen      = m_bSelectThrough ? nullptr : &depthMap;
+	const int        how       = io.KeyCtrl ? 1 : 0;
+
+	const EditableModelAsset& asset = m_Model.GetAsset();
+	if( m_EditorMode == EditorMode::Edit )
+	{
+		// Note: Every shown mesh, each in its own bone's space
+		ForEachEditedMesh( true, [&] {
+			const PolygonMesh* geometry = GetSelectedGeometry();
+			if( geometry == nullptr )
+				return;
+
+			const ScreenProjection projection = GetScreenProjection();
+			switch( m_SelectionMode )
+			{
+			case SelectionMode::Vertex:
+				CombineSelected( m_SelectedVertices, ModelSelection::FindPositionsInRect( *geometry, projection, area, seen, tolerance ), how );
+				break;
+			case SelectionMode::Edge:
+				CombineSelected( m_SelectedEdges, ModelSelection::FindEdgesInRect( *geometry, projection, area, seen, tolerance ), how );
+				break;
+			case SelectionMode::Face:
+				CombineSelected( m_SelectedFaces, m_bSelectThrough ? ModelSelection::FindPolygonsInRect( *geometry, projection, area ) : FindSeenPolygons( depthMap ), how );
+				break;
+			default:
+				break;
+			}
+		} );
+		PickActiveElementMesh();
+		return;
+	}
+
+	// Note: A mesh with a face the rectangle touches, seen or with Through behind, like Edit mode's faces, and a drawn
+	// bone with its joint in it
+	const Matrix44             pending = GetPendingTransform().ToMatrix44();
+	const ModelAsset::Lookups& lookups = m_Model.GetLookups();
+	std::vector<bool>          bTouched( asset.meshes.size(), false );
+	for( const u32 triangle : m_bSelectThrough ? std::vector<u32>() : depthMap.GetSeenTriangles() )
+	{
+		if( triangle < lookups.triangleToMesh.size() )
+		{
+			bTouched[lookups.triangleToMesh[triangle]] = true;
+		}
+	}
+	std::vector<int> found;
+	for( u32 meshIndex = 0; meshIndex < asset.meshes.size(); ++meshIndex )
+	{
+		const bool bThrough = m_bSelectThrough && !ModelSelection::FindPolygonsInRect( asset.meshes[meshIndex].geometry, GetModelProjection( pending * asset.GetMeshMatrix( meshIndex ) ), area ).empty();
+		if( !asset.meshStates[meshIndex].bHidden && ( bTouched[meshIndex] || bThrough ) )
+		{
+			found.push_back( static_cast<int>( asset.meshes[meshIndex].bone ) );
+		}
+	}
+	if( m_bDrawSkeleton )
+	{
+		const ScreenProjection projection = GetModelProjection( pending );
+		for( u32 bone = 0; bone < asset.GetBoneCount(); ++bone )
+		{
+			Vec2 pixel;
+			if( asset.bones[bone].bJoint && projection.Project( Vec3( GetPosedObjectMatrix( bone ).col[3] ), pixel ) && area.Contains( pixel ) )
+			{
+				found.push_back( static_cast<int>( bone ) );
+			}
+		}
+	}
+
+	std::vector<int> selected( m_OtherSelectedBones );
+	if( m_SelectedBone >= 0 )
+	{
+		selected.push_back( m_SelectedBone );
+	}
+	std::sort( selected.begin(), selected.end() );
+	CombineSelected( selected, found, how );
+
+	// Note: The active bone stays when it is still selected
+	const int active = m_SelectedBone >= 0 && std::binary_search( selected.begin(), selected.end(), m_SelectedBone ) ? m_SelectedBone : ( selected.empty() ? -1 : selected.front() );
+	SelectBone( active );
+	for( const int bone : selected )
+	{
+		if( bone != active )
+		{
+			m_OtherSelectedBones.push_back( bone );
+		}
+	}
+	m_SelectedSubMesh = -1;
+}
+
+void ModelEditor::SelectAll()
+{
+	const ModelAsset& asset = m_Model.GetAsset();
+	if( m_EditorMode == EditorMode::Edit )
+	{
+		// Note: Every shown mesh
+		ForEachEditedMesh( true, [this] { SelectAllInMesh(); } );
+		PickActiveElementMesh();
+		return;
+	}
+
+	// Note: Every mesh, and every bone while they are drawn
+	for( u32 bone = 0; bone < asset.GetBoneCount(); ++bone )
+	{
+		const bool bShown = ( m_Model.GetBoneMesh( static_cast<int>( bone ) ) >= 0 && !IsMeshHidden( static_cast<int>( bone ) ) ) || ( asset.bones[bone].bJoint && m_bDrawSkeleton );
+		if( bShown && !IsBoneSelected( static_cast<int>( bone ) ) )
+		{
+			ToggleBone( static_cast<int>( bone ) );
+		}
+	}
+}
+
+void ModelEditor::ClearSelection()
+{
+	if( m_EditorMode == EditorMode::Edit && HasElementSelection() )
+	{
+		ClearElementSelection();
+		return;
+	}
+	ClearElementSelection();
+	SelectBone( -1 );
+	m_SelectedSubMesh = -1;
 }
 
 void ModelEditor::DrawMenus()
@@ -744,37 +1682,60 @@ void ModelEditor::DrawMenus()
 			NewModel();
 		}
 
-		const std::vector<std::string> modelNames = App::GetSession().GetResourceManager().GetResourceNames<Model>();
-		if( ImGui::BeginMenu( "Open", !modelNames.empty() ) )
+		ResourceManager&               resources   = App::GetSession().GetResourceManager();
+		const std::vector<std::string> savedNames  = resources.GetResourceNames<GModel>();
+		const std::vector<std::string> sourceNames = resources.GetResourceNames<Model>();
+		if( ImGui::BeginMenu( "Load", !savedNames.empty() ) )
 		{
-			for( const std::string& modelName : modelNames )
+			for( const std::string& name : savedNames )
 			{
-				if( ImGui::MenuItem( modelName.c_str() ) )
+				if( ImGui::MenuItem( name.c_str() ) )
 				{
-					OpenModel( modelName );
+					LoadModel( name );
 				}
 			}
-
 			ImGui::EndMenu();
 		}
+		ShowTooltip( "Opens one of the project's .gmodel files, the Model Editor's own, like a Blender .blend" );
 
-		if( ImGui::MenuItem( "Import..." ) )
+		if( ImGui::MenuItem( "Save", "Ctrl+S", false, !m_Model.IsEmpty() ) )
 		{
-			m_bImportRequested = true;
+			if( m_Model.GetSourcePath().empty() )
+			{
+				m_NameRequest = NameAction::SaveAs;
+			}
+			else
+			{
+				m_Model.Save();
+			}
 		}
-
-		ImGui::Separator();
-
-		if( ImGui::MenuItem( "Save", "Ctrl+S", false, !m_Model.IsEmpty() && !m_Model.GetSourcePath().empty() ) )
-		{
-			m_Model.Save();
-		}
-		ShowTooltip( "Writes the model back to the file it came from, .obj or .fbx. An OBJ's materials stay in their .mtl files. An FBX is written whole, with its bones, skins, materials and clips, its pivots and pre-rotations baked into plain transforms" );
+		ShowTooltip( "Writes the model to its .gmodel, whole: what FBX keeps, its materials as they are, its material libraries, which meshes are hidden and the primitives' sizes. A model not saved yet asks for a name" );
 
 		if( ImGui::MenuItem( "Save As...", nullptr, false, !m_Model.IsEmpty() ) )
 		{
-			m_bSaveAsRequested = true;
+			m_NameRequest = NameAction::SaveAs;
 		}
+		ShowTooltip( "Saves the model as a .gmodel of the project's models folder, by name" );
+
+		ImGui::Separator();
+		if( ImGui::BeginMenu( "Import", !sourceNames.empty() ) )
+		{
+			for( const std::string& name : sourceNames )
+			{
+				if( ImGui::MenuItem( name.c_str() ) )
+				{
+					ImportModel( name );
+				}
+			}
+			ImGui::EndMenu();
+		}
+		ShowTooltip( "Opens one of the project's .obj or .fbx models as a new model, saved as a .gmodel of its own" );
+
+		if( ImGui::MenuItem( "Export...", nullptr, false, !m_Model.IsEmpty() ) )
+		{
+			m_NameRequest = NameAction::Export;
+		}
+		ShowTooltip( "Writes the model into the project's models folder as an .obj or .fbx by the name's extension, .fbx without one. An OBJ's materials stay in their .mtl files. An FBX is written whole, with its bones, skins, materials and clips, its pivots and pre-rotations baked into plain transforms" );
 
 		ImGui::EndMenu();
 	}
@@ -793,6 +1754,12 @@ void ModelEditor::DrawMenus()
 			Redo();
 		}
 
+		ImGui::EndMenu();
+	}
+
+	if( ImGui::BeginMenu( "Add" ) )
+	{
+		DrawAddMenuItems( Vec3::V_Zero );
 		ImGui::EndMenu();
 	}
 
@@ -817,6 +1784,12 @@ void ModelEditor::DrawMenus()
 			PlaceSunAndGround();
 		}
 
+		if( ImGui::MenuItem( "Grid", nullptr, m_bShowGrid ) )
+		{
+			m_bShowGrid = !m_bShowGrid;
+		}
+		ShowTooltip( "Lines on the floor around the origin, every tenth brighter, X and Z in their colors" );
+
 		if( ImGui::MenuItem( "Bounding Volume", nullptr, m_bShowBoundingVolume ) )
 		{
 			m_bShowBoundingVolume = !m_bShowBoundingVolume;
@@ -826,7 +1799,13 @@ void ModelEditor::DrawMenus()
 		{
 			m_bDebugDrawMesh = !m_bDebugDrawMesh;
 		}
-		ShowTooltip( "Draws the selected mesh's faces and edges see-through in a light colour, over the model, so its shape shows from any side. The selection stays blue on top" );
+		ShowTooltip( "Draws the selected mesh's faces and edges see-through in a light color, over the model, so its shape shows from any side. The selection stays blue on top" );
+
+		if( ImGui::MenuItem( "Wireframe in Edit Mode", nullptr, m_bShowWireframe ) )
+		{
+			m_bShowWireframe = !m_bShowWireframe;
+		}
+		ShowTooltip( "Draws the selected mesh's polygon sides over its lit surface in Edit mode, and its corners in Vertex mode, so what a click picks shows. Hidden behind the model, unlike Debug Draw Mesh" );
 
 		if( ImGui::MenuItem( "Normals", nullptr, m_bShowNormals ) )
 		{
@@ -863,10 +1842,38 @@ bool ModelEditor::DrawViewportOverlay( Vec2 position, Vec2 size )
 	ShowTooltip( "What the gizmo does and which axes it follows" );
 
 	ImGui::SameLine( 0.0f, margin );
+	const bool bModeOpen = ImGui::BeginCombo( "##Mode", m_EditorMode == EditorMode::Object ? "Object Mode" : "Edit Mode", ImGuiComboFlags_WidthFitPreview );
+	bOver |= ImGui::IsItemHovered();
+	ShowTooltip( "Object mode picks and moves whole meshes and bones, Edit mode a mesh's vertices, edges, faces or sub-meshes. Tab switches, like Blender" );
+	if( bModeOpen )
+	{
+		if( ImGui::MenuItem( "Object Mode", "Tab", m_EditorMode == EditorMode::Object ) )
+		{
+			SetEditorMode( EditorMode::Object );
+		}
+		if( ImGui::MenuItem( "Edit Mode", "Tab", m_EditorMode == EditorMode::Edit ) )
+		{
+			SetEditorMode( EditorMode::Edit );
+		}
+		ImGui::EndCombo();
+	}
+
+	// Note: Only Edit mode picks parts of a mesh
+	ImGui::SameLine( 0.0f, margin );
+	// Note: An open combo is its own popup window, so only a closed, disabled one may end the disabled block after it
+	const bool bDisabled = m_EditorMode != EditorMode::Edit;
+	if( bDisabled )
+	{
+		ImGui::BeginDisabled();
+	}
 	const std::string preview = std::string( "Select: " ) + ModelSelection::GetModeName( m_SelectionMode );
 	const bool        bOpen   = ImGui::BeginCombo( "##Select", preview.c_str(), ImGuiComboFlags_WidthFitPreview );
-	bOver |= ImGui::IsItemHovered();
-	ShowTooltip( "What a click in the Viewport selects, also on the keys 1 to 5" );
+	bOver |= ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled );
+	if( bDisabled )
+	{
+		ImGui::EndDisabled();
+	}
+	ShowTooltip( "What a click in the Viewport selects in Edit mode, also on the keys 1 to 4, which go to Edit mode" );
 	if( bOpen )
 	{
 		for( int i = 0; i < kSelectionModeCount; ++i )
@@ -880,6 +1887,17 @@ bool ModelEditor::DrawViewportOverlay( Vec2 position, Vec2 size )
 		}
 		ImGui::EndCombo();
 	}
+
+	// Note: Like Blender's X-ray toggle
+	ImGui::SameLine( 0.0f, margin );
+	ImGui::PushStyleColor( ImGuiCol_Button, m_bSelectThrough ? kColorAccent : WithAlpha( kColorStrip, 0.85f ) );
+	if( ImGui::Button( "Through" ) )
+	{
+		m_bSelectThrough = !m_bSelectThrough;
+	}
+	ImGui::PopStyleColor();
+	bOver |= ImGui::IsItemHovered();
+	ShowTooltip( "A rectangle dragged in the Viewport also selects what is hidden behind the model, like Blender's X-ray. Alt+Z. Ctrl+drag adds to the selection, A selects all and Alt+A nothing" );
 
 	// Note: Switching keeps the view
 	ImGui::SameLine( 0.0f, margin );
@@ -900,6 +1918,31 @@ bool ModelEditor::DrawViewportOverlay( Vec2 position, Vec2 size )
 		ImGui::EndCombo();
 	}
 
+	// Note: Like Blender's view name, "Front Ortho" or "User Persp"
+	ImGui::SameLine( 0.0f, margin );
+	const std::string viewPreview = std::string( ViewPresets::GetName( m_View ) ) + ( IsOrthographic() ? " Ortho" : " Persp" );
+	const bool        bViewOpen   = ImGui::BeginCombo( "##View", viewPreview.c_str(), ImGuiComboFlags_WidthFitPreview );
+	bOver |= ImGui::IsItemHovered();
+	ShowTooltip( "Looks at the model from the front, a side, the top or the bottom, orthographic until the view is turned away, like Blender's numpad views. F1, F2 and F3, with Ctrl for the opposite side, and F4 switches between orthographic and perspective" );
+	if( bViewOpen )
+	{
+		static const char* kShortcuts[kViewPresetCount] = { "", "F1", "Ctrl+F1", "F2", "Ctrl+F2", "F3", "Ctrl+F3" };
+		for( int i = 1; i < kViewPresetCount; ++i )
+		{
+			const ViewPreset view = static_cast<ViewPreset>( i );
+			if( ImGui::MenuItem( ViewPresets::GetName( view ), kShortcuts[i], m_View == view ) )
+			{
+				SetView( view );
+			}
+		}
+		ImGui::Separator();
+		if( ImGui::MenuItem( "Orthographic", "F4", IsOrthographic() ) )
+		{
+			ToggleOrthographic();
+		}
+		ImGui::EndCombo();
+	}
+
 	ImGui::PopStyleVar( 2 );
 	ImGui::PopStyleColor( 4 );
 	return bOver;
@@ -907,20 +1950,26 @@ bool ModelEditor::DrawViewportOverlay( Vec2 position, Vec2 size )
 
 void ModelEditor::DrawPanels()
 {
+	UpdateView();
 	UpdateAnimation();
 	DrawModelPanel();
 	DrawInspector();
 	DrawAssetPanel();
 	DrawStatistics();
 	DrawTimeline();
-	DrawImportPopup();
-	DrawSaveAsPopup();
+	DrawNamePopup();
+	DrawContextMenu();
+	DrawShortcuts();
 	DrawRenamePopup();
 	DrawMaterialEditor();
 	DrawNewMaterialPopup();
 	DrawDebugShapes();
 
 	// Note: A drag becomes one undo step once the gizmo, or a Transform field, is let go
+	if( m_bPoseDragging && !GetGizmo().IsInUse() && !ImGui::IsAnyItemActive() )
+	{
+		m_bPoseDragging = false;
+	}
 	if( m_Model.IsLiveEditing() && !GetGizmo().IsInUse() && !ImGui::IsAnyItemActive() )
 	{
 		m_Model.EndLiveEdit();
@@ -929,12 +1978,6 @@ void ModelEditor::DrawPanels()
 	// Note: Shortcuts only while no text field is being typed in
 	if( ImGui::GetIO().WantTextInput )
 		return;
-
-	// Note: Like in Blender and most file browsers
-	if( ImGui::IsKeyChordPressed( ImGuiKey_F2 ) && m_SelectedBone >= 0 && !HasElementSelection() )
-	{
-		RequestRename( m_SelectedBone );
-	}
 
 	if( ImGui::IsKeyPressed( ImGuiKey_F, false ) && !m_Model.IsEmpty() )
 	{
@@ -950,7 +1993,7 @@ void ModelEditor::DrawPanels()
 	{
 		if( m_Model.GetSourcePath().empty() )
 		{
-			m_bSaveAsRequested = true;
+			m_NameRequest = NameAction::SaveAs;
 		}
 		else
 		{
@@ -963,7 +2006,63 @@ void ModelEditor::DrawPanels()
 		Redo();
 	}
 
-	// Note: Like Blender's edit modes
+	// Note: Blender's numpad views on F1 to F3, for keyboards without a numpad, Ctrl for the opposite side
+	const ImGuiKey   viewKeys[3] = { ImGuiKey_F1, ImGuiKey_F2, ImGuiKey_F3 };
+	const ViewPreset views[3][2] = { { ViewPreset::Front, ViewPreset::Back }, { ViewPreset::Right, ViewPreset::Left }, { ViewPreset::Top, ViewPreset::Bottom } };
+	for( int i = 0; i < 3; ++i )
+	{
+		if( ImGui::IsKeyChordPressed( viewKeys[i] ) )
+		{
+			SetView( views[i][0] );
+		}
+		if( ImGui::IsKeyChordPressed( ImGuiMod_Ctrl | viewKeys[i] ) )
+		{
+			SetView( views[i][1] );
+		}
+	}
+	if( ImGui::IsKeyChordPressed( ImGuiKey_F4 ) )
+	{
+		ToggleOrthographic();
+	}
+
+	// Note: Not while a held button flies the camera, which uses the letters too. The rest is in the right-click menu
+	const bool bCameraHeld = Input::IsMouseButtonDown( eInputMouseButtons::RIGHT ) || Input::IsMouseButtonDown( eInputMouseButtons::MIDDLE );
+	if( bCameraHeld )
+		return;
+
+	// Note: Like Unity's Q, W, E and R
+	const std::pair<ImGuiKey, GizmoMode> gizmoKeys[] = { { ImGuiKey_Q, GizmoMode::Selection }, { ImGuiKey_W, GizmoMode::Translate }, { ImGuiKey_E, GizmoMode::Rotate }, { ImGuiKey_R, GizmoMode::Scale } };
+	for( const auto& [key, mode] : gizmoKeys )
+	{
+		if( ImGui::IsKeyChordPressed( key ) )
+		{
+			GetGizmo().SetMode( mode );
+		}
+	}
+	if( ImGui::IsKeyChordPressed( ImGuiKey_Delete ) && CanDeleteSelection() )
+	{
+		DeleteSelection();
+	}
+
+	// Note: Like Blender's A, Alt+A and Alt+Z
+	if( ImGui::IsKeyChordPressed( ImGuiKey_A ) )
+	{
+		SelectAll();
+	}
+	if( ImGui::IsKeyChordPressed( ImGuiMod_Alt | ImGuiKey_A ) )
+	{
+		ClearSelection();
+	}
+	if( ImGui::IsKeyChordPressed( ImGuiMod_Alt | ImGuiKey_Z ) )
+	{
+		m_bSelectThrough = !m_bSelectThrough;
+	}
+
+	// Note: Like Blender's, the keys 1 to 4 also go to Edit mode
+	if( ImGui::IsKeyChordPressed( ImGuiKey_Tab ) )
+	{
+		SetEditorMode( m_EditorMode == EditorMode::Object ? EditorMode::Edit : EditorMode::Object );
+	}
 	for( int i = 0; i < kSelectionModeCount; ++i )
 	{
 		if( ImGui::IsKeyChordPressed( static_cast<ImGuiKey>( ImGuiKey_1 + i ) ) )
@@ -1008,6 +2107,8 @@ void ModelEditor::DrawDebugShapes()
 	const ModelData& data   = m_Model.GetDrawData();
 	const Matrix44   matrix = GetPendingTransform().ToMatrix44();
 
+	DrawGrid();
+
 	// Note: Outlines show through the model, normals hide behind its surfaces
 	if( m_bShowBoundingVolume )
 	{
@@ -1029,24 +2130,95 @@ void ModelEditor::DrawDebugShapes()
 	}
 
 	// Note: Before the selection, so the selection is drawn on top
-	if( m_bDebugDrawMesh && GetSelectedGeometry() != nullptr )
+	const bool bMeshDebug = m_bDebugDrawMesh && GetSelectedGeometry() != nullptr;
+	if( bMeshDebug )
 	{
 		DrawMeshDebug( GetSelectedBoneMatrix() );
 	}
 
-	// Note: The box of the mesh it is in would only hide it
-	if( HasElementSelection() )
+	// Note: Edit mode draws what every shown mesh has to pick, and the selected elements. The box of the mesh they are in
+	// would only hide them
+	if( m_EditorMode == EditorMode::Edit )
 	{
-		DrawElementHighlight( GetSelectedBoneMatrix() );
+		ForEachEditedMesh( true, [this, bMeshDebug] {
+			if( m_bShowWireframe && !bMeshDebug )
+			{
+				DrawWireframe( GetSelectedBoneMatrix() );
+			}
+			if( HasElementSelection() )
+			{
+				DrawElementHighlight( GetSelectedBoneMatrix() );
+			}
+		} );
 	}
-	else
+	if( !HasElementSelection() )
 	{
 		debugDraw::DrawBox( GetSelectionBoundingVolume( data, m_Model.GetBoneMesh( m_SelectedBone ), m_SelectedSubMesh ), matrix, ToColor( kColorAccentBright ), false );
+		for( const int bone : m_OtherSelectedBones )
+		{
+			debugDraw::DrawBox( GetSelectionBoundingVolume( data, m_Model.GetBoneMesh( bone ), -1 ), matrix, ToColor( kColorAccent ), false );
+		}
 	}
 
 	if( m_bShowNormals )
 	{
 		DrawNormals( matrix );
+	}
+
+	// Note: While the menu is open, what its Add sits on
+	if( m_ContextMesh >= 0 )
+	{
+		DrawContextFace( matrix );
+	}
+}
+
+void ModelEditor::DrawGrid()
+{
+	// Note: In perspective a floor around the origin once there is a model, in orthographic views across the view
+	const OrbitCameraComponent* orbit         = GetOrbitCamera();
+	const bool                  bOrthographic = orbit != nullptr && orbit->IsOrthographic();
+	if( !m_bShowGrid || ( !bOrthographic && m_Model.IsEmpty() ) )
+		return;
+
+	// Note: The two axes the grid lies along, the floor's X and Z unless the view looks along one of them
+	int axes[2] = { 0, 2 };
+	if( m_View == ViewPreset::Front || m_View == ViewPreset::Back )
+	{
+		axes[1] = 1;
+	}
+	else if( m_View == ViewPreset::Right || m_View == ViewPreset::Left )
+	{
+		axes[0] = 2;
+		axes[1] = 1;
+	}
+
+	// Note: A power of ten giving 10 to 100 lines across the view, every tenth one brighter, the axes in their colors
+	const BoundingBox shown    = GetShownBoundingVolume();
+	const float extent         = bOrthographic ? orbit->GetViewHalfWidth() * 1.5f : Max( m_OrbitDistance, shown.IsEmpty() ? 1.0f : shown.GetRadius() * 4.0f );
+	const float step           = GetGridStep( extent * 2.0f, 10.0f );
+	const Vec3  target         = bOrthographic ? orbit->GetTarget() : Vec3::V_Zero;
+	const Color minor          = Color::V_Gray.WithAlpha( 0.25f );
+	const Color major          = Color::V_Gray.WithAlpha( 0.6f );
+	const Color axisColors[3] = { ToColor( kColorAxisX ), ToColor( kColorAxisY ), ToColor( kColorAxisZ ) };
+	for( int side = 0; side < 2; ++side )
+	{
+		// Note: Each line holds this axis at one value and runs along the other
+		const int   fixed  = axes[side];
+		const int   runs   = axes[1 - side];
+		const float center = ( &target.x )[fixed];
+		const float middle = ( &target.x )[runs];
+		for( i64 n = static_cast<i64>( std::ceil( ( center - extent ) / step ) ); static_cast<float>( n ) * step <= center + extent; ++n )
+		{
+			// Note: A hair above a ground at the origin, so the lines don't flicker on it
+			Vec3 from          = bOrthographic ? Vec3::V_Zero : Vec3( 0.0f, extent * 1e-4f, 0.0f );
+			( &from.x )[fixed] = static_cast<float>( n ) * step;
+			Vec3 to            = from;
+			( &from.x )[runs]  = middle - extent;
+			( &to.x )[runs]    = middle + extent;
+
+			const Color& lineColor = n == 0 ? axisColors[runs] : ( n % 10 == 0 ? major : minor );
+			debugDraw::DrawLine( from, to, lineColor );
+		}
 	}
 }
 
@@ -1071,7 +2243,7 @@ void ModelEditor::DrawBoneShape( const Vec3& from, const Vec3& to, bool bSelecte
 	const Color fill   = edge.WithAlpha( bSelected ? 0.45f : 0.25f );
 	const Vec3  along  = to - from;
 	const float length = sqrtf( along.LengthSq() );
-	if( length < 1e-6f )
+	if( length < eps_6 )
 		return;
 	if( m_BoneShape.positions.empty() )
 	{
@@ -1080,12 +2252,12 @@ void ModelEditor::DrawBoneShape( const Vec3& from, const Vec3& to, bool bSelecte
 	}
 
 	// Note: The shape's Y runs from joint to joint, scaled by the bone's length
-	const Vec3     y      = along * Scalar( 1.0f / length );
-	const Vec3     helper = fabsf( y.y ) < 0.99f ? Vec3::V_Up : Vec3( 1.0f, 0.0f, 0.0f );
-	const Vec3     x      = Cross( helper, y ).Normalized();
-	const Vec3     z      = Cross( x, y );
+	const Vec3 y = along * Scalar( 1.0f / length );
+	Vec3       x;
+	Vec3       z;
+	GetPerpendicularAxes( y, x, z );
 	const Matrix44 matrix( Vec4( x * Scalar( length ), 0.0f ), Vec4( y * Scalar( length ), 0.0f ), Vec4( z * Scalar( length ), 0.0f ), Vec4( from, 1.0f ) );
-	auto           toWorld = [&]( u32 position ) { return Vec3( matrix * Vec4( m_BoneShape.positions[position], 1.0f ) ); };
+	auto           toWorld = [&]( u32 position ) { return TransformPoint( matrix, m_BoneShape.positions[position] ); };
 
 	for( const Polygon& polygon : m_BoneShape.polygons )
 	{
@@ -1103,30 +2275,19 @@ void ModelEditor::DrawBoneShape( const Vec3& from, const Vec3& to, bool bSelecte
 
 void ModelEditor::DrawSkeleton( const Matrix44& transform )
 {
-	// Note: A bone with no child bone points on along its parent's bone for half its length
-	const ModelAsset& asset = m_Model.GetAsset();
-	const u32         count = static_cast<u32>( asset.GetBoneCount() );
-	auto              joint = [&]( u32 bone ) { return Vec3( transform * GetPosedObjectMatrix( bone ) * Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) ); };
-	for( u32 bone = 0; bone < count; ++bone )
+	// Note: Each joint is a small cross, sized as a share of the distance like the selected vertices, so a root shows too
+	const Entity* camera = FindPreviewEntity( m_CameraId );
+	for( const BoneSegment& segment : GetBoneSegments() )
 	{
-		if( !asset.bones[bone].bJoint )
-			continue;
+		const bool bSelected = IsBoneSelected( static_cast<int>( segment.bone ) );
+		const Vec3 place     = TransformPoint( transform, segment.to );
+		DrawBoneShape( TransformPoint( transform, segment.from ), place, bSelected );
 
-		bool bHasChildBone = false;
-		for( u32 child = 0; child < count; ++child )
+		const Color  color = bSelected ? ToColor( kColorAccentBright ) : Color::V_LightGray;
+		const Scalar halfSize( ( camera != nullptr ? sqrtf( ( camera->GetPosition() - place ).LengthSq() ) : 1.0f ) * 0.01f );
+		for( const Vec3& axis : { Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ), Vec3( 0.0f, 0.0f, 1.0f ) } )
 		{
-			if( asset.skeleton.bones[child].parent == bone && asset.bones[child].bJoint )
-			{
-				DrawBoneShape( joint( bone ), joint( child ), static_cast<int>( bone ) == m_SelectedBone );
-				bHasChildBone = true;
-			}
-		}
-
-		const u32 parent = asset.skeleton.bones[bone].parent;
-		if( !bHasChildBone && parent < count && asset.bones[parent].bJoint )
-		{
-			const Vec3 position = joint( bone );
-			DrawBoneShape( position, position + ( position - joint( parent ) ) * Scalar( 0.5f ), static_cast<int>( bone ) == m_SelectedBone );
+			debugDraw::DrawLine( place - axis * halfSize, place + axis * halfSize, color, false );
 		}
 	}
 }
@@ -1139,7 +2300,7 @@ void ModelEditor::DrawMeshDebug( const Matrix44& transform )
 	const Color light   = Color::V_LightBlue;
 	const Color edge    = light.WithAlpha( 0.7f );
 	const Color fill    = light.WithAlpha( 0.15f );
-	auto        toWorld = [&]( u32 position ) { return Vec3( transform * Vec4( mesh.positions[position], 1.0f ) ); };
+	auto        toWorld = [&]( u32 position ) { return TransformPoint( transform, mesh.positions[position] ); };
 
 	// Note: A side two faces share is drawn once, or it would look brighter than open edges
 	std::unordered_set<u64> drawnSides;
@@ -1164,21 +2325,71 @@ void ModelEditor::DrawMeshDebug( const Matrix44& transform )
 	}
 }
 
+void ModelEditor::DrawWireframe( const Matrix44& transform )
+{
+	const PolygonMesh* geometry = GetSelectedGeometry();
+	const Entity*      camera   = FindPreviewEntity( m_CameraId );
+	if( geometry == nullptr || camera == nullptr || IsMeshHidden( m_SelectedBone ) )
+		return;
+
+	// Note: Pulled a little toward the camera, or the lines would fight the surface they lie on for the depth
+	const PolygonMesh& mesh    = *geometry;
+	const Vec3         eye     = camera->GetPosition();
+	auto               toWorld = [&]( u32 position ) {
+		const Vec3 point = TransformPoint( transform, mesh.positions[position] );
+		return point + ( eye - point ) * Scalar( 0.003f );
+	};
+
+	// Note: A box per vertex and a line per edge, as the mode picks them. Through draws them all again faintly over the
+	// model, so what a rectangle takes behind it shows too
+	const bool                     bBoxes = m_SelectionMode != SelectionMode::SubMesh;
+	const bool                     bLines = m_SelectionMode != SelectionMode::Vertex;
+	const std::vector<PolygonEdge> edges  = bLines ? mesh.GetEdges() : std::vector<PolygonEdge>();
+
+	// Note: The selection's are drawn in the highlight color instead
+	std::vector<bool> bSelected( mesh.positions.size(), false );
+	if( HasElementSelection() )
+	{
+		for( const u32 position : GetSelectedPositions() )
+		{
+			bSelected[position] = true;
+		}
+	}
+	for( const bool bHidden : { false, true } )
+	{
+		if( bHidden && !m_bSelectThrough )
+			continue;
+
+		const Color color = Color::V_Black.WithAlpha( bHidden ? 0.25f : 0.6f );
+		for( const PolygonEdge& edge : edges )
+		{
+			debugDraw::DrawLine( toWorld( edge.a ), toWorld( edge.b ), color, !bHidden );
+		}
+		for( u32 position = 0; bBoxes && position < mesh.positions.size(); ++position )
+		{
+			if( bSelected[position] )
+				continue;
+
+			DrawPointBox( toWorld( position ), eye, 0.004f, color, !bHidden );
+		}
+	}
+}
+
 void ModelEditor::DrawElementHighlight( const Matrix44& transform )
 {
 	const PolygonMesh* geometry = GetSelectedGeometry();
-	if( geometry == nullptr )
+	if( geometry == nullptr || IsMeshHidden( m_SelectedBone ) )
 		return;
 
 	const PolygonMesh& mesh    = *geometry;
 	const Color        outline = ToColor( kColorAccentBright );
-	auto               toWorld = [&]( u32 position ) { return Vec3( transform * Vec4( mesh.positions[position], 1.0f ) ); };
+	auto               toWorld = [&]( u32 position ) { return TransformPoint( transform, mesh.positions[position] ); };
 
 	// Note: Over the model, so the selection shows from any side
-	if( m_SelectedFace != PolygonVertex::kNoIndex )
+	const Color fill = outline.WithAlpha( 0.35f );
+	for( const u32 face : m_SelectedFaces )
 	{
-		const Polygon& polygon = mesh.polygons[m_SelectedFace];
-		const Color    fill    = outline.WithAlpha( 0.35f );
+		const Polygon& polygon = mesh.polygons[face];
 		const Vec3     first   = toWorld( mesh.vertices[polygon.firstVertex].position );
 		for( u32 i = 0; i < polygon.vertexCount; ++i )
 		{
@@ -1192,25 +2403,21 @@ void ModelEditor::DrawElementHighlight( const Matrix44& transform )
 		}
 	}
 
-	if( m_bEdgeSelected )
+	for( const PolygonEdge& edge : m_SelectedEdges )
 	{
-		debugDraw::DrawLine( toWorld( m_SelectedEdge.a ), toWorld( m_SelectedEdge.b ), outline, false );
+		debugDraw::DrawLine( toWorld( edge.a ), toWorld( edge.b ), outline, false );
 	}
 
-	if( m_SelectedVertex != PolygonVertex::kNoIndex )
+	// Note: Every vertex of a selected vertex, edge or face, unless Sub-mesh mode which has no boxes
+	const Entity* camera = FindPreviewEntity( m_CameraId );
+	if( camera == nullptr || m_SelectionMode == SelectionMode::SubMesh || !HasElementSelection() )
+		return;
+
+	for( const u32 position : GetSelectedPositions() )
 	{
-		// Note: Its size a share of the distance, so it looks the same near or far
-		const Vec3    position = toWorld( m_SelectedVertex );
-		const Entity* camera   = FindPreviewEntity( m_CameraId );
-		const float   distance = camera != nullptr ? sqrtf( ( camera->GetPosition() - position ).LengthSq() ) : 1.0f;
-		const Scalar  halfSize( distance * 0.015f );
-		for( const Vec3& axis : { Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ), Vec3( 0.0f, 0.0f, 1.0f ) } )
-		{
-			debugDraw::DrawLine( position - axis * halfSize, position + axis * halfSize, outline, false );
-		}
+		DrawPointBox( toWorld( position ), camera->GetPosition(), 0.004f, outline, false );
 	}
 }
-
 void ModelEditor::DrawNormals( const Matrix44& transform )
 {
 	const ModelData& data = m_Model.GetDrawData();
@@ -1218,8 +2425,8 @@ void ModelEditor::DrawNormals( const Matrix44& transform )
 		return;
 
 	// Note: A flattening transform has no inverse, nothing is drawn then
-	const Matrix33 linear( Vec3( transform.col[0] ), Vec3( transform.col[1] ), Vec3( transform.col[2] ) );
-	if( !linear.IsInvertible() )
+	Matrix33 normalMatrix;
+	if( !GetNormalMatrix( transform, normalMatrix ) )
 		return;
 
 	std::vector<const SubMeshData*> shownSubMeshes;
@@ -1251,8 +2458,6 @@ void ModelEditor::DrawNormals( const Matrix44& transform )
 		}
 	}
 
-	const Matrix33 inverse = linear.Inverse();
-	const Matrix33 normalMatrix( inverse.GetRow( 0 ), inverse.GetRow( 1 ), inverse.GetRow( 2 ) );
 
 	// Note: A share of the model's size, so it reads the same on a cup and on a building
 	const float length = Max( GetShownBoundingVolume().GetRadius(), 0.001f ) * 2.0f * m_NormalLength;
@@ -1267,7 +2472,7 @@ void ModelEditor::DrawNormals( const Matrix44& transform )
 		if( turnedNormal.LengthSq() <= 0.0f )
 			continue;
 
-		const Vec3 worldPosition = Vec3( transform * Vec4( data.positions[i], 1.0f ) );
+		const Vec3 worldPosition = TransformPoint( transform, data.positions[i] );
 		const Vec3 worldNormal   = turnedNormal.Normalized();
 
 		// Note: Like the Normals draw mode
@@ -1289,10 +2494,10 @@ bool ModelEditor::RenameBone( int bone, const std::string& name )
 bool ModelEditor::DeleteBone( int bone )
 {
 	const char* label = m_Model.GetBoneMesh( bone ) >= 0 ? "Delete Mesh" : ( m_Model.GetAsset().bones[bone].bJoint ? "Delete Bone" : "Delete Group" );
-	if( !ApplyEdit( label, [bone]( ModelAsset& asset ) { return ModelOperations::DeleteBone( asset, static_cast<u32>( bone ) ); } ) )
+	if( !ApplyEdit( label, [bone]( EditableModelAsset& asset ) { return asset.DeleteBone( static_cast<u32>( bone ) ); } ) )
 		return false;
 
-	m_SelectedBone    = -1;
+	SelectBone( -1 );
 	m_SelectedSubMesh = -1;
 	m_BoneNameIndex   = -1;
 	ClearElementSelection();
@@ -1301,11 +2506,13 @@ bool ModelEditor::DeleteBone( int bone )
 
 bool ModelEditor::SetSubMeshMaterial( int bone, int subMeshIndex, const std::string& materialSlot )
 {
-	if( !ApplyGeometryEdit( "Change Material", bone, [subMeshIndex, materialSlot]( PolygonMesh& mesh ) { return ModelOperations::SetMaterialSlot( mesh, subMeshIndex, materialSlot ); } ) )
+	// Note: Not through ApplyGeometryEdit, a primitive keeps its shape and stays one
+	const int meshIndex = m_Model.GetBoneMesh( bone );
+	if( meshIndex < 0 || !ApplyEdit( "Change Material", [meshIndex, subMeshIndex, materialSlot]( EditableModelAsset& asset ) { return ModelOperations::SetMaterialSlot( asset.meshes[meshIndex].geometry, subMeshIndex, materialSlot ); } ) )
 		return false;
 
 	// Note: The sub-mesh can join another one using that material, so its mesh stays selected
-	m_SelectedBone    = bone;
+	SelectBone( bone );
 	m_SelectedSubMesh = -1;
 	ClearElementSelection();
 	return true;
@@ -1315,13 +2522,13 @@ bool ModelEditor::SplitSubMesh( int bone, int subMeshIndex )
 {
 	const int meshIndex = m_Model.GetBoneMesh( bone );
 	u32       added     = ModelAsset::kNoIndex;
-	if( meshIndex < 0 || !ApplyEdit( "Split Sub-mesh", [meshIndex, subMeshIndex, &added]( ModelAsset& asset ) {
-		    added = ModelOperations::SplitSubMesh( asset, static_cast<u32>( meshIndex ), static_cast<u64>( subMeshIndex ) );
+	if( meshIndex < 0 || !ApplyEdit( "Split Sub-mesh", [meshIndex, subMeshIndex, &added]( EditableModelAsset& asset ) {
+		    added = asset.SplitSubMesh( static_cast<u32>( meshIndex ), static_cast<u64>( subMeshIndex ) );
 		    return added != ModelAsset::kNoIndex;
 	    } ) )
 		return false;
 
-	m_SelectedBone     = static_cast<int>( added );
+	SelectBone( static_cast<int>( added ) );
 	m_SelectedSubMesh  = -1;
 	m_BoneNameIndex    = -1;
 	m_bRevealSelection = true;
@@ -1358,12 +2565,29 @@ bool ModelEditor::DrawMaterialChoices( int bone, int subMeshIndex )
 
 bool ModelEditor::DrawBoneContextMenu( int bone )
 {
-	if( ImGui::MenuItem( "Rename...", "F2" ) )
+	if( ImGui::MenuItem( "Rename...", "Double-click" ) )
 	{
 		RequestRename( bone );
 	}
 
 	bool bEdited = false;
+	if( IsBoneSelected( bone ) && CanJoin() )
+	{
+		ImGui::Separator();
+		if( ImGui::MenuItem( "Join" ) )
+		{
+			JoinSelection( false );
+			bEdited = true;
+		}
+		ShowTooltip( "Moves the other selected meshes into the active one, the last picked, where they are, like Blender's Join" );
+		if( ImGui::MenuItem( "Join and Weld" ) )
+		{
+			JoinSelection( true );
+			bEdited = true;
+		}
+		ShowTooltip( "Joins them, then merges the vertices they share and takes out the faces left doubled on them" );
+	}
+
 	ImGui::Separator();
 	if( ImGui::MenuItem( "Delete" ) )
 	{
@@ -1416,15 +2640,19 @@ void ModelEditor::DrawBoneRow( int bone, bool& bEdited, bool bSkeleton )
 	{
 		nodeFlags |= ImGuiTreeNodeFlags_Leaf;
 	}
-	if( bone == m_SelectedBone && m_SelectedSubMesh < 0 )
+	// Note: In Edit mode a mesh's row is selected while some of it is
+	const bool bRowSelected = m_EditorMode == EditorMode::Edit && meshIndex >= 0 ? HasElementsIn( bone ) : IsBoneSelected( bone ) && ( bone != m_SelectedBone || m_SelectedSubMesh < 0 );
+	if( bRowSelected )
 	{
 		nodeFlags |= ImGuiTreeNodeFlags_Selected;
 	}
 
 	const std::string& name     = asset.skeleton.bones[bone].name;
 	const bool         bSkinned = meshIndex >= 0 && !asset.meshes[meshIndex].skin.IsEmpty();
-	const std::string  details  = meshIndex >= 0 ? std::to_string( GetMeshTriangleCount( mesh ) ) + " tris" + ( bSkinned ? ", skinned" : "" ) : ( asset.bones[bone].bJoint ? "bone" : "" );
-	const std::string  rowLabel = ( name.empty() ? std::string( "(unnamed)" ) : name ) + "  " + details;
+	const std::string  details  = meshIndex >= 0 ? std::to_string( GetMeshTriangleCount( mesh ) ) + " tris" + ( bSkinned ? ", skinned" : "" ) : ( asset.bones[bone].bJoint ? ( asset.bones[bone].bDeform ? "bone" : "bone, no deform" ) : "" );
+	const std::string  shownName = name.empty() ? std::string( "(unnamed)" ) : name;
+	const char*        tag       = meshIndex >= 0 ? PolygonPrimitives::GetName( m_Model.GetAsset().meshStates[meshIndex].primitive.shape ) : "";
+	const std::string  rowLabel  = shownName + "  " + ( *tag != '\0' ? std::string( tag ) + "  " : std::string() ) + details;
 
 	// Note: After a click in the Viewport, the picked mesh opens and scrolls into view
 	const bool bRevealHere = m_bRevealSelection && bone == m_SelectedBone;
@@ -1447,29 +2675,122 @@ void ModelEditor::DrawBoneRow( int bone, bool& bEdited, bool bSkeleton )
 		}
 	}
 
-	const bool bOpen = ImGui::TreeNodeEx( reinterpret_cast<void*>( static_cast<intptr_t>( bone ) ), nodeFlags, "%s", rowLabel.c_str() );
+	// Note: The eye at the row's end takes its own clicks
+	const bool bHidden = IsMeshHidden( bone );
+	if( bHidden )
+	{
+		ImGui::PushStyleColor( ImGuiCol_Text, ImGui::GetStyleColorVec4( ImGuiCol_TextDisabled ) );
+	}
+	const bool bOpen = ImGui::TreeNodeEx( reinterpret_cast<void*>( static_cast<intptr_t>( bone ) ), nodeFlags | ImGuiTreeNodeFlags_AllowOverlap, "%s", rowLabel.c_str() );
+	if( bHidden )
+	{
+		ImGui::PopStyleColor();
+	}
+
+	// Note: A primitive's shape is framed like a tag after its name, while the Inspector can still change its sizes
+	if( *tag != '\0' )
+	{
+		const float  left        = ImGui::GetItemRectMin().x + ImGui::GetTreeNodeToLabelSpacing() + ImGui::CalcTextSize( ( shownName + "  " ).c_str() ).x;
+		const float  width       = ImGui::CalcTextSize( tag ).x;
+		const ImVec2 topLeft     = ImVec2( left - 3.0f, ImGui::GetItemRectMin().y + 1.0f );
+		const ImVec2 bottomRight = ImVec2( left + width + 3.0f, ImGui::GetItemRectMax().y - 1.0f );
+		ImGui::GetWindowDrawList()->AddRect( topLeft, bottomRight, ImGui::GetColorU32( ImGuiCol_TextDisabled ), 3.0f );
+	}
 	if( bRevealHere )
 	{
 		ImGui::SetScrollHereY();
 		m_bRevealSelection = false;
 	}
-	if( ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen() )
+	// Note: Like Explorer in both modes, Ctrl adds the row or takes it off and Shift selects the rows from the last one
+	// clicked, as they were shown last frame. In Edit mode a mesh's row selects all of it
+	m_ShownRowsBuilding.push_back( bone );
+	const bool bEditRows = m_EditorMode == EditorMode::Edit && meshIndex >= 0;
+	if( bEditRows && ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen() && !bHidden )
 	{
-		m_SelectedBone    = bone;
+		const ImGuiIO& io     = ImGui::GetIO();
+		const auto     anchor = std::find( m_ShownRows.begin(), m_ShownRows.end(), m_RowAnchor );
+		const auto     here   = std::find( m_ShownRows.begin(), m_ShownRows.end(), bone );
+		if( io.KeyShift && anchor != m_ShownRows.end() && here != m_ShownRows.end() )
+		{
+			ClearElementSelection();
+			for( auto row = Min( anchor, here ); row <= Max( anchor, here ); ++row )
+			{
+				if( *row != bone && m_Model.GetBoneMesh( *row ) >= 0 && !IsMeshHidden( *row ) )
+				{
+					SelectWholeMesh( *row, RowClick::Add );
+				}
+			}
+			SelectWholeMesh( bone, RowClick::Add ); // Note: Last, so the clicked row is the active one
+		}
+		else
+		{
+			SelectWholeMesh( bone, io.KeyCtrl ? RowClick::Toggle : RowClick::Replace );
+			m_RowAnchor = bone;
+		}
+	}
+	else if( ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen() )
+	{
+		const ImGuiIO& io     = ImGui::GetIO();
+		const bool     bMulti = m_EditorMode == EditorMode::Object;
+		const auto     anchor = std::find( m_ShownRows.begin(), m_ShownRows.end(), m_RowAnchor );
+		const auto     here   = std::find( m_ShownRows.begin(), m_ShownRows.end(), bone );
+		if( bMulti && io.KeyShift && anchor != m_ShownRows.end() && here != m_ShownRows.end() )
+		{
+			SelectBone( -1 );
+			for( auto row = Min( anchor, here ); row <= Max( anchor, here ); ++row )
+			{
+				if( *row != bone )
+				{
+					ToggleBone( *row );
+				}
+			}
+			ToggleBone( bone ); // Note: Last, so the clicked row is the active one
+		}
+		else if( bMulti && io.KeyCtrl )
+		{
+			ToggleBone( bone );
+			m_RowAnchor = bone;
+		}
+		else
+		{
+			SelectBone( bone );
+			m_RowAnchor = bone;
+		}
 		m_SelectedSubMesh = -1;
 		ClearElementSelection();
 	}
 
+	// Note: Like Blender's outliner
+	if( ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked( ImGuiMouseButton_Left ) && !ImGui::IsItemToggledOpen() )
+	{
+		RequestRename( bone );
+	}
+
 	if( ImGui::BeginPopupContextItem() )
 	{
-		if( ImGui::IsWindowAppearing() )
+		// Note: Like Explorer, a right click on a selected row keeps the selection
+		if( ImGui::IsWindowAppearing() && !IsBoneSelected( bone ) )
 		{
-			m_SelectedBone    = bone;
+			SelectBone( bone );
 			m_SelectedSubMesh = -1;
 			ClearElementSelection();
 		}
 		bEdited = DrawBoneContextMenu( bone );
 		ImGui::EndPopup();
+	}
+
+	if( meshIndex >= 0 && !bEdited )
+	{
+		ImGui::SameLine();
+		const float size = ImGui::GetFrameHeight();
+		ImGui::SetCursorPosX( ImGui::GetCursorPosX() + Max( ImGui::GetContentRegionAvail().x - size, 0.0f ) );
+		ImGui::PushID( bone );
+		if( DrawEyeButton( !bHidden ) )
+		{
+			SetMeshHidden( bone, !bHidden );
+		}
+		ImGui::SetItemTooltip( bHidden ? "Show the mesh" : "Hide the mesh, it can't be selected while hidden" );
+		ImGui::PopID();
 	}
 
 	if( !bOpen )
@@ -1485,7 +2806,7 @@ void ModelEditor::DrawBoneRow( int bone, bool& bEdited, bool bSkeleton )
 		ImGui::PushID( subMeshItemId );
 		if( ImGui::Selectable( subMeshLabel.c_str(), bSelected ) )
 		{
-			m_SelectedBone    = bone;
+			SelectBone( bone );
 			m_SelectedSubMesh = subMeshIndex;
 			ClearElementSelection();
 		}
@@ -1494,7 +2815,7 @@ void ModelEditor::DrawBoneRow( int bone, bool& bEdited, bool bSkeleton )
 		{
 			if( ImGui::IsWindowAppearing() )
 			{
-				m_SelectedBone    = bone;
+				SelectBone( bone );
 				m_SelectedSubMesh = subMeshIndex;
 				ClearElementSelection();
 			}
@@ -1518,15 +2839,16 @@ void ModelEditor::DrawModelPanel()
 	{
 		if( m_Model.IsEmpty() )
 		{
-			ImGui::TextDisabled( "No model, use File > Open or Import" );
+			ImGui::TextDisabled( "No model, use File > Load, Import or Add" );
 		}
 		else
 		{
 			ImGui::Text( "%s%s", m_Model.GetName().c_str(), m_Model.IsModified() ? " *" : "" );
-			ImGui::TextDisabled( "%s", m_Model.GetSourcePath().c_str() );
+			ImGui::TextDisabled( "%s", m_Model.GetSourcePath().empty() ? "not saved as a .gmodel yet" : "saved as a .gmodel" );
 			ImGui::Separator();
 
 			// Note: A bone whose parent is in the other section starts its own tree
+			m_ShownRowsBuilding.clear();
 			const ModelAsset& asset       = m_Model.GetAsset();
 			const bool        bBones      = std::any_of( asset.bones.begin(), asset.bones.end(), []( const ModelAsset::BoneDetails& details ) { return details.bJoint; } );
 			bool              bEdited     = false;
@@ -1543,7 +2865,7 @@ void ModelEditor::DrawModelPanel()
 
 				if( ImGui::IsWindowHovered() && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && !ImGui::IsAnyItemHovered() )
 				{
-					m_SelectedBone    = -1;
+					SelectBone( -1 );
 					m_SelectedSubMesh = -1;
 					ClearElementSelection();
 				}
@@ -1591,7 +2913,26 @@ void ModelEditor::DrawModelPanel()
 					m_bShowWeights = !m_bShowWeights;
 				}
 				ImGui::PopStyleColor();
-				ShowTooltip( "Colours the skinned meshes by how much the last selected bone moves them, blue for none to red for all. Shown at rest" );
+				ShowTooltip( "Colors the skinned meshes by how much the last selected bone moves them, blue for none to red for all, bending with the pose" );
+				ImGui::SameLine();
+				ImGui::BeginDisabled( GetShownClip() != nullptr );
+				ImGui::PushStyleColor( ImGuiCol_Button, m_bTestPose ? kColorAccent : ImGui::GetStyleColorVec4( ImGuiCol_Button ) );
+				if( ImGui::SmallButton( "Pose" ) )
+				{
+					SetTestPose( !m_bTestPose );
+				}
+				ImGui::PopStyleColor();
+				ImGui::EndDisabled();
+				ShowTooltip( "Like Blender's Pose Position, turning or moving a bone with the gizmo poses it and the skinned meshes bend with their weights, to test them. The rest pose doesn't change, and the pose isn't saved or undone. Off while a clip is shown" );
+				if( m_bTestPose )
+				{
+					ImGui::SameLine();
+					if( ImGui::SmallButton( "Reset Pose" ) )
+					{
+						ResetTestPose();
+					}
+					ShowTooltip( "Puts every bone back at rest" );
+				}
 
 				if( ImGui::BeginChild( "##Skeleton" ) )
 				{
@@ -1600,7 +2941,87 @@ void ModelEditor::DrawModelPanel()
 				ImGui::EndChild();
 				m_SkeletonOpenRequest = 0;
 			}
+			m_ShownRows = m_ShownRowsBuilding;
 		}
+	}
+	ImGui::End();
+}
+
+void ModelEditor::DrawHelpMenu()
+{
+	if( ImGui::BeginMenu( "Help" ) )
+	{
+		if( ImGui::MenuItem( "Shortcuts", nullptr, m_bShowShortcuts ) )
+		{
+			m_bShowShortcuts = !m_bShowShortcuts;
+		}
+		ImGui::EndMenu();
+	}
+}
+
+void ModelEditor::DrawShortcuts()
+{
+	if( !m_bShowShortcuts )
+		return;
+
+	struct Shortcut
+	{
+		const char* keys;
+		const char* effect;
+	};
+	struct Section
+	{
+		const char*                     title;
+		std::initializer_list<Shortcut> shortcuts;
+	};
+	const Section sections[] = {
+		{ "Camera",
+		  { { "Right drag", "Orbit camera: orbit around the target. Free camera: look around" },
+		    { "Middle drag", "Orbit camera: pan" },
+		    { "Wheel", "Orbit camera: zoom" },
+		    { "Right held + W A S D, Q / E", "Free camera: move, down / up, Shift faster" },
+		    { "F", "Frame the model" },
+		    { "F1 / F2 / F3", "Front / Right / Top view, Ctrl for Back / Left / Bottom" },
+		    { "F4", "Orthographic or perspective" } } },
+		{ "Selecting",
+		  { { "Click", "Select what is under the mouse, empty space clears" },
+		    { "Ctrl + click", "Add to the selection, or take off what is in it" },
+		    { "Drag", "Select what is inside the rectangle, Ctrl adds it" },
+		    { "A / Alt+A", "Select everything / nothing" },
+		    { "Alt+Z", "Through: a rectangle also takes what is hidden" },
+		    { "Tab", "Object or Edit mode" },
+		    { "1 / 2 / 3 / 4", "Edit mode on vertices / edges / faces / sub-meshes" },
+		    { "Model panel: Ctrl + click", "Add the row or take it off" },
+		    { "Model panel: Shift + click", "Select the rows from the last one clicked" },
+		    { "Model panel: double-click", "Rename" } } },
+		{ "Editing",
+		  { { "Q / W / E / R", "Gizmo: none / move / turn / scale, like Unity" },
+		    { "Right click", "The menu of what can be done here: add, extrude, merge, parent, delete" },
+		    { "Delete", "Delete the selection" },
+		    { "Ctrl+Z / Ctrl+Y", "Undo / redo" },
+		    { "Ctrl+S", "Save" } } },
+	};
+
+	ImGui::SetNextWindowSize( ImVec2( 520.0f * GetDisplayScale(), 0.0f ), ImGuiCond_FirstUseEver );
+	if( ImGui::Begin( "Shortcuts", &m_bShowShortcuts ) )
+	{
+		for( const Section& section : sections )
+		{
+			ImGui::SeparatorText( section.title );
+			if( ImGui::BeginTable( section.title, 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp ) )
+			{
+				for( const Shortcut& shortcut : section.shortcuts )
+				{
+					ImGui::TableNextRow();
+					ImGui::TableNextColumn();
+					ImGui::TextUnformatted( shortcut.keys );
+					ImGui::TableNextColumn();
+					ImGui::TextWrapped( "%s", shortcut.effect );
+				}
+				ImGui::EndTable();
+			}
+		}
+		ImGui::TextDisabled( "The letters wait while a held mouse button moves the camera" );
 	}
 	ImGui::End();
 }
@@ -1705,17 +3126,17 @@ void ModelEditor::DrawMaterialEditor()
 	const float fieldWidth = 320.0f * GetDisplayScale();
 	ImGui::PushItemWidth( fieldWidth );
 
-	ImGui::SeparatorText( "Colour" );
-	Inspector::PropertyLabel( "Colour" );
-	ImGui::ColorEdit3( "##Colour", &material.diffuseColor.r );
-	ShowTooltip( "The surface's colour, multiplied by the colour texture when there is one" );
-	DrawTexturePicker( "Colour texture", material.diffuseTexture, "The surface's colour, its alpha the cut-out when there is no mask" );
-	DrawTexturePicker( "Cut-out mask", material.opacityTexture, "Pixels the mask marks as see-through aren't drawn, like the gaps between leaves. Its alpha, or its red channel for a grey mask" );
+	ImGui::SeparatorText( "Color" );
+	Inspector::PropertyLabel( "Color" );
+	ImGui::ColorEdit3( "##Color", &material.diffuseColor.r );
+	ShowTooltip( "The surface's color, multiplied by the color texture when there is one" );
+	DrawTexturePicker( "Color texture", material.diffuseTexture, "The surface's color, its alpha the cut-out when there is no mask" );
+	DrawTexturePicker( "Cut-out mask", material.opacityTexture, "Pixels the mask marks as see-through aren't drawn, like the gaps between leaves. Its alpha, or its red channel for a gray mask" );
 	DrawTexturePicker( "Normal map", material.normalTexture, "Bends the surface's lighting with a tangent-space normal map" );
 
 	ImGui::SeparatorText( "Emissive" );
 	bool bEmissiveColor = material.emissiveColor.has_value();
-	Inspector::PropertyLabel( "Emissive colour" );
+	Inspector::PropertyLabel( "Emissive color" );
 	if( ImGui::Checkbox( "##EmissiveColorOn", &bEmissiveColor ) )
 	{
 		material.emissiveColor = bEmissiveColor ? std::optional<Color>( material.GetEmissiveColor() ) : std::nullopt;
@@ -1727,7 +3148,7 @@ void ModelEditor::DrawMaterialEditor()
 		ImGui::ColorEdit3( "##EmissiveColor", &material.emissiveColor->r, ImGuiColorEditFlags_HDR | ImGuiColorEditFlags_Float );
 		ShowTooltip( "Light the surface gives off whatever lights the scene has, above 1 for a stronger glow. It multiplies the emissive texture" );
 	}
-	DrawTexturePicker( "Emissive texture", material.emissiveTexture, "Where the surface glows and in which colour, black gives off nothing" );
+	DrawTexturePicker( "Emissive texture", material.emissiveTexture, "Where the surface glows and in which color, black gives off nothing" );
 
 	// Note: FBX's materials are Phong ones, with no place for these
 	ImGui::SeparatorText( "Surface" );
@@ -1906,7 +3327,7 @@ bool ModelEditor::CreateMaterial( const std::string& name, int bone, int subMesh
 		return false;
 
 	GAIA_INFO( "Model Editor: made material {} in {}", name, path.string() );
-	m_SelectedBone    = bone;
+	SelectBone( bone );
 	m_SelectedSubMesh = -1;
 	ClearElementSelection();
 	RequestMaterialEdit( name );
@@ -1973,39 +3394,58 @@ void ModelEditor::DrawSelectionProperties()
 		return;
 	}
 
-	PushGreyHeaders();
+	PushGrayHeaders();
 	const bool bOpen = ImGui::CollapsingHeader( title, ImGuiTreeNodeFlags_DefaultOpen );
-	PopGreyHeaders();
+	PopGrayHeaders();
 	if( !bOpen )
 		return;
 
-	// Note: In the bone's own space, before the pending transform
-	if( m_SelectedVertex != PolygonVertex::kNoIndex )
+	if( !m_OtherSelectedBones.empty() )
 	{
-		const Vec3& position = mesh.positions[m_SelectedVertex];
-		ImGui::Text( "Vertex %u", m_SelectedVertex );
-		ImGui::Text( "Position %.4f, %.4f, %.4f", position.x, position.y, position.z );
-		ImGui::Text( "In %u faces", ModelSelection::CountFacesAtVertex( mesh, m_SelectedVertex ) );
+		ImGui::TextDisabled( "%llu selected, this is the last one picked", static_cast<unsigned long long>( m_OtherSelectedBones.size() + 1 ) );
+	}
 
-		if( !asset.meshes[meshIndex].skin.IsEmpty() && m_SelectedVertex < mesh.weights.size() )
+	// Note: Elements of several meshes only show how many
+	if( !m_OtherElements.empty() )
+	{
+		u64 count = 0;
+		for( const auto& [elementBone, elements] : GetElementMeshes() )
 		{
-			ImGui::Text( "Moved by %llu bones", static_cast<unsigned long long>( mesh.weights[m_SelectedVertex].size() ) );
+			count += elements.vertices.size() + elements.edges.size() + elements.faces.size();
+		}
+		ImGui::Text( "%llu selected in %llu meshes, %llu vertices", static_cast<unsigned long long>( count ), static_cast<unsigned long long>( m_OtherElements.size() + 1 ), static_cast<unsigned long long>( CountSelectedPositions() ) );
+		return;
+	}
+
+	// Note: In the bone's own space, before the pending transform. Several elements only show how many
+	if( m_SelectedVertices.size() == 1 )
+	{
+		const u32   vertex   = m_SelectedVertices[0];
+		const Vec3& position = mesh.positions[vertex];
+		ImGui::Text( "Vertex %u", vertex );
+		ImGui::Text( "Position %.4f, %.4f, %.4f", position.x, position.y, position.z );
+		ImGui::Text( "In %u faces", ModelSelection::CountFacesAtVertex( mesh, vertex ) );
+
+		if( !asset.meshes[meshIndex].skin.IsEmpty() && vertex < mesh.weights.size() )
+		{
+			ImGui::Text( "Moved by %llu bones", static_cast<unsigned long long>( mesh.weights[vertex].size() ) );
 		}
 		return;
 	}
 
-	if( m_bEdgeSelected )
+	if( m_SelectedEdges.size() == 1 )
 	{
-		const Vec3 along = mesh.positions[m_SelectedEdge.b] - mesh.positions[m_SelectedEdge.a];
-		ImGui::Text( "Edge between vertices %u and %u", m_SelectedEdge.a, m_SelectedEdge.b );
+		const PolygonEdge& edge  = m_SelectedEdges[0];
+		const Vec3         along = mesh.positions[edge.b] - mesh.positions[edge.a];
+		ImGui::Text( "Edge between vertices %u and %u", edge.a, edge.b );
 		ImGui::Text( "Length %.4f", sqrtf( along.LengthSq() ) );
 		return;
 	}
 
-	if( m_SelectedFace != PolygonVertex::kNoIndex )
+	if( m_SelectedFaces.size() == 1 )
 	{
-		const Polygon& polygon = mesh.polygons[m_SelectedFace];
-		ImGui::Text( "Face %u", m_SelectedFace );
+		const Polygon& polygon = mesh.polygons[m_SelectedFaces[0]];
+		ImGui::Text( "Face %u", m_SelectedFaces[0] );
 		ImGui::Text( "%u vertices, %u triangles", polygon.vertexCount, polygon.vertexCount - 2 );
 		ImGui::Text( "Material %s", GetSlotLabel( polygon.materialSlot ) );
 		ImGui::SameLine();
@@ -2013,10 +3453,16 @@ void ModelEditor::DrawSelectionProperties()
 		{
 			RequestMaterialEdit( polygon.materialSlot );
 		}
-		ShowTooltip( "Opens the face's material to change its colours and textures" );
+		ShowTooltip( "Opens the face's material to change its colors and textures" );
 		return;
 	}
 
+	if( HasElementSelection() )
+	{
+		const u64 count = m_SelectedVertices.size() + m_SelectedEdges.size() + m_SelectedFaces.size();
+		ImGui::Text( "%llu selected, %llu vertices", static_cast<unsigned long long>( count ), static_cast<unsigned long long>( GetSelectedPositions().size() ) );
+		return;
+	}
 	static const MeshData kNoMesh;
 	const int             bone     = m_SelectedBone;
 	const MeshData&       meshData = meshIndex >= 0 ? *GetDrawMesh( bone ) : kNoMesh;
@@ -2040,7 +3486,7 @@ void ModelEditor::DrawSelectionProperties()
 		{
 			RequestMaterialEdit( subMesh.materialSlot );
 		}
-		ShowTooltip( "Opens the material to change its colours and textures" );
+		ShowTooltip( "Opens the material to change its colors and textures" );
 		ImGui::SameLine();
 		if( ImGui::Button( "New" ) )
 		{
@@ -2062,7 +3508,7 @@ void ModelEditor::DrawSelectionProperties()
 
 	Inspector::PropertyLabel( "Name" );
 	ImGui::InputText( "##Name", m_BoneName, sizeof( m_BoneName ) );
-	ShowTooltip( "Renames it once you press Enter or click away, F2 and the Model panel's menu rename it too" );
+	ShowTooltip( "Renames it once you press Enter or click away, double-clicking its row in the Model panel and the row's menu rename it too" );
 	if( ImGui::IsItemDeactivatedAfterEdit() )
 	{
 		RenameBone( bone, m_BoneName );
@@ -2070,6 +3516,7 @@ void ModelEditor::DrawSelectionProperties()
 	if( meshIndex >= 0 )
 	{
 		ImGui::Text( "%llu sub-meshes, %llu triangles", static_cast<unsigned long long>( meshData.subMeshes.size() ), static_cast<unsigned long long>( GetMeshTriangleCount( meshData ) ) );
+		DrawPrimitiveProperties( bone );
 		const ModelAsset::Skin& skin = asset.meshes[meshIndex].skin;
 		if( !skin.IsEmpty() )
 		{
@@ -2103,49 +3550,144 @@ void ModelEditor::DrawSelectionProperties()
 	}
 }
 
+void ModelEditor::DrawPrimitiveProperties( int bone )
+{
+	const int meshIndex = m_Model.GetBoneMesh( bone );
+	if( meshIndex < 0 )
+		return;
+
+	PrimitiveParameters parameters = m_Model.GetAsset().meshStates[meshIndex].primitive;
+	if( parameters.shape == PrimitiveShape::None )
+		return;
+
+	// Note: Like 3ds Max's parametric objects. Changes while dragging are one undo step
+	const char* name = PolygonPrimitives::GetName( parameters.shape );
+	ImGui::SeparatorText( name );
+	bool bChanged   = false;
+	auto editLength = [&bChanged]( const char* label, float& value, const char* tooltip ) {
+		Inspector::PropertyLabel( label );
+		const std::string id = std::string( "##" ) + label;
+		bChanged |= ImGui::DragFloat( id.c_str(), &value, 0.01f, 0.001f, 1000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp );
+		ShowTooltip( tooltip );
+	};
+	auto editCount = [&bChanged]( const char* label, u32& value, int minimum, const char* tooltip ) {
+		Inspector::PropertyLabel( label );
+		const std::string id    = std::string( "##" ) + label;
+		int               count = static_cast<int>( value );
+		if( ImGui::DragInt( id.c_str(), &count, 0.2f, minimum, 256, "%d", ImGuiSliderFlags_AlwaysClamp ) )
+		{
+			value    = static_cast<u32>( count );
+			bChanged = true;
+		}
+		ShowTooltip( tooltip );
+	};
+
+	switch( parameters.shape )
+	{
+	case PrimitiveShape::Cube:
+		editLength( "Width", parameters.size.x, "Along X, in the mesh's own space" );
+		editLength( "Height", parameters.size.y, "Along Y" );
+		editLength( "Depth", parameters.size.z, "Along Z" );
+		break;
+	case PrimitiveShape::UVSphere:
+		editLength( "Radius", parameters.radius, "From the center to the surface" );
+		editCount( "Segments", parameters.segments, 3, "Faces around the equator" );
+		editCount( "Rings", parameters.rings, 2, "Bands of faces from pole to pole" );
+		break;
+	case PrimitiveShape::Cylinder:
+		editLength( "Radius", parameters.radius, "From the axis to the sides" );
+		editLength( "Depth", parameters.depth, "From one cap to the other, along Y" );
+		editCount( "Sides", parameters.segments, 3, "Vertices around each cap" );
+		editCount( "Height segments", parameters.rings, 1, "Bands of faces along the sides, each a loop that can be scaled on its own" );
+		break;
+	default:
+		break;
+	}
+	ImGui::TextDisabled( "Editing its vertices or faces makes it a plain mesh" );
+	if( !bChanged )
+		return;
+
+	if( !m_Model.IsLiveEditing() )
+	{
+		m_Model.BeginLiveEdit( std::string( "Change " ) + name );
+	}
+	const u32 index = static_cast<u32>( meshIndex );
+	m_Model.UpdateLiveEdit( [index, &parameters]( EditableModelAsset& asset ) { asset.SetPrimitive( index, parameters ); } );
+	ClampSelection();
+	ShowModel();
+}
+
 void ModelEditor::DrawSelectionOperations()
 {
 	// Note: Vertices and edges only move, which Transform does
-	const bool bFace    = m_SelectedFace != PolygonVertex::kNoIndex;
+	const std::vector<std::pair<int, ElementSelection>> elementMeshes = GetElementMeshes();
+	const bool bFace = std::any_of( elementMeshes.begin(), elementMeshes.end(), []( const auto& entry ) { return !entry.second.faces.empty(); } );
 	const bool bSubMesh = !HasElementSelection() && m_SelectedBone >= 0 && m_SelectedSubMesh >= 0;
 	const bool bMesh    = !HasElementSelection() && m_SelectedBone >= 0 && m_SelectedSubMesh < 0;
 	if( !bFace && !bSubMesh && !bMesh )
 		return;
 
-	PushGreyHeaders();
+	PushGrayHeaders();
 	const bool bOpen = ImGui::CollapsingHeader( "Operations", ImGuiTreeNodeFlags_DefaultOpen );
-	PopGreyHeaders();
+	PopGrayHeaders();
 	if( !bOpen )
 		return;
 
 	if( bFace )
 	{
 		Inspector::EditSlider( "Flat angle", m_FlatAngle, 0.0f, 45.0f, "%.1f deg" );
-		ShowTooltip( "How much neighbouring faces may bend and still count as flat, for merging them" );
+		ShowTooltip( "How much neighboring faces may bend and still count as flat, for merging them" );
 
-		// Note: The face stays selected, now the joined polygon
-		if( ToolButton( "Merge flat neighbours", "Joins this face with the neighbours that lie flat against it into convex polygons, like Blender's Limited Dissolve. Not across UV seams, mirrored textures or materials. The joined face is smoothed again with the Auto Smooth angle" ) )
+		// Note: The joined polygons stay selected
+		if( ToolButton( "Merge flat neighbors", "Joins the selected faces with the neighbors that lie flat against them into convex polygons, like Blender's Limited Dissolve. Not across UV seams, mirrored textures or materials. Joined faces are smoothed again with the Auto Smooth angle" ) )
 		{
-			const u32        face           = m_SelectedFace;
-			const float      angle          = m_FlatAngle;
-			const float      smoothingAngle = m_AutoSmoothAngle;
-			std::vector<u32> joined;
-			if( ApplyGeometryEdit( "Merge Flat Faces", m_SelectedBone, [face, angle, smoothingAngle, &joined]( PolygonMesh& mesh ) { return ModelOperations::MergeFlatFaces( mesh, angle, smoothingAngle, { face }, &joined ) > 0; } ) && !joined.empty() )
-			{
-				m_SelectedFace = joined[0];
-			}
+			ApplyToEachMesh( [this] {
+				const std::vector<u32> faces          = m_SelectedFaces;
+				const float            angle          = m_FlatAngle;
+				const float            smoothingAngle = m_AutoSmoothAngle;
+				std::vector<u32>       joined;
+				if( !faces.empty() && ApplyGeometryEdit( "Merge Flat Faces", m_SelectedBone, [&faces, angle, smoothingAngle, &joined]( PolygonMesh& mesh ) { return ModelOperations::MergeFlatFaces( mesh, angle, smoothingAngle, faces, &joined ) > 0; } ) && !joined.empty() )
+				{
+					m_SelectedFaces = joined;
+					std::sort( m_SelectedFaces.begin(), m_SelectedFaces.end() );
+				}
+			} );
 		}
 
-		// Note: The first triangle stays selected
-		ImGui::BeginDisabled( GetSelectedGeometry()->polygons[m_SelectedFace].vertexCount <= 3 );
-		if( ToolButton( "Triangulate", "Cuts this face into triangles, like Blender's Triangulate Faces, the same way drawing already does, so nothing on screen moves" ) )
+		// Note: Every triangle a selected face is cut into stays selected
+		bool bAnyPolygon = false;
+		for( const auto& [bone, elements] : elementMeshes )
 		{
-			const u32        face = m_SelectedFace;
-			std::vector<u32> firstTriangles;
-			if( ApplyGeometryEdit( "Triangulate", m_SelectedBone, [face, &firstTriangles]( PolygonMesh& mesh ) { return ModelOperations::Triangulate( mesh, { face }, &firstTriangles ) > 0; } ) && !firstTriangles.empty() )
-			{
-				m_SelectedFace = firstTriangles[0];
-			}
+			const PolygonMesh& geometry = *m_Model.GetBoneGeometry( bone );
+			bAnyPolygon = bAnyPolygon || std::any_of( elements.faces.begin(), elements.faces.end(), [&geometry]( u32 face ) { return geometry.polygons[face].vertexCount > 3; } );
+		}
+		ImGui::BeginDisabled( !bAnyPolygon );
+		if( ToolButton( "Triangulate", "Cuts the selected faces into triangles, like Blender's Triangulate Faces, the same way drawing already does, so nothing on screen moves" ) )
+		{
+			ApplyToEachMesh( [this] {
+				const PolygonMesh* geometry = GetSelectedGeometry();
+				std::vector<u32>   pieces;
+				for( const u32 face : m_SelectedFaces )
+				{
+					if( geometry != nullptr && geometry->polygons[face].vertexCount > 3 )
+					{
+						pieces.push_back( geometry->polygons[face].vertexCount - 2 );
+					}
+				}
+				const std::vector<u32> faces = m_SelectedFaces;
+				std::vector<u32>       firstTriangles;
+				if( pieces.empty() || !ApplyGeometryEdit( "Triangulate", m_SelectedBone, [&faces, &firstTriangles]( PolygonMesh& mesh ) { return ModelOperations::Triangulate( mesh, faces, &firstTriangles ) > 0; } ) || firstTriangles.size() != pieces.size() )
+					return;
+
+				m_SelectedFaces.clear();
+				for( u64 i = 0; i < firstTriangles.size(); ++i )
+				{
+					for( u32 piece = 0; piece < pieces[i]; ++piece )
+					{
+						m_SelectedFaces.push_back( firstTriangles[i] + piece );
+					}
+				}
+			} );
 		}
 		ImGui::EndDisabled();
 	}
@@ -2168,8 +3710,8 @@ void ModelEditor::DrawSelectionOperations()
 		// Note: Faces only join within one mesh and material, so this part's faces keep the merge in it
 		ImGui::Separator();
 		Inspector::EditSlider( "Flat angle", m_FlatAngle, 0.0f, 45.0f, "%.1f deg" );
-		ShowTooltip( "How much neighbouring faces may bend and still count as flat, for merging them" );
-		if( ToolButton( "Merge flat faces", bMesh ? "Joins this mesh's neighbouring faces that lie flat against each other into convex polygons, like Blender's Limited Dissolve. Not across UV seams, mirrored textures or materials. Joined faces are smoothed again with the smooth angle" : "Joins this sub-mesh's neighbouring faces that lie flat against each other into convex polygons, like Blender's Limited Dissolve. Not across UV seams or mirrored textures. Joined faces are smoothed again with the smooth angle" ) )
+		ShowTooltip( "How much neighboring faces may bend and still count as flat, for merging them" );
+		if( ToolButton( "Merge flat faces", bMesh ? "Joins this mesh's neighboring faces that lie flat against each other into convex polygons, like Blender's Limited Dissolve. Not across UV seams, mirrored textures or materials. Joined faces are smoothed again with the smooth angle" : "Joins this sub-mesh's neighboring faces that lie flat against each other into convex polygons, like Blender's Limited Dissolve. Not across UV seams or mirrored textures. Joined faces are smoothed again with the smooth angle" ) )
 		{
 			const float            flatAngle      = m_FlatAngle;
 			const float            smoothingAngle = m_AutoSmoothAngle;
@@ -2204,6 +3746,19 @@ void ModelEditor::DrawSelectionOperations()
 			DeleteBone( bone );
 		}
 
+		if( bJoint )
+		{
+			bool bDeform = m_Model.GetAsset().bones[bone].bDeform;
+			if( ImGui::Checkbox( "Deform", &bDeform ) )
+			{
+				ApplyEdit( bDeform ? "Deform Bone" : "Don't Deform Bone", [bone, bDeform]( EditableModelAsset& edited ) {
+					edited.bones[bone].bDeform = bDeform;
+					return true;
+				} );
+			}
+			ShowTooltip( "Like Blender's Deform: off leaves the bone out of Automatic Weights, like a root under the feet that only carries the rest. Weights it already has stay" );
+		}
+
 		// Note: Bones are added at rest, where the skeleton is shown as bound
 		if( !bHasMesh )
 		{
@@ -2217,22 +3772,27 @@ void ModelEditor::DrawSelectionOperations()
 	}
 }
 
-void ModelEditor::AddBoneUnder( u32 parent )
+void ModelEditor::AddBoneUnder( u32 parent, const Vec3& rootPosition )
 {
 	const ModelAsset& asset       = m_Model.GetAsset();
-	Matrix44          modelMatrix = Matrix44();
+	Matrix44          modelMatrix = MakeTranslation( rootPosition );
 	if( parent < asset.GetBoneCount() )
 	{
-		// Note: As long as the parent's own bone, the way it points, or a tenth of a metre along its Y
+		// Note: As long as the parent's own bone, the way it points, or a tenth of a meter along its Y
 		modelMatrix        = GetPosedObjectMatrix( parent );
 		const Vec3 joint   = Vec3( modelMatrix.col[3] );
 		const u32  grandpa = asset.skeleton.bones[parent].parent;
 		const Vec3 parentY = Vec3( modelMatrix.col[1] );
-		Vec3       along   = ( parentY.LengthSq() > 0.0f ? parentY.Normalized() : Vec3::V_Up ) * Scalar( 0.1f );
+		Vec3       along   = parentY.NormalizedSafe();
+		if( along.IsZero() )
+		{
+			along = Vec3::V_Up;
+		}
+		along *= Scalar( 0.1f );
 		if( grandpa < asset.GetBoneCount() && asset.bones[grandpa].bJoint )
 		{
 			const Vec3 fromGrandpa = joint - Vec3( GetPosedObjectMatrix( grandpa ).col[3] );
-			along                  = fromGrandpa.LengthSq() > 1e-12f ? fromGrandpa : along;
+			along                  = fromGrandpa.LengthSq() > eps_12 ? fromGrandpa : along;
 		}
 		modelMatrix.col[3] = Vec4( joint + along, 1.0f );
 	}
@@ -2243,10 +3803,804 @@ void ModelEditor::AddBoneUnder( u32 parent )
 		    return added != ModelAsset::kNoIndex;
 	    } ) )
 	{
-		m_SelectedBone    = static_cast<int>( added );
+		SelectBone( static_cast<int>( added ) );
 		m_SelectedSubMesh = -1;
 		ClearElementSelection();
 		m_bRevealSelection = true;
+	}
+}
+
+void ModelEditor::DrawAddMenuItems( const Vec3& position, const std::vector<Vec3>& face )
+{
+	// Note: Added with Blender's sizes, the Inspector changes them afterwards
+	struct ShapeItem
+	{
+		const char*    label;
+		PrimitiveShape shape;
+		const char*    tooltip;
+	};
+	const ShapeItem items[] = {
+		{ "Cube", PrimitiveShape::Cube, "A cube of six quads, each face with the whole texture" },
+		{ "UV Sphere", PrimitiveShape::UVSphere, "A sphere of quads with a triangle fan at each pole, smooth, like Blender's UV Sphere" },
+		{ "Cylinder", PrimitiveShape::Cylinder, "A cylinder of smooth quad sides with a flat cap at each end" },
+	};
+	for( const ShapeItem& item : items )
+	{
+		if( ImGui::MenuItem( item.label ) )
+		{
+			AddPrimitive( item.shape, position, face );
+		}
+		ShowTooltip( item.tooltip );
+	}
+
+	ImGui::Separator();
+	if( ImGui::MenuItem( "Bone" ) )
+	{
+		AddBoneUnder( ModelAsset::kNoIndex, position );
+		m_bDrawSkeleton = true;
+	}
+	ShowTooltip( "A root bone, a reference frame to extrude bones from" );
+}
+
+void ModelEditor::OnViewportContextClicked( Vec2 pixel, Vec2 screen )
+{
+	m_bContextMenuRequested = true;
+	m_ContextScreen         = screen;
+	m_ContextPosition       = GetAddPosition( pixel );
+	FindContextFace( pixel );
+}
+
+void ModelEditor::FindContextFace( Vec2 pixel )
+{
+	// Note: The nearest triangle at the one pixel, hidden meshes hide nothing
+	BoundingBox2D area;
+	area.Add( Vec2( floorf( pixel.x ), floorf( pixel.y ) ) );
+	area.Add( Vec2( floorf( pixel.x ) + 1.0f, floorf( pixel.y ) + 1.0f ) );
+	const std::vector<u32>     seen    = BuildViewDepthMap( area ).GetSeenTriangles();
+	const ModelAsset::Lookups& lookups = m_Model.GetLookups();
+	m_ContextMesh                      = -1;
+	if( !seen.empty() && seen[0] < lookups.triangleToPolygon.size() && !m_Model.GetAsset().meshStates[lookups.triangleToMesh[seen[0]]].bHidden )
+	{
+		m_ContextMesh    = static_cast<int>( lookups.triangleToMesh[seen[0]] );
+		m_ContextPolygon = lookups.triangleToPolygon[seen[0]];
+	}
+}
+
+std::vector<Vec3> ModelEditor::GetContextFaceCorners() const
+{
+	const EditableModelAsset& asset = m_Model.GetAsset();
+	if( m_ContextMesh < 0 || m_ContextMesh >= static_cast<int>( asset.meshes.size() ) )
+		return {};
+
+	const PolygonMesh& mesh = asset.meshes[m_ContextMesh].geometry;
+	if( m_ContextPolygon >= mesh.polygons.size() )
+		return {};
+
+	const Matrix44    matrix  = asset.GetMeshMatrix( static_cast<u32>( m_ContextMesh ) );
+	const Polygon&    polygon = mesh.polygons[m_ContextPolygon];
+	std::vector<Vec3> corners;
+	for( u32 i = 0; i < polygon.vertexCount; ++i )
+	{
+		corners.push_back( TransformPoint( matrix, mesh.positions[mesh.vertices[polygon.firstVertex + i].position] ) );
+	}
+	return corners;
+}
+
+void ModelEditor::DrawContextFace( const Matrix44& transform )
+{
+	// Note: Over the model like the selection, in orange beside its blue like Portal's
+	const std::vector<Vec3> corners = GetContextFaceCorners();
+	const Color             outline = ToColor( kColorOrange );
+	for( u64 i = 0; i < corners.size(); ++i )
+	{
+		const Vec3 from = TransformPoint( transform, corners[i] );
+		const Vec3 to   = TransformPoint( transform, corners[( i + 1 ) % corners.size()] );
+		debugDraw::DrawLine( from, to, outline, false );
+		if( i >= 1 && i + 1 < corners.size() )
+		{
+			debugDraw::DrawTriangle( TransformPoint( transform, corners[0] ), from, to, outline.WithAlpha( 0.25f ), false );
+		}
+	}
+}
+
+Vec3 ModelEditor::GetAddPosition( Vec2 pixel ) const
+{
+	const RenderCamera* camera  = App::GetRenderer().GetCamera();
+	const Matrix44      pending = GetPendingTransform().ToMatrix44();
+	Vec3                origin;
+	Vec3                direction;
+	if( camera == nullptr || !pending.IsInvertible() || !GetModelProjection( Matrix44() ).GetPixelRay( pixel, origin, direction ) )
+		return Vec3::V_Zero;
+
+	// Note: The view matrix's third row is the camera's back, the plane's normal the axis closest to it
+	const Matrix44& view    = camera->GetViewMatrix();
+	const Vec3      forward = Vec3( view.Get( 0, 2 ), view.Get( 1, 2 ), view.Get( 2, 2 ) );
+	int             axis    = 0;
+	for( int i = 1; i < 3; ++i )
+	{
+		if( fabsf( ( &forward.x )[i] ) > fabsf( ( &forward.x )[axis] ) )
+		{
+			axis = i;
+		}
+	}
+
+	const float along = ( &direction.x )[axis];
+	const float t     = fabsf( along ) > eps_6 ? -( &origin.x )[axis] / along : -1.0f;
+	if( t < 0.0f )
+		return Vec3::V_Zero;
+
+	return TransformPoint( pending.Inverse(), origin + direction * Scalar( t ) );
+}
+
+void ModelEditor::DrawParentMenuItems()
+{
+	if( ImGui::MenuItem( "Object (Keep Transform)", nullptr, false, CanParentToActive() ) )
+	{
+		ParentToActive();
+	}
+	ShowTooltip( "Puts the other selected meshes and bones under the active one, the last picked, keeping them where they are. A rigid part then follows its bone with no skin" );
+	if( ImGui::MenuItem( "Bone, Rigid Skin", nullptr, false, CanSkinToActive() ) )
+	{
+		SkinToActive();
+	}
+	ShowTooltip( "Skins the other selected meshes to the active bone, every vertex all on it" );
+	if( ImGui::BeginMenu( "With Automatic Weights", CanSetAutomaticWeights() ) )
+	{
+		ImGui::SetNextItemWidth( ImGui::GetFontSize() * 8.0f );
+		ImGui::SliderFloat( "Blend", &m_WeightBlend, 0.0f, 0.5f, "%.2f", ImGuiSliderFlags_AlwaysClamp );
+		ShowTooltip( "How far from each joint, as a share of the bone's length, the two bones there shade into each other, half and half on the joint. 0 gives each vertex to one bone, rigid like a robot's" );
+		if( ImGui::MenuItem( "Skin" ) )
+		{
+			SetAutomaticWeights();
+		}
+		ImGui::EndMenu();
+	}
+	ShowTooltip( "Skins the selected meshes to the bone nearest each vertex, shading into the next bone near each joint, replacing their weights, like Blender's Automatic Weights. Bones that don't deform are left out. Fix them up with the Weights section in Edit mode" );
+}
+
+void ModelEditor::DrawContextMenu()
+{
+
+	constexpr const char* kContextPopup = "Viewport Menu";
+	if( m_bContextMenuRequested )
+	{
+		m_bContextMenuRequested = false;
+		ImGui::OpenPopup( kContextPopup );
+		ImGui::SetNextWindowPos( ImVec2( m_ContextScreen.x, m_ContextScreen.y ) );
+	}
+	if( !ImGui::BeginPopup( kContextPopup ) )
+	{
+		m_ContextMesh = -1;
+		return;
+	}
+
+	if( ImGui::BeginMenu( "Add" ) )
+	{
+		DrawAddMenuItems( m_ContextPosition, GetContextFaceCorners() );
+		ImGui::EndMenu();
+	}
+	ShowTooltip( "A new mesh or bone where the click was, the first one at the origin. A shape sits on the face clicked, its up along the face, a cube taking a rectangle's width and depth and a cylinder or sphere a round face's radius and sides. Off the model it goes on the floor or the wall the view faces most" );
+
+	if( ImGui::BeginMenu( "Pivot", m_Model.GetBoneMesh( m_SelectedBone ) >= 0 ) )
+	{
+		DrawPivotMenuItems();
+		ImGui::EndMenu();
+	}
+	ShowTooltip( "Where the active mesh turns and scales around, its own transform's origin" );
+
+	if( m_EditorMode == EditorMode::Object )
+	{
+		ImGui::Separator();
+		const bool bJoint = m_SelectedBone >= 0 && m_Model.GetAsset().bones[m_SelectedBone].bJoint;
+		if( ImGui::MenuItem( "Extrude Bone", nullptr, false, bJoint ) )
+		{
+			ExtrudeBone();
+		}
+		ShowTooltip( "Adds a child bone past the selected one and selects it, with the gizmo on Translate to place it, like Blender's Extrude" );
+		if( ImGui::BeginMenu( "Parent" ) )
+		{
+			DrawParentMenuItems();
+			ImGui::EndMenu();
+		}
+		if( ImGui::MenuItem( "Clear Parent", nullptr, false, CanClearParent() ) )
+		{
+			ClearParent();
+		}
+		ShowTooltip( "Takes the selected meshes and bones out of their parents, keeping them where they are" );
+		if( ImGui::MenuItem( "Join", nullptr, false, CanJoin() ) )
+		{
+			JoinSelection( false );
+		}
+		ShowTooltip( "Moves the other selected meshes into the active one, the last picked, where they are, like Blender's Join" );
+		if( ImGui::MenuItem( "Join and Weld", nullptr, false, CanJoin() ) )
+		{
+			JoinSelection( true );
+		}
+		ShowTooltip( "Joins them, then merges the vertices they share within Merge distance and takes out the faces left doubled on them, so a cylinder added on another's top becomes one closed shape" );
+		if( ImGui::MenuItem( "Symmetrize Bones" ) )
+		{
+			SymmetrizeBones();
+		}
+		ShowTooltip( "Mirrors the selected bones named for a side, like Arm.L or LeftArm, onto the other side across X, adding the missing ones, like Blender's Symmetrize. With no bone selected, all of them" );
+	}
+
+	if( m_EditorMode == EditorMode::Edit )
+	{
+		ImGui::Separator();
+		const std::vector<std::pair<int, ElementSelection>> elementMeshes = GetElementMeshes();
+		const bool bFaces = std::any_of( elementMeshes.begin(), elementMeshes.end(), []( const auto& entry ) { return !entry.second.faces.empty(); } );
+		const bool bPositions = std::any_of( elementMeshes.begin(), elementMeshes.end(), [this]( const auto& entry ) { return GetElementPositions( entry.first, entry.second ).size() >= 2; } );
+		if( ImGui::MenuItem( "Extrude Faces", nullptr, false, bFaces ) )
+		{
+			ExtrudeSelection( false );
+		}
+		ShowTooltip( "Pulls the selected faces out as one piece, with new faces along its border, like Blender's Extrude Region. Move them with the gizmo" );
+		if( ImGui::MenuItem( "Extrude Individual Faces", nullptr, false, bFaces ) )
+		{
+			ExtrudeSelection( true );
+		}
+		ShowTooltip( "Pulls each selected face out on its own, with new faces along all its sides" );
+		if( ImGui::BeginMenu( "Subdivide", bFaces ) )
+		{
+			int cuts = static_cast<int>( m_SubdivideCuts );
+			ImGui::SetNextItemWidth( ImGui::GetFontSize() * 8.0f );
+			if( ImGui::SliderInt( "Cuts", &cuts, 1, 16 ) )
+			{
+				m_SubdivideCuts = static_cast<u32>( Max( cuts, 1 ) );
+			}
+			ShowTooltip( "How many loops to cut, each face becoming one band more" );
+			const char* axes[] = { "Auto", "X", "Y", "Z" };
+			int         axis   = static_cast<int>( m_SubdivideAxis );
+			ImGui::SetNextItemWidth( ImGui::GetFontSize() * 8.0f );
+			if( ImGui::Combo( "Axis", &axis, axes, IM_ARRAYSIZE( axes ) ) )
+			{
+				m_SubdivideAxis = static_cast<ModelOperations::CutAxis>( axis );
+			}
+			ShowTooltip( "The direction the bands stack along. Auto cuts each face's longer sides, the more upright ones when even, and carries the cut on round the selected faces like a loop" );
+			if( ImGui::MenuItem( "Cut" ) )
+			{
+				SubdivideSelection();
+			}
+			ImGui::EndMenu();
+		}
+		ShowTooltip( "Cuts the selected quads into even bands, like Blender's Loop Cut, leaving them selected. The faces around get the new vertices on their sides. Scale a middle loop to make its band wider" );
+		if( ImGui::MenuItem( "Merge at Center", nullptr, false, bPositions ) )
+		{
+			MergeSelection( false );
+		}
+		ShowTooltip( "Joins the selected vertices into one at their middle, like Blender's Merge at Center. Faces left with under three corners go" );
+		if( ImGui::MenuItem( "Merge Collapse", nullptr, false, bPositions ) )
+		{
+			MergeSelection( true );
+		}
+		ShowTooltip( "Joins each group of selected vertices an edge links into one at its middle, like Blender's Collapse" );
+		if( ImGui::MenuItem( "Weld", nullptr, false, bPositions ) )
+		{
+			WeldSelection();
+		}
+		ShowTooltip( "Joins the selected vertices on the same spot, within the Asset tab's merge distance, like Blender's Merge by Distance, then takes out the faces left doubled on them, like the caps between stacked cylinders" );
+
+		const ModelAsset& asset = m_Model.GetAsset();
+		const bool bJoints = std::any_of( asset.bones.begin(), asset.bones.end(), []( const ModelAsset::BoneDetails& details ) { return details.bJoint; } );
+		if( ImGui::BeginMenu( "Bind to Bone", bJoints && ( GetSelectedGeometry() != nullptr || !elementMeshes.empty() ) ) )
+		{
+			for( u32 bone = 0; bone < asset.GetBoneCount(); ++bone )
+			{
+				if( asset.bones[bone].bJoint && ImGui::MenuItem( asset.skeleton.bones[bone].name.c_str() ) )
+				{
+					BindSelectionToBone( bone );
+				}
+			}
+			ImGui::EndMenu();
+		}
+		ShowTooltip( "Gives the selected vertices, or the whole mesh or sub-mesh with none selected, all their weight on one bone, so they follow it rigidly" );
+	}
+
+	ImGui::Separator();
+	if( ImGui::MenuItem( "Delete", "Delete", false, CanDeleteSelection() ) )
+	{
+		DeleteSelection();
+	}
+	ShowTooltip( m_EditorMode == EditorMode::Edit ? "Removes the selected faces, or the faces along the selected edges or around the selected vertices, like Blender's Delete" : "Removes the selected meshes and bones, a bone's children move up to its parent" );
+	ImGui::EndPopup();
+}
+
+bool ModelEditor::CanDeleteSelection() const
+{
+	if( m_EditorMode == EditorMode::Object )
+		return m_SelectedBone >= 0;
+
+	return HasElementSelection() || ( GetSelectedGeometry() != nullptr && m_SelectedSubMesh >= 0 );
+}
+
+void ModelEditor::DeleteSelection()
+{
+	if( !CanDeleteSelection() )
+		return;
+
+	// Note: Highest first, so deleting one leaves the others' indices as they were
+	if( m_EditorMode == EditorMode::Object )
+	{
+		std::vector<int> bones( m_OtherSelectedBones );
+		bones.push_back( m_SelectedBone );
+		std::sort( bones.begin(), bones.end(), std::greater<int>() );
+		if( bones.size() == 1 )
+		{
+			DeleteBone( bones[0] );
+			return;
+		}
+		if( !ApplyEdit( "Delete Selected", [&bones]( EditableModelAsset& asset ) {
+			    bool bDeleted = false;
+			    for( const int bone : bones )
+			    {
+				    bDeleted |= asset.DeleteBone( static_cast<u32>( bone ) );
+			    }
+			    return bDeleted;
+		    } ) )
+			return;
+
+		SelectBone( -1 );
+		m_SelectedSubMesh = -1;
+		m_BoneNameIndex   = -1;
+		ClearElementSelection();
+		return;
+	}
+
+	// Note: In every mesh with elements selected. Without a vertex, edge or face selected, the selected sub-mesh's faces go
+	ApplyToEachMesh( [this] {
+		const PolygonMesh* geometry = GetSelectedGeometry();
+		if( geometry == nullptr || ( !HasElementSelection() && m_SelectedSubMesh < 0 ) )
+			return;
+
+		const std::vector<u32>         vertices = m_SelectedVertices;
+		const std::vector<PolygonEdge> edges    = m_SelectedEdges;
+		const std::vector<u32>         faces    = HasElementSelection() ? m_SelectedFaces : ModelSelection::GetMeshPolygons( *geometry, m_SelectedSubMesh );
+		const char*                    label    = !vertices.empty() ? "Delete Vertices" : ( !edges.empty() ? "Delete Edges" : "Delete Faces" );
+		if( !ApplyGeometryEdit( label, m_SelectedBone, [&vertices, &edges, &faces]( PolygonMesh& mesh ) {
+			    if( !vertices.empty() )
+				    return ModelOperations::DeleteVertices( mesh, vertices );
+			    if( !edges.empty() )
+				    return ModelOperations::DeleteEdges( mesh, edges );
+			    return ModelOperations::DeleteFaces( mesh, faces );
+		    } ) )
+			return;
+
+		m_SelectedSubMesh = -1;
+		ClearElementSelection();
+	} );
+}
+
+void ModelEditor::MergeSelection( bool bCollapse )
+{
+	if( m_EditorMode != EditorMode::Edit )
+		return;
+
+	// Note: Within each mesh. The positions are numbered again, so nothing stays selected
+	ApplyToEachMesh( [this, bCollapse] {
+		const std::vector<u32> positions = HasElementSelection() ? GetSelectedPositions() : std::vector<u32>();
+		const float            angle     = m_AutoSmoothAngle;
+		if( positions.size() >= 2 && ApplyGeometryEdit( bCollapse ? "Merge Collapse" : "Merge at Center", m_SelectedBone, [&positions, bCollapse, angle]( PolygonMesh& mesh ) { return ModelOperations::MergeVertices( mesh, positions, bCollapse, angle ); } ) )
+		{
+			ClearElementSelection();
+		}
+	} );
+}
+
+void ModelEditor::WeldSelection()
+{
+	if( m_EditorMode != EditorMode::Edit )
+		return;
+
+	// Note: Within each mesh, like MergeSelection nothing stays selected
+	const float distance = m_MergeDistance;
+	const float angle    = m_AutoSmoothAngle;
+	u64         merged   = 0;
+	u64         doubled  = 0;
+	ApplyToEachMesh( [&] {
+		const std::vector<u32> positions = HasElementSelection() ? GetSelectedPositions() : std::vector<u32>();
+		if( positions.size() >= 2 && ApplyGeometryEdit( "Weld", m_SelectedBone, [&]( PolygonMesh& mesh ) {
+			    const u64 meshMerged = ModelOperations::MergeByDistance( mesh, distance, angle, positions );
+			    merged += meshMerged;
+			    doubled += meshMerged > 0 ? ModelOperations::RemoveDoubledFaces( mesh ) : 0;
+			    return meshMerged > 0;
+		    } ) )
+		{
+			ClearElementSelection();
+		}
+	} );
+
+	if( merged == 0 )
+	{
+		GAIA_WARN( "Model Editor: nothing welded, no two selected vertices are within the merge distance" );
+	}
+	else
+	{
+		GAIA_INFO( "Model Editor: welded {} vertices and took out {} doubled faces", merged, doubled );
+	}
+}
+
+void ModelEditor::ExtrudeSelection( bool bIndividual )
+{
+	if( m_EditorMode != EditorMode::Edit )
+		return;
+
+	// Note: The faces keep their indices, so they stay selected for the gizmo to pull out
+	bool bExtruded = false;
+	ApplyToEachMesh( [this, bIndividual, &bExtruded] {
+		const std::vector<u32> faces = m_SelectedFaces;
+		const float            angle = m_AutoSmoothAngle;
+		std::vector<u32>       moved;
+		bExtruded |= !faces.empty() && ApplyGeometryEdit( bIndividual ? "Extrude Individual Faces" : "Extrude Faces", m_SelectedBone, [&faces, bIndividual, angle, &moved]( PolygonMesh& mesh ) { return ModelOperations::ExtrudeFaces( mesh, faces, bIndividual, angle, moved ); } );
+	} );
+	if( bExtruded && GetGizmo().GetMode() == GizmoMode::Selection )
+	{
+		GetGizmo().SetMode( GizmoMode::Translate );
+	}
+}
+
+void ModelEditor::SubdivideSelection()
+{
+	if( m_EditorMode != EditorMode::Edit )
+		return;
+
+	ApplyToEachMesh( [this] {
+		const std::vector<u32>         faces = m_SelectedFaces;
+		const u32                      cuts  = m_SubdivideCuts;
+		const ModelOperations::CutAxis axis  = m_SubdivideAxis;
+		const float                    angle = m_AutoSmoothAngle;
+		std::vector<u32>               bands;
+		if( !faces.empty() && ApplyGeometryEdit( "Subdivide", m_SelectedBone, [&]( PolygonMesh& mesh ) { return ModelOperations::SubdivideFaces( mesh, faces, cuts, axis, angle, bands ); } ) )
+		{
+			m_SelectedFaces = bands;
+		}
+	} );
+	ClampSelection();
+}
+
+void ModelEditor::ExtrudeBone()
+{
+	const ModelAsset& asset = m_Model.GetAsset();
+	if( m_EditorMode != EditorMode::Object || m_SelectedBone < 0 || !asset.bones[m_SelectedBone].bJoint )
+		return;
+
+	const int extruded = m_SelectedBone;
+	AddBoneUnder( static_cast<u32>( extruded ) );
+	if( m_SelectedBone == extruded )
+		return;
+
+	m_bDrawSkeleton = true;
+	if( GetGizmo().GetMode() == GizmoMode::Selection )
+	{
+		GetGizmo().SetMode( GizmoMode::Translate );
+	}
+}
+
+bool ModelEditor::CanMovePivot() const
+{
+	// Note: Not while a clip is shown, the bone is posed there
+	const int meshIndex = m_Model.GetBoneMesh( m_SelectedBone );
+	if( meshIndex < 0 || m_OtherSelectedBones.size() > 0 || GetShownClip() != nullptr )
+		return false;
+
+	const ModelAsset& asset = m_Model.GetAsset();
+	return asset.meshes[meshIndex].skin.IsEmpty() && !asset.bones[m_SelectedBone].bBound;
+}
+
+void ModelEditor::SetPivot( const char* label, const std::function<Matrix44( const ModelAsset&, u32 )>& getPivot )
+{
+	if( !CanMovePivot() )
+		return;
+
+	const u32 meshIndex = static_cast<u32>( m_Model.GetBoneMesh( m_SelectedBone ) );
+	ApplyEdit( label, [meshIndex, &getPivot]( EditableModelAsset& asset ) {
+		const Matrix44 pivot = getPivot( asset, meshIndex );
+		if( IsClose( pivot, asset.GetMeshMatrix( meshIndex ), 1e-6f ) || !ModelOperations::SetMeshPivot( asset, meshIndex, pivot ) )
+			return false;
+
+		asset.MakeEditable( meshIndex );
+		return true;
+	} );
+}
+
+void ModelEditor::PivotToSelection()
+{
+	// Note: The center of the active mesh's selected vertices, in the model's space
+	const PolygonMesh* geometry  = GetSelectedGeometry();
+	std::vector<u32>   positions = GetSelectedPositions();
+	if( geometry == nullptr || positions.empty() )
+		return;
+
+	std::vector<Vec3> points;
+	for( const u32 position : positions )
+	{
+		points.push_back( geometry->positions[position] );
+	}
+	const Vec3 center = GetCentroid( points );
+	SetPivot( "Pivot to Selection", [center]( const ModelAsset& asset, u32 meshIndex ) {
+		const Matrix44 matrix = asset.GetMeshMatrix( meshIndex );
+		return MakeTranslation( TransformPoint( matrix, center ) - Vec3( matrix.col[3] ) ) * matrix;
+	} );
+}
+
+void ModelEditor::DrawPivotMenuItems()
+{
+	const bool bCan = CanMovePivot();
+	if( ImGui::MenuItem( "Affect Pivot Only", nullptr, m_bAffectPivotOnly ) )
+	{
+		m_bAffectPivotOnly = !m_bAffectPivotOnly;
+	}
+	ShowTooltip( "Like 3ds Max's, the gizmo moves and turns the mesh's pivot, where it turns and scales around, leaving the mesh and what is under it where they are" );
+	if( ImGui::MenuItem( "Pivot to Center", nullptr, false, bCan ) )
+	{
+		SetPivot( "Pivot to Center", []( const ModelAsset& asset, u32 meshIndex ) { return ModelOperations::GetGeometryPivot( asset, meshIndex, false ); } );
+	}
+	ShowTooltip( "Puts the pivot at the middle of the mesh, keeping how it is turned" );
+	if( ImGui::MenuItem( "Pivot to Bottom", nullptr, false, bCan ) )
+	{
+		SetPivot( "Pivot to Bottom", []( const ModelAsset& asset, u32 meshIndex ) { return ModelOperations::GetGeometryPivot( asset, meshIndex, true ); } );
+	}
+	ShowTooltip( "Puts the pivot at the middle of the mesh's bottom, along its own up, to turn it from there" );
+	if( m_EditorMode == EditorMode::Edit && ImGui::MenuItem( "Pivot to Selection", nullptr, false, bCan && !GetSelectedPositions().empty() ) )
+	{
+		PivotToSelection();
+	}
+	ShowTooltip( "Puts the pivot at the middle of the active mesh's selected vertices, like the center of a sphere on top" );
+}
+
+bool ModelEditor::CanJoin() const
+{
+	return m_EditorMode == EditorMode::Object && m_Model.GetBoneMesh( m_SelectedBone ) >= 0 && std::any_of( m_OtherSelectedBones.begin(), m_OtherSelectedBones.end(), [this]( int bone ) { return m_Model.GetBoneMesh( bone ) >= 0; } );
+}
+
+void ModelEditor::JoinSelection( bool bWeld )
+{
+	if( !CanJoin() )
+		return;
+
+	const u32        target = static_cast<u32>( m_Model.GetBoneMesh( m_SelectedBone ) );
+	std::vector<u32> sources;
+	for( const int bone : m_OtherSelectedBones )
+	{
+		const int meshIndex = m_Model.GetBoneMesh( bone );
+		if( meshIndex >= 0 )
+		{
+			sources.push_back( static_cast<u32>( meshIndex ) );
+		}
+	}
+
+	const float distance = m_MergeDistance;
+	const float angle    = m_AutoSmoothAngle;
+	u32         joined   = ModelAsset::kNoIndex;
+	u64         merged   = 0;
+	u64         doubled  = 0;
+	if( !ApplyEdit( bWeld ? "Join and Weld" : "Join", [&]( EditableModelAsset& asset ) {
+		    joined = asset.JoinMeshes( target, sources );
+		    if( joined == ModelAsset::kNoIndex )
+			    return false;
+
+		    if( bWeld )
+		    {
+			    PolygonMesh& geometry = asset.meshes[joined].geometry;
+			    merged                = ModelOperations::MergeByDistance( geometry, distance, angle );
+			    doubled               = ModelOperations::RemoveDoubledFaces( geometry );
+		    }
+		    return true;
+	    } ) )
+		return;
+
+	if( bWeld && merged == 0 )
+	{
+		GAIA_WARN( "Model Editor: nothing welded, the meshes share no vertices, so they are joined as separate pieces" );
+	}
+	else if( bWeld )
+	{
+		GAIA_INFO( "Model Editor: welded {} vertices and took out {} doubled faces", merged, doubled );
+	}
+
+	SelectBone( static_cast<int>( m_Model.GetAsset().meshes[joined].bone ) );
+	m_SelectedSubMesh  = -1;
+	m_bRevealSelection = true;
+}
+
+bool ModelEditor::CanParentToActive() const
+{
+	return m_EditorMode == EditorMode::Object && m_SelectedBone >= 0 && !m_OtherSelectedBones.empty();
+}
+
+void ModelEditor::ParentToActive()
+{
+	if( !CanParentToActive() )
+		return;
+
+	// Note: An ancestor of the active bone can't go under it, it is left out
+	const u32              active   = static_cast<u32>( m_SelectedBone );
+	const std::vector<int> children = m_OtherSelectedBones;
+	ApplyEdit( "Parent", [active, &children]( ModelAsset& asset ) {
+		bool bParented = false;
+		for( const int child : children )
+		{
+			bParented |= ModelOperations::SetBoneParent( asset, static_cast<u32>( child ), active );
+		}
+		return bParented;
+	} );
+}
+
+bool ModelEditor::CanClearParent() const
+{
+	if( m_EditorMode != EditorMode::Object )
+		return false;
+
+	const ModelAsset& asset = m_Model.GetAsset();
+	auto              bHas  = [&asset]( int bone ) { return bone >= 0 && asset.skeleton.bones[bone].parent < asset.GetBoneCount(); };
+	return bHas( m_SelectedBone ) || std::any_of( m_OtherSelectedBones.begin(), m_OtherSelectedBones.end(), bHas );
+}
+
+void ModelEditor::ClearParent()
+{
+	if( !CanClearParent() )
+		return;
+
+	std::vector<int> bones( m_OtherSelectedBones );
+	bones.push_back( m_SelectedBone );
+	ApplyEdit( "Clear Parent", [&bones]( ModelAsset& asset ) {
+		bool bCleared = false;
+		for( const int bone : bones )
+		{
+			bCleared |= ModelOperations::SetBoneParent( asset, static_cast<u32>( bone ), ModelAsset::kNoIndex );
+		}
+		return bCleared;
+	} );
+}
+
+bool ModelEditor::CanSkinToActive() const
+{
+	return CanParentToActive() && m_Model.GetAsset().bones[m_SelectedBone].bJoint && std::any_of( m_OtherSelectedBones.begin(), m_OtherSelectedBones.end(), [this]( int bone ) { return m_Model.GetBoneMesh( bone ) >= 0; } );
+}
+
+void ModelEditor::SkinToActive()
+{
+	if( !CanSkinToActive() )
+		return;
+
+	std::vector<int> meshes;
+	for( const int bone : m_OtherSelectedBones )
+	{
+		if( m_Model.GetBoneMesh( bone ) >= 0 )
+		{
+			meshes.push_back( m_Model.GetBoneMesh( bone ) );
+		}
+	}
+	const u32 active = static_cast<u32>( m_SelectedBone );
+	ApplyEdit( "Skin to Bone", [active, &meshes]( EditableModelAsset& asset ) {
+		bool bSkinned = false;
+		for( const int meshIndex : meshes )
+		{
+			std::vector<u32> positions( asset.meshes[meshIndex].geometry.positions.size() );
+			for( u32 i = 0; i < positions.size(); ++i )
+			{
+				positions[i] = i;
+			}
+			if( ModelOperations::SetBoneWeight( asset, static_cast<u32>( meshIndex ), positions, active, 1.0f ) )
+			{
+				asset.MakeEditable( static_cast<u32>( meshIndex ) );
+				bSkinned = true;
+			}
+		}
+		return bSkinned;
+	} );
+}
+
+bool ModelEditor::CanSetAutomaticWeights() const
+{
+	const ModelAsset& asset    = m_Model.GetAsset();
+	auto              bIsMesh  = [this]( int bone ) { return bone >= 0 && m_Model.GetBoneMesh( bone ) >= 0; };
+	const bool        bJoints  = std::any_of( asset.bones.begin(), asset.bones.end(), []( const ModelAsset::BoneDetails& details ) { return details.bJoint; } );
+	return m_EditorMode == EditorMode::Object && bJoints && ( bIsMesh( m_SelectedBone ) || std::any_of( m_OtherSelectedBones.begin(), m_OtherSelectedBones.end(), bIsMesh ) );
+}
+
+void ModelEditor::SetAutomaticWeights()
+{
+	if( !CanSetAutomaticWeights() )
+		return;
+
+	std::vector<int> meshes;
+	for( const int bone : m_OtherSelectedBones )
+	{
+		if( m_Model.GetBoneMesh( bone ) >= 0 )
+		{
+			meshes.push_back( m_Model.GetBoneMesh( bone ) );
+		}
+	}
+	if( m_Model.GetBoneMesh( m_SelectedBone ) >= 0 )
+	{
+		meshes.push_back( m_Model.GetBoneMesh( m_SelectedBone ) );
+	}
+	const float blend = m_WeightBlend;
+	ApplyEdit( "Automatic Weights", [&meshes, blend]( EditableModelAsset& asset ) {
+		bool bSkinned = false;
+		for( const int meshIndex : meshes )
+		{
+			if( ModelOperations::SetAutomaticWeights( asset, static_cast<u32>( meshIndex ), blend ) )
+			{
+				asset.MakeEditable( static_cast<u32>( meshIndex ) );
+				bSkinned = true;
+			}
+		}
+		return bSkinned;
+	} );
+}
+
+void ModelEditor::SymmetrizeBones()
+{
+	if( m_EditorMode != EditorMode::Object )
+		return;
+
+	// Note: The selected joints, or every one with none selected
+	const ModelAsset& asset = m_Model.GetAsset();
+	std::vector<u32>  bones;
+	for( u32 bone = 0; bone < asset.GetBoneCount(); ++bone )
+	{
+		if( asset.bones[bone].bJoint && IsBoneSelected( static_cast<int>( bone ) ) )
+		{
+			bones.push_back( bone );
+		}
+	}
+	if( bones.empty() )
+	{
+		for( u32 bone = 0; bone < asset.GetBoneCount(); ++bone )
+		{
+			bones.push_back( bone );
+		}
+	}
+	if( ApplyEdit( "Symmetrize Bones", [&bones]( ModelAsset& edited ) { return ModelOperations::SymmetrizeBones( edited, bones ) > 0; } ) )
+	{
+		m_bDrawSkeleton = true;
+	}
+}
+
+void ModelEditor::BindSelectionToBone( u32 bone )
+{
+	if( m_EditorMode != EditorMode::Edit )
+		return;
+
+	ApplyToEachMesh( [this, bone] {
+		const int              meshIndex = m_Model.GetBoneMesh( m_SelectedBone );
+		const std::vector<u32> positions = GetSelectedPositions();
+		if( meshIndex >= 0 && !positions.empty() )
+		{
+			ApplyEdit( "Bind to Bone", [meshIndex, &positions, bone]( EditableModelAsset& asset ) { return SetWeightOf( asset, static_cast<u32>( meshIndex ), positions, bone, 1.0f ); } );
+		}
+	} );
+}
+
+void ModelEditor::AddPrimitive( PrimitiveShape shape, const Vec3& position, const std::vector<Vec3>& face )
+{
+	// Note: Named like Blender's, Sphere rather than UV Sphere
+	// Note: The first one starts at the origin, where the grid is centered
+	PrimitiveParameters parameters = PrimitiveParameters::Make( shape );
+	const Matrix44      placement  = m_Model.IsEmpty() ? Matrix44() : face.size() >= 3 ? ModelOperations::PlaceOnFace( face, parameters ) : MakeTranslation( position );
+	const char*         name       = shape == PrimitiveShape::UVSphere ? "Sphere" : PolygonPrimitives::GetName( shape );
+	const bool                bWasEmpty  = m_Model.IsEmpty();
+	const std::string         label      = std::string( "Add " ) + name;
+	u32                       added      = ModelAsset::kNoIndex;
+	if( !ApplyEdit( label, [name, &parameters, &placement, &added]( EditableModelAsset& edited ) {
+		    added = edited.AddMesh( name, PolygonPrimitives::Make( parameters ), placement, parameters );
+		    return added != ModelAsset::kNoIndex;
+	    } ) )
+		return;
+
+	// Note: Edit mode stays, on the new mesh with all of it selected, like Blender's
+	SelectBone( static_cast<int>( added ) );
+	m_SelectedSubMesh = -1;
+	ClearElementSelection();
+	m_bRevealSelection = true;
+	if( m_EditorMode == EditorMode::Edit )
+	{
+		SelectAllInMesh();
+	}
+	if( bWasEmpty )
+	{
+		FrameModel();
 	}
 }
 
@@ -2258,13 +4612,14 @@ void ModelEditor::DrawWeightTools()
 	if( geometry == nullptr || !bBones )
 		return;
 
+	// Todo: Weights of elements in several meshes
 	const std::vector<u32> positions = GetSelectedPositions();
-	if( positions.empty() )
+	if( positions.empty() || !m_OtherElements.empty() )
 		return;
 
-	PushGreyHeaders();
+	PushGrayHeaders();
 	const bool bOpen = ImGui::CollapsingHeader( "Weights", ImGuiTreeNodeFlags_DefaultOpen );
-	PopGreyHeaders();
+	PopGrayHeaders();
 	if( !bOpen )
 		return;
 
@@ -2301,12 +4656,12 @@ void ModelEditor::DrawWeightTools()
 			{
 				m_Model.BeginLiveEdit( "Set Weight" );
 			}
-			m_Model.UpdateLiveEdit( [meshIndex, &positions, bone, weight]( ModelAsset& edited ) { ModelOperations::SetBoneWeight( edited, meshIndex, positions, bone, weight ); } );
+			m_Model.UpdateLiveEdit( [meshIndex, &positions, bone, weight]( EditableModelAsset& edited ) { SetWeightOf( edited, meshIndex, positions, bone, weight ); } );
 		}
 		ImGui::SameLine();
 		if( ImGui::SmallButton( "x" ) )
 		{
-			ApplyEdit( "Remove Weight", [meshIndex, &positions, bone]( ModelAsset& edited ) { return ModelOperations::SetBoneWeight( edited, meshIndex, positions, bone, 0.0f ); } );
+			ApplyEdit( "Remove Weight", [meshIndex, &positions, bone]( EditableModelAsset& edited ) { return SetWeightOf( edited, meshIndex, positions, bone, 0.0f ); } );
 		}
 		ShowTooltip( "Takes the bone off these vertices, the other bones make up the rest" );
 		ImGui::SameLine();
@@ -2338,7 +4693,7 @@ void ModelEditor::DrawWeightTools()
 			if( ImGui::Selectable( asset.skeleton.bones[bone].name.c_str() ) )
 			{
 				const float weight = m_AssignWeight;
-				ApplyEdit( "Assign Weight", [meshIndex, &positions, bone, weight]( ModelAsset& edited ) { return ModelOperations::SetBoneWeight( edited, meshIndex, positions, bone, weight ); } );
+				ApplyEdit( "Assign Weight", [meshIndex, &positions, bone, weight]( EditableModelAsset& edited ) { return SetWeightOf( edited, meshIndex, positions, bone, weight ); } );
 				m_WeightBone = static_cast<int>( bone );
 			}
 			ImGui::PopID();
@@ -2349,15 +4704,20 @@ void ModelEditor::DrawWeightTools()
 
 	if( ToolButton( "Normalize", "Scales each selected vertex's weights to add up to 1" ) )
 	{
-		ApplyEdit( "Normalize Weights", [meshIndex, &positions]( ModelAsset& edited ) { return ModelOperations::NormalizeWeights( edited, meshIndex, positions ); } );
+		ApplyEdit( "Normalize Weights", [meshIndex, &positions]( EditableModelAsset& edited ) {
+			if( !ModelOperations::NormalizeWeights( edited, meshIndex, positions ) )
+				return false;
+
+			edited.MakeEditable( meshIndex );
+			return true;
+		} );
 	}
 }
 
 void ModelEditor::DrawWeights( const Matrix44& transform )
 {
-	// Note: At rest only, the meshes are drawn posed while a clip is shown
 	const ModelAsset& asset = m_Model.GetAsset();
-	if( GetShownClip() != nullptr || m_WeightBone < 0 || m_WeightBone >= static_cast<int>( asset.GetBoneCount() ) )
+	if( m_WeightBone < 0 || m_WeightBone >= static_cast<int>( asset.GetBoneCount() ) )
 		return;
 
 	// Note: A thousandth of the model's size out, so the overlay and the model don't fight
@@ -2375,8 +4735,28 @@ void ModelEditor::DrawWeights( const Matrix44& transform )
 			bone = skinned.skin.bones[i].bone == static_cast<u32>( m_WeightBone ) ? i : bone;
 		}
 
+		// Note: Posed like the skinning draws it, each bone's posed matrix taking the vertex from where it was bound, a
+		// vertex without weights following its mesh's bone
 		const PolygonMesh& mesh     = skinned.geometry;
 		const Matrix44     matrix   = transform * asset.GetMeshMatrix( meshIndex );
+		const bool         bPosed   = !m_Skeleton.IsEmpty();
+		auto               placedAt = [&]( u32 position ) {
+			const Vec3& point = mesh.positions[position];
+			if( !bPosed )
+				return TransformPoint( matrix, point );
+
+			const std::vector<VertexWeight>* weights = position < mesh.weights.size() ? &mesh.weights[position] : nullptr;
+			if( weights == nullptr || weights->empty() )
+				return TransformPoint( transform * GetPosedObjectMatrix( skinned.bone ), point );
+
+			Vec3 placed = Vec3::V_Zero;
+			for( const VertexWeight& entry : *weights )
+			{
+				const ModelAsset::SkinBone& skinBone = skinned.skin.bones[entry.bone];
+				placed += TransformPoint( transform * GetPosedObjectMatrix( skinBone.bone ) * skinBone.meshBindMatrix, point ) * Scalar( entry.weight );
+			}
+			return placed;
+		};
 		auto               weightAt = [&]( u32 position ) {
 			float weight = 0.0f;
 			for( const VertexWeight& entry : position < mesh.weights.size() ? mesh.weights[position] : std::vector<VertexWeight>() )
@@ -2385,7 +4765,7 @@ void ModelEditor::DrawWeights( const Matrix44& transform )
 			}
 			return weight;
 		};
-		auto colourOf = []( float weight ) {
+		auto colorOf = []( float weight ) {
 			const Color blue( 0.1f, 0.2f, 0.9f );
 			const Color green( 0.1f, 0.85f, 0.2f );
 			const Color red( 0.95f, 0.15f, 0.1f );
@@ -2398,17 +4778,17 @@ void ModelEditor::DrawWeights( const Matrix44& transform )
 		for( const Polygon& polygon : mesh.polygons )
 		{
 			const u32  firstPosition = mesh.vertices[polygon.firstVertex].position;
-			const Vec3 first         = Vec3( matrix * Vec4( mesh.positions[firstPosition], 1.0f ) );
+			const Vec3 first         = placedAt( firstPosition );
 			for( u32 i = 1; i + 1 < polygon.vertexCount; ++i )
 			{
 				const u32   b      = mesh.vertices[polygon.firstVertex + i].position;
 				const u32   c      = mesh.vertices[polygon.firstVertex + i + 1].position;
 				const float weight = ( weightAt( firstPosition ) + weightAt( b ) + weightAt( c ) ) / 3.0f;
-				const Vec3  second = Vec3( matrix * Vec4( mesh.positions[b], 1.0f ) );
-				const Vec3  third  = Vec3( matrix * Vec4( mesh.positions[c], 1.0f ) );
+				const Vec3  second = placedAt( b );
+				const Vec3  third  = placedAt( c );
 				const Vec3  normal = Cross( second - first, third - first );
-				const Vec3  out    = normal.LengthSq() > 0.0f ? normal.Normalized() * Scalar( lift ) : Vec3::V_Zero;
-				debugDraw::DrawTriangle( first + out, second + out, third + out, colourOf( weight ) );
+				const Vec3  out    = normal.NormalizedSafe() * Scalar( lift );
+				debugDraw::DrawTriangle( first + out, second + out, third + out, colorOf( weight ) );
 			}
 		}
 	}
@@ -2416,43 +4796,43 @@ void ModelEditor::DrawWeights( const Matrix44& transform )
 
 void ModelEditor::DrawTransformTools()
 {
-	PushGreyHeaders();
+	PushGrayHeaders();
 	const bool bOpen = ImGui::CollapsingHeader( "Transform", ImGuiTreeNodeFlags_DefaultOpen );
-	PopGreyHeaders();
+	PopGrayHeaders();
 	if( !bOpen )
 		return;
 
-	if( m_SelectedBone >= 0 && GetSelectedGeometry() == nullptr )
+	if( MovesSelectedBone() )
 	{
 		DrawBoneTransformTools();
 		return;
 	}
 
 	// Note: With nothing selected the pending transform only changes the model once applied
-	const u64         selectedCount = GetSelectedPositions().size();
+	const u64         selectedCount = CountSelectedPositions();
 	const bool        bSelection    = selectedCount > 0;
-	const std::string note          = bSelection ? "Moves the " + std::to_string( selectedCount ) + " selected vertices around their centre" : std::string( "Moves the whole model, Apply bakes it into the vertices" );
+	const std::string note          = bSelection ? "Moves the " + std::to_string( selectedCount ) + " selected vertices around their center" : std::string( "Moves the whole model, Apply bakes it into the vertices" );
 	ShowWrappedNote( note.c_str() );
 
 	Transform transform;
 	GetGizmoTarget( transform );
-	if( !IsSameRotation( transform.rotation, m_EulerSource ) )
+	if( !( transform.rotation == m_EulerSource ) )
 	{
 		m_EulerSource = transform.rotation;
 		m_EulerAngles = EulerFromQuat( transform.rotation );
 	}
 
 	bool bChanged = Inspector::EditVec3( "Position", transform.position );
-	ShowTooltip( bSelection ? "Where the selection's centre is, moving it moves the selected vertices" : "Moves the model, only on screen until Apply" );
+	ShowTooltip( bSelection ? "Where the selection's center is, moving it moves the selected vertices" : "Moves the model, only on screen until Apply" );
 	if( Inspector::EditVec3( "Rotation", m_EulerAngles, 0.5f ) )
 	{
 		transform.rotation = QuatFromEuler( m_EulerAngles );
 		m_EulerSource      = transform.rotation;
 		bChanged           = true;
 	}
-	ShowTooltip( bSelection ? "Turns the selected vertices around their centre, in degrees around X, Y and Z, back to 0 once let go" : "Turns the model, in degrees around X, Y and Z, only on screen until Apply" );
+	ShowTooltip( bSelection ? "Turns the selected vertices around their center, in degrees around X, Y and Z, back to 0 once let go" : "Turns the model, in degrees around X, Y and Z, only on screen until Apply" );
 	bChanged |= Inspector::EditVec3( "Scale", transform.scale, 0.01f );
-	ShowTooltip( bSelection ? "Scales the selected vertices around their centre, back to 1 once let go" : "Scales the model along X, Y and Z, only on screen until Apply" );
+	ShowTooltip( bSelection ? "Scales the selected vertices around their center, back to 1 once let go" : "Scales the model along X, Y and Z, only on screen until Apply" );
 
 	// Note: Each change of a field is one undo step, kept once the field is let go
 	if( bChanged )
@@ -2463,7 +4843,7 @@ void ModelEditor::DrawTransformTools()
 	if( bSelection )
 		return;
 
-	const bool bPending = !IsIdentity( transform );
+	const bool bPending = !transform.IsIdentity();
 	ImGui::BeginDisabled( !bPending );
 	if( ImGui::Button( "Apply" ) )
 	{
@@ -2489,7 +4869,11 @@ void ModelEditor::DrawBoneTransformTools()
 	Transform         local        = GetPosedLocal( bone );
 	const bool        bReadOnly    = GetShownClip() != nullptr && !m_bAutoKey;
 
-	if( GetShownClip() != nullptr )
+	if( IsTestPosing() )
+	{
+		ShowWrappedNote( "Posed for testing the weights, inside its parent. The rest pose doesn't change, Reset Pose in the Model panel puts it back" );
+	}
+	else if( GetShownClip() != nullptr )
 	{
 		const std::string note = bReadOnly ? std::string( "Where it is in the clip's pose, inside its parent. Turn Auto Key on in the Timeline to key it, or pick Rest to move it" )
 		                                   : "Where it is in the clip's pose, inside its parent. Changing it keys it at frame " + std::to_string( GetCurrentFrame() ) + ", Auto Key";
@@ -2504,7 +4888,7 @@ void ModelEditor::DrawBoneTransformTools()
 		ShowWrappedNote( "Where it sits inside its parent, in the file's units, its children moving with it" );
 	}
 
-	if( !IsSameRotation( local.rotation, m_EulerSource ) )
+	if( !( local.rotation == m_EulerSource ) )
 	{
 		m_EulerSource = local.rotation;
 		m_EulerAngles = EulerFromQuat( local.rotation );
@@ -2532,11 +4916,11 @@ void ModelEditor::DrawBoneTransformTools()
 	// Note: Each change of a field is one undo step, kept once the field is let go
 	if( verb != nullptr )
 	{
-		MoveSelectedBone( parentObject * local.ToMatrix44(), verb );
+		MoveBones( { static_cast<u32>( m_SelectedBone ) }, { parentObject * local.ToMatrix44() }, verb );
 	}
 
-	// Note: In metres, the model as it is drawn
-	const Vec3 world = Vec3( GetPendingTransform().ToMatrix44() * GetPosedObjectMatrix( bone ) * Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
+	// Note: In meters, the model as it is drawn
+	const Vec3 world = TransformPoint( GetPendingTransform().ToMatrix44() * GetPosedObjectMatrix( bone ), Vec3::V_Zero );
 	ImGui::TextDisabled( "In the model at %.3f, %.3f, %.3f m", world.x, world.y, world.z );
 }
 
@@ -2561,41 +4945,42 @@ void ModelEditor::DrawAssetTools()
 
 	auto bake = [this]( std::string_view label, const Transform& preset ) {
 		const Matrix44 matrix = preset.ToMatrix44();
-		ApplyEdit( label, [&matrix]( ModelAsset& asset ) {
+		ApplyEdit( label, [&matrix]( EditableModelAsset& asset ) {
 			ModelOperations::Transform( asset, matrix );
+			asset.MakeAllEditable();
 			return true;
 		} );
 	};
 
 	ImGui::SeparatorText( "Pivot" );
-	const AABB  boundingVolume = m_Model.GetDrawData().GetBoundingVolume();
+	const BoundingBox  boundingVolume = m_Model.GetDrawData().GetBoundingVolume();
 	const Vec3  center         = boundingVolume.GetCenter();
 	const float buttonWidth    = ( ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x ) * 0.5f;
 
-	if( ImGui::Button( "To centre", ImVec2( buttonWidth, 0.0f ) ) )
+	if( ImGui::Button( "To center", ImVec2( buttonWidth, 0.0f ) ) )
 	{
-		bake( "Pivot to Centre", Transform( -center, Quat(), Vec3::V_One ) );
+		bake( "Pivot to Center", Transform( -center, Quat(), Vec3::V_One ) );
 	}
-	ShowTooltip( "Moves the model so the centre of its bounding volume sits at the origin" );
+	ShowTooltip( "Moves the model so the center of its bounding volume sits at the origin" );
 	ImGui::SameLine();
 	if( ImGui::Button( "To base", ImVec2( buttonWidth, 0.0f ) ) )
 	{
 		bake( "Pivot to Base", Transform( Vec3( -center.x, -boundingVolume.min.y, -center.z ), Quat(), Vec3::V_One ) );
 	}
-	ShowTooltip( "Moves the model so it stands on the origin, centred in X and Z with its lowest point at Y 0" );
+	ShowTooltip( "Moves the model so it stands on the origin, centered in X and Z with its lowest point at Y 0" );
 
-	// Note: A model in centimetres is 100 times too big for the engine's metres
+	// Note: A model in centimeters is 100 times too big for the engine's meters
 	ImGui::SeparatorText( "Units" );
 	if( ImGui::Button( "cm to m", ImVec2( buttonWidth, 0.0f ) ) )
 	{
-		bake( "Centimetres to Metres", Transform( Vec3::V_Zero, Quat(), Vec3( 0.01f, 0.01f, 0.01f ) ) );
+		bake( "Centimeters to Meters", Transform( Vec3::V_Zero, Quat(), Vec3( 0.01f, 0.01f, 0.01f ) ) );
 		FrameModel();
 	}
-	ShowTooltip( "Shrinks the model 100 times, for models made in centimetres" );
+	ShowTooltip( "Shrinks the model 100 times, for models made in centimeters" );
 	ImGui::SameLine();
 	if( ImGui::Button( "m to cm", ImVec2( buttonWidth, 0.0f ) ) )
 	{
-		bake( "Metres to Centimetres", Transform( Vec3::V_Zero, Quat(), Vec3( 100.0f, 100.0f, 100.0f ) ) );
+		bake( "Meters to Centimeters", Transform( Vec3::V_Zero, Quat(), Vec3( 100.0f, 100.0f, 100.0f ) ) );
 		FrameModel();
 	}
 	ShowTooltip( "Grows the model 100 times, undoing cm to m" );
@@ -2608,33 +4993,33 @@ void ModelEditor::DrawAssetTools()
 	if( ToolButton( "Auto Smooth", "Works out every normal of the model from its faces with the smooth angle, replacing the file's normals, like Blender's Auto Smooth" ) )
 	{
 		const float angle = m_AutoSmoothAngle;
-		ApplyEdit( "Auto Smooth", [angle]( ModelAsset& asset ) {
-			ModelOperations::AutoSmooth( asset, angle );
+		ApplyToEveryGeometry( "Auto Smooth", [angle]( PolygonMesh& mesh ) {
+			ModelOperations::AutoSmooth( mesh, angle );
 			return true;
 		} );
 	}
 
 	if( ToolButton( "Flip faces", "Turns every face around, for models that show their inside" ) )
 	{
-		ApplyEdit( "Flip Faces", []( ModelAsset& asset ) {
-			ModelOperations::FlipFaces( asset );
+		ApplyToEveryGeometry( "Flip Faces", []( PolygonMesh& mesh ) {
+			ModelOperations::FlipFaces( mesh );
 			return true;
 		} );
 	}
 
 	ImGui::Separator();
 	Inspector::EditSlider( "Flat angle", m_FlatAngle, 0.0f, 45.0f, "%.1f deg" );
-	ShowTooltip( "How much neighbouring faces may bend and still count as flat, for merging them" );
-	if( ToolButton( "Merge flat faces", "Joins every group of neighbouring faces that lie flat against each other into one polygon, like Blender's Limited Dissolve, so a triangulated cube becomes six quads. Flat areas that can't be one convex polygon join into several, and never across UV seams, mirrored textures or materials. Joined faces are smoothed again with the Auto Smooth angle. Drawing still cuts them into triangles" ) )
+	ShowTooltip( "How much neighboring faces may bend and still count as flat, for merging them" );
+	if( ToolButton( "Merge flat faces", "Joins every group of neighboring faces that lie flat against each other into one polygon, like Blender's Limited Dissolve, so a triangulated cube becomes six quads. Flat areas that can't be one convex polygon join into several, and never across UV seams, mirrored textures or materials. Joined faces are smoothed again with the Auto Smooth angle. Drawing still cuts them into triangles" ) )
 	{
 		const float angle          = m_FlatAngle;
 		const float smoothingAngle = m_AutoSmoothAngle;
-		ApplyEdit( "Merge Flat Faces", [angle, smoothingAngle]( ModelAsset& asset ) { return ModelOperations::MergeFlatFaces( asset, angle, smoothingAngle ) > 0; } );
+		ApplyToEveryGeometry( "Merge Flat Faces", [angle, smoothingAngle]( PolygonMesh& mesh ) { return ModelOperations::MergeFlatFaces( mesh, angle, smoothingAngle ) > 0; } );
 	}
 
 	if( ToolButton( "Triangulate faces", "Cuts every face with more than three vertices into triangles, like Blender's Triangulate Faces, the same way drawing already does, so nothing on screen moves" ) )
 	{
-		ApplyEdit( "Triangulate Faces", []( ModelAsset& asset ) { return ModelOperations::Triangulate( asset ) > 0; } );
+		ApplyToEveryGeometry( "Triangulate Faces", []( PolygonMesh& mesh ) { return ModelOperations::Triangulate( mesh ) > 0; } );
 	}
 
 	ImGui::Separator();
@@ -2645,12 +5030,12 @@ void ModelEditor::DrawAssetTools()
 	{
 		const float distance = m_MergeDistance;
 		const float angle    = m_AutoSmoothAngle;
-		ApplyEdit( "Merge by Distance", [distance, angle]( ModelAsset& asset ) { return ModelOperations::MergeByDistance( asset, distance, angle ) > 0; } );
+		ApplyToEveryGeometry( "Merge by Distance", [distance, angle]( PolygonMesh& mesh ) { return ModelOperations::MergeByDistance( mesh, distance, angle ) > 0; } );
 	}
 
 	if( ToolButton( "Remove unused", "Drops the vertices, UVs and normals no face uses" ) )
 	{
-		ApplyEdit( "Remove Unused", []( ModelAsset& asset ) { return ModelOperations::RemoveUnused( asset ) > 0; } );
+		ApplyToEveryGeometry( "Remove Unused", []( PolygonMesh& mesh ) { return ModelOperations::RemoveUnused( mesh ) > 0; } );
 	}
 
 	ImGui::SeparatorText( "Bones" );
@@ -2937,8 +5322,8 @@ void ModelEditor::DrawKeyTrack( const AnimationClip& clip, u32 keyBone )
 	}
 
 	const i64 now     = GetCurrentKeyTime();
-	auto      drawKey = [&]( float x, ImU32 colour ) {
-		drawList->AddQuadFilled( ImVec2( x, middleY - radius ), ImVec2( x + radius, middleY ), ImVec2( x, middleY + radius ), ImVec2( x - radius, middleY ), colour );
+	auto      drawKey = [&]( float x, ImU32 color ) {
+		drawList->AddQuadFilled( ImVec2( x, middleY - radius ), ImVec2( x + radius, middleY ), ImVec2( x, middleY + radius ), ImVec2( x - radius, middleY ), color );
 	};
 	for( const i64 time : times )
 	{
@@ -3051,7 +5436,7 @@ void ModelEditor::DrawCurveList( const AnimationClip& clip, u32 bone )
 				ImGui::Checkbox( "##Show", &m_ShowCurves[property][axis] );
 				ShowTooltip( "Shows the curve in the graph" );
 				ImGui::SameLine();
-				ImGui::PushStyleColor( ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4( GetAxisColour( axis, true ) ) );
+				ImGui::PushStyleColor( ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4( GetAxisColor( axis, true ) ) );
 				const std::string label = std::string( kAxisLabels[axis] ) + "  " + std::to_string( curve->keys.size() ) + " keys";
 				if( ImGui::Selectable( label.c_str(), ref == m_SelectedCurve ) )
 				{
@@ -3397,12 +5782,12 @@ void ModelEditor::DrawCurveGraph( const AnimationClip& clip, u32 bone )
 		{
 			points.push_back( ImVec2( x, yOf( curve->Sample( tickOf( frameAt( x ) ) ) ) ) );
 		}
-		drawList->AddPolyline( points.data(), static_cast<int>( points.size() ), GetAxisColour( ref.axis, bSelected ), ImDrawFlags_None, bSelected ? 2.0f : 1.0f );
+		drawList->AddPolyline( points.data(), static_cast<int>( points.size() ), GetAxisColor( ref.axis, bSelected ), ImDrawFlags_None, bSelected ? 2.0f : 1.0f );
 		for( u64 i = 0; i < curve->keys.size(); ++i )
 		{
 			const ImVec2 at( xOf( frameOfKey( curve->keys[i] ) ), yOf( curve->keys[i].value ) );
 			const bool   bThisKey = bSelected && static_cast<int>( i ) == m_SelectedKey;
-			drawList->AddRectFilled( ImVec2( at.x - 3.0f, at.y - 3.0f ), ImVec2( at.x + 3.0f, at.y + 3.0f ), bThisKey ? ImGui::GetColorU32( kColorAccentBright ) : GetAxisColour( ref.axis, bSelected ) );
+			drawList->AddRectFilled( ImVec2( at.x - 3.0f, at.y - 3.0f ), ImVec2( at.x + 3.0f, at.y + 3.0f ), bThisKey ? ImGui::GetColorU32( kColorAccentBright ) : GetAxisColor( ref.axis, bSelected ) );
 		}
 	}
 
@@ -3429,7 +5814,11 @@ void ModelEditor::UpdateAnimation()
 
 	const ModelData&     data = m_Model.GetDrawData();
 	const AnimationClip* clip = GetShownClip();
-	if( clip == nullptr || data.skeletonData.IsEmpty() || static_cast<u64>( m_AnimationClip ) >= data.animationLib.clips.size() )
+	if( clip == nullptr && IsTestPosing() )
+	{
+		PoseTestSkeleton();
+	}
+	else if( clip == nullptr || data.skeletonData.IsEmpty() || static_cast<u64>( m_AnimationClip ) >= data.animationLib.clips.size() )
 	{
 		m_Skeleton.Clear();
 	}
@@ -3465,7 +5854,60 @@ void ModelEditor::UpdateAnimation()
 		if( PreviewModelComponent* preview = modelEntity->GetComponent<PreviewModelComponent>() )
 		{
 			preview->SetSkeleton( &m_Skeleton );
+
+			// Note: The draw data has a mesh per asset mesh, in order
+			const ModelData&  drawData = m_Model.GetDrawData();
+			std::vector<bool> bHidden;
+			for( u64 meshIndex = 0; meshIndex < drawData.meshes.size() && meshIndex < m_Model.GetAsset().meshes.size(); ++meshIndex )
+			{
+				bHidden.insert( bHidden.end(), drawData.meshes[meshIndex].subMeshes.size(), m_Model.GetAsset().meshStates[meshIndex].bHidden );
+			}
+			preview->SetHiddenSubMeshes( std::move( bHidden ) );
 		}
+	}
+}
+
+bool ModelEditor::IsTestPosing() const
+{
+	// Note: Edit mode shows the mesh at rest, where its vertices are, the pose waits for Object mode
+	return m_bTestPose && m_EditorMode == EditorMode::Object && GetShownClip() == nullptr && !m_Model.GetDrawData().skeletonData.IsEmpty();
+}
+
+void ModelEditor::PoseTestSkeleton()
+{
+	// Note: Starts from the rest pose as drawn, a bound bone where it was bound, again whenever the bones change
+	const SkeletonData& data  = m_Model.GetDrawData().skeletonData;
+	const u32           count = static_cast<u32>( data.GetBoneCount() );
+	if( m_TestPose.size() != count )
+	{
+		ResetTestPose();
+	}
+	m_Skeleton.ResetLocals( data );
+	for( u32 bone = 0; bone < count; ++bone )
+	{
+		m_Skeleton.SetLocalTransform( bone, m_TestPose[bone] );
+	}
+	m_Skeleton.Pose( data );
+}
+
+void ModelEditor::ResetTestPose()
+{
+	m_Skeleton.Clear();
+	m_TestPose.clear();
+	for( u32 bone = 0; bone < m_Model.GetDrawData().skeletonData.GetBoneCount(); ++bone )
+	{
+		m_TestPose.push_back( GetPosedLocal( bone ) );
+	}
+}
+
+void ModelEditor::SetTestPose( bool bOn )
+{
+	m_bTestPose = bOn;
+	m_bPoseDragging = false;
+	ResetTestPose();
+	if( bOn )
+	{
+		m_bDrawSkeleton = true;
 	}
 }
 
@@ -3546,93 +5988,48 @@ void ModelEditor::DrawStatistics()
 	ImGui::End();
 }
 
-void ModelEditor::DrawImportPopup()
+void ModelEditor::DrawNamePopup()
 {
-	constexpr const char* kImportPopup = "Import Model";
-	if( m_bImportRequested )
+	if( m_NameRequest != NameAction::None )
 	{
-		m_bImportRequested = false;
-		ImGui::OpenPopup( kImportPopup );
+		// Note: Starts from the model's name, Export from the one it was imported or last exported as
+		m_NameAction                 = std::exchange( m_NameRequest, NameAction::None );
+		const std::string start      = m_NameAction == NameAction::Export && !m_Model.GetExportPath().empty() ? std::filesystem::path( m_Model.GetExportPath() ).filename().string() : m_Model.GetName();
+		std::strncpy( m_FileName, start.c_str(), sizeof( m_FileName ) - 1 );
+		m_FileName[sizeof( m_FileName ) - 1] = '\0';
+		ImGui::OpenPopup( "###File Name" );
 	}
 
-	if( ImGui::BeginPopupModal( kImportPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+	const bool        bSaving = m_NameAction == NameAction::SaveAs;
+	const std::string title   = std::string( bSaving ? "Save Model As" : "Export Model" ) + "###File Name";
+	if( !ImGui::BeginPopupModal( title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+		return;
+
+	ImGui::TextDisabled( bSaving ? "A .gmodel in the project's models folder" : "An .obj or .fbx in the project's models folder, .fbx without an extension" );
+
+	// Note: Writing over a file replaces it, which undo can't bring back
+	ResourceManager&      resources = App::GetSession().GetResourceManager();
+	std::filesystem::path path      = std::filesystem::path( resources.GetAppPath() ) / "models" / std::string( m_FileName );
+	if( bSaving || !path.has_extension() )
 	{
-		if( ImGui::IsWindowAppearing() )
-		{
-			ImGui::SetKeyboardFocusHere();
-		}
-
-		ImGui::TextDisabled( "Full path of an .obj or .fbx file" );
-		ImGui::SetNextItemWidth( 600.0f * GetDisplayScale() );
-		const bool bConfirmed = ImGui::InputText( "##Path", m_ImportPath, sizeof( m_ImportPath ), ImGuiInputTextFlags_EnterReturnsTrue );
-
-		ImGui::BeginDisabled( m_ImportPath[0] == '\0' );
-		const bool bImportPressed = ImGui::Button( "Import" );
-		ImGui::EndDisabled();
-
-		ImGui::SameLine();
-		if( ImGui::Button( "Cancel" ) )
-		{
-			ImGui::CloseCurrentPopup();
-		}
-
-		if( ( bConfirmed || bImportPressed ) && m_ImportPath[0] != '\0' )
-		{
-			ImportModel( m_ImportPath );
-			ImGui::CloseCurrentPopup();
-		}
-
-		ImGui::EndPopup();
+		path.replace_extension( bSaving ? ".gmodel" : ".fbx" );
 	}
-}
-
-void ModelEditor::DrawSaveAsPopup()
-{
-	constexpr const char* kSaveAsPopup = "Save Model As";
-	if( m_bSaveAsRequested )
+	std::error_code ec;
+	if( m_FileName[0] != '\0' && std::filesystem::exists( path, ec ) )
 	{
-		m_bSaveAsRequested = false;
-
-		// Note: Starts from the model's own file, so saving a copy beside it is a small change
-		std::strncpy( m_SaveAsPath, m_Model.GetSourcePath().c_str(), sizeof( m_SaveAsPath ) - 1 );
-		m_SaveAsPath[sizeof( m_SaveAsPath ) - 1] = '\0';
-		ImGui::OpenPopup( kSaveAsPopup );
+		ImGui::TextColored( kColorAccentBright, "%s is already there, %s replaces it", path.filename().string().c_str(), bSaving ? "saving" : "exporting" );
 	}
 
-	if( ImGui::BeginPopupModal( kSaveAsPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+	if( DrawNamePrompt( bSaving ? "Save" : "Export", m_FileName, sizeof( m_FileName ) ) )
 	{
-		if( ImGui::IsWindowAppearing() )
+		if( bSaving )
 		{
-			ImGui::SetKeyboardFocusHere();
+			SaveModelAs( m_FileName );
 		}
-
-		ImGui::TextDisabled( "Full path of the .obj or .fbx file to write" );
-		ImGui::SetNextItemWidth( 600.0f * GetDisplayScale() );
-		const bool bConfirmed = ImGui::InputText( "##Path", m_SaveAsPath, sizeof( m_SaveAsPath ), ImGuiInputTextFlags_EnterReturnsTrue );
-
-		// Note: Saving over a file replaces it, which undo can't bring back
-		std::error_code ec;
-		if( m_SaveAsPath[0] != '\0' && std::filesystem::exists( m_SaveAsPath, ec ) )
+		else
 		{
-			ImGui::TextColored( kColorAccentBright, "A file is already there, saving replaces it" );
+			ExportModel( m_FileName );
 		}
-
-		ImGui::BeginDisabled( m_SaveAsPath[0] == '\0' );
-		const bool bSavePressed = ImGui::Button( "Save" );
-		ImGui::EndDisabled();
-
-		ImGui::SameLine();
-		if( ImGui::Button( "Cancel" ) )
-		{
-			ImGui::CloseCurrentPopup();
-		}
-
-		if( ( bConfirmed || bSavePressed ) && m_SaveAsPath[0] != '\0' )
-		{
-			m_Model.SaveAs( m_SaveAsPath );
-			ImGui::CloseCurrentPopup();
-		}
-
-		ImGui::EndPopup();
 	}
+	ImGui::EndPopup();
 }

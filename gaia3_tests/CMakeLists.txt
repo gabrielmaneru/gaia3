@@ -20,16 +20,19 @@ add_executable(gaia3_tests
     src/gfx/model/objFile_tests.cpp
     src/gfx/pickBuffer_tests.cpp
     src/gfx/model/polygonMesh_tests.cpp
+    src/gfx/model/polygonPrimitives_tests.cpp
     src/gfx/model/skeleton_tests.cpp
     src/gfx/model/utils/fbxTransformParts_tests.cpp
     src/gfx/shader_tests.cpp
     src/gfx/shadowMap_tests.cpp
     src/gfx/texture_tests.cpp
     src/math/boundingBox_tests.cpp
+    src/math/geometry_tests.cpp
     src/math/mathHelpers_tests.cpp
     src/math/matrix_tests.cpp
     src/math/matrixTransforms_tests.cpp
     src/math/quaternion_tests.cpp
+    src/math/rasterizer_tests.cpp
     src/math/transform_tests.cpp
     src/math/utils/box_tests.cpp
     src/math/utils/quad_tests.cpp

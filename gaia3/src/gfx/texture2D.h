@@ -48,7 +48,7 @@ struct TextureProperties
 	TextureFilter         filter         = TextureFilter::Linear;
 	bool                  bMipmaps       = true;
 
-	// Note: For sampler2DShadow, sampling compares depths and blends neighbours when filtering is linear
+	// Note: For sampler2DShadow, sampling compares depths and blends neighbors when filtering is linear
 	bool bDepthCompare = false;
 
 	static const TextureProperties V_DefaultColorRGBA;

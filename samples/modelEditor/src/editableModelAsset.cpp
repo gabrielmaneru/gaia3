@@ -1,0 +1,110 @@
+#include "editableModelAsset.h"
+
+#include "modelOperations.h"
+
+#include <algorithm>
+#include <string>
+#include <utility>
+
+EditableModelAsset::EditableModelAsset( ModelAsset asset )
+	: ModelAsset( std::move( asset ) )
+	, meshStates( meshes.size() )
+{
+}
+
+u32 EditableModelAsset::AddMesh( std::string_view name, PolygonMesh geometry, const Matrix44& placement, const PrimitiveParameters& primitive )
+{
+	const u32 bone = ModelOperations::AddMesh( *this, name, std::move( geometry ), placement );
+	if( bone != kNoIndex )
+	{
+		meshStates.push_back( MeshState{ false, primitive } );
+	}
+	return bone;
+}
+
+bool EditableModelAsset::DeleteBone( u32 bone )
+{
+	// Note: The meshes it carries go with it, the others keep their order
+	std::vector<MeshState> kept;
+	for( u64 meshIndex = 0; meshIndex < meshes.size(); ++meshIndex )
+	{
+		if( meshes[meshIndex].bone != bone )
+		{
+			kept.push_back( meshStates[meshIndex] );
+		}
+	}
+	if( !ModelOperations::DeleteBone( *this, bone ) )
+		return false;
+
+	meshStates = std::move( kept );
+	return true;
+}
+
+u32 EditableModelAsset::SplitSubMesh( u32 meshIndex, u64 subMeshIndex )
+{
+	const u32 bone = ModelOperations::SplitSubMesh( *this, meshIndex, subMeshIndex );
+	if( bone != kNoIndex )
+	{
+		MakeEditable( meshIndex );
+		meshStates.push_back( MeshState{ meshStates[meshIndex].bHidden, PrimitiveParameters() } );
+	}
+	return bone;
+}
+
+u32 EditableModelAsset::JoinMeshes( u32 target, const std::vector<u32>& sources )
+{
+	// Note: The meshes that stay keep their order
+	std::vector<MeshState> kept;
+	for( u32 meshIndex = 0; meshIndex < meshes.size(); ++meshIndex )
+	{
+		if( meshIndex == target || std::find( sources.begin(), sources.end(), meshIndex ) == sources.end() )
+		{
+			kept.push_back( meshStates[meshIndex] );
+		}
+	}
+
+	const u32 joined = ModelOperations::JoinMeshes( *this, target, sources );
+	if( joined == kNoIndex )
+		return kNoIndex;
+
+	meshStates = std::move( kept );
+	MakeEditable( joined );
+	return joined;
+}
+
+void EditableModelAsset::MakeEditable( u32 meshIndex )
+{
+	if( meshIndex < meshStates.size() )
+	{
+		meshStates[meshIndex].primitive = PrimitiveParameters();
+	}
+}
+
+void EditableModelAsset::MakeAllEditable()
+{
+	for( MeshState& state : meshStates )
+	{
+		state.primitive = PrimitiveParameters();
+	}
+}
+
+bool EditableModelAsset::SetPrimitive( u32 meshIndex, const PrimitiveParameters& parameters )
+{
+	PolygonMesh geometry = PolygonPrimitives::Make( parameters );
+	if( meshIndex >= meshes.size() || geometry.polygons.empty() )
+		return false;
+
+	// Note: A mesh of one material keeps it, the shape changes its faces so the material is all it can keep
+	PolygonMesh&                   current = meshes[meshIndex].geometry;
+	const std::vector<std::string> slots   = current.GetMaterialSlots();
+	if( slots.size() == 1 )
+	{
+		for( Polygon& polygon : geometry.polygons )
+		{
+			polygon.materialSlot = slots[0];
+		}
+	}
+	current                         = std::move( geometry );
+	meshStates[meshIndex].primitive = parameters;
+	return true;
+}

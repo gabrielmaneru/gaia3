@@ -12,7 +12,7 @@ class Shader;
 
 // Shapes logged during a frame and drawn once over the scene, then forgotten. Shapes that test depth hide
 // behind surfaces, the others show through everything. Triangles are drawn before lines, so outlines stay on
-// top, and colours blend in the order the shapes were added
+// top, and colors blend in the order the shapes were added
 class EditorDebugDraw
 {
 public:
@@ -34,7 +34,7 @@ public:
 	void AddLine( const Vec3& from, const Vec3& to, const Color& color, bool bDepthTest = true );
 	void AddTriangle( const Vec3& a, const Vec3& b, const Vec3& c, const Color& color, bool bDepthTest = true );
 
-	void AddBox( const AABB& box, const Matrix44& transform, const Color& color, bool bDepthTest = true, bool bSolid = false );
+	void AddBox( const BoundingBox& box, const Matrix44& transform, const Color& color, bool bDepthTest = true, bool bSolid = false );
 
 	const std::vector<Line>&     GetLines( bool bDepthTest ) const { return bDepthTest ? m_DepthTestedLines : m_OverlayLines; }
 	const std::vector<Triangle>& GetTriangles( bool bDepthTest ) const { return bDepthTest ? m_DepthTestedTriangles : m_OverlayTriangles; }
@@ -66,5 +66,5 @@ namespace debugDraw
 void DrawLine( const Vec3& from, const Vec3& to, const Color& color, bool bDepthTest = true );
 void DrawTriangle( const Vec3& a, const Vec3& b, const Vec3& c, const Color& color, bool bDepthTest = true );
 
-void DrawBox( const AABB& box, const Matrix44& transform, const Color& color, bool bDepthTest = true, bool bSolid = false );
+void DrawBox( const BoundingBox& box, const Matrix44& transform, const Color& color, bool bDepthTest = true, bool bSolid = false );
 } // namespace debugDraw

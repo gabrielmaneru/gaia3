@@ -4,6 +4,7 @@
 #include <core/log.h>
 #include <editor/editorShell.h>
 #include <gfx/shader.h>
+#include <math/matrixTransforms.h>
 #include <math/utils/box.h>
 
 #include <glad/glad.h>
@@ -38,7 +39,7 @@ void EditorDebugDraw::AddTriangle( const Vec3& a, const Vec3& b, const Vec3& c, 
 	triangles.push_back( Triangle{ a, b, c, color } );
 }
 
-void EditorDebugDraw::AddBox( const AABB& box, const Matrix44& transform, const Color& color, bool bDepthTest, bool bSolid )
+void EditorDebugDraw::AddBox( const BoundingBox& box, const Matrix44& transform, const Color& color, bool bDepthTest, bool bSolid )
 {
 	if( box.IsEmpty() )
 		return;
@@ -47,7 +48,7 @@ void EditorDebugDraw::AddBox( const AABB& box, const Matrix44& transform, const 
 	BoxTopology::GetVertices( box.min, box.max, vertices );
 	for( Vec3& vertex : vertices )
 	{
-		vertex = Vec3( transform * Vec4( vertex, 1.0f ) );
+		vertex = TransformPoint( transform, vertex );
 	}
 
 	if( bSolid )
@@ -206,7 +207,7 @@ void debugDraw::DrawTriangle( const Vec3& a, const Vec3& b, const Vec3& c, const
 	}
 }
 
-void debugDraw::DrawBox( const AABB& box, const Matrix44& transform, const Color& color, bool bDepthTest, bool bSolid )
+void debugDraw::DrawBox( const BoundingBox& box, const Matrix44& transform, const Color& color, bool bDepthTest, bool bSolid )
 {
 	if( EditorShell* editor = App::GetEditor() )
 	{

@@ -5,6 +5,7 @@
 #include <gfx/model/skeleton.h>
 #include <math/mathHelpers.h>
 #include <math/quaternionTransforms.h>
+#include <math/matrixTransforms.h>
 
 #include <array>
 #include <string>
@@ -22,11 +23,6 @@ PolygonMesh MakeTriangle( const std::string& slot = "" )
 	return geometry;
 }
 
-Vec3 Apply( const Matrix44& matrix, const Vec3& point )
-{
-	return Vec3( matrix * Vec4( point, 1.0f ) );
-}
-
 AnimationClip MakeSlide( u32 bone, const Vec3& rest )
 {
 	AnimationClip::Channel channel;
@@ -42,7 +38,7 @@ AnimationClip MakeSlide( u32 bone, const Vec3& rest )
 	return clip;
 }
 
-// Note: Bound where they are, so the rest pose moves nothing, the file in half metres. The clip slides the bone 1 along X
+// Note: Bound where they are, so the rest pose moves nothing, the file in half meters. The clip slides the bone 1 along X
 ModelAsset MakeSkinnedTriangle()
 {
 	ModelAsset asset;
@@ -69,7 +65,7 @@ std::vector<Vec3> GetPosedPositions( const ModelData& data, const SkeletonPose& 
 		for( int i = 0; i < 4; ++i )
 		{
 			const float weight = i == 0 ? data.boneWeights[vertex].x : ( i == 1 ? data.boneWeights[vertex].y : ( i == 2 ? data.boneWeights[vertex].z : data.boneWeights[vertex].w ) );
-			posed += Apply( pose.matrices[data.boneIndices[vertex][i]], data.positions[vertex] ) * Scalar( weight );
+			posed += TransformPoint( pose.matrices[data.boneIndices[vertex][i]], data.positions[vertex] ) * Scalar( weight );
 		}
 		positions.push_back( posed );
 	}
@@ -123,9 +119,9 @@ TEST( ModelAssetTests, AChildSitsInsideItsParentUnderTheRoot )
 	const u32 parent          = asset.AddBone( "parent", ModelAsset::kNoIndex, Transform( Vec3( 10.0f, 0.0f, 0.0f ), QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ), Vec3::V_One ) );
 	const u32 child           = asset.AddBone( "child", parent, Transform( Vec3( 1.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
 
-	EXPECT_TRUE( IsClose( Apply( asset.GetBoneMatrix( child ), Vec3::V_Zero ), Vec3( 20.0f, 0.0f, -2.0f ), 1e-5f ) );
-	EXPECT_TRUE( IsClose( Apply( asset.GetBoneMatrix( 99 ), Vec3( 1.0f, 2.0f, 3.0f ) ), Vec3( 2.0f, 4.0f, 6.0f ), 1e-6f ) );
-	EXPECT_TRUE( IsClose( Apply( asset.GetMeshMatrix( 5 ), Vec3( 1.0f, 0.0f, 0.0f ) ), Vec3( 2.0f, 0.0f, 0.0f ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( asset.GetBoneMatrix( child ), Vec3::V_Zero ), Vec3( 20.0f, 0.0f, -2.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( asset.GetBoneMatrix( 99 ), Vec3( 1.0f, 2.0f, 3.0f ) ), Vec3( 2.0f, 4.0f, 6.0f ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( asset.GetMeshMatrix( 5 ), Vec3( 1.0f, 0.0f, 0.0f ) ), Vec3( 2.0f, 0.0f, 0.0f ), 1e-6f ) );
 }
 
 TEST( ModelAssetTests, EveryMeshDrawsAsOneMeshWhereItsBoneIs )
@@ -211,7 +207,7 @@ TEST( ModelAssetTests, TheRestPoseLeavesEveryVertexWhereItIs )
 
 TEST( ModelAssetTests, AMovingBoneMovesTheVerticesItWeighs )
 {
-	// Note: 1 along X in the file is half a metre in the model
+	// Note: 1 along X in the file is half a meter in the model
 	ModelData data;
 	MakeSkinnedTriangle().BuildModelData( data );
 

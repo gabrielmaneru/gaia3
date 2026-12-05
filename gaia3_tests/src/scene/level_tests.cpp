@@ -207,9 +207,9 @@ TEST( LevelTests, SaveAndLoadRestoresEntitiesAndComponents )
 	EXPECT_EQ( level.GetComponents<HealthComponent>().size(), 1u );
 }
 
-TEST( LevelTests, TheSandboxSponzaLevelsColoursStillRead )
+TEST( LevelTests, TheSandboxSponzaLevelsColorsStillRead )
 {
-	// Note: The level also needs the sandbox's own components, so its colours are read alone
+	// Note: The level also needs the sandbox's own components, so its colors are read alone
 	std::ifstream file( GAIA3_ASSETS_PATH "../../samples/sandbox/assets/levels/sponza.lvl" );
 	ASSERT_TRUE( file.is_open() );
 

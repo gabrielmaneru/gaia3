@@ -8,7 +8,7 @@ namespace
 {
 struct ModelEditorOptions
 {
-	std::string projectPath = DEFAULT_PROJECT_PATH;
+	std::string projectPath = PROJECT_ASSETS_PATH;
 	std::string model;
 	u64         maxFrames = 0;
 };

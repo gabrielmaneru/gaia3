@@ -6,6 +6,7 @@
 #include <gfx/model/skeleton.h>
 #include <math/mathHelpers.h>
 #include <math/quaternionTransforms.h>
+#include <math/matrixTransforms.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -196,21 +197,6 @@ ModelAsset WriteAndRead( const ModelAsset& asset, const ScopedTempDir& directory
 	return loaded;
 }
 
-Vec3 Apply( const Matrix44& matrix, const Vec3& point )
-{
-	return Vec3( matrix * Vec4( point, 1.0f ) );
-}
-
-bool IsCloseMatrix( const Matrix44& a, const Matrix44& b, float epsilon )
-{
-	for( int column = 0; column < 4; ++column )
-	{
-		if( !IsClose( a.col[column], b.col[column], epsilon ) )
-			return false;
-	}
-	return true;
-}
-
 i64 CountObjects( const FbxDocument& document, const std::string& kind )
 {
 	const std::vector<FbxNode>& objects = document.FindNode( "Objects" )->children;
@@ -273,7 +259,7 @@ void ExpectSameGeometry( const PolygonMesh& actual, const PolygonMesh& expected 
 // Note: Rest places within epsilon, as angles go through Euler angles and back, the rest exactly
 void ExpectSameAsset( const ModelAsset& actual, const ModelAsset& expected, float epsilon = 1e-5f )
 {
-	EXPECT_TRUE( IsCloseMatrix( actual.skeleton.rootMatrix, expected.skeleton.rootMatrix, 1e-6f ) );
+	EXPECT_TRUE( IsClose( actual.skeleton.rootMatrix, expected.skeleton.rootMatrix, 1e-6f ) );
 	EXPECT_DOUBLE_EQ( actual.animationLib.frameRate, expected.animationLib.frameRate );
 
 	ASSERT_EQ( actual.GetBoneCount(), expected.GetBoneCount() );
@@ -284,8 +270,8 @@ void ExpectSameAsset( const ModelAsset& actual, const ModelAsset& expected, floa
 		EXPECT_EQ( actual.skeleton.bones[bone].parent, expected.skeleton.bones[bone].parent );
 		EXPECT_EQ( actual.bones[bone].bJoint, expected.bones[bone].bJoint );
 		EXPECT_EQ( actual.bones[bone].bBound, expected.bones[bone].bBound );
-		EXPECT_TRUE( IsCloseMatrix( actual.bones[bone].bindMatrix, expected.bones[bone].bindMatrix, 0.0f ) );
-		EXPECT_TRUE( IsCloseMatrix( actual.GetBoneMatrix( bone ), expected.GetBoneMatrix( bone ), epsilon ) );
+		EXPECT_TRUE( IsClose( actual.bones[bone].bindMatrix, expected.bones[bone].bindMatrix, 0.0f ) );
+		EXPECT_TRUE( IsClose( actual.GetBoneMatrix( bone ), expected.GetBoneMatrix( bone ), epsilon ) );
 	}
 
 	ASSERT_EQ( actual.meshes.size(), expected.meshes.size() );
@@ -299,8 +285,8 @@ void ExpectSameAsset( const ModelAsset& actual, const ModelAsset& expected, floa
 		for( u64 bone = 0; bone < expected.meshes[i].skin.bones.size(); ++bone )
 		{
 			EXPECT_EQ( actual.meshes[i].skin.bones[bone].bone, expected.meshes[i].skin.bones[bone].bone );
-			EXPECT_TRUE( IsCloseMatrix( actual.meshes[i].skin.bones[bone].meshBindMatrix, expected.meshes[i].skin.bones[bone].meshBindMatrix, 0.0f ) );
-			EXPECT_TRUE( IsCloseMatrix( actual.meshes[i].skin.bones[bone].boneBindMatrix, expected.meshes[i].skin.bones[bone].boneBindMatrix, 0.0f ) );
+			EXPECT_TRUE( IsClose( actual.meshes[i].skin.bones[bone].meshBindMatrix, expected.meshes[i].skin.bones[bone].meshBindMatrix, 0.0f ) );
+			EXPECT_TRUE( IsClose( actual.meshes[i].skin.bones[bone].boneBindMatrix, expected.meshes[i].skin.bones[bone].boneBindMatrix, 0.0f ) );
 		}
 	}
 
@@ -458,7 +444,7 @@ TEST( FbxFileImportTests, TransformsFollowTheFbxFormula )
 	const ModelAsset asset  = ImportDocument( MakeSmallFbx(), directory );
 	const u32        square = asset.FindBone( "Square" );
 
-	EXPECT_TRUE( IsClose( Apply( asset.GetBoneMatrix( square ), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( -1.0f, 0.0f, -1.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( asset.GetBoneMatrix( square ), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( -1.0f, 0.0f, -1.0f ), 1e-5f ) );
 }
 
 TEST( FbxFileImportTests, PreRotationsAreBakedIntoTheBonesTransform )
@@ -468,7 +454,7 @@ TEST( FbxFileImportTests, PreRotationsAreBakedIntoTheBonesTransform )
 	const Transform& rest  = asset.skeleton.bones[asset.FindBone( "Square" )].defaultTransform;
 
 	EXPECT_TRUE( IsClose( rest.position, Vec3( 1.0f, 0.0f, 0.0f ), 1e-6f ) );
-	EXPECT_TRUE( IsClose( Apply( rest.ToMatrix44(), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, -1.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( rest.ToMatrix44(), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, -1.0f ), 1e-5f ) );
 }
 
 TEST( FbxFileImportTests, GeometryKeepsItsVerticesNormalsUVsAndMaterials )
@@ -488,7 +474,7 @@ TEST( FbxFileImportTests, GeometryKeepsItsVerticesNormalsUVsAndMaterials )
 	EXPECT_EQ( mesh.polygons[1].materialSlot, "Wood" );
 }
 
-TEST( FbxFileImportTests, MaterialsTakeTheirColoursAndTextures )
+TEST( FbxFileImportTests, MaterialsTakeTheirColorsAndTextures )
 {
 	ScopedTempDir    directory;
 	const ModelAsset asset = ImportDocument( MakeSmallFbx(), directory );
@@ -507,7 +493,7 @@ TEST( FbxFileImportTests, MaterialsTakeTheirColoursAndTextures )
 
 TEST( FbxFileImportTests, AxesAndUnitsBecomeTheRootMatrix )
 {
-	// Note: 100 up the file's Z is a metre up the engine's Y
+	// Note: 100 up the file's Z is a meter up the engine's Y
 	FbxDocument document = MakeSmallFbx();
 	FbxNode&    settings = document.FindNode( "GlobalSettings" )->children[0];
 	settings.children    = { MakeP( "UpAxis", "int", { FbxProperty::MakeInt32( 2 ) } ), MakeP( "FrontAxis", "int", { FbxProperty::MakeInt32( 1 ) } ), MakeP( "FrontAxisSign", "int", { FbxProperty::MakeInt32( -1 ) } ), MakeP( "UnitScaleFactor", "double", { FbxProperty::MakeDouble( 1.0 ) } ) };
@@ -515,12 +501,12 @@ TEST( FbxFileImportTests, AxesAndUnitsBecomeTheRootMatrix )
 	ScopedTempDir    directory;
 	const Matrix44   root = ImportDocument( document, directory ).skeleton.rootMatrix;
 
-	EXPECT_TRUE( IsClose( Apply( root, Vec3( 0.0f, 0.0f, 100.0f ) ), Vec3( 0.0f, 1.0f, 0.0f ), 1e-5f ) );
-	EXPECT_TRUE( IsClose( Apply( root, Vec3( 0.0f, 100.0f, 0.0f ) ), Vec3( 0.0f, 0.0f, -1.0f ), 1e-5f ) );
-	EXPECT_TRUE( IsClose( Apply( root, Vec3( 100.0f, 0.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( root, Vec3( 0.0f, 0.0f, 100.0f ) ), Vec3( 0.0f, 1.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( root, Vec3( 0.0f, 100.0f, 0.0f ) ), Vec3( 0.0f, 0.0f, -1.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( root, Vec3( 100.0f, 0.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
 }
 
-TEST( FbxFileImportTests, UnitsOrAxesThatSquashTheModelFallBackToCentimetres )
+TEST( FbxFileImportTests, UnitsOrAxesThatSquashTheModelFallBackToCentimeters )
 {
 	FbxDocument document = MakeSmallFbx();
 	FbxNode&    settings = document.FindNode( "GlobalSettings" )->children[0];
@@ -529,7 +515,7 @@ TEST( FbxFileImportTests, UnitsOrAxesThatSquashTheModelFallBackToCentimetres )
 	ScopedTempDir    directory;
 	LogCapture       log;
 	const ModelAsset flat = ImportDocument( document, directory );
-	EXPECT_TRUE( IsClose( Apply( flat.skeleton.rootMatrix, Vec3( 100.0f, 0.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( flat.skeleton.rootMatrix, Vec3( 100.0f, 0.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( log.Contains( "warning: FbxFile: a unit scale of 0" ) );
 
 	// Note: Up and front on the same axis leave one engine axis with nothing
@@ -638,8 +624,8 @@ TEST( FbxFileImportTests, AnimatedBonesMoveTheirVertices )
 	for( u64 vertex = 0; vertex < data.positions.size(); ++vertex )
 	{
 		const u32  entry = data.boneIndices[vertex][0];
-		const Vec3 from  = Apply( start.matrices[entry], data.positions[vertex] );
-		const Vec3 to    = Apply( end.matrices[entry], data.positions[vertex] );
+		const Vec3 from  = TransformPoint( start.matrices[entry], data.positions[vertex] );
+		const Vec3 to    = TransformPoint( end.matrices[entry], data.positions[vertex] );
 		EXPECT_FLOAT_EQ( data.boneWeights[vertex].x, 1.0f );
 		EXPECT_TRUE( IsClose( to - from, moved, 1e-4f ) ) << vertex;
 	}
@@ -665,7 +651,7 @@ TEST( FbxFileExportTests, AModelMadeInCodeComesBackTheSame )
 	const ModelAsset asset  = MakeArm();
 	const ModelAsset loaded = WriteAndRead( asset, directory );
 
-	// Note: A texture is found by its file name wherever it was, and replaces the colour it is connected to
+	// Note: A texture is found by its file name wherever it was, and replaces the color it is connected to
 	ModelAsset expected                  = asset;
 	expected.materials[0].diffuseTexture = "skin.png";
 	expected.materials[0].diffuseColor   = Color::V_White;
@@ -783,7 +769,7 @@ TEST( FbxFileExportTests, TheRootMatrixBecomesAxesAndUnits )
 
 	ScopedTempDir    directory;
 	const ModelAsset asset = ImportDocument( document, directory );
-	EXPECT_TRUE( IsCloseMatrix( WriteAndRead( asset, directory ).skeleton.rootMatrix, asset.skeleton.rootMatrix, 1e-7f ) );
+	EXPECT_TRUE( IsClose( WriteAndRead( asset, directory ).skeleton.rootMatrix, asset.skeleton.rootMatrix, 1e-7f ) );
 
 	// Note: A root that turns part way keeps only its axes and size
 	ModelAsset turned         = asset;
@@ -864,7 +850,7 @@ TEST( FbxFileExportTests, ASecondMeshOnABoneGetsAModelOfItsOwnUnderIt )
 	ASSERT_EQ( loaded.GetBoneCount(), asset.GetBoneCount() + 1 );
 	EXPECT_EQ( loaded.meshes[1].name, "Second" );
 	EXPECT_EQ( loaded.skeleton.bones[loaded.meshes[1].bone].parent, asset.meshes[0].bone );
-	EXPECT_TRUE( IsCloseMatrix( loaded.GetMeshMatrix( 1 ), asset.GetMeshMatrix( 1 ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( loaded.GetMeshMatrix( 1 ), asset.GetMeshMatrix( 1 ), 1e-6f ) );
 }
 
 TEST( FbxFileTests, ThePhoenixReads )
@@ -885,7 +871,7 @@ TEST( FbxFileTests, ThePhoenixReads )
 	ASSERT_EQ( asset.materials.size(), 2u );
 	EXPECT_EQ( asset.materials[0].diffuseTexture, "Tex_Ride_FengHuang_01a_D_A.tga" );
 	EXPECT_FALSE( asset.materials[0].opacityTexture.empty() );
-	EXPECT_TRUE( IsClose( Apply( asset.skeleton.rootMatrix, Vec3( 1000.0f, 0.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( asset.skeleton.rootMatrix, Vec3( 1000.0f, 0.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
 
 	ASSERT_EQ( asset.meshes[0].skin.bones.size(), 88u );
 	const PolygonMesh& mesh = asset.meshes[0].geometry;
@@ -940,13 +926,13 @@ TEST( FbxFileTests, ThePhoenixFlies )
 	skeleton.Pose( data.skeletonData );
 	const SkeletonPose later = BuildTestPose( skeleton, data.palette );
 
-	const AABB bounds = data.GetBoundingVolume();
+	const BoundingBox bounds = data.GetBoundingVolume();
 	float      moved  = 0.0f;
 	for( u64 vertex = 0; vertex < data.positions.size(); ++vertex )
 	{
 		const u32  entry = data.boneIndices[vertex][0];
-		const Vec3 from  = Apply( start.matrices[entry], data.positions[vertex] );
-		const Vec3 to    = Apply( later.matrices[entry], data.positions[vertex] );
+		const Vec3 from  = TransformPoint( start.matrices[entry], data.positions[vertex] );
+		const Vec3 to    = TransformPoint( later.matrices[entry], data.positions[vertex] );
 		moved            = std::max( moved, sqrtf( ( to - from ).LengthSq() ) );
 		ASSERT_LT( sqrtf( ( to - bounds.GetCenter() ).LengthSq() ), bounds.GetRadius() * 4.0f ) << vertex;
 	}

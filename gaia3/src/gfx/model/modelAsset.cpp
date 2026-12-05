@@ -3,19 +3,6 @@
 #include <algorithm>
 #include <array>
 
-namespace
-{
-bool IsIdentity( const Matrix44& matrix )
-{
-	for( int column = 0; column < 4; ++column )
-	{
-		if( !( matrix.col[column] == Matrix44::V_Identity.col[column] ) )
-			return false;
-	}
-	return true;
-}
-} // namespace
-
 bool ModelAsset::IsEmpty() const
 {
 	for( const Mesh& mesh : meshes )
@@ -134,7 +121,7 @@ void ModelAsset::BuildModelData( ModelData& outData, Lookups* outLookups ) const
 
 		// Note: A mesh on a bone at the model's origin needs no moved copy
 		const Matrix44 matrix = GetMeshMatrix( meshIndex );
-		if( IsIdentity( matrix ) )
+		if( matrix.IsIdentity() )
 		{
 			mesh.geometry.AppendModelData( outData, mesh.name, outLookups );
 		}

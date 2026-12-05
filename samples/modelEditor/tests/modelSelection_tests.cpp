@@ -4,12 +4,15 @@
 #include <gfx/model/polygonMesh.h>
 #include <math/mathHelpers.h>
 #include <math/matrix.h>
+#include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
 #include <math/transform.h>
+#include <math/utils/box.h>
 #include <math/vectorTransforms.h>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <initializer_list>
 #include <string>
 #include <vector>
@@ -46,26 +49,6 @@ ScreenProjection MakeFlatProjection()
 	return projection;
 }
 } // namespace
-
-TEST( ModelSelectionTests, PointsLandOnThePixelsTheyCover )
-{
-	const ScreenProjection projection = MakeFlatProjection();
-
-	Vec2 pixel;
-	ASSERT_TRUE( projection.Project( Vec3( -0.5f, 0.5f, 0.0f ), pixel ) );
-	EXPECT_TRUE( pixel == Vec2( 25.0f, 25.0f ) );
-	ASSERT_TRUE( projection.Project( Vec3( 0.5f, -0.5f, 0.0f ), pixel ) );
-	EXPECT_TRUE( pixel == Vec2( 75.0f, 75.0f ) );
-}
-
-TEST( ModelSelectionTests, PointsBehindTheCameraHaveNoPixel )
-{
-	ScreenProjection projection             = MakeFlatProjection();
-	projection.modelViewProjection.col[3].w = -1.0f;
-
-	Vec2 pixel;
-	EXPECT_FALSE( projection.Project( Vec3( 0.0f, 0.0f, 0.0f ), pixel ) );
-}
 
 TEST( ModelSelectionTests, AFaceKnowsItsSubMesh )
 {
@@ -144,6 +127,7 @@ TEST( ModelSelectionTests, AGeometryOrSubMeshListsItsFaces )
 	EXPECT_EQ( ModelSelection::GetMeshPolygons( mesh, 1 ), ( std::vector<u32>{ 1 } ) );
 	EXPECT_TRUE( ModelSelection::GetMeshPolygons( mesh, 5 ).empty() );
 }
+
 TEST( ModelSelectionTests, MovingAPositionTouchesTheFacesAroundIt )
 {
 	const PolygonMesh mesh = MakeQuadAndTriangle();
@@ -152,51 +136,148 @@ TEST( ModelSelectionTests, MovingAPositionTouchesTheFacesAroundIt )
 	EXPECT_EQ( ModelSelection::GetPolygonsAtPositions( mesh, { 0 } ), ( std::vector<u32>{ 0 } ) );
 }
 
-TEST( ModelSelectionTests, TheGizmoSitsAtTheSelectionsCentre )
+TEST( ModelSelectionTests, TheGizmoSitsAtTheSelectionsCenter )
 {
 	const PolygonMesh mesh = MakeQuadAndTriangle();
 
-	EXPECT_TRUE( IsClose( ModelSelection::GetCentre( mesh, { 0, 1, 2, 3 } ), Vec3::V_Zero, 1e-6f ) );
-	EXPECT_TRUE( ModelSelection::GetCentre( mesh, {} ) == Vec3::V_Zero );
-}
-
-TEST( ModelSelectionTests, ADragMovesTheModelsPositionsByTheSameAmount )
-{
-	const Matrix44 start   = Transform( Vec3( 1.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ).ToMatrix44();
-	const Matrix44 current = Transform( Vec3( 1.0f, 2.0f, 0.0f ), Quat(), Vec3::V_One ).ToMatrix44();
-
-	const Matrix44 move = ModelSelection::GetLocalMove( start, current, Matrix44() );
-	EXPECT_TRUE( IsClose( Vec3( move * Vec4( Vec3( 1.0f, 0.0f, 0.0f ), 1.0f ) ), Vec3( 1.0f, 2.0f, 0.0f ), 1e-5f ) );
-}
-
-TEST( ModelSelectionTests, ADragFollowsThePendingTransform )
-{
-	// Note: Shown twice as big, a drag of 2 in the world is 1 in the model
-	const Matrix44 pending = Transform( Vec3( 5.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ).ToMatrix44();
-	const Matrix44 start   = Transform( Vec3( 5.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ).ToMatrix44();
-	const Matrix44 current = Transform( Vec3( 5.0f, 2.0f, 0.0f ), Quat(), Vec3::V_One ).ToMatrix44();
-
-	const Matrix44 move  = ModelSelection::GetLocalMove( start, current, pending );
-	const Vec3     moved = Vec3( move * Vec4( Vec3::V_Zero, 1.0f ) );
-	EXPECT_TRUE( IsClose( moved, Vec3( 0.0f, 1.0f, 0.0f ), 1e-5f ) );
-
-	EXPECT_TRUE( IsClose( Vec3( pending * Vec4( moved, 1.0f ) ), Vec3( 5.0f, 2.0f, 0.0f ), 1e-5f ) );
-}
-
-TEST( ModelSelectionTests, ADragRotatesAroundTheGizmo )
-{
-	// Note: A quarter turn around Y about 1, 0, 0 takes 2, 0, 0 to 1, 0, -1
-	const Matrix44 start   = Transform( Vec3( 1.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ).ToMatrix44();
-	const Matrix44 current = Transform( Vec3( 1.0f, 0.0f, 0.0f ), QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ), Vec3::V_One ).ToMatrix44();
-
-	const Matrix44 move = ModelSelection::GetLocalMove( start, current, Matrix44() );
-	EXPECT_TRUE( IsClose( Vec3( move * Vec4( Vec3( 2.0f, 0.0f, 0.0f ), 1.0f ) ), Vec3( 1.0f, 0.0f, -1.0f ), 1e-5f ) );
-	EXPECT_TRUE( IsClose( Vec3( move * Vec4( Vec3( 1.0f, 0.0f, 0.0f ), 1.0f ) ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( ModelSelection::GetCenter( mesh, { 0, 1, 2, 3 } ), Vec3::V_Zero, 1e-6f ) );
+	EXPECT_TRUE( ModelSelection::GetCenter( mesh, {} ) == Vec3::V_Zero );
 }
 
 TEST( ModelSelectionTests, EveryModeHasAName )
 {
 	EXPECT_STREQ( ModelSelection::GetModeName( SelectionMode::Vertex ), "Vertex" );
 	EXPECT_STREQ( ModelSelection::GetModeName( SelectionMode::SubMesh ), "Sub-mesh" );
-	EXPECT_STREQ( ModelSelection::GetModeName( static_cast<SelectionMode>( kSelectionModeCount - 1 ) ), "Mesh" );
+	EXPECT_STREQ( ModelSelection::GetModeName( static_cast<SelectionMode>( kSelectionModeCount - 1 ) ), "Sub-mesh" );
+}
+
+namespace
+{
+// Note: Two units across, its front face toward +Z
+PolygonMesh MakeCube()
+{
+	PolygonMesh mesh;
+	mesh.positions.resize( BoxTopology::kVertexCount );
+	BoxTopology::GetVertices( Vec3( -1.0f, -1.0f, -1.0f ), Vec3( 1.0f, 1.0f, 1.0f ), mesh.positions.data() );
+	for( const auto& quad : BoxTopology::kQuads )
+	{
+		AddPolygon( mesh, { quad[0], quad[1], quad[2], quad[3] }, "" );
+	}
+	return mesh;
+}
+
+std::vector<u32> GetTriangleIndices( const PolygonMesh& mesh )
+{
+	std::vector<u32> indices;
+	for( const Polygon& polygon : mesh.polygons )
+	{
+		for( u32 i = 1; i + 1 < polygon.vertexCount; ++i )
+		{
+			indices.insert( indices.end(), { mesh.vertices[polygon.firstVertex].position, mesh.vertices[polygon.firstVertex + i].position, mesh.vertices[polygon.firstVertex + i + 1].position } );
+		}
+	}
+	return indices;
+}
+
+// Note: Six away, from above and to the right, so three faces show and one corner is hidden
+ScreenProjection MakeCubeProjection( bool bOrthographic )
+{
+	const Vec3      look = Vec3( -0.5f, -0.4f, -0.77f ).Normalized();
+	const Transform camera( look * Scalar( -6.0f ), LookAtQuat( look, Vec3::V_Up ), Vec3::V_One );
+
+	ScreenProjection projection;
+	projection.size                = rect{ 100, 100 };
+	projection.modelView           = camera.Inverse().ToMatrix44();
+	const Matrix44 lens            = bOrthographic ? Orthographic( -3.0f, 3.0f, -3.0f, 3.0f, 0.1f, 100.0f ) : Perspective( ToRadians( 60.0f ), 1.0f, 0.1f, 100.0f );
+	projection.modelViewProjection = lens * projection.modelView;
+	return projection;
+}
+} // namespace
+
+TEST( ModelSelectionTests, ARectangleSelectsWhatIsSeenOrEverythingThrough )
+{
+	const PolygonMesh      cube    = MakeCube();
+	const std::vector<u32> indices = GetTriangleIndices( cube );
+	BoundingBox2D          screen;
+	screen.Add( Vec2( 0.0f, 0.0f ) );
+	screen.Add( Vec2( 100.0f, 100.0f ) );
+	for( const bool bOrthographic : { true, false } )
+	{
+		SCOPED_TRACE( bOrthographic ? "orthographic" : "perspective" );
+		const ScreenProjection projection = MakeCubeProjection( bOrthographic );
+		DepthMap               depthMap;
+		depthMap.Build( cube.positions, indices, projection, screen );
+
+		// Note: The corner away from the camera, -1 -1 -1, and the three edges and faces that meet there, are behind the rest
+		const std::vector<u32> seen = ModelSelection::FindPositionsInRect( cube, projection, screen, &depthMap, 1e-3f );
+		EXPECT_EQ( seen, ( std::vector<u32>{ 1, 2, 3, 4, 5, 6, 7 } ) );
+		EXPECT_EQ( ModelSelection::FindEdgesInRect( cube, projection, screen, &depthMap, 1e-3f ).size(), 9u );
+
+		// Note: Each quad is two triangles in order, the seen faces are those with a triangle nearest somewhere
+		std::vector<u32> seenFaces;
+		for( const u32 triangle : depthMap.GetSeenTriangles() )
+		{
+			if( seenFaces.empty() || seenFaces.back() != triangle / 2 )
+			{
+				seenFaces.push_back( triangle / 2 );
+			}
+		}
+		EXPECT_EQ( seenFaces, ( std::vector<u32>{ 1, 3, 5 } ) );
+
+		EXPECT_EQ( ModelSelection::FindPositionsInRect( cube, projection, screen, nullptr, 0.0f ).size(), 8u );
+		EXPECT_EQ( ModelSelection::FindEdgesInRect( cube, projection, screen, nullptr, 0.0f ).size(), 12u );
+		EXPECT_EQ( ModelSelection::FindPolygonsInRect( cube, projection, screen ).size(), 6u );
+	}
+}
+
+TEST( ModelSelectionTests, ARectangleTakesVerticesInsideAndEdgesAndFacesItTouches )
+{
+	const PolygonMesh      cube       = MakeCube();
+	const ScreenProjection projection = MakeCubeProjection( true );
+
+	// Note: A box around the nearest corner, the three edges and faces there reach into it
+	Vec2 corner;
+	ASSERT_TRUE( projection.Project( cube.positions[6], corner ) );
+	BoundingBox2D area;
+	area.Add( corner - Vec2( 2.0f, 2.0f ) );
+	area.Add( corner + Vec2( 2.0f, 2.0f ) );
+	EXPECT_EQ( ModelSelection::FindPositionsInRect( cube, projection, area, nullptr, 0.0f ), ( std::vector<u32>{ 6 } ) );
+	const std::vector<PolygonEdge> edges = ModelSelection::FindEdgesInRect( cube, projection, area, nullptr, 0.0f );
+	EXPECT_EQ( edges.size(), 3u );
+	for( const PolygonEdge& edge : edges )
+	{
+		EXPECT_TRUE( edge.a == 6 || edge.b == 6 );
+	}
+
+	// Note: The three faces at the corner, and the back face behind it that the rectangle also covers
+	const std::vector<u32> faces = ModelSelection::FindPolygonsInRect( cube, projection, area );
+	EXPECT_EQ( faces.size(), 4u );
+	for( const u32 face : faces )
+	{
+		const std::vector<u32> corners   = ModelSelection::GetPolygonPositions( cube, face );
+		const bool             bAtCorner = std::find( corners.begin(), corners.end(), 6u ) != corners.end();
+		const bool             bBehind   = std::find( corners.begin(), corners.end(), 0u ) != corners.end();
+		EXPECT_TRUE( bAtCorner || bBehind ) << "face " << face;
+	}
+
+	// Note: Off to the side of the cube nothing
+	BoundingBox2D aside;
+	aside.Add( Vec2( 0.0f, 0.0f ) );
+	aside.Add( Vec2( 3.0f, 3.0f ) );
+	EXPECT_TRUE( ModelSelection::FindEdgesInRect( cube, projection, aside, nullptr, 0.0f ).empty() );
+	EXPECT_TRUE( ModelSelection::FindPolygonsInRect( cube, projection, aside ).empty() );
+}
+
+TEST( ModelSelectionTests, ARectangleInsideAFaceTakesItAndWhatIsBehindItThrough )
+{
+	const PolygonMesh      cube       = MakeCube();
+	const ScreenProjection projection = MakeFlatProjection();
+
+	// Note: Seen straight on from +Z, the front and back faces cover the middle of the screen
+	BoundingBox2D area;
+	area.Add( Vec2( 48.0f, 48.0f ) );
+	area.Add( Vec2( 52.0f, 52.0f ) );
+	EXPECT_TRUE( ModelSelection::FindPositionsInRect( cube, projection, area, nullptr, 0.0f ).empty() );
+	EXPECT_TRUE( ModelSelection::FindEdgesInRect( cube, projection, area, nullptr, 0.0f ).empty() );
+	EXPECT_EQ( ModelSelection::FindPolygonsInRect( cube, projection, area ).size(), 2u );
 }

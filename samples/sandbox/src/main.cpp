@@ -109,7 +109,7 @@ int main( int argc, char** argv )
 	config.canvas     = { 2560, 1440 };
 	config.title      = "Sandbox";
 	config.startLevel = options.level;
-	config.appPath    = SANDBOX_ASSETS_PATH;
+	config.appPath    = PROJECT_ASSETS_PATH;
 	config.commonPath = GAIA3_ASSETS_PATH;
 
 	config.maxFrames = options.maxFrames;

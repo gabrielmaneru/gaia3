@@ -77,7 +77,8 @@ private:
 	static float m_AngularSpeed;
 };
 
-// A camera turning around a target point: right drag orbits, middle drag pans, the wheel zooms
+// A camera turning around a target point: right drag orbits, middle drag pans, the wheel zooms. Orthographic or
+// perspective, both seeing the target's plane the same size
 class OrbitCameraComponent : public CameraComponent
 {
 	RTTI_DECLARE_COMP( OrbitCameraComponent, CameraComponent )
@@ -87,24 +88,31 @@ public:
 	void OnAddComponent() override;
 	void Update() override;
 
-	void Frame( const AABB& boundingVolume );
+	Matrix44 GetProjectionMatrix( rect canvas ) const override;
+
+	void Frame( const BoundingBox& boundingVolume );
 
 	const Vec3& GetTarget() const { return m_Target; }
 	float       GetDistance() const { return m_Distance; }
 	float       GetYaw() const { return m_Yaw; }
 	float       GetPitch() const { return m_Pitch; }
 
-	// Note: 0 yaw looks along -Z, negative pitch looks down
+	// Note: 0 yaw looks along -Z, negative pitch looks down, -90 straight down with -Z up the screen
 	void SetOrbit( const Vec3& target, float distance, float yaw, float pitch );
 
-	// Note: A direction straight up or down tilts a little away
 	void LookFrom( const Vec3& position, const Vec3& direction, float distance );
+
+	bool IsOrthographic() const { return m_bOrthographic; }
+	void SetOrthographic( bool bOrthographic ) { m_bOrthographic = bOrthographic; }
+
+	// Note: Half the width seen at the target, the whole orthographic view
+	float GetViewHalfWidth() const;
 
 	// Note: Follow the distance, so a close or far orbit keeps its depth precision
 	float GetNearPlane() const override { return m_Distance * 0.001f; }
 	float GetFarPlane() const override { return m_Distance * 100.0f; }
 
-	static float GetFramingDistance( const AABB& boundingVolume, float horizontalFOV );
+	static float GetFramingDistance( const BoundingBox& boundingVolume, float horizontalFOV );
 
 private:
 	void ApplyToOwner();
@@ -113,6 +121,8 @@ private:
 	float m_Distance = 5.0f;
 	float m_Yaw      = 35.0f;  // deg
 	float m_Pitch    = -25.0f; // deg
+
+	bool m_bOrthographic = false;
 
 	// Note: Degrees per pixel of mouse movement, and how much each wheel step brings the camera closer
 	static constexpr float kOrbitSpeed = 0.3f;

@@ -43,6 +43,12 @@ struct Vec2
 	// Note: Asserts the length isn't 0
 	void Normalize();
 	Vec2 Normalized() const;
+
+	// Note: Zero when it is too short to have a direction
+	Vec2 NormalizedSafe() const;
+
+	// Note: Exactly, every component 0
+	bool IsZero() const;
 };
 
 struct Vec3
@@ -86,6 +92,12 @@ struct Vec3
 	// Note: Asserts the length isn't 0
 	void Normalize();
 	Vec3 Normalized() const;
+
+	// Note: Zero when it is too short to have a direction
+	Vec3 NormalizedSafe() const;
+
+	// Note: Exactly, every component 0
+	bool IsZero() const;
 };
 
 struct Vec4
@@ -127,4 +139,10 @@ struct Vec4
 	// Note: Asserts the length isn't 0
 	void Normalize();
 	Vec4 Normalized() const;
+
+	// Note: Zero when it is too short to have a direction
+	Vec4 NormalizedSafe() const;
+
+	// Note: Exactly, every component 0
+	bool IsZero() const;
 };

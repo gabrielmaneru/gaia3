@@ -1,5 +1,6 @@
 #include "polygonMesh.h"
 
+#include <math/geometry.h>
 #include <math/mathHelpers.h>
 
 #include <algorithm>
@@ -90,15 +91,13 @@ void PolygonMesh::Transform( const Matrix44& transform )
 	}
 
 	// Note: A flattening transform has no inverse, the normals are left as they were
-	if( fabsf( determinant ) > 1e-12f )
+	Matrix33 normalMatrix;
+	if( GetNormalMatrix( transform, normalMatrix ) )
 	{
-		// Note: The inverse transpose, the inverse's rows used as columns
-		const Matrix33 inverse = linear.Inverse();
-		const Matrix33 normalMatrix( inverse.GetRow( 0 ), inverse.GetRow( 1 ), inverse.GetRow( 2 ) );
 		for( Vec3& normal : normals )
 		{
-			const Vec3 turned = normalMatrix * normal;
-			normal            = turned.LengthSq() > 1e-20f ? turned.Normalized() : normal;
+			const Vec3 turned = ( normalMatrix * normal ).NormalizedSafe();
+			normal            = turned.IsZero() ? normal : turned;
 		}
 	}
 

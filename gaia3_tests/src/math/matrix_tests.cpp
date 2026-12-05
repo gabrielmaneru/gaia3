@@ -302,7 +302,7 @@ TEST( MatrixTests, Matrix33InverseProducesIdentityWhenMultiplied )
 
 TEST( MatrixTests, SmallScalesStillInvert )
 {
-	// Note: Millimetres scale by a thousandth, a determinant of a billionth
+	// Note: Millimeters scale by a thousandth, a determinant of a billionth
 	Matrix44 m;
 	m.SetRow( 0, Vec4( 0.001f, 0.0f, 0.0f, 2.0f ) );
 	m.SetRow( 1, Vec4( 0.0f, 0.0f, -0.001f, 0.0f ) );
@@ -551,4 +551,23 @@ TEST( MatrixTransformsTests, OrthographicMapsTheBoxToClipSpace )
 	EXPECT_NEAR( farVertex.y, 1.0f, 1e-5f );
 	EXPECT_NEAR( farVertex.z, 1.0f, 1e-5f );
 	EXPECT_FLOAT_EQ( farVertex.w, 1.0f );
+}
+
+TEST( Matrix44Tests, ElementsAreReachedByColumnThenRow )
+{
+	Matrix44 matrix;
+	EXPECT_TRUE( matrix.IsIdentity() );
+	matrix.Set( 3, 0, 5.0f );
+	EXPECT_FLOAT_EQ( matrix.Get( 3, 0 ), 5.0f );
+	EXPECT_FLOAT_EQ( matrix.m03, 5.0f );
+	EXPECT_FALSE( matrix.IsIdentity() );
+}
+
+TEST( Matrix33Tests, ElementsAreReachedByColumnThenRow )
+{
+	Matrix33 matrix;
+	matrix.Set( 2, 0, 5.0f );
+	EXPECT_FLOAT_EQ( matrix.Get( 2, 0 ), 5.0f );
+	EXPECT_FLOAT_EQ( matrix.col[2].x, 5.0f );
+	EXPECT_FLOAT_EQ( matrix.Get( 0, 0 ), 1.0f );
 }

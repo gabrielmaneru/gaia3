@@ -2,7 +2,7 @@
 
 #include <core/types.h>
 
-// Note: Above 1 for a light's colour times its intensity
+// Note: Above 1 for a light's color times its intensity
 struct Color
 {
 	constexpr Color() = default;
@@ -26,7 +26,7 @@ struct Color
 
 	Color WithAlpha( float alpha ) const;
 
-	// Note: The CSS colours of the same name, except V_Green (pure green), V_DarkGray (darker than V_Gray) and V_Charcoal
+	// Note: The CSS colors of the same name, except V_Green (pure green), V_DarkGray (darker than V_Gray) and V_Charcoal
 	static const Color V_White;
 	static const Color V_Black;
 	static const Color V_Charcoal;

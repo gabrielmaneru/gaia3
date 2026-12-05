@@ -65,7 +65,7 @@ shared<Texture> Texture::FindOrError( std::string_view textureName, std::string_
 	shared<Texture> errorTexture = manager.FindResource<Texture>( kErrorName, true );
 	if( errorTexture == nullptr )
 	{
-		GAIA_ERROR( "{}: the {} texture is not available either, using the colour alone", requester, kErrorName );
+		GAIA_ERROR( "{}: the {} texture is not available either, using the color alone", requester, kErrorName );
 	}
 
 	return errorTexture;
@@ -165,7 +165,7 @@ bool Texture::LoadInternal()
 	if( settings.bFlipGreen )
 		image.FlipGreen();
 
-	// Note: stb_image counts grey with alpha as 2 channels and RGBA as 4
+	// Note: stb_image counts gray with alpha as 2 channels and RGBA as 4
 	m_bHasAlphaChannel = image.fileChannels == 2 || image.fileChannels == 4;
 
 	if( !Create( rect{ static_cast<int>( image.width ), static_cast<int>( image.height ) }, settings.properties, image.pixels.data() ) )

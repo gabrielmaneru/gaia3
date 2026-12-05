@@ -92,3 +92,31 @@ TEST( MathHelpersTests, VectorMinAndMaxGoComponentByComponent )
 	EXPECT_TRUE( Min( Vec4( 1.0f, 2.0f, 3.0f, 4.0f ), Vec4( 4.0f, 3.0f, 2.0f, 1.0f ) ) == Vec4( 1.0f, 2.0f, 2.0f, 1.0f ) );
 	EXPECT_TRUE( Max( Vec4( 1.0f, 2.0f, 3.0f, 4.0f ), Vec4( 4.0f, 3.0f, 2.0f, 1.0f ) ) == Vec4( 4.0f, 3.0f, 3.0f, 4.0f ) );
 }
+
+TEST( MathHelpersTests, MatricesAreCloseWhenEveryElementIs )
+{
+	Matrix44 other = Matrix44::V_Identity;
+	other.Set( 3, 1, 1e-4f );
+	EXPECT_TRUE( IsClose( other, Matrix44::V_Identity, 1e-3f ) );
+	EXPECT_FALSE( IsClose( other, Matrix44::V_Identity, 1e-5f ) );
+}
+
+TEST( MathHelpersTests, AnglesTakeTheNearestWholeTurn )
+{
+	EXPECT_FLOAT_EQ( GetNearestTurn( 355.0f, 0.0f ), -5.0f );
+	EXPECT_FLOAT_EQ( GetNearestTurn( -170.0f, 170.0f ), 190.0f );
+	EXPECT_FLOAT_EQ( GetNearestTurn( 20.0f, 10.0f ), 20.0f );
+	EXPECT_TRUE( IsClose( GetNearestTurn( Vec3( 350.0f, 0.0f, -720.0f ), Vec3::V_Zero ), Vec3( -10.0f, 0.0f, 0.0f ), 1e-4f ) );
+
+	EXPECT_TRUE( IsSameAngle( 360.0f, 0.0f, 1e-4f ) );
+	EXPECT_TRUE( IsSameAngle( -270.0f, 90.0f, 1e-4f ) );
+	EXPECT_FALSE( IsSameAngle( 180.0f, 0.0f, 1e-4f ) );
+}
+
+TEST( MathHelpersTests, AGridStepIsAPowerOfTenWithEnoughLines )
+{
+	EXPECT_FLOAT_EQ( GetGridStep( 20.0f, 10.0f ), 1.0f );
+	EXPECT_FLOAT_EQ( GetGridStep( 99.0f, 10.0f ), 1.0f );
+	EXPECT_FLOAT_EQ( GetGridStep( 100.0f, 10.0f ), 10.0f );
+	EXPECT_NEAR( GetGridStep( 0.5f, 10.0f ), 0.01f, 1e-7f );
+}

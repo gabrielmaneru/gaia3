@@ -24,11 +24,6 @@ Matrix44 MakeAxisRotation( int axis, float degrees )
 	return matrix;
 }
 
-// Note: Columns are stored one after the other
-float GetElement( const Matrix44& matrix, int row, int column )
-{
-	return ( &matrix.col[column].x )[row];
-}
 
 const int* GetOrderAxes( EulerOrder order )
 {
@@ -64,6 +59,47 @@ Matrix33 LookAt33( const Vec3& forwardDir, const Vec3& upAxis )
 	return Matrix33( right, up, -front );
 }
 
+Matrix44 MakeTranslation( const Vec3& translation )
+{
+	Matrix44 matrix;
+	matrix.col[3] = Vec4( translation, 1.0f );
+	return matrix;
+}
+
+Matrix44 MakeRotation( const Quat& rotation )
+{
+	return Transform( Vec3::V_Zero, rotation, Vec3::V_One ).ToMatrix44();
+}
+
+Matrix44 MakeScale( const Vec3& scale )
+{
+	Matrix44 matrix;
+	matrix.col[0].x = scale.x;
+	matrix.col[1].y = scale.y;
+	matrix.col[2].z = scale.z;
+	return matrix;
+}
+
+Vec3 TransformPoint( const Matrix44& matrix, const Vec3& point )
+{
+	return Vec3( matrix * Vec4( point, 1.0f ) );
+}
+
+Vec3 TransformDirection( const Matrix44& matrix, const Vec3& direction )
+{
+	return Vec3( matrix * Vec4( direction, 0.0f ) );
+}
+
+Vec3 TransformPoint( const Transform& transform, const Vec3& point )
+{
+	return transform.position + TransformDirection( transform, point );
+}
+
+Vec3 TransformDirection( const Transform& transform, const Vec3& direction )
+{
+	return transform.rotation.Normalized().Rotate( transform.scale * direction );
+}
+
 Matrix44 Perspective( float fovRadians, float aspectRatio, float nearPlane, float farPlane )
 {
 	// Compute a right-handed perspective projection matrix.
@@ -97,6 +133,16 @@ Matrix44 Orthographic( float left, float right, float bottom, float top, float n
 	return projection;
 }
 
+bool IsOrthographic( const Matrix44& projection )
+{
+	return projection.col[3].w == 1.0f;
+}
+
+Matrix44 TransformInSpace( const Matrix44& transform, const Matrix44& space )
+{
+	return space.Inverse() * transform * space;
+}
+
 Matrix44 MakeEulerRotation( const Vec3& degrees, EulerOrder order )
 {
 	const int*  axes      = GetOrderAxes( order );
@@ -119,17 +165,17 @@ Vec3 GetEulerDegrees( const Matrix44& rotation, EulerOrder order )
 	const int   k    = axes[2];
 	const float sign = ( j == ( i + 1 ) % 3 ) ? 1.0f : -1.0f;
 
-	const float sinMiddle = Clamp( -sign * GetElement( rotation, k, i ), -1.0f, 1.0f );
+	const float sinMiddle = Clamp( -sign * rotation.Get( i, k ), -1.0f, 1.0f );
 	float       first     = 0.0f;
 	float       last      = 0.0f;
 	if( fabsf( sinMiddle ) < 0.99999f )
 	{
-		first = atan2f( sign * GetElement( rotation, k, j ), GetElement( rotation, k, k ) );
-		last  = atan2f( sign * GetElement( rotation, j, i ), GetElement( rotation, i, i ) );
+		first = atan2f( sign * rotation.Get( j, k ), rotation.Get( k, k ) );
+		last  = atan2f( sign * rotation.Get( i, j ), rotation.Get( i, i ) );
 	}
 	else
 	{
-		last = atan2f( -sign * GetElement( rotation, i, j ), GetElement( rotation, j, j ) );
+		last = atan2f( -sign * rotation.Get( j, i ), rotation.Get( j, j ) );
 	}
 
 	float angles[3] = {};

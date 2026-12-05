@@ -111,7 +111,7 @@ TEST( LightComponentTests, ShadowSettingsAreSaved )
 	EXPECT_FLOAT_EQ( loaded->GetShadowDepth(), 60.0f );
 }
 
-TEST( LightComponentTests, TheShadowBoxIsCentredOnTheSun )
+TEST( LightComponentTests, TheShadowBoxIsCenteredOnTheSun )
 {
 	Level   level;
 	Entity* entity = level.CreateEntity( "Sun" );

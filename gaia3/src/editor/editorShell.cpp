@@ -8,6 +8,7 @@
 #include <gfx/framebuffer.h>
 #include <gfx/renderer.h>
 #include <math/mathHelpers.h>
+#include <platform/input.h>
 
 #include <glad/glad.h>
 #include <imgui.h>
@@ -203,6 +204,7 @@ void EditorShell::DrawMenuBar()
 			ImGui::EndMenu();
 		}
 
+		DrawHelpMenu();
 		ImGui::EndMainMenuBar();
 	}
 }
@@ -367,15 +369,27 @@ void EditorShell::DrawViewport()
 		// Note: The image can still be last frame's size while the panel resizes, so the click is scaled to it
 		if( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && m_bViewportHovered && !bOverlayHovered && !m_Gizmo.IsOver() && !m_Gizmo.IsInUse() && size.x > 0.0f && size.y > 0.0f )
 		{
-			Renderer&    renderer = App::GetRenderer();
-			const rect   target   = renderer.GetRenderTarget().GetSize();
-			const ImVec2 mouse    = ImGui::GetMousePos();
-			const Vec2   pixel( ( mouse.x - position.x ) * static_cast<float>( target.x ) / size.x, ( mouse.y - position.y ) * static_cast<float>( target.y ) / size.y );
-
-			// Note: In pixels at a 100% display
-			constexpr float kPickRadius = 3.0f;
-			OnViewportPicked( renderer.Pick( pixel, static_cast<int>( kPickRadius * m_DisplayScale ) ), pixel );
+			const ImVec2 mouse = ImGui::GetMousePos();
+			if( AllowsBoxSelect() )
+			{
+				m_bBoxPressed = true;
+				m_bBoxDragged = false;
+				m_BoxStart    = Vec2( mouse.x, mouse.y );
+			}
+			else
+			{
+				PickAt( Vec2( position.x, position.y ), Vec2( size.x, size.y ), Vec2( mouse.x, mouse.y ) );
+			}
 		}
+		UpdateBoxSelect( Vec2( position.x, position.y ), Vec2( size.x, size.y ) );
+
+		if( ImGui::IsMouseClicked( ImGuiMouseButton_Right ) && m_bViewportHovered && !bOverlayHovered && !m_Gizmo.IsInUse() && size.x > 0.0f && size.y > 0.0f )
+		{
+			const ImVec2 mouse = ImGui::GetMousePos();
+			m_bContextPressed  = true;
+			m_ContextStart     = Vec2( mouse.x, mouse.y );
+		}
+		UpdateContextClick( Vec2( position.x, position.y ), Vec2( size.x, size.y ) );
 
 		// Note: NoMouse keeps ImGui from reacting, otherwise releasing over a panel would open its context menu
 		const bool bPressed = ImGui::IsMouseClicked( ImGuiMouseButton_Left ) || ImGui::IsMouseClicked( ImGuiMouseButton_Right ) || ImGui::IsMouseClicked( ImGuiMouseButton_Middle );
@@ -386,6 +400,72 @@ void EditorShell::DrawViewport()
 		}
 	}
 	ImGui::End();
+}
+
+Vec2 EditorShell::ToTargetPixel( Vec2 position, Vec2 size, Vec2 screen ) const
+{
+	const rect target = App::GetRenderer().GetRenderTarget().GetSize();
+	return Vec2( ( screen.x - position.x ) * static_cast<float>( target.x ) / size.x, ( screen.y - position.y ) * static_cast<float>( target.y ) / size.y );
+}
+
+void EditorShell::PickAt( Vec2 position, Vec2 size, Vec2 screen )
+{
+	// Note: In pixels at a 100% display
+	constexpr float kPickRadius = 3.0f;
+	const Vec2      pixel       = ToTargetPixel( position, size, screen );
+	OnViewportPicked( App::GetRenderer().Pick( pixel, static_cast<int>( kPickRadius * m_DisplayScale ) ), pixel );
+}
+
+void EditorShell::UpdateBoxSelect( Vec2 position, Vec2 size )
+{
+	if( !m_bBoxPressed )
+		return;
+
+	// Note: The engine's input, as ImGui leaves the mouse alone while the Viewport holds it
+	const Vec2 mouse( Input::GetMouseX(), Input::GetMouseY() );
+	const Vec2 moved = mouse - m_BoxStart;
+	m_bBoxDragged    = m_bBoxDragged || moved.LengthSq() > 16.0f * m_DisplayScale * m_DisplayScale;
+
+	if( m_bBoxDragged )
+	{
+		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		const ImVec2 from( Min( m_BoxStart.x, mouse.x ), Min( m_BoxStart.y, mouse.y ) );
+		const ImVec2 to( Max( m_BoxStart.x, mouse.x ), Max( m_BoxStart.y, mouse.y ) );
+		drawList->AddRectFilled( from, to, ImGui::GetColorU32( EditorStyle::WithAlpha( EditorStyle::kColorAccentBright, 0.15f ) ) );
+		drawList->AddRect( from, to, ImGui::GetColorU32( EditorStyle::kColorAccentBright ) );
+	}
+
+	if( Input::IsMouseButtonDown( eInputMouseButtons::LEFT ) || size.x <= 0.0f || size.y <= 0.0f )
+		return;
+
+	m_bBoxPressed = false;
+	if( m_bBoxDragged )
+	{
+		OnViewportBoxSelected( ToTargetPixel( position, size, m_BoxStart ), ToTargetPixel( position, size, mouse ) );
+	}
+	else
+	{
+		PickAt( position, size, m_BoxStart );
+	}
+}
+
+void EditorShell::UpdateContextClick( Vec2 position, Vec2 size )
+{
+	if( !m_bContextPressed )
+		return;
+
+	// Note: Dragging the right button turns the camera instead
+	const Vec2 mouse( Input::GetMouseX(), Input::GetMouseY() );
+	if( ( mouse - m_ContextStart ).LengthSq() > 16.0f * m_DisplayScale * m_DisplayScale )
+	{
+		m_bContextPressed = false;
+		return;
+	}
+	if( Input::IsMouseButtonDown( eInputMouseButtons::RIGHT ) || size.x <= 0.0f || size.y <= 0.0f )
+		return;
+
+	m_bContextPressed = false;
+	OnViewportContextClicked( ToTargetPixel( position, size, m_ContextStart ), m_ContextStart );
 }
 
 void EditorShell::DrawGizmo( Vec2 position, Vec2 size )

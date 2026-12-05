@@ -2,34 +2,13 @@
 
 #include "modelOperations.h"
 
+#include <math/geometry.h>
 #include <math/mathHelpers.h>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <vector>
-
-namespace
-{
-float GetDistanceToSegmentSq( Vec2 point, Vec2 a, Vec2 b )
-{
-	const Vec2  segment  = b - a;
-	const float lengthSq = segment.LengthSq();
-	const float along    = lengthSq > 0.0f ? Clamp( ( ( point.x - a.x ) * segment.x + ( point.y - a.y ) * segment.y ) / lengthSq, 0.0f, 1.0f ) : 0.0f;
-	const Vec2  closest  = a + segment * Scalar( along );
-	return ( point - closest ).LengthSq();
-}
-} // namespace
-
-bool ScreenProjection::Project( const Vec3& point, Vec2& outPixel ) const
-{
-	const Vec4 clip = modelViewProjection * Vec4( point, 1.0f );
-	if( clip.w <= 0.0001f )
-		return false;
-
-	// Note: Clip space has y up, pixels have y down
-	outPixel = Vec2( ( clip.x / clip.w * 0.5f + 0.5f ) * static_cast<float>( size.x ), ( 0.5f - clip.y / clip.w * 0.5f ) * static_cast<float>( size.y ) );
-	return true;
-}
 
 const char* ModelSelection::GetModeName( SelectionMode mode )
 {
@@ -41,10 +20,8 @@ const char* ModelSelection::GetModeName( SelectionMode mode )
 		return "Edge";
 	case SelectionMode::Face:
 		return "Face";
-	case SelectionMode::SubMesh:
-		return "Sub-mesh";
 	default:
-		return "Mesh";
+		return "Sub-mesh";
 	}
 }
 
@@ -189,23 +166,14 @@ std::vector<u32> ModelSelection::GetPolygonsAtPositions( const PolygonMesh& mesh
 	return polygons;
 }
 
-Vec3 ModelSelection::GetCentre( const PolygonMesh& mesh, const std::vector<u32>& positions )
+Vec3 ModelSelection::GetCenter( const PolygonMesh& mesh, const std::vector<u32>& positions )
 {
-	if( positions.empty() )
-		return Vec3::V_Zero;
-
-	Vec3 sum = Vec3::V_Zero;
+	std::vector<Vec3> points;
 	for( const u32 position : positions )
 	{
-		sum += mesh.positions[position];
+		points.push_back( mesh.positions[position] );
 	}
-	return sum * Scalar( 1.0f / static_cast<float>( positions.size() ) );
-}
-
-Matrix44 ModelSelection::GetLocalMove( const Matrix44& start, const Matrix44& current, const Matrix44& pending )
-{
-	// Note: Undo the gizmo's start and redo its current, both in the world
-	return pending.Inverse() * current * start.Inverse() * pending;
+	return GetCentroid( points );
 }
 
 u32 ModelSelection::CountFacesAtVertex( const PolygonMesh& mesh, u32 positionIndex )
@@ -223,4 +191,142 @@ u32 ModelSelection::CountFacesAtVertex( const PolygonMesh& mesh, u32 positionInd
 		}
 	}
 	return count;
+}
+
+namespace
+{
+// Note: Inside the rectangle, and seen when there is a depth map
+bool IsPicked( const Vec3& point, const ScreenProjection& projection, const BoundingBox2D& area, const DepthMap* depthMap, float tolerance )
+{
+	Vec2  pixel;
+	float depth = 0.0f;
+	return projection.Project( point, pixel, depth ) && area.Contains( pixel ) && ( depthMap == nullptr || depthMap->IsVisible( pixel, depth, tolerance ) );
+}
+
+// Note: Clipping the segment to the rectangle one side at a time, it crosses when some of it is left
+bool IsCrossing( const Vec2& a, const Vec2& b, const BoundingBox2D& area )
+{
+	const Vec2  direction = b - a;
+	const float along[4]  = { -direction.x, direction.x, -direction.y, direction.y };
+	const float room[4]   = { a.x - area.min.x, area.max.x - a.x, a.y - area.min.y, area.max.y - a.y };
+	float       enter     = 0.0f;
+	float       leave     = 1.0f;
+	for( int side = 0; side < 4; ++side )
+	{
+		if( along[side] == 0.0f )
+		{
+			if( room[side] < 0.0f )
+				return false;
+			continue;
+		}
+
+		const float t = room[side] / along[side];
+		if( along[side] < 0.0f )
+		{
+			enter = Max( enter, t );
+		}
+		else
+		{
+			leave = Min( leave, t );
+		}
+	}
+	return enter <= leave;
+}
+} // namespace
+
+std::vector<u32> ModelSelection::FindPositionsInRect( const PolygonMesh& mesh, const ScreenProjection& projection, const BoundingBox2D& area, const DepthMap* depthMap, float tolerance )
+{
+	std::vector<u32> picked;
+	for( const u32 position : GetMeshPositions( mesh, -1 ) )
+	{
+		if( IsPicked( mesh.positions[position], projection, area, depthMap, tolerance ) )
+		{
+			picked.push_back( position );
+		}
+	}
+	std::sort( picked.begin(), picked.end() );
+	return picked;
+}
+
+std::vector<PolygonEdge> ModelSelection::FindEdgesInRect( const PolygonMesh& mesh, const ScreenProjection& projection, const BoundingBox2D& area, const DepthMap* depthMap, float tolerance )
+{
+	std::vector<PolygonEdge> picked;
+	for( const PolygonEdge& edge : mesh.GetEdges() )
+	{
+		const Vec3& from = mesh.positions[edge.a];
+		const Vec3& to   = mesh.positions[edge.b];
+		Vec2        a;
+		Vec2        b;
+		if( !projection.Project( from, a ) || !projection.Project( to, b ) || !IsCrossing( a, b, area ) )
+			continue;
+
+		if( depthMap == nullptr )
+		{
+			picked.push_back( edge );
+			continue;
+		}
+
+		// Note: About two samples a pixel, those near the ends left out, a hidden edge meets the seen ones there
+		const float length = sqrtf( ( b - a ).LengthSq() );
+		const int   steps  = Min( Max( static_cast<int>( length * 2.0f ), 2 ), 4096 );
+		bool        bSeen  = false;
+		for( int step = 1; step < steps && !bSeen; ++step )
+		{
+			const Vec3 point = from + ( to - from ) * Scalar( static_cast<float>( step ) / static_cast<float>( steps ) );
+			Vec2       pixel;
+			if( !projection.Project( point, pixel ) || ( pixel - a ).LengthSq() < 9.0f || ( pixel - b ).LengthSq() < 9.0f )
+				continue;
+
+			bSeen = IsPicked( point, projection, area, depthMap, tolerance );
+		}
+
+		// Note: Too short for samples away from its ends, its middle decides
+		if( bSeen || ( length < 6.0f && IsPicked( ( from + to ) * Scalar( 0.5f ), projection, area, depthMap, tolerance ) ) )
+		{
+			picked.push_back( edge );
+		}
+	}
+	return picked;
+}
+
+std::vector<u32> ModelSelection::FindPolygonsInRect( const PolygonMesh& mesh, const ScreenProjection& projection, const BoundingBox2D& area )
+{
+	const Vec2 rectCorners[4] = { area.min, Vec2( area.max.x, area.min.y ), area.max, Vec2( area.min.x, area.max.y ) };
+
+	std::vector<u32> picked;
+	for( u32 polygonIndex = 0; polygonIndex < mesh.polygons.size(); ++polygonIndex )
+	{
+		const Polygon&    polygon = mesh.polygons[polygonIndex];
+		std::vector<Vec2> pixels( polygon.vertexCount );
+		bool              bAllInFront = true;
+		bool              bTouches    = false;
+		for( u32 i = 0; i < polygon.vertexCount; ++i )
+		{
+			const bool bInFront = projection.Project( mesh.positions[mesh.vertices[polygon.firstVertex + i].position], pixels[i] );
+			bAllInFront         = bAllInFront && bInFront;
+			bTouches            = bTouches || ( bInFront && area.Contains( pixels[i] ) );
+		}
+
+		// Note: A side crossing it, or the rectangle all inside the face. Reaching behind the camera only its corners count
+		for( u32 i = 0; bAllInFront && !bTouches && i < polygon.vertexCount; ++i )
+		{
+			bTouches = IsCrossing( pixels[i], pixels[( i + 1 ) % polygon.vertexCount], area );
+		}
+		for( u32 i = 1; bAllInFront && !bTouches && i + 1 < polygon.vertexCount; ++i )
+		{
+			for( const Vec2& corner : rectCorners )
+			{
+				Vec3 weights;
+				if( GetBarycentric( pixels[0], pixels[i], pixels[i + 1], corner, weights ) && weights.x >= 0.0f && weights.y >= 0.0f && weights.z >= 0.0f )
+				{
+					bTouches = true;
+				}
+			}
+		}
+		if( bTouches )
+		{
+			picked.push_back( polygonIndex );
+		}
+	}
+	return picked;
 }

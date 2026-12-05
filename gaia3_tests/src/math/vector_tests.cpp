@@ -297,3 +297,31 @@ TEST( VectorTransformsTests, CrossAndDotVec4 )
 
 	EXPECT_FLOAT_EQ( Dot( a, b ), 200.0f );
 }
+
+TEST( VectorTests, OnlyAllZerosIsZero )
+{
+	EXPECT_TRUE( Vec2().IsZero() );
+	EXPECT_FALSE( Vec2( 0.0f, 1e-30f ).IsZero() );
+	EXPECT_TRUE( Vec3::V_Zero.IsZero() );
+	EXPECT_FALSE( Vec3( 1e-30f, 0.0f, 0.0f ).IsZero() );
+	EXPECT_TRUE( Vec4::V_Zero.IsZero() );
+	EXPECT_FALSE( Vec4( 0.0f, 0.0f, 0.0f, 1.0f ).IsZero() );
+}
+
+TEST( VectorTests, AVectorTooShortToHaveADirectionNormalizesToZero )
+{
+	EXPECT_TRUE( Vec2( 0.0f, 3.0f ).NormalizedSafe() == Vec2( 0.0f, 1.0f ) );
+	EXPECT_TRUE( Vec2( 1e-7f, 0.0f ).NormalizedSafe() == Vec2::V_Zero );
+	EXPECT_TRUE( Vec3( 0.0f, 3.0f, 0.0f ).NormalizedSafe() == Vec3( 0.0f, 1.0f, 0.0f ) );
+	EXPECT_TRUE( Vec3::V_Zero.NormalizedSafe() == Vec3::V_Zero );
+	EXPECT_TRUE( Vec4( 0.0f, 0.0f, 0.0f, -2.0f ).NormalizedSafe() == Vec4( 0.0f, 0.0f, 0.0f, -1.0f ) );
+	EXPECT_TRUE( Vec4::V_Zero.NormalizedSafe() == Vec4::V_Zero );
+}
+
+TEST( VectorTransformsTests, AnglesTurnTheLookFromMinusZ )
+{
+	EXPECT_TRUE( IsClose( GetDirectionFromAngles( 0.0f, 0.0f ), Vec3( 0.0f, 0.0f, -1.0f ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( GetDirectionFromAngles( 90.0f, 0.0f ), Vec3( -1.0f, 0.0f, 0.0f ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( GetDirectionFromAngles( 0.0f, 90.0f ), Vec3( 0.0f, 1.0f, 0.0f ), 1e-6f ) );
+	EXPECT_NEAR( GetDirectionFromAngles( 30.0f, -40.0f ).LengthSq(), 1.0f, 1e-5f );
+}

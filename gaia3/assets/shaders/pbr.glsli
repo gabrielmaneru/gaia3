@@ -28,9 +28,9 @@ vec3 FresnelSchlick( float cosine, vec3 reflectanceAtNormal )
 	return reflectanceAtNormal + ( 1.0 - reflectanceAtNormal ) * pow( 1.0 - cosine, 5.0 );
 }
 
-// Note: The light one light sends towards the eye, before its colour, distance and shadow. Light that isn't reflected
-// enters the surface and comes back out coloured, except in metals. Non-metals reflect about 4% of light head-on
-// whatever their colour, metals reflect their colour. Light colours are such that a white matte surface facing a
+// Note: The light one light sends towards the eye, before its color, distance and shadow. Light that isn't reflected
+// enters the surface and comes back out colored, except in metals. Non-metals reflect about 4% of light head-on
+// whatever their color, metals reflect their color. Light colors are such that a white matte surface facing a
 // light of intensity 1 shows 1, so the diffuse part is the albedo rather than albedo / pi, and the specular part is
 // multiplied by pi to match
 vec3 GetPbrLighting( vec3 normal, vec3 toEye, vec3 toLight, vec3 albedo, float roughness, float metallic )

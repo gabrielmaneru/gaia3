@@ -198,7 +198,7 @@ u64 AnimationClip::Curve::InsertKey( i64 time )
 		return index;
 	}
 
-	// Note: Auto slopes depend on the keys around, so both neighbours keep theirs as their own first, keeping the shape
+	// Note: Auto slopes depend on the keys around, so both neighbors keep theirs as their own first, keeping the shape
 	const i64    step  = std::max<i64>( ( keys[index].time - keys[index - 1].time ) / 1000, 1 );
 	const double slope = static_cast<double>( Sample( time + step ) - Sample( time - step ) ) / ( 2.0 * static_cast<double>( step ) ) * static_cast<double>( AnimationClip::kTicksPerSecond );
 	SetSlopes( index - 1, GetArrivingSlope( index - 1 ), GetLeavingSlope( index - 1 ) );

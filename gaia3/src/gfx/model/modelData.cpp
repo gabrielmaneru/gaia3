@@ -15,9 +15,9 @@ Vec3 AnyPerpendicular( const Vec3& normal )
 }
 
 // Note: Indices past the vertices are skipped, so a half-edited model still gives a bounding volume
-AABB GetIndexRangeBoundingVolume( const ModelData& data, u64 indexOffset, u64 indexCount )
+BoundingBox GetIndexRangeBoundingVolume( const ModelData& data, u64 indexOffset, u64 indexCount )
 {
-	AABB      boundingVolume;
+	BoundingBox      boundingVolume;
 	const u64 end = Min<u64>( indexOffset + indexCount, data.indices.size() );
 	for( u64 i = indexOffset; i < end; ++i )
 	{
@@ -31,14 +31,14 @@ AABB GetIndexRangeBoundingVolume( const ModelData& data, u64 indexOffset, u64 in
 }
 } // namespace
 
-AABB ModelData::GetBoundingVolume() const
+BoundingBox ModelData::GetBoundingVolume() const
 {
 	return GetIndexRangeBoundingVolume( *this, 0, indices.size() );
 }
 
-AABB ModelData::GetMeshBoundingVolume( u64 meshIndex ) const
+BoundingBox ModelData::GetMeshBoundingVolume( u64 meshIndex ) const
 {
-	AABB boundingVolume;
+	BoundingBox boundingVolume;
 	if( meshIndex >= meshes.size() )
 		return boundingVolume;
 
@@ -49,10 +49,10 @@ AABB ModelData::GetMeshBoundingVolume( u64 meshIndex ) const
 	return boundingVolume;
 }
 
-AABB ModelData::GetSubMeshBoundingVolume( u64 meshIndex, u64 subMeshIndex ) const
+BoundingBox ModelData::GetSubMeshBoundingVolume( u64 meshIndex, u64 subMeshIndex ) const
 {
 	if( meshIndex >= meshes.size() || subMeshIndex >= meshes[meshIndex].subMeshes.size() )
-		return AABB();
+		return BoundingBox();
 
 	const SubMeshData& subMesh = meshes[meshIndex].subMeshes[subMeshIndex];
 	return GetIndexRangeBoundingVolume( *this, subMesh.indexOffset, subMesh.indexCount );
@@ -60,8 +60,6 @@ AABB ModelData::GetSubMeshBoundingVolume( u64 meshIndex, u64 subMeshIndex ) cons
 
 void ModelData::ComputeTangents()
 {
-	constexpr float kDegenerateArea = 1e-12f;
-
 	std::vector<Vec3> uDirections( positions.size(), Vec3::V_Zero );
 	std::vector<Vec3> vDirections( positions.size(), Vec3::V_Zero );
 
@@ -81,7 +79,7 @@ void ModelData::ComputeTangents()
 
 		// Note: Triangles whose UVs are squashed to a line or a point give no direction
 		const float uvArea = du1 * dv2 - du2 * dv1;
-		if( fabsf( uvArea ) < kDegenerateArea )
+		if( fabsf( uvArea ) < eps_12 )
 			continue;
 
 		const Scalar inverseArea( 1.0f / uvArea );
@@ -99,12 +97,12 @@ void ModelData::ComputeTangents()
 	for( u64 i = 0; i < positions.size(); ++i )
 	{
 		const Vec3& normal = normals[i];
-		if( normal.LengthSq() < kDegenerateArea )
+		if( normal.LengthSq() < eps_12 )
 			continue;
 
 		const Vec3 unitNormal = normal.Normalized();
 		Vec3       tangent    = uDirections[i] - unitNormal * Scalar( Dot( unitNormal, uDirections[i] ) );
-		if( tangent.LengthSq() < kDegenerateArea )
+		if( tangent.LengthSq() < eps_12 )
 		{
 			tangent = AnyPerpendicular( unitNormal );
 		}

@@ -61,9 +61,9 @@ const char* GetDebugTypeName( GLenum type )
 	case GL_DEBUG_TYPE_ERROR:
 		return "error";
 	case GL_DEBUG_TYPE_DEPRECATED_BEHAVIOR:
-		return "deprecated behaviour";
+		return "deprecated behavior";
 	case GL_DEBUG_TYPE_UNDEFINED_BEHAVIOR:
-		return "undefined behaviour";
+		return "undefined behavior";
 	case GL_DEBUG_TYPE_PORTABILITY:
 		return "portability";
 	case GL_DEBUG_TYPE_PERFORMANCE:
@@ -239,7 +239,7 @@ void Renderer::DrawShadowMap( DrawContext& context )
 	context.shadowDepthBias    = m_ShadowSettings.depthBias;
 	context.shadowNormalOffset = m_ShadowSettings.normalBias * shadowView.texelWorldSize;
 
-	// Note: The last frame's colour program samples the shadow map, which is now the target
+	// Note: The last frame's color program samples the shadow map, which is now the target
 	glUseProgram( 0 );
 	m_ShadowMap.Bind();
 	glViewport( 0, 0, static_cast<int>( m_ShadowSettings.mapSize ), static_cast<int>( m_ShadowSettings.mapSize ) );
@@ -290,7 +290,7 @@ PickResult Renderer::Pick( Vec2 pixel, int radius )
 	context.projection = camera->GetProjectionMatrix( size );
 	context.bAlphaTest = m_bAlphaTest;
 
-	// Note: Or the colour program would be recompiled for the pick pass's whole-number target
+	// Note: Or the color program would be recompiled for the pick pass's whole-number target
 	glUseProgram( 0 );
 	m_PickBuffer.BindAndClear();
 	for( u64 i = 0; i < m_Renderables.size(); ++i )

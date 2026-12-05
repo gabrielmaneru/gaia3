@@ -37,6 +37,9 @@ public:
 	const MatrixPaletteData& GetMatrixPalette() const { return m_Palette; }
 	const AnimationLibrary&  GetAnimationLib() const { return m_AnimationLib; }
 
+	// Note: Each sub-mesh's own, in order, for overrides that change only some. A null one isn't drawn
+	std::vector<const MaterialEntry*> GetMaterials() const;
+
 	// Note: pose of another size than the palette draws it as built
 	void Draw( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const SkeletonPose* pose = nullptr ) const;
 

@@ -80,3 +80,33 @@ bool IsClose( const Vec4& a, const Vec4& b, float epsilon )
 	       && fabsf( a.z - b.z ) <= epsilon
 	       && fabsf( a.w - b.w ) <= epsilon;
 }
+
+bool IsClose( const Matrix44& a, const Matrix44& b, float epsilon )
+{
+	for( int column = 0; column < 4; ++column )
+	{
+		if( !IsClose( a.col[column], b.col[column], epsilon ) )
+			return false;
+	}
+	return true;
+}
+
+float GetNearestTurn( float degrees, float reference )
+{
+	return degrees - 360.0f * roundf( ( degrees - reference ) / 360.0f );
+}
+
+Vec3 GetNearestTurn( const Vec3& degrees, const Vec3& reference )
+{
+	return Vec3( GetNearestTurn( degrees.x, reference.x ), GetNearestTurn( degrees.y, reference.y ), GetNearestTurn( degrees.z, reference.z ) );
+}
+
+bool IsSameAngle( float a, float b, float epsilon )
+{
+	return fabsf( GetNearestTurn( a, b ) - b ) <= epsilon;
+}
+
+float GetGridStep( float span, float minLines )
+{
+	return powf( 10.0f, floorf( log10f( Max( span, eps_6 ) / Max( minLines, 1.0f ) ) ) );
+}

@@ -1,24 +1,5 @@
 #include "fbxTransformParts.h"
 
-namespace
-{
-Matrix44 MakeTranslation( const Vec3& offset )
-{
-	Matrix44 matrix;
-	matrix.col[3] = Vec4( offset, 1.0f );
-	return matrix;
-}
-
-Matrix44 MakeScale( const Vec3& scale )
-{
-	Matrix44 matrix;
-	matrix.col[0].x = scale.x;
-	matrix.col[1].y = scale.y;
-	matrix.col[2].z = scale.z;
-	return matrix;
-}
-} // namespace
-
 Matrix44 TransformParts::ToMatrix44() const
 {
 	return MakeTranslation( translation ) * MakeTranslation( rotationOffset ) * MakeTranslation( rotationPivot ) * MakeEulerRotation( preRotation, EulerOrder::XYZ ) * MakeEulerRotation( rotation, rotationOrder ) * MakeEulerRotation( postRotation, EulerOrder::XYZ ).Inverse() * MakeTranslation( -rotationPivot ) * MakeTranslation( scalingOffset ) * MakeTranslation( scalingPivot ) * MakeScale( scaling ) * MakeTranslation( -scalingPivot );

@@ -2,6 +2,7 @@
 
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
+#include <math/transform.h>
 #include <math/vectorTransforms.h>
 
 #include <math.h>
@@ -93,4 +94,9 @@ Vec3 EulerFromQuat( const Quat& rotation )
 	}
 
 	return Vec3( ToDegrees( angleX ), ToDegrees( atan2f( m02, m22 ) ), ToDegrees( atan2f( m10, m11 ) ) );
+}
+
+Vec3 GetEulerDegrees( const Quat& rotation, EulerOrder order )
+{
+	return GetEulerDegrees( Transform( Vec3::V_Zero, rotation, Vec3::V_One ).ToMatrix44(), order );
 }

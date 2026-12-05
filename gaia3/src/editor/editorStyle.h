@@ -38,6 +38,7 @@ constexpr ImVec4 kColorBorder        = RGBColor( 0x1A1A1A );
 constexpr ImVec4 kColorAccent        = RGBColor( 0x2C5D87 );
 constexpr ImVec4 kColorAccentHover   = RGBColor( 0x3A76AB );
 constexpr ImVec4 kColorAccentBright  = RGBColor( 0x4C9BE0 );
+constexpr ImVec4 kColorOrange        = RGBColor( 0xF08A24 );
 constexpr ImVec4 kColorText          = RGBColor( 0xD4D4D4 );
 constexpr ImVec4 kColorTextBright    = RGBColor( 0xE6E6E6 );
 constexpr ImVec4 kColorTextDisabled  = RGBColor( 0x7E7E7E );
@@ -55,15 +56,15 @@ inline Color ToColor( const ImVec4& color )
 
 constexpr ImGuiPopupFlags kEmptySpaceContextMenu = ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems;
 
-// Note: Collapsing headers share the selected rows' colour, which should be the only blue in the panels
-inline void PushGreyHeaders()
+// Note: Collapsing headers share the selected rows' color, which should be the only blue in the panels
+inline void PushGrayHeaders()
 {
 	ImGui::PushStyleColor( ImGuiCol_Header, kColorControl );
 	ImGui::PushStyleColor( ImGuiCol_HeaderHovered, kColorControlHover );
 	ImGui::PushStyleColor( ImGuiCol_HeaderActive, kColorControlActive );
 }
 
-inline void PopGreyHeaders()
+inline void PopGrayHeaders()
 {
 	ImGui::PopStyleColor( 3 );
 }

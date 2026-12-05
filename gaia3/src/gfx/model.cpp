@@ -287,6 +287,16 @@ std::vector<const MaterialEntry*> Model::FindMaterials( const Material& library 
 	return materials;
 }
 
+std::vector<const MaterialEntry*> Model::GetMaterials() const
+{
+	std::vector<const MaterialEntry*> materials;
+	for( const SubMesh& subMesh : m_SubMeshes )
+	{
+		materials.push_back( subMesh.material );
+	}
+	return materials;
+}
+
 bool Model::BindPose( const SkeletonPose* pose ) const
 {
 	if( pose == nullptr || m_PoseBuffer == 0 || pose->IsEmpty() || pose->matrices.size() != m_Palette.entries.size() )

@@ -59,7 +59,7 @@ TEST( EditorDebugDrawTests, TrianglesGoToTheirDepthList )
 
 TEST( EditorDebugDrawTests, AWireBoxIsItsTwelveEdges )
 {
-	AABB box;
+	BoundingBox box;
 	box.Add( Vec3( -1.0f, -1.0f, -1.0f ) );
 	box.Add( Vec3( 1.0f, 1.0f, 1.0f ) );
 
@@ -77,7 +77,7 @@ TEST( EditorDebugDrawTests, AWireBoxIsItsTwelveEdges )
 
 TEST( EditorDebugDrawTests, ASolidBoxIsItsSixFacesAsTriangles )
 {
-	AABB box;
+	BoundingBox box;
 	box.Add( Vec3( 0.0f, 0.0f, 0.0f ) );
 	box.Add( Vec3( 1.0f, 2.0f, 3.0f ) );
 
@@ -99,14 +99,14 @@ TEST( EditorDebugDrawTests, ASolidBoxIsItsSixFacesAsTriangles )
 
 TEST( EditorDebugDrawTests, BoxesFollowTheirTransform )
 {
-	AABB box;
+	BoundingBox box;
 	box.Add( Vec3( 0.0f, 0.0f, 0.0f ) );
 	box.Add( Vec3( 1.0f, 1.0f, 1.0f ) );
 
 	EditorDebugDraw editorDebugDraw;
 	editorDebugDraw.AddBox( box, Transform( Vec3( 10.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ).ToMatrix44(), Color::V_White );
 
-	AABB drawn;
+	BoundingBox drawn;
 	for( const EditorDebugDraw::Line& line : editorDebugDraw.GetLines( true ) )
 	{
 		drawn.Add( line.from );
@@ -119,8 +119,8 @@ TEST( EditorDebugDrawTests, BoxesFollowTheirTransform )
 TEST( EditorDebugDrawTests, AnEmptyBoxAddsNothing )
 {
 	EditorDebugDraw editorDebugDraw;
-	editorDebugDraw.AddBox( AABB(), Matrix44(), Color::V_White );
-	editorDebugDraw.AddBox( AABB(), Matrix44(), Color::V_White, true, true );
+	editorDebugDraw.AddBox( BoundingBox(), Matrix44(), Color::V_White );
+	editorDebugDraw.AddBox( BoundingBox(), Matrix44(), Color::V_White, true, true );
 
 	EXPECT_TRUE( editorDebugDraw.GetLines( true ).empty() );
 	EXPECT_TRUE( editorDebugDraw.GetTriangles( true ).empty() );
@@ -131,5 +131,5 @@ TEST( DebugDrawTests, DrawingWithoutAnEditorDoesNothing )
 	ASSERT_EQ( App::GetEditor(), nullptr );
 	debugDraw::DrawLine( Vec3::V_Zero, Vec3::V_One, Color::V_White );
 	debugDraw::DrawTriangle( Vec3::V_Zero, Vec3::V_One, Vec3::V_Up, Color::V_White.WithAlpha( 0.25f ), false );
-	debugDraw::DrawBox( AABB(), Matrix44(), Color::V_White, true, true );
+	debugDraw::DrawBox( BoundingBox(), Matrix44(), Color::V_White, true, true );
 }

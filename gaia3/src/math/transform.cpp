@@ -35,6 +35,11 @@ bool Transform::IsInvertible() const
 	return fabsf( scale.x ) > eps_6 && fabsf( scale.y ) > eps_6 && fabsf( scale.z ) > eps_6;
 }
 
+bool Transform::IsIdentity() const
+{
+	return position == Vec3::V_Zero && rotation == Quat() && scale == Vec3::V_One;
+}
+
 Transform Transform::Inverse() const
 {
 	GAIA_ASSERT( IsInvertible() );
@@ -58,7 +63,7 @@ Transform Transform::FromMatrix44( const Matrix44& matrix )
 	for( int i = 0; i < 3; ++i )
 	{
 		const float length = i == 0 ? scale.x : ( i == 1 ? scale.y : scale.z );
-		columns[i]         = fabsf( length ) > 1e-20f ? columns[i] * Scalar( 1.0f / length ) : Vec3::V_Zero;
+		columns[i]         = fabsf( length ) > eps_6 ? columns[i] * Scalar( 1.0f / length ) : Vec3::V_Zero;
 	}
 
 	return Transform( Vec3( matrix.col[3] ), QuatFromMatrix33( Matrix33( columns[0], columns[1], columns[2] ) ).Normalized(), scale );

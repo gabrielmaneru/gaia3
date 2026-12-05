@@ -2,36 +2,43 @@
 
 #include <core/types.h>
 #include <gfx/model/polygonMesh.h>
-#include <math/matrix.h>
+#include <math/boundingBox.h>
+#include <math/rasterizer.h>
 #include <math/vector.h>
 
 #include <vector>
 
-// Note: Like Blender's edit modes, on the keys 1 to 5
+// Note: What a click picks in Edit mode, like Blender's, on the keys 1 to 4. Object mode picks whole meshes
 enum class SelectionMode
 {
 	Vertex,
 	Edge,
 	Face,
-	SubMesh,
-	Mesh
+	SubMesh
 };
 
-constexpr int kSelectionModeCount = 5;
+constexpr int kSelectionModeCount = 4;
 
-// Note: In pixels from the render target's top left
-struct ScreenProjection
+// Note: Like Blender's, Tab switches. Object mode moves whole meshes and bones, Edit mode a mesh's vertices
+enum class EditorMode
 {
-	Matrix44 modelViewProjection;
-	rect     size = {};
-
-	// Note: False for a point behind the camera
-	bool Project( const Vec3& point, Vec2& outPixel ) const;
+	Object,
+	Edit
 };
 
 namespace ModelSelection
 {
+// Note: The positions faces use inside the rectangle, only those seen when depthMap isn't nullptr
+std::vector<u32> FindPositionsInRect( const PolygonMesh& mesh, const ScreenProjection& projection, const BoundingBox2D& area, const DepthMap* depthMap, float tolerance );
+
+// Note: Any part crossing the rectangle, seen there away from its ends when depthMap isn't nullptr
+std::vector<PolygonEdge> FindEdgesInRect( const PolygonMesh& mesh, const ScreenProjection& projection, const BoundingBox2D& area, const DepthMap* depthMap, float tolerance );
+
+// Note: Any part inside the rectangle, seen or not. The seen ones are the depth map's triangles
+std::vector<u32> FindPolygonsInRect( const PolygonMesh& mesh, const ScreenProjection& projection, const BoundingBox2D& area );
+
 const char* GetModeName( SelectionMode mode );
+
 
 u32 GetSubMeshIndex( const PolygonMesh& mesh, u32 polygonIndex );
 
@@ -54,8 +61,6 @@ std::vector<u32> GetMeshPolygons( const PolygonMesh& mesh, int subMeshIndex );
 // Note: Their normals change when the positions move
 std::vector<u32> GetPolygonsAtPositions( const PolygonMesh& mesh, const std::vector<u32>& positions );
 
-Vec3 GetCentre( const PolygonMesh& mesh, const std::vector<u32>& positions );
+Vec3 GetCenter( const PolygonMesh& mesh, const std::vector<u32>& positions );
 
-// Note: The gizmo's move in the world, as a move of the model's own positions seen through pending
-Matrix44 GetLocalMove( const Matrix44& start, const Matrix44& current, const Matrix44& pending );
 } // namespace ModelSelection

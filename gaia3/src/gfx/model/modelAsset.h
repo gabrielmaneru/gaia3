@@ -13,17 +13,20 @@
 #include <string_view>
 #include <vector>
 
-// A whole model as the Model Editor edits it, every format reads into one and writes from one: a skeleton of bones,
+// A whole model as a file holds it, every format reads into one and writes from one: a skeleton of bones,
 // meshes that each move with a bone, their materials, and the clips that animate the bones
 struct ModelAsset
 {
 	static constexpr u32 kNoIndex = ~0u;
 
-	// Note: What the editor and the file formats keep of a bone beside the skeleton's name, parent and transform
+	// Note: What the file formats keep of a bone beside the skeleton's name, parent and transform
 	struct BoneDetails
 	{
 		// Note: A joint is drawn and animated as a bone, the others only place what hangs from them, like a group
 		bool bJoint = false;
+
+		// Note: Like Blender's Deform, a joint without it, like a root under the feet, is left out of automatic weights
+		bool bDeform = true;
 
 		// Note: Where it was when skins were bound to it, below the root matrix
 		bool     bBound = false;

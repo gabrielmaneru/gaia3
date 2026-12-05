@@ -11,6 +11,9 @@ struct Quat
 	{
 	}
 
+	// Note: Exactly, a rotation and its negation compare different
+	bool operator==( const Quat& rhs ) const = default;
+
 	Quat  operator-() const;
 	Quat  operator*( const Quat& rhs ) const;
 	Quat& operator*=( const Quat& rhs );
@@ -30,6 +33,9 @@ struct Quat
 	// Note: Asserts the length isn't 0
 	void Normalize();
 	Quat Normalized() const;
+
+	// Note: Zero when it is too short to have a direction
+	Quat NormalizedSafe() const;
 	Quat Inverse() const;
 
 	Vec3 Rotate( const Vec3& v ) const;

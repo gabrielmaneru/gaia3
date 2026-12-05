@@ -50,7 +50,7 @@ struct PolygonMeshLookups
 	std::vector<u32> vertexToPosition;
 };
 
-// One geometry as modelling tools keep it, polygons with any number of vertices and UVs and normals per vertex
+// One geometry as modeling tools keep it, polygons with any number of vertices and UVs and normals per vertex
 struct PolygonMesh
 {
 	std::vector<Vec3> positions;

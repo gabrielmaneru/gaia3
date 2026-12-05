@@ -27,7 +27,7 @@ const char* const kLibrary = "newmtl bricks\nKd 1 0 0\nmap_Kd bricks.png\n"
                              "newmtl floor\nKd 0 0 1\n";
 } // namespace
 
-TEST( MaterialTests, ReadsColourTextureAndShader )
+TEST( MaterialTests, ReadsColorTextureAndShader )
 {
 	const ReadResult result = ReadMtlText( "newmtl bricks\nNs 10\nKd 0.5 0.25 1\nmap_Kd bricks.png\nshader lit\n" );
 
@@ -120,7 +120,7 @@ TEST( MaterialTests, ReadsTheEmissiveLines )
 	EXPECT_TRUE( result.materials[4].GetEmissiveColor() == Color::V_Black );
 }
 
-TEST( MaterialTests, InvalidEmissiveColoursFail )
+TEST( MaterialTests, InvalidEmissiveColorsFail )
 {
 	EXPECT_FALSE( ReadMtlText( "newmtl bad\nKe bright\n" ).bRead );
 }
@@ -227,7 +227,7 @@ TEST( MaterialTests, OldMaterialsGetRoughnessFromTheirShininess )
 
 TEST( MaterialTests, AmbientAndShininessMapsAreNotPbr )
 {
-	// Note: map_Ka is ambient, often the colour texture again as in the original Sponza
+	// Note: map_Ka is ambient, often the color texture again as in the original Sponza
 	const ReadResult result = ReadMtlText( "newmtl bricks\nmap_Ka bricks.tga\nmap_Ns bricks_spec.tga\n" );
 
 	ASSERT_TRUE( result.bRead );
@@ -325,12 +325,12 @@ TEST( MaterialTests, RepeatedNamesAreReported )
 	EXPECT_TRUE( log.Contains( "defines a twice, the first one is used" ) );
 }
 
-TEST( MaterialTests, InvalidColoursFail )
+TEST( MaterialTests, InvalidColorsFail )
 {
 	LogCapture log;
 
 	EXPECT_FALSE( ReadMtlText( "newmtl bad\nKd 1 x 0\n" ).bRead );
-	EXPECT_TRUE( log.Contains( "error: Material: invalid colour at" ) );
+	EXPECT_TRUE( log.Contains( "error: Material: invalid color at" ) );
 }
 
 TEST( MaterialTests, MissingFilesFail )

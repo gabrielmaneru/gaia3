@@ -285,3 +285,9 @@ TEST( QuatTransformsTests, EulerConversionKeepsTheRotationStraightUp )
 
 	EXPECT_TRUE( IsClose( restored.Rotate( v ), original.Rotate( v ), 1e-3f ) );
 }
+
+TEST( QuatTests, AQuaternionTooShortToBeARotationNormalizesToZero )
+{
+	EXPECT_TRUE( Quat( 0.0f, 0.0f, 0.0f, 2.0f ).NormalizedSafe() == Quat::V_Identity );
+	EXPECT_TRUE( Quat::V_Zero.NormalizedSafe() == Quat::V_Zero );
+}

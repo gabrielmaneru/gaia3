@@ -101,6 +101,16 @@ Vec3 Matrix33::GetRow( int row ) const
 	return Vec3::V_Zero;
 }
 
+float Matrix33::Get( int column, int row ) const
+{
+	return ( &col[column].x )[row];
+}
+
+void Matrix33::Set( int column, int row, float value )
+{
+	( &col[column].x )[row] = value;
+}
+
 float Matrix33::Determinant() const
 {
 	const float c00 = m11 * m22 - m12 * m21;
@@ -238,6 +248,26 @@ void Matrix44::SetRow( int row, const Vec4& v )
 		GAIA_ASSERT( false );
 		break;
 	}
+}
+
+float Matrix44::Get( int column, int row ) const
+{
+	return ( &col[column].x )[row];
+}
+
+void Matrix44::Set( int column, int row, float value )
+{
+	( &col[column].x )[row] = value;
+}
+
+bool Matrix44::IsIdentity() const
+{
+	for( int column = 0; column < 4; ++column )
+	{
+		if( !( col[column] == V_Identity.col[column] ) )
+			return false;
+	}
+	return true;
 }
 
 Vec4 Matrix44::GetRow( int row ) const

@@ -1,5 +1,7 @@
 #include "editableModel.h"
 
+#include "gmodelFile.h"
+
 #include <core/app.h>
 #include <core/log.h>
 #include <gfx/material.h>
@@ -85,27 +87,47 @@ bool EditableModel::Import( std::string_view pathView )
 		return false;
 	}
 
+	Replace( EditableModelAsset( std::move( asset ) ), path );
+	m_SourcePath.clear();
+	m_ExportPath = path;
+	return Rebuild();
+}
+
+bool EditableModel::Load( std::string_view pathView )
+{
+	const std::string  path( pathView );
+	EditableModelAsset asset;
+	if( !GModelFile::Load( path, asset ) )
+		return false;
+
+	Replace( std::move( asset ), path );
+	m_SourcePath = path;
+	m_ExportPath.clear();
+	return Rebuild();
+}
+
+void EditableModel::Replace( EditableModelAsset asset, const std::string& path )
+{
 	ReleaseGpuModel();
 	m_bLiveEditing = false;
 	m_Asset        = std::move( asset );
-	m_SourcePath   = path;
 	m_Name         = std::filesystem::path( path ).stem().string();
 	m_UndoSteps.clear();
 	m_RedoSteps.clear();
 	m_bModified = false;
-	return Rebuild();
 }
 
 void EditableModel::Clear()
 {
 	ReleaseGpuModel();
 	m_bLiveEditing = false;
-	m_Asset        = ModelAsset();
+	m_Asset        = EditableModelAsset();
 	m_DrawData     = ModelData();
 	m_Lookups      = ModelAsset::Lookups();
 	m_EdgeCount    = 0;
 	m_Name.clear();
 	m_SourcePath.clear();
+	m_ExportPath.clear();
 	m_UndoSteps.clear();
 	m_RedoSteps.clear();
 	m_bModified = false;
@@ -115,7 +137,7 @@ bool EditableModel::Save()
 {
 	if( m_SourcePath.empty() )
 	{
-		GAIA_ERROR( "Model Editor: the model has no file yet, use Save As" );
+		GAIA_ERROR( "Model Editor: the model has no .gmodel yet, use Save As" );
 		return false;
 	}
 
@@ -126,14 +148,43 @@ bool EditableModel::SaveAs( std::string_view path )
 {
 	EndLiveEdit();
 
-	// Note: Without an extension the model keeps the format it came from
 	std::filesystem::path filePath( path );
 	if( !filePath.has_extension() )
 	{
-		filePath.replace_extension( GetLowerExtension( m_SourcePath ) == ".fbx" ? ".fbx" : ".obj" );
+		filePath.replace_extension( ".gmodel" );
+	}
+	if( GetLowerExtension( filePath.string() ) != ".gmodel" )
+	{
+		GAIA_ERROR( "Model Editor: {} isn't a .gmodel, use Export for .obj and .fbx", filePath.string() );
+		return false;
+	}
+	if( !GModelFile::Save( filePath.string(), m_Asset ) )
+		return false;
+
+	// Note: The GPU model keeps the old name, it is only a copy to draw
+	m_SourcePath = filePath.string();
+	m_Name       = filePath.stem().string();
+	m_bModified  = false;
+	GAIA_INFO( "Model Editor: saved {}", m_SourcePath );
+	return true;
+}
+
+bool EditableModel::Export( std::string_view path )
+{
+	EndLiveEdit();
+
+	std::filesystem::path filePath( path );
+	if( !filePath.has_extension() )
+	{
+		filePath.replace_extension( ".fbx" );
 	}
 
 	const std::string extension = GetLowerExtension( filePath.string() );
+	if( extension != ".fbx" && extension != ".obj" )
+	{
+		GAIA_ERROR( "Model Editor: can't export {}, only .obj and .fbx files are supported", filePath.string() );
+		return false;
+	}
 	if( extension == ".fbx" )
 	{
 		ModelAsset withLibraries = m_Asset;
@@ -148,24 +199,66 @@ bool EditableModel::SaveAs( std::string_view path )
 			return false;
 	}
 
-	// Note: The GPU model keeps the old name, it is only a copy to draw
-	m_SourcePath = filePath.string();
-	m_Name       = filePath.stem().string();
-	m_bModified  = false;
-	GAIA_INFO( "Model Editor: saved {}", m_SourcePath );
+	m_ExportPath = filePath.string();
+	GAIA_INFO( "Model Editor: exported {}", m_ExportPath );
 	return true;
 }
 
-bool EditableModel::Apply( std::string_view label, const std::function<bool( ModelAsset& )>& edit )
+bool EditableModel::Apply( std::string_view label, const std::function<bool( EditableModelAsset& )>& edit )
 {
 	EndLiveEdit();
 
-	ModelAsset before = m_Asset;
+	EditableModelAsset before = m_Asset;
 	if( !edit( m_Asset ) )
 		return false;
 
+	if( m_bGrouping && m_bGroupStarted )
+	{
+		m_bModified = true;
+		return Rebuild();
+	}
+
+	m_bGroupStarted = m_bGrouping;
 	PushUndoStep( Step{ std::string( label ), std::move( before ) } );
 	return Rebuild();
+}
+
+void EditableModel::BeginGroup()
+{
+	EndLiveEdit();
+	m_bGrouping     = true;
+	m_bGroupStarted = false;
+}
+
+void EditableModel::EndGroup()
+{
+	m_bGrouping     = false;
+	m_bGroupStarted = false;
+}
+
+void EditableModel::SetMeshHidden( u32 meshIndex, bool bHidden )
+{
+	if( meshIndex >= m_Asset.meshes.size() )
+		return;
+
+	// Note: The same mesh is the one at the index with the name, in a step from before it was added or deleted it isn't
+	const std::string name = m_Asset.meshes[meshIndex].name;
+	auto              hide = [&]( EditableModelAsset& asset ) {
+		if( meshIndex < asset.meshes.size() && asset.meshes[meshIndex].name == name )
+		{
+			asset.meshStates[meshIndex].bHidden = bHidden;
+		}
+	};
+	for( Step& step : m_UndoSteps )
+	{
+		hide( step.asset );
+	}
+	for( Step& step : m_RedoSteps )
+	{
+		hide( step.asset );
+	}
+	hide( m_LiveEditStep.asset );
+	hide( m_Asset );
 }
 
 void EditableModel::BeginLiveEdit( std::string_view label )
@@ -175,7 +268,7 @@ void EditableModel::BeginLiveEdit( std::string_view label )
 	m_bLiveEditing = true;
 }
 
-bool EditableModel::UpdateLiveEdit( const std::function<void( ModelAsset& )>& edit )
+bool EditableModel::UpdateLiveEdit( const std::function<void( EditableModelAsset& )>& edit )
 {
 	if( !m_bLiveEditing )
 		return false;
@@ -248,6 +341,8 @@ bool EditableModel::Redo()
 
 bool EditableModel::Rebuild( bool bCountEdges )
 {
+	// Note: An edit that adds or removes meshes through ModelOperations rather than EditableModelAsset leaves them behind
+	GAIA_ASSERT( m_Asset.meshStates.size() == m_Asset.meshes.size() );
 	m_Asset.BuildModelData( m_DrawData, &m_Lookups );
 	if( bCountEdges )
 	{

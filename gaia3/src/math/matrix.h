@@ -50,6 +50,10 @@ struct Matrix33
 	void SetRow( int row, const Vec3& v );
 	Vec3 GetRow( int row ) const;
 
+	// Note: Column first, as the matrix is stored
+	float Get( int column, int row ) const;
+	void  Set( int column, int row, float value );
+
 	float Determinant() const;
 	bool  IsInvertible() const;
 
@@ -120,6 +124,13 @@ struct Matrix44
 
 	void SetRow( int row, const Vec4& v );
 	Vec4 GetRow( int row ) const;
+
+	// Note: Column first, as the matrix is stored
+	float Get( int column, int row ) const;
+	void  Set( int column, int row, float value );
+
+	// Note: Exactly, every element
+	bool IsIdentity() const;
 
 	float Determinant() const;
 	bool  IsInvertible() const;

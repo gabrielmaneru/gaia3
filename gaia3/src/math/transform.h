@@ -23,6 +23,9 @@ struct Transform
 	// Note: False for a scale of 0 on any axis
 	bool IsInvertible() const;
 
+	// Note: Exactly, no move, turn or scale
+	bool IsIdentity() const;
+
 	// Note: Asserts the transform is invertible
 	Transform Inverse() const;
 	Matrix44  ToMatrix44() const;

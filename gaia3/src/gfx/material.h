@@ -53,7 +53,7 @@ struct MaterialEntry
 	shared<Shader>  shader;
 	shared<Texture> diffuseTexture;
 
-	// Note: Its alpha, or its red channel for a grey mask. Null when it can't be found
+	// Note: Its alpha, or its red channel for a gray mask. Null when it can't be found
 	shared<Texture> opacityTexture;
 
 	shared<Texture> normalTexture;
@@ -83,6 +83,12 @@ public:
 
 	// Note: Unknown lines are skipped, a file without newmtl lines is one unnamed material
 	static bool ReadMtl( std::string_view path, std::vector<MaterialData>& outMaterials );
+
+	// Note: ReadMtl on text already read, source only names it in errors
+	static bool ParseMtl( std::string_view text, std::vector<MaterialData>& outMaterials, std::string_view source = "memory" );
+
+	// Note: Each material as a new block, all its values written
+	static std::string ToMtl( const std::vector<MaterialData>& materials );
 
 	// Note: Fails without its shader, a missing texture only warns
 	static bool MakeEntry( MaterialData data, std::string_view owner, MaterialEntry& outEntry );

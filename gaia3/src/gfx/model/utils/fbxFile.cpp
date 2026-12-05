@@ -5,6 +5,7 @@
 #include <gfx/model/utils/fbxTransformParts.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
+#include <math/quaternionTransforms.h>
 
 #include <algorithm>
 #include <array>
@@ -120,28 +121,6 @@ const FbxNode* FindTemplate( const FbxDocument& document, std::string_view objec
 	return nullptr;
 }
 
-// Note: Columns are stored one after the other
-void SetElement( Matrix44& matrix, int column, int row, float value )
-{
-	( &matrix.col[column].x )[row] = value;
-}
-
-Matrix44 MakeTranslation( const Vec3& offset )
-{
-	Matrix44 matrix;
-	matrix.col[3] = Vec4( offset, 1.0f );
-	return matrix;
-}
-
-Matrix44 MakeScale( const Vec3& scale )
-{
-	Matrix44 matrix;
-	matrix.col[0].x = scale.x;
-	matrix.col[1].y = scale.y;
-	matrix.col[2].z = scale.z;
-	return matrix;
-}
-
 TransformParts ReadTransformParts( const PropertyReader& properties )
 {
 	TransformParts parts;
@@ -161,16 +140,6 @@ TransformParts ReadTransformParts( const PropertyReader& properties )
 Matrix44 GetGeometricMatrix( const PropertyReader& properties )
 {
 	return MakeTranslation( properties.GetVec3( "GeometricTranslation", Vec3::V_Zero ) ) * MakeEulerRotation( properties.GetVec3( "GeometricRotation", Vec3::V_Zero ), EulerOrder::XYZ ) * MakeScale( properties.GetVec3( "GeometricScaling", Vec3::V_One ) );
-}
-
-bool IsIdentity( const Matrix44& matrix )
-{
-	for( int column = 0; column < 4; ++column )
-	{
-		if( !( matrix.col[column] == Matrix44::V_Identity.col[column] ) )
-			return false;
-	}
-	return true;
 }
 
 // Note: The frame rate of each of FBX's TimeMode values, 14 is a custom rate
@@ -193,7 +162,7 @@ double GetFrameRate( const FbxDocument& document )
 	return custom > 0.0 ? custom : 30.0;
 }
 
-// Note: FBX units are centimetres times UnitScaleFactor
+// Note: FBX units are centimeters times UnitScaleFactor
 Matrix44 GetFileToModel( const FbxDocument& document )
 {
 	const FbxNode* settings = document.FindNode( "GlobalSettings" );
@@ -207,24 +176,24 @@ Matrix44 GetFileToModel( const FbxDocument& document )
 	const float          upSign    = static_cast<float>( properties.GetNumber( "UpAxisSign", 1.0 ) );
 	const float          frontSign = static_cast<float>( properties.GetNumber( "FrontAxisSign", 1.0 ) );
 	const float          coordSign = static_cast<float>( properties.GetNumber( "CoordAxisSign", 1.0 ) );
-	const float          metres    = static_cast<float>( properties.GetNumber( "UnitScaleFactor", 1.0 ) ) * 0.01f;
+	const float          meters    = static_cast<float>( properties.GetNumber( "UnitScaleFactor", 1.0 ) ) * 0.01f;
 
-	Matrix44 matrix = MakeScale( Vec3( metres, metres, metres ) );
+	Matrix44 matrix = MakeScale( Vec3( meters, meters, meters ) );
 	if( upAxis >= 0 && upAxis <= 2 && frontAxis >= 0 && frontAxis <= 2 && coordAxis >= 0 && coordAxis <= 2 )
 	{
 		// Note: Row by row, the engine's X takes the file's coordinate axis, Y its up axis and Z its front axis
 		matrix.col[0] = Vec4( 0.0f, 0.0f, 0.0f, 0.0f );
 		matrix.col[1] = Vec4( 0.0f, 0.0f, 0.0f, 0.0f );
 		matrix.col[2] = Vec4( 0.0f, 0.0f, 0.0f, 0.0f );
-		SetElement( matrix, coordAxis, 0, coordSign * metres );
-		SetElement( matrix, upAxis, 1, upSign * metres );
-		SetElement( matrix, frontAxis, 2, frontSign * metres );
+		matrix.Set( coordAxis, 0, coordSign * meters );
+		matrix.Set( upAxis, 1, upSign * meters );
+		matrix.Set( frontAxis, 2, frontSign * meters );
 	}
 
 	// Note: Everything is placed in the file through its inverse
 	if( !matrix.IsInvertible() )
 	{
-		GAIA_WARN( "FbxFile: a unit scale of {} or two settings on one axis squash the model flat, using centimetres and the file's own axes", metres * 100.0f );
+		GAIA_WARN( "FbxFile: a unit scale of {} or two settings on one axis squash the model flat, using centimeters and the file's own axes", meters * 100.0f );
 		return MakeScale( Vec3( 0.01f, 0.01f, 0.01f ) );
 	}
 	return matrix;
@@ -426,7 +395,7 @@ MaterialData ReadMaterial( const FbxNode& object, const FbxNode* objectTemplate,
 	material.name      = GetObjectName( object );
 	material.shininess = static_cast<float>( properties.GetNumber( "ShininessExponent", 0.0 ) );
 
-	// Note: Textures connected to a colour replace it
+	// Note: Textures connected to a color replace it
 	for( const Connection& connection : connections )
 	{
 		if( connection.parent != id || connection.kind != "OP" )
@@ -660,18 +629,6 @@ bool GetTarget( std::string_view property, AnimationClip::Target& outTarget )
 	return false;
 }
 
-// Note: Each axis moved by whole turns to the one nearest the angle before, so rotations don't spin the long way
-Vec3 UnwrapDegrees( const Vec3& degrees, const Vec3& previous )
-{
-	float axes[3]   = { degrees.x, degrees.y, degrees.z };
-	float before[3] = { previous.x, previous.y, previous.z };
-	for( int i = 0; i < 3; ++i )
-	{
-		axes[i] -= 360.0f * std::round( ( axes[i] - before[i] ) / 360.0f );
-	}
-	return Vec3( axes[0], axes[1], axes[2] );
-}
-
 // Note: Sampled through FBX's formula once a frame from start to stop, one linear key each for position, rotation and scale
 void BakeBone( u32 bone, const TransformParts& parts, const std::vector<const FbxChannel*>& channels, i64 start, i64 stop, double frameRate, AnimationClip::Layer& outLayer )
 {
@@ -699,8 +656,8 @@ void BakeBone( u32 bone, const TransformParts& parts, const std::vector<const Fb
 		}
 
 		const Transform transform = Transform::FromMatrix44( posed.ToMatrix44() );
-		Vec3            degrees   = GetEulerDegrees( Transform( Vec3::V_Zero, transform.rotation, Vec3::V_One ).ToMatrix44(), EulerOrder::XYZ );
-		degrees                   = bFirst ? degrees : UnwrapDegrees( degrees, previousDegrees );
+		Vec3            degrees   = GetEulerDegrees( transform.rotation, EulerOrder::XYZ );
+		degrees                   = bFirst ? degrees : GetNearestTurn( degrees, previousDegrees );
 		previousDegrees           = degrees;
 		bFirst                    = false;
 
@@ -829,8 +786,12 @@ bool FbxFile::Import( std::string_view path, ModelAsset& outAsset )
 	outAsset = ModelAsset();
 
 	FbxDocument document;
-	if( !FbxDocument::Read( path, document ) )
-		return false;
+	return FbxDocument::Read( path, document ) && FromDocument( document, outAsset, path );
+}
+
+bool FbxFile::FromDocument( const FbxDocument& document, ModelAsset& outAsset, std::string_view path )
+{
+	outAsset = ModelAsset();
 
 	const FbxNode* objectList = document.FindNode( "Objects" );
 	if( objectList == nullptr )
@@ -926,7 +887,7 @@ bool FbxFile::Import( std::string_view path, ModelAsset& outAsset )
 			GAIA_ERROR( "FbxFile: {}: the geometry of {} can't be read, {}", path, mesh.name, error );
 			return false;
 		}
-		if( !IsIdentity( geometricMatrices[bone] ) )
+		if( !geometricMatrices[bone].IsIdentity() )
 		{
 			mesh.geometry.Transform( geometricMatrices[bone] );
 		}
@@ -1070,11 +1031,6 @@ struct FbxScene
 	}
 };
 
-float GetElement( const Matrix44& matrix, int column, int row )
-{
-	return ( &matrix.col[column].x )[row];
-}
-
 // Note: GetFileToModel turned back, each engine axis takes the file axis with the biggest part in its row
 FbxNode MakeGlobalSettings( const ModelAsset& asset )
 {
@@ -1087,23 +1043,23 @@ FbxNode MakeGlobalSettings( const ModelAsset& asset )
 		fileAxes[row] = 0;
 		for( int column = 1; column < 3; ++column )
 		{
-			fileAxes[row] = std::fabs( GetElement( root, column, row ) ) > std::fabs( GetElement( root, fileAxes[row], row ) ) ? column : fileAxes[row];
+			fileAxes[row] = std::fabs( root.Get( column, row ) ) > std::fabs( root.Get( fileAxes[row], row ) ) ? column : fileAxes[row];
 		}
-		const float value = GetElement( root, fileAxes[row], row );
+		const float value = root.Get( fileAxes[row], row );
 		signs[row]        = value < 0.0f ? -1.0f : 1.0f;
 		sizes[row]        = std::fabs( value );
 	}
 
 	// Note: Two engine axes on one file axis keep the file's own axes
 	const bool bSwap  = fileAxes[0] != fileAxes[1] && fileAxes[1] != fileAxes[2] && fileAxes[0] != fileAxes[2];
-	const float metres = ( sizes[0] + sizes[1] + sizes[2] ) / 3.0f;
-	bool        bExact = bSwap && metres > 0.0f && root.col[3] == Vec4( 0.0f, 0.0f, 0.0f, 1.0f );
+	const float meters = ( sizes[0] + sizes[1] + sizes[2] ) / 3.0f;
+	bool        bExact = bSwap && meters > 0.0f && root.col[3] == Vec4( 0.0f, 0.0f, 0.0f, 1.0f );
 	for( int row = 0; row < 3 && bExact; ++row )
 	{
-		bExact = std::fabs( sizes[row] - metres ) <= metres * 1e-5f;
+		bExact = std::fabs( sizes[row] - meters ) <= meters * 1e-5f;
 		for( int column = 0; column < 3 && bExact; ++column )
 		{
-			bExact = column == fileAxes[row] || std::fabs( GetElement( root, column, row ) ) <= metres * 1e-5f;
+			bExact = column == fileAxes[row] || std::fabs( root.Get( column, row ) ) <= meters * 1e-5f;
 		}
 	}
 	if( !bExact )
@@ -1117,7 +1073,7 @@ FbxNode MakeGlobalSettings( const ModelAsset& asset )
 		fileAxes[2] = 2;
 		signs[0] = signs[1] = signs[2] = 1.0f;
 	}
-	const double unitScale = metres > 0.0f ? metres * 100.0 : 1.0;
+	const double unitScale = meters > 0.0f ? meters * 100.0 : 1.0;
 
 	// Note: The first mode with the rate, or a custom one
 	const double frameRate = asset.animationLib.frameRate;
@@ -1171,11 +1127,6 @@ std::vector<EulerOrder> GetRotationOrders( const ModelAsset& asset )
 	return orders;
 }
 
-Vec3 GetRotationDegrees( const Quat& rotation, EulerOrder order )
-{
-	return GetEulerDegrees( Transform( Vec3::V_Zero, rotation, Vec3::V_One ).ToMatrix44(), order );
-}
-
 // Note: A bone carrying a mesh is a Mesh model, a joint a LimbNode with a skeleton attribute, the rest Null groups
 std::vector<i64> WriteModels( const ModelAsset& asset, const std::vector<EulerOrder>& orders, FbxScene& scene )
 {
@@ -1199,7 +1150,7 @@ std::vector<i64> WriteModels( const ModelAsset& asset, const std::vector<EulerOr
 			properties.push_back( MakeP( "DefaultAttributeIndex", "int", "Integer", "", { FbxProperty::MakeInt32( 0 ) } ) );
 		}
 		properties.push_back( MakeVec3P( "Lcl Translation", "Lcl Translation", "", "A", data.defaultTransform.position ) );
-		properties.push_back( MakeVec3P( "Lcl Rotation", "Lcl Rotation", "", "A", GetRotationDegrees( data.defaultTransform.rotation, order ) ) );
+		properties.push_back( MakeVec3P( "Lcl Rotation", "Lcl Rotation", "", "A", GetEulerDegrees( data.defaultTransform.rotation, order ) ) );
 		properties.push_back( MakeVec3P( "Lcl Scaling", "Lcl Scaling", "", "A", data.defaultTransform.scale ) );
 
 		const char* subClass = bJoint ? "LimbNode" : ( bMesh ? "Mesh" : "Null" );
@@ -1248,7 +1199,7 @@ i64 WriteMaterial( const ModelAsset& asset, const std::string& name, std::unorde
 		material = *found;
 	}
 
-	// Note: A connected texture replaces the emissive colour, so its strength goes in the factor
+	// Note: A connected texture replaces the emissive color, so its strength goes in the factor
 	const Color  emissive       = material.emissiveColor.has_value() || !material.emissiveTexture.empty() ? material.GetEmissiveColor() : Color::V_Black;
 	const bool   bTexture       = !material.emissiveTexture.empty();
 	const Vec3   emissiveColor  = bTexture ? Vec3::V_One : Vec3( emissive.r, emissive.g, emissive.b );
@@ -1500,7 +1451,7 @@ AnimationClip::Channel TurnRotation( const AnimationClip::Channel& channel, Eule
 	Vec3      previous;
 	for( i64 time = start;; time = std::min( time + ticksPerFrame, stop ) )
 	{
-		const Vec3 degrees = time == start ? turn( channel.Sample( time ) ) : UnwrapDegrees( turn( channel.Sample( time ) ), previous );
+		const Vec3 degrees = time == start ? turn( channel.Sample( time ) ) : GetNearestTurn( turn( channel.Sample( time ) ), previous );
 		previous           = degrees;
 		const float axes[3] = { degrees.x, degrees.y, degrees.z };
 		for( int axis = 0; axis < 3; ++axis )
@@ -1645,6 +1596,11 @@ FbxNode MakeTakes( const ModelAsset& asset )
 
 bool FbxFile::Export( std::string_view path, const ModelAsset& asset )
 {
+	return ToDocument( asset ).Write( path );
+}
+
+FbxDocument FbxFile::ToDocument( const ModelAsset& asset )
+{
 	FbxScene                      scene;
 	const std::vector<EulerOrder> orders      = GetRotationOrders( asset );
 	const std::vector<i64>        modelIds    = WriteModels( asset, orders, scene );
@@ -1674,5 +1630,5 @@ bool FbxFile::Export( std::string_view path, const ModelAsset& asset )
 		                MakeBlock( "Objects", {}, std::move( scene.objects ) ),
 		                MakeBlock( "Connections", {}, std::move( scene.connections ) ),
 		                MakeTakes( asset ) };
-	return file.Write( path );
+	return file;
 }

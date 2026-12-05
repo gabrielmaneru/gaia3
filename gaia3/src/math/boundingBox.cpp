@@ -1,33 +1,82 @@
 #include "boundingBox.h"
 
 #include <math/mathHelpers.h>
+#include <math/matrixTransforms.h>
+#include <math/utils/box.h>
 
 #include <cmath>
 
-void AABB::Add( const Vec3& point )
+void BoundingBox::Add( const Vec3& point )
 {
 	min = Min( min, point );
 	max = Max( max, point );
 }
 
-void AABB::Add( const AABB& box )
+void BoundingBox::Add( const BoundingBox& box )
 {
 	// Note: An empty box is inside out at the largest floats, so it changes nothing
 	min = Min( min, box.min );
 	max = Max( max, box.max );
 }
 
-Vec3 AABB::GetCenter() const
+bool BoundingBox::Contains( const Vec3& point ) const
+{
+	return point.x >= min.x && point.x <= max.x && point.y >= min.y && point.y <= max.y && point.z >= min.z && point.z <= max.z;
+}
+
+Vec3 BoundingBox::GetCenter() const
 {
 	return IsEmpty() ? Vec3::V_Zero : ( min + max ) * Scalar( 0.5f );
 }
 
-Vec3 AABB::GetSize() const
+Vec3 BoundingBox::GetSize() const
 {
 	return IsEmpty() ? Vec3::V_Zero : max - min;
 }
 
-float AABB::GetRadius() const
+float BoundingBox::GetRadius() const
 {
 	return sqrtf( GetSize().LengthSq() ) * 0.5f;
+}
+
+BoundingBox BoundingBox::Transformed( const Matrix44& matrix ) const
+{
+	BoundingBox transformed;
+	if( IsEmpty() )
+		return transformed;
+
+	Vec3 vertices[BoxTopology::kVertexCount];
+	BoxTopology::GetVertices( min, max, vertices );
+	for( const Vec3& vertex : vertices )
+	{
+		transformed.Add( TransformPoint( matrix, vertex ) );
+	}
+	return transformed;
+}
+
+void BoundingBox2D::Add( const Vec2& point )
+{
+	min = Min( min, point );
+	max = Max( max, point );
+}
+
+void BoundingBox2D::Add( const BoundingBox2D& box )
+{
+	min = Min( min, box.min );
+	max = Max( max, box.max );
+}
+
+bool BoundingBox2D::Contains( const Vec2& point ) const
+{
+	return point.x >= min.x && point.x <= max.x && point.y >= min.y && point.y <= max.y;
+}
+
+Vec2 BoundingBox2D::GetCenter() const
+{
+	return IsEmpty() ? Vec2::V_Zero : ( min + max ) * Scalar( 0.5f );
+}
+
+Vec2 BoundingBox2D::GetSize() const
+{
+	return IsEmpty() ? Vec2::V_Zero : max - min;
 }

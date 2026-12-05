@@ -53,6 +53,9 @@ protected:
 	// Menus of the main menu bar shown before the Gizmo and Settings menus, and anything they open, like popups
 	virtual void DrawMenus() {}
 
+	// A Help menu, last in the menu bar after Settings
+	virtual void DrawHelpMenu() {}
+
 	// The editor's own windows, drawn after the Viewport. Debug shapes logged here are drawn this frame
 	virtual void DrawPanels() {}
 
@@ -67,6 +70,17 @@ protected:
 	// A left click in the Viewport, away from the gizmo's handles, landed on result, which holds no renderable
 	// for empty space. pixel is where, in the render target's pixels from its top left
 	virtual void OnViewportPicked( const PickResult& result, Vec2 pixel ) {}
+
+	// True for editors that select with a rectangle dragged in the Viewport. Clicks are then picked when the
+	// button is released without dragging, so a drag never picks first
+	virtual bool AllowsBoxSelect() const { return false; }
+
+	// A rectangle was dragged in the Viewport, from and to in the render target's pixels from its top left
+	virtual void OnViewportBoxSelected( Vec2 from, Vec2 to ) {}
+
+	// A right click in the Viewport, released without turning the camera, like for a context menu. pixel is where in
+	// the render target's pixels from its top left, screen where on screen
+	virtual void OnViewportContextClicked( Vec2 pixel, Vec2 screen ) {}
 
 	// Draws ImGui widgets floating over the Viewport's image, at position and size in screen pixels, like toolbar
 	// buttons. Returns true while the mouse is over them, so a click there neither picks nor reaches the game
@@ -89,6 +103,16 @@ private:
 	void DrawViewport();
 	void DrawGizmo( Vec2 position, Vec2 size );
 
+	// Note: position and size are the Viewport's image on screen, screen a point there
+	Vec2 ToTargetPixel( Vec2 position, Vec2 size, Vec2 screen ) const;
+	void PickAt( Vec2 position, Vec2 size, Vec2 screen );
+
+	// Note: Follows a press that may become a rectangle
+	void UpdateBoxSelect( Vec2 position, Vec2 size );
+
+	// Note: Follows a right press that may stay a click
+	void UpdateContextClick( Vec2 position, Vec2 size );
+
 	void RenderDebugDraw();
 
 	EditorConfig    m_Config;
@@ -97,6 +121,11 @@ private:
 	bool            m_bDockLayoutPending = true;
 	bool            m_bViewportHovered   = false;
 	bool            m_bGameHoldsMouse    = false;
+	bool            m_bBoxPressed        = false;
+	bool            m_bBoxDragged        = false;
+	Vec2            m_BoxStart;
+	bool            m_bContextPressed    = false;
+	Vec2            m_ContextStart;
 	float           m_DisplayScale       = 1.0f;
 	rect            m_ViewportSize       = { 1, 1 };
 };

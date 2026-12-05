@@ -23,6 +23,7 @@ add_library(gaia3 STATIC
     src/gfx/model/modelAsset.cpp
     src/gfx/model/modelData.cpp
     src/gfx/model/polygonMesh.cpp
+    src/gfx/model/polygonPrimitives.cpp
     src/gfx/model/skeleton.cpp
     src/gfx/model/utils/fbxDocument.cpp
     src/gfx/model/utils/fbxFile.cpp
@@ -36,11 +37,13 @@ add_library(gaia3 STATIC
     src/gfx/texture.cpp
     src/gfx/texture2D.cpp
     src/math/boundingBox.cpp
+    src/math/geometry.cpp
     src/math/mathHelpers.cpp
     src/math/matrix.cpp
     src/math/matrixTransforms.cpp
     src/math/quaternion.cpp
     src/math/quaternionTransforms.cpp
+    src/math/rasterizer.cpp
     src/math/transform.cpp
     src/math/utils/box.cpp
     src/math/utils/quad.cpp

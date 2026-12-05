@@ -344,15 +344,60 @@ TEST( OrbitCameraComponentTests, LooksAtItsTargetFromItsDistance )
 	EXPECT_TRUE( IsClose( entity->GetPosition(), Vec3( 4.0f, 0.0f, 0.0f ), 1e-4f ) );
 }
 
-TEST( OrbitCameraComponentTests, PitchStaysShortOfStraightUpOrDown )
+TEST( OrbitCameraComponentTests, LookingStraightDownKeepsWhatWasAheadUpTheScreen )
 {
 	Level   level;
 	Entity* entity = level.CreateEntity( "Camera" );
 
 	shared<OrbitCameraComponent> orbit = entity->AddComponent<OrbitCameraComponent>();
 	orbit->SetOrbit( Vec3::V_Zero, 1.0f, 0.0f, -120.0f );
+	EXPECT_FLOAT_EQ( orbit->GetPitch(), -90.0f );
 
-	EXPECT_FLOAT_EQ( orbit->GetPitch(), -89.0f );
+	// Note: Like a top view, X to the right and -Z up
+	const Quat rotation = entity->GetRotation();
+	EXPECT_TRUE( IsClose( rotation.Rotate( Vec3::V_Front ), Vec3( 0.0f, -1.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( rotation.Rotate( Vec3::V_Up ), Vec3( 0.0f, 0.0f, -1.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( rotation.Rotate( Vec3::V_Right ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
+
+	// Note: Looking up from below, X still to the right
+	orbit->SetOrbit( Vec3::V_Zero, 1.0f, 0.0f, 90.0f );
+	EXPECT_TRUE( IsClose( entity->GetRotation().Rotate( Vec3::V_Up ), Vec3( 0.0f, 0.0f, 1.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( entity->GetRotation().Rotate( Vec3::V_Right ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
+}
+
+TEST( OrbitCameraComponentTests, OrthographicSeesTheTargetsPlaneAsWideAsPerspectiveDoes )
+{
+	Level   level;
+	Entity* entity = level.CreateEntity( "Camera" );
+
+	shared<OrbitCameraComponent> orbit = entity->AddComponent<OrbitCameraComponent>();
+	orbit->SetOrbit( Vec3::V_Zero, 10.0f, 0.0f, 0.0f );
+	EXPECT_FLOAT_EQ( orbit->GetViewHalfWidth(), 10.0f );
+
+	auto toScreen = [&]( const Vec3& point ) {
+		const Vec4 clip = orbit->GetProjectionMatrix( rect{ 200, 100 } ) * orbit->GetViewMatrix() * Vec4( point, 1.0f );
+		return Vec3( clip.x / clip.w, clip.y / clip.w, clip.z / clip.w );
+	};
+	EXPECT_NEAR( toScreen( Vec3( 10.0f, 0.0f, 0.0f ) ).x, 1.0f, 1e-5f );
+	EXPECT_LT( toScreen( Vec3( 10.0f, 0.0f, -30.0f ) ).x, 0.5f );
+
+	// Note: Farther away keeps its size, half as tall as wide on a canvas twice as wide, and behind the camera is still seen
+	orbit->SetOrthographic( true );
+	EXPECT_NEAR( toScreen( Vec3( 10.0f, 0.0f, 0.0f ) ).x, 1.0f, 1e-5f );
+	EXPECT_NEAR( toScreen( Vec3( 10.0f, 0.0f, -30.0f ) ).x, 1.0f, 1e-5f );
+	EXPECT_NEAR( toScreen( Vec3( 0.0f, 5.0f, 0.0f ) ).y, 1.0f, 1e-5f );
+	EXPECT_LT( fabsf( toScreen( Vec3( 0.0f, 0.0f, 15.0f ) ).z ), 1.0f );
+}
+
+TEST( OrbitCameraComponentTests, OrthographicIsSaved )
+{
+	Level   level;
+	Entity* entity = level.CreateEntity( "Camera" );
+	entity->AddComponent<OrbitCameraComponent>()->SetOrthographic( true );
+
+	Json::Value json;
+	ASSERT_TRUE( entity->SerializeComponents( json ) );
+	EXPECT_TRUE( json[0]["m_Data"]["m_bOrthographic"].asBool() );
 }
 
 TEST( OrbitCameraComponentTests, FramingSeesTheWholeBox )
@@ -363,7 +408,7 @@ TEST( OrbitCameraComponentTests, FramingSeesTheWholeBox )
 	shared<OrbitCameraComponent> orbit = entity->AddComponent<OrbitCameraComponent>();
 	orbit->SetHorizontalFOV( 70.0f );
 
-	AABB box;
+	BoundingBox box;
 	box.Add( Vec3( -1.0f, 0.0f, -2.0f ) );
 	box.Add( Vec3( 3.0f, 2.0f, 2.0f ) );
 	orbit->Frame( box );
@@ -381,7 +426,7 @@ TEST( OrbitCameraComponentTests, FramingSeesTheWholeBox )
 	}
 
 	const float distance = orbit->GetDistance();
-	orbit->Frame( AABB() );
+	orbit->Frame( BoundingBox() );
 	EXPECT_FLOAT_EQ( orbit->GetDistance(), distance );
 }
 
@@ -441,7 +486,7 @@ TEST( OrbitCameraComponentTests, FramingDistanceMatchesFrame )
 	shared<OrbitCameraComponent> orbit = entity->AddComponent<OrbitCameraComponent>();
 	orbit->SetHorizontalFOV( 70.0f );
 
-	AABB box;
+	BoundingBox box;
 	box.Add( Vec3( -1.0f, 0.0f, -2.0f ) );
 	box.Add( Vec3( 3.0f, 2.0f, 2.0f ) );
 	orbit->Frame( box );

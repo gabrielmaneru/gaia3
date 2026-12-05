@@ -13,3 +13,5 @@ vcpkg_installed/
 *.pch
 
 samples/sandbox/assets/
+
+samples/modelEditor/assets/

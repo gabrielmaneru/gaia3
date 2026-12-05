@@ -1,4 +1,4 @@
-// Draws the editor's debug lines and triangles, each vertex with its own colour and alpha
+// Draws the editor's debug lines and triangles, each vertex with its own color and alpha
 
 #type vertex
 #version 460 core

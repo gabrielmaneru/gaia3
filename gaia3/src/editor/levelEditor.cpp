@@ -20,10 +20,6 @@ namespace
 constexpr const char* kHierarchyWindow = "Hierarchy";
 constexpr const char* kInspectorWindow = "Inspector";
 
-bool IsSameRotation( const Quat& a, const Quat& b )
-{
-	return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w;
-}
 } // namespace
 
 LevelEditor::LevelEditor( const EditorConfig& config )
@@ -364,9 +360,9 @@ void LevelEditor::DrawInspector()
 
 				ImGui::PushID( componentIndex++ );
 
-				PushGreyHeaders();
+				PushGrayHeaders();
 				const bool bOpen = ImGui::CollapsingHeader( component->GetTypeInfo().Name, ImGuiTreeNodeFlags_DefaultOpen );
-				PopGreyHeaders();
+				PopGrayHeaders();
 
 				if( ImGui::BeginPopupContextItem() )
 				{
@@ -425,7 +421,7 @@ void LevelEditor::DrawEntityProperties( Entity& entity )
 
 	Transform transform = entity.GetTransform();
 
-	if( entity.GetId() != m_EulerEntityId || !IsSameRotation( transform.rotation, m_EulerSource ) )
+	if( entity.GetId() != m_EulerEntityId || !( transform.rotation == m_EulerSource ) )
 	{
 		m_EulerEntityId = entity.GetId();
 		m_EulerSource   = transform.rotation;

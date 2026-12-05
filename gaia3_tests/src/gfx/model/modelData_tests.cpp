@@ -144,7 +144,7 @@ TEST( ModelDataTests, FlatShapesFaceTheViewerAndThePlaneFacesUp )
 		EXPECT_TRUE( normal == Vec3::V_Up );
 	}
 
-	const AABB boundingVolume = plane.GetBoundingVolume();
+	const BoundingBox boundingVolume = plane.GetBoundingVolume();
 	EXPECT_TRUE( boundingVolume.min == Vec3( -0.5f, 0.0f, -0.5f ) );
 	EXPECT_TRUE( boundingVolume.max == Vec3( 0.5f, 0.0f, 0.5f ) );
 }
@@ -180,7 +180,7 @@ ModelData MakeTwoMeshes()
 TEST( ModelDataTests, BoundingVolumeCoversTheVerticesTrianglesUse )
 {
 	const ModelData data           = MakeTwoMeshes();
-	const AABB      boundingVolume = data.GetBoundingVolume();
+	const BoundingBox      boundingVolume = data.GetBoundingVolume();
 
 	EXPECT_TRUE( boundingVolume.min == Vec3( -5.0f, 0.0f, 0.0f ) );
 	EXPECT_TRUE( boundingVolume.max == Vec3( 3.0f, 6.0f, 3.0f ) );
@@ -191,15 +191,15 @@ TEST( ModelDataTests, MeshAndSubMeshBoundingVolumes )
 {
 	const ModelData data = MakeTwoMeshes();
 
-	const AABB first = data.GetMeshBoundingVolume( 0 );
+	const BoundingBox first = data.GetMeshBoundingVolume( 0 );
 	EXPECT_TRUE( first.min == Vec3( 0.0f, 0.0f, 0.0f ) );
 	EXPECT_TRUE( first.max == Vec3( 3.0f, 1.0f, 1.0f ) );
 
-	const AABB wood = data.GetSubMeshBoundingVolume( 0, 1 );
+	const BoundingBox wood = data.GetSubMeshBoundingVolume( 0, 1 );
 	EXPECT_TRUE( wood.min == Vec3( 2.0f, 0.0f, 0.0f ) );
 	EXPECT_TRUE( wood.max == Vec3( 3.0f, 0.0f, 1.0f ) );
 
-	const AABB second = data.GetMeshBoundingVolume( 1 );
+	const BoundingBox second = data.GetMeshBoundingVolume( 1 );
 	EXPECT_TRUE( second.min == Vec3( -5.0f, 4.0f, 2.0f ) );
 	EXPECT_TRUE( second.max == Vec3( -4.0f, 6.0f, 3.0f ) );
 }

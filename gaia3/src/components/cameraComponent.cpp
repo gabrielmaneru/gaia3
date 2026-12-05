@@ -21,18 +21,8 @@ RTTI_DEFINE_COMP( OrbitCameraComponent,
                   RTTI_PROPERTY( m_Target ),
                   RTTI_PROPERTY( m_Distance ),
                   RTTI_PROPERTY( m_Yaw ),
-                  RTTI_PROPERTY( m_Pitch ) )
-
-namespace
-{
-// Note: 0 yaw looks along -Z
-Vec3 GetOrbitLookDirection( float yaw, float pitch )
-{
-	const float yawRad   = ToRadians( yaw );
-	const float pitchRad = ToRadians( pitch );
-	return Vec3( -sinf( yawRad ) * cosf( pitchRad ), sinf( pitchRad ), -cosf( yawRad ) * cosf( pitchRad ) );
-}
-} // namespace
+                  RTTI_PROPERTY( m_Pitch ),
+                  RTTI_PROPERTY( m_bOrthographic ) )
 
 Matrix44 CameraComponent::GetProjectionMatrix( rect canvas ) const
 {
@@ -169,7 +159,7 @@ void OrbitCameraComponent::Update()
 	if( Input::IsMouseButtonDown( eInputMouseButtons::RIGHT ) )
 	{
 		m_Yaw -= Input::GetMouseDeltaX() * kOrbitSpeed;
-		m_Pitch = Clamp( m_Pitch + Input::GetMouseDeltaY() * kOrbitSpeed, -89.0f, 89.0f );
+		m_Pitch = Clamp( m_Pitch + Input::GetMouseDeltaY() * kOrbitSpeed, -90.0f, 90.0f );
 	}
 
 	// Note: Moves by an amount that keeps up with the mouse at the target's distance
@@ -190,7 +180,24 @@ void OrbitCameraComponent::Update()
 	ApplyToOwner();
 }
 
-void OrbitCameraComponent::Frame( const AABB& boundingVolume )
+Matrix44 OrbitCameraComponent::GetProjectionMatrix( rect canvas ) const
+{
+	if( !m_bOrthographic )
+		return CameraComponent::GetProjectionMatrix( canvas );
+
+	// Note: As deep behind the camera as in front, so zooming in, which brings it closer, never cuts the model
+	const float halfWidth  = GetViewHalfWidth();
+	const float halfHeight = halfWidth * static_cast<float>( canvas.y ) / static_cast<float>( canvas.x );
+	const float depth      = Max( GetFarPlane(), kMinNearPlane );
+	return Orthographic( -halfWidth, halfWidth, -halfHeight, halfHeight, -depth, depth );
+}
+
+float OrbitCameraComponent::GetViewHalfWidth() const
+{
+	return m_Distance * tanf( ToRadians( m_HorizontalFOV * 0.5f ) );
+}
+
+void OrbitCameraComponent::Frame( const BoundingBox& boundingVolume )
 {
 	if( boundingVolume.IsEmpty() )
 		return;
@@ -201,7 +208,7 @@ void OrbitCameraComponent::Frame( const AABB& boundingVolume )
 	ApplyToOwner();
 }
 
-float OrbitCameraComponent::GetFramingDistance( const AABB& boundingVolume, float horizontalFOV )
+float OrbitCameraComponent::GetFramingDistance( const BoundingBox& boundingVolume, float horizontalFOV )
 {
 	// Note: The vertical view is the narrower one for a viewport about 16 by 10
 	const float radius       = Max( boundingVolume.GetRadius(), 0.001f );
@@ -212,12 +219,12 @@ float OrbitCameraComponent::GetFramingDistance( const AABB& boundingVolume, floa
 void OrbitCameraComponent::LookFrom( const Vec3& position, const Vec3& direction, float distance )
 {
 	const Vec3 look = direction.LengthSq() > 0.0f ? direction.Normalized() : Vec3::V_Front;
-	m_Pitch         = Clamp( ToDegrees( asinf( Clamp( look.y, -1.0f, 1.0f ) ) ), -89.0f, 89.0f );
+	m_Pitch         = Clamp( ToDegrees( asinf( Clamp( look.y, -1.0f, 1.0f ) ) ), -90.0f, 90.0f );
 	m_Yaw           = ToDegrees( atan2f( -look.x, -look.z ) );
 	m_Distance      = Max( distance, 0.001f );
 
 	// Note: The target sits ahead along the clamped direction, so the camera stays exactly at position
-	m_Target = position + GetOrbitLookDirection( m_Yaw, m_Pitch ) * Scalar( m_Distance );
+	m_Target = position + GetDirectionFromAngles( m_Yaw, m_Pitch ) * Scalar( m_Distance );
 
 	ApplyToOwner();
 }
@@ -227,7 +234,7 @@ void OrbitCameraComponent::SetOrbit( const Vec3& target, float distance, float y
 	m_Target   = target;
 	m_Distance = Max( distance, 0.001f );
 	m_Yaw      = yaw;
-	m_Pitch    = Clamp( pitch, -89.0f, 89.0f );
+	m_Pitch    = Clamp( pitch, -90.0f, 90.0f );
 
 	ApplyToOwner();
 }
@@ -237,7 +244,11 @@ void OrbitCameraComponent::ApplyToOwner()
 	if( !HasOwner() )
 		return;
 
-	const Vec3 lookDirection = GetOrbitLookDirection( m_Yaw, m_Pitch );
+	// Note: Up leans back as the view looks down, so straight down still knows which way up is
+	const float pitch         = ToRadians( m_Pitch );
+	const Vec3  ahead         = GetDirectionFromAngles( m_Yaw, 0.0f );
+	const Vec3  up            = Vec3::V_Up * Scalar( cosf( pitch ) ) - ahead * Scalar( sinf( pitch ) );
+	const Vec3  lookDirection = GetDirectionFromAngles( m_Yaw, m_Pitch );
 	GetOwner()->SetPosition( m_Target - lookDirection * Scalar( m_Distance ) );
-	GetOwner()->SetRotation( LookAtQuat( lookDirection, Vec3::V_Up ) );
+	GetOwner()->SetRotation( LookAtQuat( lookDirection, up ) );
 }

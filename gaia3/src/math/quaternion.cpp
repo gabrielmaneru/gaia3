@@ -1,6 +1,7 @@
 #include "quaternion.h"
 
 #include <core/log.h>
+#include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
 
 #include <math.h>
@@ -65,6 +66,11 @@ Quat Quat::Normalized() const
 	Quat v = *this;
 	v.Normalize();
 	return v;
+}
+
+Quat Quat::NormalizedSafe() const
+{
+	return LengthSq() > eps_12 ? Normalized() : V_Zero;
 }
 
 Quat Quat::Inverse() const

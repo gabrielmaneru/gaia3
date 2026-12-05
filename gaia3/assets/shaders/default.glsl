@@ -1,4 +1,4 @@
-// Lit by the scene's lights with metallic-roughness PBR, shadowed by the sun, in linear colour then tone mapped
+// Lit by the scene's lights with metallic-roughness PBR, shadowed by the sun, in linear color then tone mapped
 
 #type vertex
 #version 460 core
@@ -190,7 +190,7 @@ void main()
 	vec4 texel  = u_UseTexture ? texture( u_Texture, vUV ) : vec4( 1.0 );
 	vec3 albedo = u_Color * SrgbToLinear( texel.rgb );
 
-	// Note: A mask with alpha is read from its alpha, a grey mask from its red channel
+	// Note: A mask with alpha is read from its alpha, a gray mask from its red channel
 	if( u_AlphaTest )
 	{
 		float opacity = texel.a;
@@ -230,7 +230,7 @@ void main()
 		return;
 	}
 
-	// Note: Data textures hold values, not colours, so they aren't converted from sRGB
+	// Note: Data textures hold values, not colors, so they aren't converted from sRGB
 	float roughness = u_Roughness * ( u_UseRoughnessTexture ? texture( u_RoughnessTexture, vUV ).r : 1.0 );
 	float metallic  = u_Metallic * ( u_UseMetallicTexture ? texture( u_MetallicTexture, vUV ).r : 1.0 );
 	if( u_DrawMode == kDrawRoughness )

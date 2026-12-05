@@ -2,24 +2,7 @@
 
 #include <gfx/model/utils/fbxTransformParts.h>
 #include <math/mathHelpers.h>
-
-namespace
-{
-Vec3 Apply( const Matrix44& matrix, const Vec3& point )
-{
-	return Vec3( matrix * Vec4( point, 1.0f ) );
-}
-
-bool IsCloseMatrix( const Matrix44& a, const Matrix44& b, float epsilon )
-{
-	for( int column = 0; column < 4; ++column )
-	{
-		if( !IsClose( a.col[column], b.col[column], epsilon ) )
-			return false;
-	}
-	return true;
-}
-} // namespace
+#include <math/matrixTransforms.h>
 
 TEST( FbxTransformPartsTests, PartsFollowTheFbxFormula )
 {
@@ -28,18 +11,18 @@ TEST( FbxTransformPartsTests, PartsFollowTheFbxFormula )
 	parts.rotation      = Vec3( 0.0f, 0.0f, 90.0f );
 	parts.rotationPivot = Vec3( 1.0f, 0.0f, 0.0f );
 	parts.translation   = Vec3( 0.0f, 2.0f, 0.0f );
-	EXPECT_TRUE( IsClose( Apply( parts.ToMatrix44(), Vec3::V_Zero ), Vec3( 1.0f, 1.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( parts.ToMatrix44(), Vec3::V_Zero ), Vec3( 1.0f, 1.0f, 0.0f ), 1e-5f ) );
 
 	TransformParts scaled;
 	scaled.scaling      = Vec3( 2.0f, 2.0f, 2.0f );
 	scaled.scalingPivot = Vec3( 1.0f, 0.0f, 0.0f );
-	EXPECT_TRUE( IsClose( Apply( scaled.ToMatrix44(), Vec3::V_Zero ), Vec3( -1.0f, 0.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( scaled.ToMatrix44(), Vec3::V_Zero ), Vec3( -1.0f, 0.0f, 0.0f ), 1e-5f ) );
 
 	// Note: The pre-rotation turns after the rotation
 	TransformParts preRotated;
 	preRotated.rotation    = Vec3( 90.0f, 0.0f, 0.0f );
 	preRotated.preRotation = Vec3( 0.0f, 0.0f, 90.0f );
-	EXPECT_TRUE( IsClose( Apply( preRotated.ToMatrix44(), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( -0.0f, 0.0f, 1.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( preRotated.ToMatrix44(), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( -0.0f, 0.0f, 1.0f ), 1e-5f ) );
 }
 
 TEST( FbxTransformPartsTests, PartsSetFromATransformPlaceTheNodeThereAndKeepTheirPivots )
@@ -54,7 +37,7 @@ TEST( FbxTransformPartsTests, PartsSetFromATransformPlaceTheNodeThereAndKeepThei
 
 	const Transform transform( Vec3( 4.0f, -2.0f, 7.0f ), Transform::FromMatrix44( MakeEulerRotation( Vec3( 10.0f, 20.0f, 30.0f ), EulerOrder::XYZ ) ).rotation, Vec3( 2.0f, 2.0f, 2.0f ) );
 	parts.SetFromTransform( transform );
-	EXPECT_TRUE( IsCloseMatrix( parts.ToMatrix44(), transform.ToMatrix44(), 1e-4f ) );
+	EXPECT_TRUE( IsClose( parts.ToMatrix44(), transform.ToMatrix44(), 1e-4f ) );
 	EXPECT_TRUE( IsClose( parts.preRotation, Vec3( -90.0f, 0.0f, 0.0f ), 1e-6f ) );
 	EXPECT_TRUE( IsClose( parts.rotationPivot, Vec3( 1.0f, 2.0f, 3.0f ), 1e-6f ) );
 }

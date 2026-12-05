@@ -3,6 +3,7 @@
 #include <gfx/model/skeleton.h>
 #include <math/mathHelpers.h>
 #include <math/quaternionTransforms.h>
+#include <math/matrixTransforms.h>
 
 #include <string>
 #include <utility>
@@ -15,17 +16,7 @@ Vec3 GetOrigin( const Matrix44& matrix )
 	return Vec3( matrix * Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
 }
 
-bool IsCloseMatrix( const Matrix44& a, const Matrix44& b, float epsilon )
-{
-	for( int column = 0; column < 4; ++column )
-	{
-		if( !IsClose( a.col[column], b.col[column], epsilon ) )
-			return false;
-	}
-	return true;
-}
-
-Transform MakeTranslation( const Vec3& position )
+Transform MakeOffset( const Vec3& position )
 {
 	return Transform( position, Quat(), Vec3::V_One );
 }
@@ -43,7 +34,7 @@ SkeletonData MakeSkeleton( std::vector<std::pair<u32, Transform>> bones )
 // Note: A root at 10 along X, and a child 1 up it
 SkeletonData MakeTwoBones()
 {
-	return MakeSkeleton( { { SkeletonData::kNoParent, MakeTranslation( Vec3( 10.0f, 0.0f, 0.0f ) ) }, { 0, MakeTranslation( Vec3( 0.0f, 1.0f, 0.0f ) ) } } );
+	return MakeSkeleton( { { SkeletonData::kNoParent, MakeOffset( Vec3( 10.0f, 0.0f, 0.0f ) ) }, { 0, MakeOffset( Vec3( 0.0f, 1.0f, 0.0f ) ) } } );
 }
 } // namespace
 
@@ -66,7 +57,7 @@ TEST( SkeletonTests, ASetLocalMovesTheBoneAndItsChildrenOncePosed )
 
 	Skeleton skeleton;
 	skeleton.Reset( data );
-	skeleton.SetLocalTransform( 0, MakeTranslation( Vec3( 0.0f, 0.0f, 5.0f ) ) );
+	skeleton.SetLocalTransform( 0, MakeOffset( Vec3( 0.0f, 0.0f, 5.0f ) ) );
 	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 1 ) ), Vec3( 10.0f, 1.0f, 0.0f ), 1e-5f ) );
 
 	skeleton.Pose( data );
@@ -117,12 +108,12 @@ TEST( SkeletonTests, ObjectMatricesKeepTheShearOfAScaledParent )
 
 	Skeleton skeleton;
 	skeleton.Reset( data );
-	EXPECT_TRUE( IsCloseMatrix( skeleton.GetObjectMatrix( 1 ), data.bones[0].defaultTransform.ToMatrix44() * data.bones[1].defaultTransform.ToMatrix44(), 1e-6f ) );
+	EXPECT_TRUE( IsClose( skeleton.GetObjectMatrix( 1 ), data.bones[0].defaultTransform.ToMatrix44() * data.bones[1].defaultTransform.ToMatrix44(), 1e-6f ) );
 }
 
 TEST( SkeletonTests, ParentsArePosedBeforeChildrenWhateverTheirOrder )
 {
-	const SkeletonData data = MakeSkeleton( { { 1, MakeTranslation( Vec3( 0.0f, 1.0f, 0.0f ) ) }, { SkeletonData::kNoParent, MakeTranslation( Vec3( 5.0f, 0.0f, 0.0f ) ) } } );
+	const SkeletonData data = MakeSkeleton( { { 1, MakeOffset( Vec3( 0.0f, 1.0f, 0.0f ) ) }, { SkeletonData::kNoParent, MakeOffset( Vec3( 5.0f, 0.0f, 0.0f ) ) } } );
 
 	Skeleton skeleton;
 	skeleton.Reset( data );
@@ -153,8 +144,8 @@ TEST( SkeletonTests, PosingNewDataStartsItAtItsDefault )
 
 TEST( SkeletonTests, AParentOutOfRangeSitsUnderTheRoot )
 {
-	SkeletonData data = MakeSkeleton( { { 7, MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ) } } );
-	data.rootMatrix   = MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ).ToMatrix44();
+	SkeletonData data = MakeSkeleton( { { 7, MakeOffset( Vec3( 0.0f, 2.0f, 0.0f ) ) } } );
+	data.rootMatrix   = MakeOffset( Vec3( 1.0f, 0.0f, 0.0f ) ).ToMatrix44();
 
 	Skeleton skeleton;
 	skeleton.Reset( data );

@@ -5,7 +5,10 @@
 #include <gfx/rendererTypes.h>
 #include <scene/componentFactory.h>
 
+#include <vector>
+
 class Model;
+struct MaterialEntry;
 
 // Note: ModelComponent finds models by name, an edited model isn't a named resource until saved
 class PreviewModelComponent : public Component, public Renderable
@@ -27,10 +30,18 @@ public:
 	// Note: The editor's own skeleton, null draws the model as built
 	void SetSkeleton( const Skeleton* skeleton ) { m_Skeleton = skeleton; }
 
+	// Note: One per sub-mesh of the model, in order, hidden ones aren't drawn, shadowed or picked
+	void SetHiddenSubMeshes( std::vector<bool> bHidden ) { m_bHiddenSubMeshes = std::move( bHidden ); }
+
 private:
+	// Note: Empty, the model's own materials, when nothing is hidden
+	std::vector<const MaterialEntry*> GetShownMaterials() const;
+
 	void PrepareDraw() override;
 
 	shared<Model>   m_Model;
 	const Skeleton* m_Skeleton = nullptr;
 	SkeletonPose    m_Pose;
+
+	std::vector<bool> m_bHiddenSubMeshes;
 };

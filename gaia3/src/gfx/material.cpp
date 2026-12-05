@@ -84,7 +84,7 @@ void BindCutOut( const MaterialEntry& material, const Shader& shader, bool bAlph
 	}
 }
 
-// Note: .mtl colours have no alpha
+// Note: .mtl colors have no alpha
 bool ParseColor( std::istringstream& stream, Color& outValue )
 {
 	return static_cast<bool>( stream >> outValue.r >> outValue.g >> outValue.b );
@@ -311,6 +311,16 @@ bool Material::ReadMtl( std::string_view path, std::vector<MaterialData>& outMat
 		return false;
 	}
 
+	std::ostringstream text;
+	text << file.rdbuf();
+	return ParseMtl( text.str(), outMaterials, path );
+}
+
+bool Material::ParseMtl( std::string_view text, std::vector<MaterialData>& outMaterials, std::string_view path )
+{
+	outMaterials.clear();
+	std::istringstream file{ std::string( text ) };
+
 	// Note: Lines before the first newmtl start an unnamed material
 	auto currentMaterial = [&outMaterials]() -> MaterialData& {
 		if( outMaterials.empty() )
@@ -349,7 +359,7 @@ bool Material::ReadMtl( std::string_view path, std::vector<MaterialData>& outMat
 		{
 			if( !ParseColor( lineStream, currentMaterial().diffuseColor ) )
 			{
-				GAIA_ERROR( "Material: invalid colour at {}:{}", path, lineNumber );
+				GAIA_ERROR( "Material: invalid color at {}:{}", path, lineNumber );
 				return false;
 			}
 		}
@@ -358,7 +368,7 @@ bool Material::ReadMtl( std::string_view path, std::vector<MaterialData>& outMat
 			Color color;
 			if( !ParseColor( lineStream, color ) )
 			{
-				GAIA_ERROR( "Material: invalid colour at {}:{}", path, lineNumber );
+				GAIA_ERROR( "Material: invalid color at {}:{}", path, lineNumber );
 				return false;
 			}
 			currentMaterial().emissiveColor = color;
@@ -409,6 +419,20 @@ bool Material::ReadMtl( std::string_view path, std::vector<MaterialData>& outMat
 
 	currentMaterial();
 	return true;
+}
+
+std::string Material::ToMtl( const std::vector<MaterialData>& materials )
+{
+	std::string text;
+	for( const MaterialData& material : materials )
+	{
+		text += ( text.empty() ? "" : "\n" ) + std::string( "newmtl " ) + material.name + "\n";
+		for( const auto& [valueKey, valueLine] : GetValueLines( material ) )
+		{
+			text += valueLine + "\n";
+		}
+	}
+	return text;
 }
 
 bool Material::WriteMtl( std::string_view path, const std::vector<MaterialData>& materials )
@@ -516,17 +540,16 @@ bool Material::WriteMtl( std::string_view path, const std::vector<MaterialData>&
 		}
 	}
 
+	std::vector<MaterialData> added;
 	for( const MaterialData& material : materials )
 	{
-		if( FindData( before, material.name ) != nullptr )
-			continue;
-
-		text += ( text.empty() || text.ends_with( "\n\n" ) ? "" : "\n" ) + std::string( "newmtl " ) + material.name + "\n";
-		for( const auto& [valueKey, valueLine] : GetValueLines( material ) )
+		if( FindData( before, material.name ) == nullptr )
 		{
-			text += valueLine + "\n";
+			added.push_back( material );
 		}
 	}
+	const std::string addedText = ToMtl( added );
+	text += ( text.empty() || addedText.empty() || text.ends_with( "\n\n" ) ? "" : "\n" ) + addedText;
 
 	std::ofstream file( std::string( path ), std::ios::binary );
 	if( !file.is_open() )
@@ -597,7 +620,7 @@ bool Material::MakeEntry( MaterialData data, std::string_view owner, MaterialEnt
 		outEntry.opacityTexture = manager.FindResource<Texture>( data.opacityTexture, true );
 		if( outEntry.opacityTexture == nullptr )
 		{
-			GAIA_WARN( "Material {}: opacity texture {} of {} is not available, using the alpha of its colour texture", owner, data.opacityTexture, data.name );
+			GAIA_WARN( "Material {}: opacity texture {} of {} is not available, using the alpha of its color texture", owner, data.opacityTexture, data.name );
 		}
 	}
 

@@ -3,6 +3,8 @@
 #include <gfx/model.h>
 #include <scene/entity.h>
 
+#include <algorithm>
+
 RTTI_DEFINE_COMP( PreviewModelComponent )
 
 void PreviewModelComponent::OnAddComponent()
@@ -35,6 +37,22 @@ void PreviewModelComponent::PrepareDraw()
 	}
 }
 
+std::vector<const MaterialEntry*> PreviewModelComponent::GetShownMaterials() const
+{
+	if( std::find( m_bHiddenSubMeshes.begin(), m_bHiddenSubMeshes.end(), true ) == m_bHiddenSubMeshes.end() )
+		return {};
+
+	std::vector<const MaterialEntry*> materials = m_Model->GetMaterials();
+	for( u64 i = 0; i < materials.size() && i < m_bHiddenSubMeshes.size(); ++i )
+	{
+		if( m_bHiddenSubMeshes[i] )
+		{
+			materials[i] = nullptr;
+		}
+	}
+	return materials;
+}
+
 Matrix44 PreviewModelComponent::GetModelMatrix() const
 {
 	return GetOwner()->GetTransform().ToMatrix44();
@@ -44,7 +62,7 @@ void PreviewModelComponent::Draw( const DrawContext& context ) const
 {
 	if( m_Model != nullptr )
 	{
-		m_Model->Draw( context, {}, &m_Pose );
+		m_Model->Draw( context, GetShownMaterials(), &m_Pose );
 	}
 }
 
@@ -52,7 +70,7 @@ void PreviewModelComponent::DrawShadow( const DrawContext& context, const Shader
 {
 	if( m_Model != nullptr )
 	{
-		m_Model->DrawShadow( context, {}, shadowShader, &m_Pose );
+		m_Model->DrawShadow( context, GetShownMaterials(), shadowShader, &m_Pose );
 	}
 }
 
@@ -60,6 +78,6 @@ void PreviewModelComponent::DrawPick( const DrawContext& context, const Shader& 
 {
 	if( m_Model != nullptr )
 	{
-		m_Model->DrawPick( context, {}, pickShader, &m_Pose );
+		m_Model->DrawPick( context, GetShownMaterials(), pickShader, &m_Pose );
 	}
 }
