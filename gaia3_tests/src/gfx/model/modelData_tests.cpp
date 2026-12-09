@@ -98,7 +98,7 @@ TEST( ModelDataTests, TheEngineShapesGetTangentsAlongTheirSurface )
 		{
 			const Vec3 tangent( data.tangents[i].x, data.tangents[i].y, data.tangents[i].z );
 			EXPECT_NEAR( tangent.LengthSq(), 1.0f, 1e-4f ) << shape;
-			EXPECT_NEAR( Dot( tangent, data.normals[i].Normalized() ), 0.0f, 1e-4f ) << shape;
+			EXPECT_NEAR( Dot( tangent, Normalize( data.normals[i] ) ), 0.0f, 1e-4f ) << shape;
 			EXPECT_FLOAT_EQ( fabsf( data.tangents[i].w ), 1.0f ) << shape;
 		}
 	}

@@ -1,5 +1,6 @@
 #include "modelData.h"
 
+#include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
 
@@ -100,7 +101,7 @@ void ModelData::ComputeTangents()
 		if( normal.LengthSq() < eps_12 )
 			continue;
 
-		const Vec3 unitNormal = normal.Normalized();
+		const Vec3 unitNormal = Normalize( normal );
 		Vec3       tangent    = uDirections[i] - unitNormal * Scalar( Dot( unitNormal, uDirections[i] ) );
 		if( tangent.LengthSq() < eps_12 )
 		{

@@ -78,9 +78,49 @@ Vec2& Vec2::operator*=( const Scalar& s )
 	return *this;
 }
 
+Vec2 Vec2::operator/( const Scalar& s ) const
+{
+	Vec2 result( *this );
+	return result /= s;
+}
+
+Vec2& Vec2::operator/=( const Scalar& s )
+{
+	GAIA_ASSERT( s != 0.0f );
+
+	x /= s;
+	y /= s;
+	return *this;
+}
+
+float Vec2::Length() const
+{
+	return sqrtf( LengthSq() );
+}
+
 float Vec2::LengthSq() const
 {
 	return ( x * x ) + ( y * y );
+}
+
+float Vec2::Distance( const Vec2& other ) const
+{
+	return ( other - *this ).Length();
+}
+
+float Vec2::DistanceSq( const Vec2& other ) const
+{
+	return ( other - *this ).LengthSq();
+}
+
+float Vec2::Dot( const Vec2& other ) const
+{
+	return ( x * other.x ) + ( y * other.y );
+}
+
+float Vec2::Cross( const Vec2& other ) const
+{
+	return x * other.y - y * other.x;
 }
 
 void Vec2::Normalize()
@@ -90,18 +130,6 @@ void Vec2::Normalize()
 
 	const Scalar invLength( 1.0f / sqrtf( lengthSq ) );
 	*this *= invLength;
-}
-
-Vec2 Vec2::Normalized() const
-{
-	Vec2 v = *this;
-	v.Normalize();
-	return v;
-}
-
-Vec2 Vec2::NormalizedSafe() const
-{
-	return LengthSq() > eps_12 ? Normalized() : V_Zero;
 }
 
 bool Vec2::IsZero() const
@@ -197,9 +225,52 @@ Vec3& Vec3::operator*=( const Scalar& s )
 	return *this;
 }
 
+Vec3 Vec3::operator/( const Scalar& s ) const
+{
+	Vec3 result( *this );
+	return result /= s;
+}
+
+Vec3& Vec3::operator/=( const Scalar& s )
+{
+	GAIA_ASSERT( s != 0.0f );
+
+	x /= s;
+	y /= s;
+	z /= s;
+	return *this;
+}
+
+float Vec3::Length() const
+{
+	return sqrtf( LengthSq() );
+}
+
 float Vec3::LengthSq() const
 {
 	return ( x * x ) + ( y * y ) + ( z * z );
+}
+
+float Vec3::Distance( const Vec3& other ) const
+{
+	return ( other - *this ).Length();
+}
+
+float Vec3::DistanceSq( const Vec3& other ) const
+{
+	return ( other - *this ).LengthSq();
+}
+
+float Vec3::Dot( const Vec3& other ) const
+{
+	return ( x * other.x ) + ( y * other.y ) + ( z * other.z );
+}
+
+Vec3 Vec3::Cross( const Vec3& other ) const
+{
+	return Vec3( y * other.z - z * other.y,
+	             z * other.x - x * other.z,
+	             x * other.y - y * other.x );
 }
 
 void Vec3::Normalize()
@@ -209,18 +280,6 @@ void Vec3::Normalize()
 
 	const Scalar invLength( 1.0f / sqrtf( lengthSq ) );
 	*this *= invLength;
-}
-
-Vec3 Vec3::Normalized() const
-{
-	Vec3 v = *this;
-	v.Normalize();
-	return v;
-}
-
-Vec3 Vec3::NormalizedSafe() const
-{
-	return LengthSq() > eps_12 ? Normalized() : V_Zero;
 }
 
 bool Vec3::IsZero() const
@@ -313,9 +372,54 @@ Vec4& Vec4::operator*=( const Scalar& s )
 	return *this;
 }
 
+Vec4 Vec4::operator/( const Scalar& s ) const
+{
+	Vec4 result( *this );
+	return result /= s;
+}
+
+Vec4& Vec4::operator/=( const Scalar& s )
+{
+	GAIA_ASSERT( s != 0.0f );
+
+	x /= s;
+	y /= s;
+	z /= s;
+	w /= s;
+	return *this;
+}
+
+float Vec4::Length() const
+{
+	return sqrtf( LengthSq() );
+}
+
 float Vec4::LengthSq() const
 {
 	return ( x * x ) + ( y * y ) + ( z * z ) + ( w * w );
+}
+
+float Vec4::Distance( const Vec4& other ) const
+{
+	return ( other - *this ).Length();
+}
+
+float Vec4::DistanceSq( const Vec4& other ) const
+{
+	return ( other - *this ).LengthSq();
+}
+
+float Vec4::Dot( const Vec4& other ) const
+{
+	return ( x * other.x ) + ( y * other.y ) + ( z * other.z ) + ( w * other.w );
+}
+
+Vec4 Vec4::Cross( const Vec4& other ) const
+{
+	return Vec4( y * other.z - z * other.y,
+	             z * other.x - x * other.z,
+	             x * other.y - y * other.x,
+	             0.0f );
 }
 
 void Vec4::Normalize()
@@ -325,18 +429,6 @@ void Vec4::Normalize()
 
 	const Scalar invLength( 1.0f / sqrtf( lengthSq ) );
 	*this *= invLength;
-}
-
-Vec4 Vec4::Normalized() const
-{
-	Vec4 v = *this;
-	v.Normalize();
-	return v;
-}
-
-Vec4 Vec4::NormalizedSafe() const
-{
-	return LengthSq() > eps_12 ? Normalized() : V_Zero;
 }
 
 bool Vec4::IsZero() const

@@ -1,10 +1,11 @@
 #include "matrix.h"
 
 #include <core/log.h>
-#include <math/mathHelpers.h>
+#include <math/mathDefines.h>
 #include <math/vectorTransforms.h>
 
 #include <math.h>
+#include <utility>
 
 const Matrix33 Matrix33::V_Identity = Matrix33();
 
@@ -124,33 +125,11 @@ bool Matrix33::IsInvertible() const
 	return fabsf( Determinant() ) > eps_18;
 }
 
-Matrix33 Matrix33::Inverse() const
+void Matrix33::Transpose()
 {
-	GAIA_ASSERT( IsInvertible() );
-
-	const float c00 = m11 * m22 - m12 * m21;
-	const float c01 = m12 * m20 - m10 * m22;
-	const float c02 = m10 * m21 - m11 * m20;
-
-	const float c10 = m02 * m21 - m01 * m22;
-	const float c11 = m00 * m22 - m02 * m20;
-	const float c12 = m01 * m20 - m00 * m21;
-
-	const float c20 = m01 * m12 - m02 * m11;
-	const float c21 = m02 * m10 - m00 * m12;
-	const float c22 = m00 * m11 - m01 * m10;
-
-	const Vec3 Inv0( c00, c01, c02 );
-	const Vec3 Inv1( c10, c11, c12 );
-	const Vec3 Inv2( c20, c21, c22 );
-
-	const float det = m00 * c00 + m01 * c01 + m02 * c02;
-
-	Matrix33 inverse( Inv0, Inv1, Inv2 );
-
-	const Scalar invDet( 1.0f / det );
-
-	return inverse * invDet;
+	std::swap( m01, m10 );
+	std::swap( m02, m20 );
+	std::swap( m12, m21 );
 }
 
 const Matrix44 Matrix44::V_Identity = Matrix44();
@@ -250,26 +229,6 @@ void Matrix44::SetRow( int row, const Vec4& v )
 	}
 }
 
-float Matrix44::Get( int column, int row ) const
-{
-	return ( &col[column].x )[row];
-}
-
-void Matrix44::Set( int column, int row, float value )
-{
-	( &col[column].x )[row] = value;
-}
-
-bool Matrix44::IsIdentity() const
-{
-	for( int column = 0; column < 4; ++column )
-	{
-		if( !( col[column] == V_Identity.col[column] ) )
-			return false;
-	}
-	return true;
-}
-
 Vec4 Matrix44::GetRow( int row ) const
 {
 	switch( row )
@@ -288,6 +247,26 @@ Vec4 Matrix44::GetRow( int row ) const
 	}
 
 	return Vec4::V_Zero;
+}
+
+float Matrix44::Get( int column, int row ) const
+{
+	return ( &col[column].x )[row];
+}
+
+void Matrix44::Set( int column, int row, float value )
+{
+	( &col[column].x )[row] = value;
+}
+
+bool Matrix44::IsIdentity() const
+{
+	for( int column = 0; column < 4; ++column )
+	{
+		if( !( col[column] == V_Identity.col[column] ) )
+			return false;
+	}
+	return true;
 }
 
 float Matrix44::Determinant() const
@@ -312,54 +291,12 @@ bool Matrix44::IsInvertible() const
 	return fabsf( Determinant() ) > eps_24;
 }
 
-Matrix44 Matrix44::Inverse() const
+void Matrix44::Transpose()
 {
-	GAIA_ASSERT( IsInvertible() );
-
-	const float c00 = m22 * m33 - m23 * m32;
-	const float c02 = m21 * m33 - m23 * m31;
-	const float c03 = m21 * m32 - m22 * m31;
-	const float c04 = m12 * m33 - m13 * m32;
-	const float c06 = m11 * m33 - m13 * m31;
-	const float c07 = m11 * m32 - m12 * m31;
-	const float c08 = m12 * m23 - m13 * m22;
-	const float c10 = m11 * m23 - m13 * m21;
-	const float c11 = m11 * m22 - m12 * m21;
-	const float c12 = m02 * m33 - m03 * m32;
-	const float c14 = m01 * m33 - m03 * m31;
-	const float c15 = m01 * m32 - m02 * m31;
-	const float c16 = m02 * m23 - m03 * m22;
-	const float c18 = m01 * m23 - m03 * m21;
-	const float c19 = m01 * m22 - m02 * m21;
-
-	const float c20 = m02 * m13 - m03 * m12;
-	const float c22 = m01 * m13 - m03 * m11;
-	const float c23 = m01 * m12 - m02 * m11;
-
-	const Vec4 fac0( c00, c00, c02, c03 );
-	const Vec4 fac1( c04, c04, c06, c07 );
-	const Vec4 fac2( c08, c08, c10, c11 );
-	const Vec4 fac3( c12, c12, c14, c15 );
-	const Vec4 fac4( c16, c16, c18, c19 );
-	const Vec4 fac5( c20, c20, c22, c23 );
-
-	const Vec4 vec0( m01, m00, m00, m00 );
-	const Vec4 vec1( m11, m10, m10, m10 );
-	const Vec4 vec2( m21, m20, m20, m20 );
-	const Vec4 vec3( m31, m30, m30, m30 );
-
-	const Vec4 inv0( vec1 * fac0 - vec2 * fac1 + vec3 * fac2 );
-	const Vec4 inv1( vec0 * fac0 - vec2 * fac3 + vec3 * fac4 );
-	const Vec4 inv2( vec0 * fac1 - vec1 * fac3 + vec3 * fac5 );
-	const Vec4 inv3( vec0 * fac2 - vec1 * fac4 + vec2 * fac5 );
-
-	const Vec4 signA( +1, -1, +1, -1 );
-	const Vec4 signB( -1, +1, -1, +1 );
-
-	Matrix44 inverse( inv0 * signA, inv1 * signB, inv2 * signA, inv3 * signB );
-
-	const float  det = Dot( col[0], inverse.GetRow( 0 ) );
-	const Scalar invDet( 1.0f / det );
-
-	return inverse * invDet;
+	std::swap( m01, m10 );
+	std::swap( m02, m20 );
+	std::swap( m03, m30 );
+	std::swap( m12, m21 );
+	std::swap( m13, m31 );
+	std::swap( m23, m32 );
 }

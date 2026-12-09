@@ -416,7 +416,8 @@ gaia3/
 │       ├── editor/        EditorShell, LevelEditor, EditorGizmo, Inspector widgets, editor style, debug draw
 │       ├── gfx/           Renderer, Framebuffer, Model (the GPU resource), Material, Shader, Texture, pick buffer
 │       │   └── model/     The model as an asset: ModelAsset, PolygonMesh and PolygonPrimitives (cube, UV sphere, cylinder), ModelData, Skeleton, animation, and in utils/ the ObjFile, FbxDocument and FbxFile formats
-│       ├── math/          Vectors, matrices, quaternions, transforms, BoundingBox and BoundingBox2D, geometry, rasterizer (ScreenProjection, DepthMap)
+│       ├── math/          Vectors, matrices, quaternions, transforms, rasterizer (ScreenProjection, DepthMap)
+│       │   ├── geometry/  BoundingBox and BoundingBox2D, polygon helpers (segment distance, barycentric weights, normals, convexity)
 │       │   └── utils/     Shape topology tables, like BoxTopology's edges and triangles
 │       ├── platform/      Window and Input
 │       ├── scene/         Level, Entity, Component

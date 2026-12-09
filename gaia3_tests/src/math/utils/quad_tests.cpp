@@ -56,7 +56,7 @@ TEST( QuadTopologyTests, TrianglesFaceTheFrontAndCoverTheQuad )
 		const Vec3 normal = Cross( kVertices[triangle[1]] - a, kVertices[triangle[2]] - a );
 		EXPECT_GT( normal.z, 0.0f ) << triangle[0] << ", " << triangle[1] << ", " << triangle[2];
 
-		area += sqrtf( normal.LengthSq() ) * 0.5f;
+		area += normal.Length() * 0.5f;
 	}
 	EXPECT_NEAR( area, 6.0f, 1e-5f );
 }

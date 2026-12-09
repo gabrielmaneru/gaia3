@@ -47,9 +47,9 @@ ModelAsset MakeSkinnedTriangle()
 	asset.skeleton.bones[0].defaultTransform      = Transform( Vec3( 1.0f, 2.0f, 3.0f ), QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ), Vec3::V_One );
 	const u32 bone                                = asset.AddBone( "bone", ModelAsset::kNoIndex, Transform( Vec3( 0.0f, 5.0f, 0.0f ), Quat(), Vec3::V_One ), true );
 
-	const Matrix44 modelToFile = asset.skeleton.rootMatrix.Inverse();
+	const Matrix44 modelToFile = Inverse( asset.skeleton.rootMatrix );
 	const Matrix44 boneBind    = modelToFile * asset.GetBoneMatrix( bone );
-	asset.meshes[mesh].skin.bones.push_back( ModelAsset::SkinBone{ bone, boneBind.Inverse() * modelToFile * asset.GetMeshMatrix( mesh ), boneBind } );
+	asset.meshes[mesh].skin.bones.push_back( ModelAsset::SkinBone{ bone, Inverse( boneBind ) * modelToFile * asset.GetMeshMatrix( mesh ), boneBind } );
 	asset.meshes[mesh].geometry.weights = { { VertexWeight{ 0, 1.0f } }, { VertexWeight{ 0, 1.0f } }, { VertexWeight{ 0, 1.0f } } };
 
 	asset.animationLib.clips.push_back( MakeSlide( bone, Vec3( 0.0f, 5.0f, 0.0f ) ) );
@@ -115,7 +115,7 @@ TEST( ModelAssetTests, AddingAMeshPutsItOnABoneOfItsOwn )
 TEST( ModelAssetTests, AChildSitsInsideItsParentUnderTheRoot )
 {
 	ModelAsset asset;
-	asset.skeleton.rootMatrix = Transform( Vec3( 0.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ).ToMatrix44();
+	asset.skeleton.rootMatrix = GetMatrix44FromTransform( Transform( Vec3( 0.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ) );
 	const u32 parent          = asset.AddBone( "parent", ModelAsset::kNoIndex, Transform( Vec3( 10.0f, 0.0f, 0.0f ), QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ), Vec3::V_One ) );
 	const u32 child           = asset.AddBone( "child", parent, Transform( Vec3( 1.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
 

@@ -1,7 +1,8 @@
 #include "modelOperations.h"
 
-#include <math/boundingBox.h>
-#include <math/geometry.h>
+#include <math/geometry/boundingBox.h>
+#include <math/geometry/polygon.h>
+#include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
@@ -492,10 +493,10 @@ void ModelOperations::AutoSmooth( PolygonMesh& mesh, float smoothingAngle, const
 			}
 
 			// Note: Faces that cancel out fall back to this face's own normal, then to up
-			Vec3 normal = sum.NormalizedSafe();
+			Vec3 normal = NormalizeSafe( sum );
 			if( normal.IsZero() )
 			{
-				normal = polygonNormals[polygonIndex].NormalizedSafe();
+				normal = NormalizeSafe( polygonNormals[polygonIndex] );
 			}
 			if( normal.IsZero() )
 			{
@@ -1147,7 +1148,7 @@ u32 PickCutSides( const PolygonMesh& mesh, const Polygon& polygon, ModelOperatio
 		index = 1;
 	}
 
-	auto alignment = [index]( const Vec3& direction ) { return fabsf( ( &direction.x )[index] ) / Max( sqrtf( direction.LengthSq() ), eps_6 ); };
+	auto alignment = [index]( const Vec3& direction ) { return fabsf( ( &direction.x )[index] ) / Max( direction.Length(), eps_6 ); };
 	return alignment( along[1] ) > alignment( along[0] ) ? 1 : 0;
 }
 } // namespace
@@ -1378,15 +1379,15 @@ Matrix44 ModelOperations::PlaceOnFace( const std::vector<Vec3>& corners, Primiti
 	std::vector<float> spokes;
 	for( u64 i = 0; i < count; ++i )
 	{
-		sides.push_back( sqrtf( ( corners[( i + 1 ) % count] - corners[i] ).LengthSq() ) );
-		spokes.push_back( sqrtf( ( corners[i] - center ).LengthSq() ) );
+		sides.push_back( ( corners[( i + 1 ) % count] - corners[i] ).Length() );
+		spokes.push_back( center.Distance( corners[i] ) );
 	}
 
 	// Note: A rectangle's corners are all as far from its center, its opposite sides as long
 	PrimitiveParameters& p = inOutParameters;
 	if( p.shape == PrimitiveShape::Cube && count == 4 && isEven( spokes ) && isEven( { sides[0], sides[2] } ) && isEven( { sides[1], sides[3] } ) )
 	{
-		axes[0] = ( corners[1] - corners[0] ).NormalizedSafe();
+		axes[0] = NormalizeSafe( corners[1] - corners[0] );
 		axes[1] = normal;
 		axes[2] = Cross( axes[0], normal );
 		p.size  = Vec3( sides[0], p.size.y, sides[1] );
@@ -1395,7 +1396,7 @@ Matrix44 ModelOperations::PlaceOnFace( const std::vector<Vec3>& corners, Primiti
 	{
 		// Note: Its first side vertex is on its +Z. A sphere's equator, an even number of rings down, is the face's
 		// outline, so it caps a cylinder like a capsule's end
-		axes[2]    = ( corners[0] - center ).NormalizedSafe();
+		axes[2]    = NormalizeSafe( corners[0] - center );
 		axes[1]    = normal;
 		axes[0]    = Cross( normal, axes[2] );
 		p.radius   = spokes[0];
@@ -1440,7 +1441,7 @@ void ModelOperations::Transform( ModelAsset& asset, const Matrix44& transform )
 		if( !model.IsInvertible() )
 			continue;
 
-		asset.meshes[meshIndex].geometry.Transform( model.Inverse() * transform * model );
+		asset.meshes[meshIndex].geometry.Transform( Inverse( model ) * transform * model );
 	}
 }
 
@@ -1581,7 +1582,7 @@ Matrix44 GetBindOrModelMatrix( const ModelAsset& asset, u32 bone, bool bInModel 
 {
 	const bool     bBound = bone < asset.bones.size() && asset.bones[bone].bBound;
 	const Matrix44 model  = bBound ? asset.skeleton.rootMatrix * asset.bones[bone].bindMatrix : asset.GetBoneMatrix( bone );
-	return bInModel ? model : asset.skeleton.rootMatrix.Inverse() * model;
+	return bInModel ? model : Inverse( asset.skeleton.rootMatrix ) * model;
 }
 
 // Note: Where the mesh was bound, from a bone already in its skin, or else where it is, below the root matrix
@@ -1611,7 +1612,7 @@ u32 AddSkinBone( const ModelAsset& asset, ModelAsset::Mesh& mesh, u32 bone )
 	ModelAsset::SkinBone added;
 	added.bone           = bone;
 	added.boneBindMatrix = boneBind;
-	added.meshBindMatrix = boneBind.Inverse() * GetMeshBindPlace( asset, mesh );
+	added.meshBindMatrix = Inverse( boneBind ) * GetMeshBindPlace( asset, mesh );
 	mesh.skin.bones.push_back( added );
 	return static_cast<u32>( mesh.skin.bones.size() - 1 );
 }
@@ -1739,7 +1740,7 @@ u32 ModelOperations::JoinMeshes( ModelAsset& asset, u32 target, const std::vecto
 			continue;
 
 		PolygonMesh moved = asset.meshes[source].geometry;
-		Transform( moved, targetMatrix.Inverse() * asset.GetMeshMatrix( source ) );
+		Transform( moved, Inverse( targetMatrix ) * asset.GetMeshMatrix( source ) );
 
 		// Note: Each weight names a bone of the source's skin, it gets the target's for the same bone
 		ModelAsset::Mesh&               into     = asset.meshes[target];
@@ -1836,7 +1837,7 @@ bool ModelOperations::SetMeshPivot( ModelAsset& asset, u32 meshIndex, const Matr
 	if( !SetBoneModelMatrix( asset, bone, modelMatrix ) )
 		return false;
 
-	asset.meshes[meshIndex].geometry.Transform( asset.GetMeshMatrix( meshIndex ).Inverse() * old );
+	asset.meshes[meshIndex].geometry.Transform( Inverse( asset.GetMeshMatrix( meshIndex ) ) * old );
 	for( const auto& [child, matrix] : children )
 	{
 		SetBoneModelMatrix( asset, child, matrix );
@@ -1906,7 +1907,7 @@ bool ModelOperations::SetBoneModelMatrix( ModelAsset& asset, u32 bone, const Mat
 	// Note: Below the root matrix, where bind matrices are
 	BoneData&                data         = asset.skeleton.bones[bone];
 	ModelAsset::BoneDetails& details      = asset.bones[bone];
-	const Matrix44           fromModel    = asset.skeleton.rootMatrix.Inverse();
+	const Matrix44           fromModel    = Inverse( asset.skeleton.rootMatrix );
 	const Matrix44           matrix       = fromModel * modelMatrix;
 	const Matrix44           parentMatrix = data.parent < count ? fromModel * asset.GetBoneMatrix( data.parent ) : Matrix44();
 	const Matrix44           rest         = fromModel * asset.GetBoneMatrix( bone );
@@ -1917,13 +1918,13 @@ bool ModelOperations::SetBoneModelMatrix( ModelAsset& asset, u32 bone, const Mat
 
 	if( !details.bBound || IsCloseMatrix( rest, details.bindMatrix ) )
 	{
-		data.defaultTransform = ::Transform::FromMatrix44( parentMatrix.Inverse() * matrix );
+		data.defaultTransform = GetTransformFromMatrix44( Inverse( parentMatrix ) * matrix );
 	}
 	if( !details.bBound )
 		return true;
 
 	// Note: The bone and everything under it move from where they were bound by the same matrix
-	const Matrix44    move = matrix * details.bindMatrix.Inverse();
+	const Matrix44    move = matrix * Inverse( details.bindMatrix );
 	std::vector<bool> bMoves( count, false );
 	for( u64 i = 0; i < count; ++i )
 	{
@@ -1957,7 +1958,7 @@ bool ModelOperations::SetBoneModelMatrix( ModelAsset& asset, u32 bone, const Mat
 			{
 				const Matrix44 meshPlace = skinBone.boneBindMatrix * skinBone.meshBindMatrix;
 				skinBone.boneBindMatrix  = move * skinBone.boneBindMatrix;
-				skinBone.meshBindMatrix  = skinBone.boneBindMatrix.Inverse() * meshPlace;
+				skinBone.meshBindMatrix  = Inverse( skinBone.boneBindMatrix ) * meshPlace;
 			}
 		}
 	}
@@ -1977,11 +1978,11 @@ u32 ModelOperations::AddBone( ModelAsset& asset, u32 parent, const Matrix44& mod
 	if( !parentShown.IsInvertible() || ( bBound && !asset.skeleton.rootMatrix.IsInvertible() ) )
 		return ModelAsset::kNoIndex;
 
-	const u32 bone = asset.AddBone( name, parent, ::Transform::FromMatrix44( parentShown.Inverse() * modelMatrix ), true );
+	const u32 bone = asset.AddBone( name, parent, GetTransformFromMatrix44( Inverse( parentShown ) * modelMatrix ), true );
 	if( bBound )
 	{
 		asset.bones[bone].bBound     = true;
-		asset.bones[bone].bindMatrix = asset.skeleton.rootMatrix.Inverse() * modelMatrix;
+		asset.bones[bone].bindMatrix = Inverse( asset.skeleton.rootMatrix ) * modelMatrix;
 	}
 	return bone;
 }
@@ -1995,7 +1996,7 @@ u32 ModelOperations::AddMesh( ModelAsset& asset, std::string_view name, PolygonM
 	const u32 bone      = asset.meshes[meshIndex].bone;
 
 	// Note: The bone undoes the root matrix, which takes the file's units and axes to the engine's
-	asset.skeleton.bones[bone].defaultTransform = ::Transform::FromMatrix44( asset.skeleton.rootMatrix.Inverse() * placement );
+	asset.skeleton.bones[bone].defaultTransform = GetTransformFromMatrix44( Inverse( asset.skeleton.rootMatrix ) * placement );
 	return bone;
 }
 
@@ -2099,7 +2100,7 @@ bool ModelOperations::SetBoneParent( ModelAsset& asset, u32 bone, u32 parent )
 	// Note: Bind matrices are in the model, so a bound bone stays bound where it was
 	// Todo: Its keys stay in the old parent's space, so a clip moves it from the new one
 	BoneData& data        = asset.skeleton.bones[bone];
-	data.defaultTransform = ::Transform::FromMatrix44( parentMatrix.Inverse() * asset.GetBoneMatrix( bone ) );
+	data.defaultTransform = GetTransformFromMatrix44( Inverse( parentMatrix ) * asset.GetBoneMatrix( bone ) );
 	data.parent           = parent;
 	return true;
 }

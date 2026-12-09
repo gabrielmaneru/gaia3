@@ -4,6 +4,7 @@
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
 #include <math/transform.h>
+#include <math/vectorTransforms.h>
 
 TEST( MatrixTransformsTests, RotationOrdersTurnTheirFirstAxisFirst )
 {
@@ -45,7 +46,7 @@ TEST( MatrixTransformsTests, PointsMoveWithTheTranslationAndDirectionsDont )
 TEST( MatrixTransformsTests, ATransformMovesPointsLikeItsMatrix )
 {
 	const Transform transform( Vec3( 1.0f, 2.0f, 3.0f ), QuatFromEuler( Vec3( 10.0f, 50.0f, -30.0f ) ), Vec3( 2.0f, 0.5f, 3.0f ) );
-	const Matrix44  matrix = transform.ToMatrix44();
+	const Matrix44  matrix = GetMatrix44FromTransform( transform );
 	const Vec3      point( 0.3f, -1.2f, 2.0f );
 	EXPECT_TRUE( IsClose( TransformPoint( transform, point ), TransformPoint( matrix, point ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( TransformDirection( transform, point ), TransformDirection( matrix, point ), 1e-5f ) );
@@ -61,7 +62,7 @@ TEST( MatrixTransformsTests, ARotationMatrixTurnsLikeItsQuaternion )
 
 TEST( MatrixTransformsTests, AQuaternionGivesTheSameEulerAnglesAsItsMatrix )
 {
-	const Quat rotation = Transform::FromMatrix44( MakeEulerRotation( Vec3( 10.0f, 20.0f, 30.0f ), EulerOrder::ZYX ) ).rotation;
+	const Quat rotation = GetTransformFromMatrix44( MakeEulerRotation( Vec3( 10.0f, 20.0f, 30.0f ), EulerOrder::ZYX ) ).rotation;
 	EXPECT_TRUE( IsClose( GetEulerDegrees( rotation, EulerOrder::ZYX ), Vec3( 10.0f, 20.0f, 30.0f ), 1e-3f ) );
 }
 
@@ -80,7 +81,7 @@ TEST( MatrixTransformsTests, ATransformInTheWorldMovesPointsByTheSameAmount )
 TEST( MatrixTransformsTests, ATransformFollowsTheSpaceItIsSeenFrom )
 {
 	// Note: Shown twice as big, a move of 2 in the world is 1 inside
-	const Matrix44 space = Transform( Vec3( 5.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ).ToMatrix44();
+	const Matrix44 space = GetMatrix44FromTransform( Transform( Vec3( 5.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ) );
 	const Vec3     moved = TransformPoint( TransformInSpace( MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ), space ), Vec3::V_Zero );
 	EXPECT_TRUE( IsClose( moved, Vec3( 0.0f, 1.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( TransformPoint( space, moved ), Vec3( 5.0f, 2.0f, 0.0f ), 1e-5f ) );
@@ -91,7 +92,106 @@ TEST( MatrixTransformsTests, ATransformRotatesAroundItsPivot )
 	// Note: A quarter turn around Y about 1, 0, 0 takes 2, 0, 0 to 1, 0, -1
 	const Matrix44 start   = MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) );
 	const Matrix44 current = start * MakeEulerRotation( Vec3( 0.0f, 90.0f, 0.0f ), EulerOrder::XYZ );
-	const Matrix44 move    = TransformInSpace( current * start.Inverse(), Matrix44() );
+	const Matrix44 move    = TransformInSpace( current * Inverse( start ), Matrix44() );
 	EXPECT_TRUE( IsClose( TransformPoint( move, Vec3( 2.0f, 0.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, -1.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( TransformPoint( move, Vec3( 1.0f, 0.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
+}
+
+TEST( MatrixTransformsTests, NormalsStayAtRightAnglesUnderStretching )
+{
+	// Note: Stretched along X, a slope's normal leans toward Y
+	const Matrix44 stretch = MakeScale( Vec3( 2.0f, 1.0f, 1.0f ) );
+	Matrix33       normalMatrix;
+	ASSERT_TRUE( GetNormalMatrix( stretch, normalMatrix ) );
+
+	const Vec3 surface = TransformDirection( stretch, Vec3( 1.0f, -1.0f, 0.0f ) );
+	const Vec3 normal  = normalMatrix * Vec3( 1.0f, 1.0f, 0.0f );
+	EXPECT_NEAR( Dot( surface, normal ), 0.0f, 1e-6f );
+
+	EXPECT_FALSE( GetNormalMatrix( MakeScale( Vec3( 1.0f, 0.0f, 1.0f ) ), normalMatrix ) );
+}
+
+TEST( MatrixTransformsTests, NormalsStayAtRightAnglesWhenTurnedAndStretched )
+{
+	// Note: Turned then stretched the matrix isn't symmetric, so a missing transpose would tilt the normals
+	const Matrix44 matrix = MakeScale( Vec3( 3.0f, 1.0f, 0.5f ) ) * MakeEulerRotation( Vec3( 30.0f, 45.0f, 10.0f ), EulerOrder::XYZ );
+	Matrix33       normalMatrix;
+	ASSERT_TRUE( GetNormalMatrix( matrix, normalMatrix ) );
+
+	const Vec3 normal( 1.0f, 2.0f, 3.0f );
+	for( const Vec3& along : { Vec3( 2.0f, -1.0f, 0.0f ), Vec3( 3.0f, 0.0f, -1.0f ), Vec3( 0.0f, 3.0f, -2.0f ) } )
+	{
+		EXPECT_NEAR( Dot( TransformDirection( matrix, along ), normalMatrix * normal ), 0.0f, 1e-5f );
+	}
+}
+
+TEST( MatrixTransformsTests, AnIdentityMatrixGivesTheIdentityQuaternion )
+{
+	Matrix33 identity;
+	identity.SetRow( 0, Vec3( 1.0f, 0.0f, 0.0f ) );
+	identity.SetRow( 1, Vec3( 0.0f, 1.0f, 0.0f ) );
+	identity.SetRow( 2, Vec3( 0.0f, 0.0f, 1.0f ) );
+
+	const Quat q = GetQuatFromMatrix33( identity );
+
+	EXPECT_NEAR( q.x, 0.0f, 1e-5f );
+	EXPECT_NEAR( q.y, 0.0f, 1e-5f );
+	EXPECT_NEAR( q.z, 0.0f, 1e-5f );
+	EXPECT_NEAR( q.w, 1.0f, 1e-5f );
+	EXPECT_NEAR( q.LengthSq(), 1.0f, 1e-5f );
+}
+
+TEST( MatrixTransformsTests, AQuaternionComesBackFromItsMatrixInEveryBranch )
+{
+	const Quat rotations[] = {
+	    Quat( 0.1f, 0.2f, 0.3f, 0.9f ),
+	    Quat( 0.99f, 0.05f, 0.1f, 0.05f ),
+	    Quat( 0.05f, 0.99f, 0.1f, 0.05f ),
+	    Quat( 0.05f, 0.1f, 0.99f, 0.05f ),
+	};
+
+	const Vec3 v( 1.0f, -2.0f, 3.0f );
+	for( const Quat& rotation : rotations )
+	{
+		const Quat     expected = Normalize( rotation );
+		const Quat     result   = GetQuatFromMatrix33( GetMatrix33FromQuat( expected ) );
+
+		EXPECT_NEAR( result.LengthSq(), 1.0f, 1e-5f );
+		EXPECT_TRUE( IsClose( result.Rotate( v ), expected.Rotate( v ), 1e-4f ) );
+	}
+}
+
+TEST( MatrixTransformsTests, HalfTurnMatricesGiveTheirQuaternion )
+{
+	Matrix33 aroundX;
+	aroundX.SetRow( 1, Vec3( 0.0f, -1.0f, 0.0f ) );
+	aroundX.SetRow( 2, Vec3( 0.0f, 0.0f, -1.0f ) );
+
+	Matrix33 aroundY;
+	aroundY.SetRow( 0, Vec3( -1.0f, 0.0f, 0.0f ) );
+	aroundY.SetRow( 2, Vec3( 0.0f, 0.0f, -1.0f ) );
+
+	Matrix33 aroundZ;
+	aroundZ.SetRow( 0, Vec3( -1.0f, 0.0f, 0.0f ) );
+	aroundZ.SetRow( 1, Vec3( 0.0f, -1.0f, 0.0f ) );
+
+	EXPECT_NEAR( fabsf( GetQuatFromMatrix33( aroundX ).x ), 1.0f, 1e-5f );
+	EXPECT_NEAR( fabsf( GetQuatFromMatrix33( aroundY ).y ), 1.0f, 1e-5f );
+	EXPECT_NEAR( fabsf( GetQuatFromMatrix33( aroundZ ).z ), 1.0f, 1e-5f );
+}
+
+TEST( MatrixTransformsTests, AQuaternionsMatrixTurnsLikeIt )
+{
+	const Vec3 v( 1.0f, -2.0f, 3.0f );
+	for( const Vec3& degrees : { Vec3( 90.0f, 0.0f, 0.0f ), Vec3( 0.0f, 90.0f, 0.0f ), Vec3( 10.0f, 20.0f, 30.0f ), Vec3( -150.0f, 70.0f, 200.0f ) } )
+	{
+		const Quat     rotation = QuatFromEuler( degrees );
+		const Matrix33 matrix   = GetMatrix33FromQuat( rotation );
+		EXPECT_TRUE( IsClose( matrix * v, rotation.Rotate( v ), 1e-5f ) ) << degrees.x << " " << degrees.y << " " << degrees.z;
+		EXPECT_NEAR( matrix.Determinant(), 1.0f, 1e-5f );
+		EXPECT_TRUE( IsClose( Matrix44( matrix ), MakeRotation( rotation ), 0.0f ) );
+	}
+
+	// Note: A quaternion that isn't unit length still gives a rotation
+	EXPECT_TRUE( IsClose( Matrix44( GetMatrix33FromQuat( Quat( 0.0f, 0.0f, 0.0f, 3.0f ) ) ), Matrix44(), 1e-6f ) );
 }

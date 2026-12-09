@@ -5,6 +5,7 @@
 #include <gfx/shader.h>
 
 #include <glad/glad.h>
+#include <math/matrixTransforms.h>
 
 #include <algorithm>
 #include <set>
@@ -172,7 +173,7 @@ void Renderer::Render( rect renderSize )
 	{
 		context.view           = camera->GetViewMatrix();
 		context.projection     = camera->GetProjectionMatrix( renderSize );
-		context.cameraPosition = Vec3( context.view.Inverse().col[3] );
+		context.cameraPosition = Vec3( Inverse( context.view ).col[3] );
 	}
 
 	context.lights     = GatherLights();

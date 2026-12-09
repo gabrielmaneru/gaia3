@@ -31,7 +31,7 @@ TEST( FreeCameraComponentTests, AddingTheComponentKeepsTheEntityRotation )
 	Level   level;
 	Entity* entity = level.CreateEntity( "Camera" );
 
-	const Quat rotation = LookAtQuat( Vec3( 0.3f, 0.4f, 0.8f ).Normalized(), Vec3::V_Up );
+	const Quat rotation = LookAtQuat( Normalize( Vec3( 0.3f, 0.4f, 0.8f ) ), Vec3::V_Up );
 	entity->SetRotation( rotation );
 
 	entity->AddComponent<FreeCameraComponent>();
@@ -454,7 +454,7 @@ TEST( OrbitCameraComponentTests, LookingFromAPlaceKeepsTheView )
 
 	shared<OrbitCameraComponent> orbit     = entity->AddComponent<OrbitCameraComponent>();
 	const Vec3                   position  = Vec3( 1.0f, 2.0f, 3.0f );
-	const Vec3                   direction = Vec3( 0.3f, -0.5f, -0.8f ).Normalized();
+	const Vec3                   direction = Normalize( Vec3( 0.3f, -0.5f, -0.8f ) );
 	orbit->LookFrom( position, direction, 4.0f );
 
 	EXPECT_TRUE( IsClose( entity->GetPosition(), position, 1e-4f ) );

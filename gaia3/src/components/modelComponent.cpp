@@ -5,6 +5,7 @@
 #include <editor/inspector.h>
 #include <gfx/material.h>
 #include <gfx/model.h>
+#include <math/matrixTransforms.h>
 #include <scene/entity.h>
 
 RTTI_DEFINE_COMP( ModelComponent,
@@ -140,7 +141,7 @@ void ModelComponent::ResolveResources()
 
 Matrix44 ModelComponent::GetModelMatrix() const
 {
-	return GetOwner()->GetTransform().ToMatrix44();
+	return GetMatrix44FromTransform( GetOwner()->GetTransform() );
 }
 
 void ModelComponent::SetModel( std::string_view modelName )

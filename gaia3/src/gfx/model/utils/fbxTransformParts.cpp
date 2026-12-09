@@ -2,14 +2,14 @@
 
 Matrix44 TransformParts::ToMatrix44() const
 {
-	return MakeTranslation( translation ) * MakeTranslation( rotationOffset ) * MakeTranslation( rotationPivot ) * MakeEulerRotation( preRotation, EulerOrder::XYZ ) * MakeEulerRotation( rotation, rotationOrder ) * MakeEulerRotation( postRotation, EulerOrder::XYZ ).Inverse() * MakeTranslation( -rotationPivot ) * MakeTranslation( scalingOffset ) * MakeTranslation( scalingPivot ) * MakeScale( scaling ) * MakeTranslation( -scalingPivot );
+	return MakeTranslation( translation ) * MakeTranslation( rotationOffset ) * MakeTranslation( rotationPivot ) * MakeEulerRotation( preRotation, EulerOrder::XYZ ) * MakeEulerRotation( rotation, rotationOrder ) * Inverse( MakeEulerRotation( postRotation, EulerOrder::XYZ ) ) * MakeTranslation( -rotationPivot ) * MakeTranslation( scalingOffset ) * MakeTranslation( scalingPivot ) * MakeScale( scaling ) * MakeTranslation( -scalingPivot );
 }
 
 void TransformParts::SetFromTransform( const Transform& transform )
 {
 	// Note: Pre * R * Post^-1 = the transform's rotation
-	const Matrix44 rotationMatrix = Transform( Vec3::V_Zero, transform.rotation, Vec3::V_One ).ToMatrix44();
-	rotation                      = GetEulerDegrees( MakeEulerRotation( preRotation, EulerOrder::XYZ ).Inverse() * rotationMatrix * MakeEulerRotation( postRotation, EulerOrder::XYZ ), rotationOrder );
+	const Matrix44 rotationMatrix = GetMatrix44FromTransform( Transform( Vec3::V_Zero, transform.rotation, Vec3::V_One ) );
+	rotation                      = GetEulerDegrees( Inverse( MakeEulerRotation( preRotation, EulerOrder::XYZ ) ) * rotationMatrix * MakeEulerRotation( postRotation, EulerOrder::XYZ ), rotationOrder );
 	scaling                       = transform.scale;
 
 	// Note: Translation is added last, so it is whatever is left

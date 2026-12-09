@@ -1,16 +1,9 @@
 #include <gtest/gtest.h>
 
-#include <math/boundingBox.h>
+#include <math/geometry/boundingBox.h>
 #include <math/matrixTransforms.h>
 
 #include <math.h>
-
-TEST( VectorScalarTests, EveryComponentGetsTheScalar )
-{
-	EXPECT_TRUE( Vec2( Scalar( 2.5f ) ) == Vec2( 2.5f, 2.5f ) );
-	EXPECT_TRUE( Vec3( Scalar( -1.0f ) ) == Vec3( -1.0f, -1.0f, -1.0f ) );
-	EXPECT_TRUE( Vec4( Scalar( 0.25f ) ) == Vec4( 0.25f, 0.25f, 0.25f, 0.25f ) );
-}
 
 TEST( BoundingBoxTests, StartsEmpty )
 {

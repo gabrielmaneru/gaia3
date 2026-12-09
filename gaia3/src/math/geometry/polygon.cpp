@@ -1,5 +1,6 @@
-#include "geometry.h"
+#include "polygon.h"
 
+#include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
 
@@ -49,13 +50,13 @@ Vec3 GetPolygonNormal( const std::vector<Vec3>& points )
 		normal.y += ( current.z - next.z ) * ( current.x + next.x );
 		normal.z += ( current.x - next.x ) * ( current.y + next.y );
 	}
-	return normal.NormalizedSafe();
+	return NormalizeSafe( normal );
 }
 
 float GetCornerAngle( const Vec3& previous, const Vec3& corner, const Vec3& next )
 {
-	const Vec3 toPrevious = ( previous - corner ).NormalizedSafe();
-	const Vec3 toNext     = ( next - corner ).NormalizedSafe();
+	const Vec3 toPrevious = NormalizeSafe( previous - corner );
+	const Vec3 toNext     = NormalizeSafe( next - corner );
 	return acosf( Clamp( Dot( toPrevious, toNext ), -1.0f, 1.0f ) );
 }
 
@@ -103,29 +104,4 @@ bool GetPlanarCoordinates( const Vec3& origin, const Vec3& edge1, const Vec3& ed
 	const float along2 = Dot( offset, edge2 );
 	outCoordinates     = Vec2( ( along1 * dot22 - along2 * dot12 ) / det, ( along2 * dot11 - along1 * dot12 ) / det );
 	return true;
-}
-
-bool GetNormalMatrix( const Matrix44& matrix, Matrix33& outNormalMatrix )
-{
-	const Matrix33 linear( Vec3( matrix.col[0] ), Vec3( matrix.col[1] ), Vec3( matrix.col[2] ) );
-	if( !linear.IsInvertible() )
-		return false;
-
-	const Matrix33 inverse = linear.Inverse();
-	outNormalMatrix        = Matrix33( inverse.GetRow( 0 ), inverse.GetRow( 1 ), inverse.GetRow( 2 ) );
-	return true;
-}
-
-void GetPerpendicularAxes( const Vec3& axis, Vec3& outX, Vec3& outZ )
-{
-	// Note: Up unless the axis is nearly up, then X, and an axis too short to point anywhere is up
-	Vec3 y = axis.NormalizedSafe();
-	if( y.IsZero() )
-	{
-		y = Vec3::V_Up;
-	}
-
-	const Vec3 helper = fabsf( y.y ) < 0.99f ? Vec3::V_Up : Vec3( 1.0f, 0.0f, 0.0f );
-	outX              = Cross( helper, y ).Normalized();
-	outZ              = Cross( outX, y );
 }

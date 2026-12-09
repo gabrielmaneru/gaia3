@@ -1,7 +1,6 @@
 #pragma once
 
 #include <core/types.h>
-#include <math/matrix.h>
 #include <math/vector.h>
 
 #include <vector>
@@ -28,9 +27,3 @@ bool IsConvexPolygon( const std::vector<Vec3>& points, const Vec3& normal );
 
 // Note: s and t with origin + edge1 * s + edge2 * t the point's place on their plane, false when the edges are in line
 bool GetPlanarCoordinates( const Vec3& origin, const Vec3& edge1, const Vec3& edge2, const Vec3& point, Vec2& outCoordinates );
-
-// Note: The inverse transpose of the linear part, which turns normals, false for a matrix that flattens
-bool GetNormalMatrix( const Matrix44& matrix, Matrix33& outNormalMatrix );
-
-// Note: Two unit axes at right angles to axis and to each other, so x, axis and z make a right-handed basis
-void GetPerpendicularAxes( const Vec3& axis, Vec3& outX, Vec3& outZ );

@@ -1,6 +1,7 @@
 #include "previewModelComponent.h"
 
 #include <gfx/model.h>
+#include <math/matrixTransforms.h>
 #include <scene/entity.h>
 
 #include <algorithm>
@@ -55,7 +56,7 @@ std::vector<const MaterialEntry*> PreviewModelComponent::GetShownMaterials() con
 
 Matrix44 PreviewModelComponent::GetModelMatrix() const
 {
-	return GetOwner()->GetTransform().ToMatrix44();
+	return GetMatrix44FromTransform( GetOwner()->GetTransform() );
 }
 
 void PreviewModelComponent::Draw( const DrawContext& context ) const

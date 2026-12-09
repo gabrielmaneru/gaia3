@@ -1,7 +1,8 @@
 #include "polygonMesh.h"
 
-#include <math/geometry.h>
 #include <math/mathHelpers.h>
+#include <math/matrixTransforms.h>
+#include <math/vectorTransforms.h>
 
 #include <algorithm>
 #include <cmath>
@@ -96,7 +97,7 @@ void PolygonMesh::Transform( const Matrix44& transform )
 	{
 		for( Vec3& normal : normals )
 		{
-			const Vec3 turned = ( normalMatrix * normal ).NormalizedSafe();
+			const Vec3 turned = NormalizeSafe( normalMatrix * normal );
 			normal            = turned.IsZero() ? normal : turned;
 		}
 	}

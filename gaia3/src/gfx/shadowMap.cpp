@@ -14,7 +14,7 @@ ShadowView FitShadowToBox( const Vec3& lightPosition, const Vec3& lightDirection
 	const float halfSize = Max( size, 0.01f ) * 0.5f;
 
 	const Quat     lightRotation = LookAtQuat( lightDirection, Vec3::V_Up );
-	const Matrix44 lightView     = Transform( lightPosition, lightRotation, Vec3::V_One ).Inverse().ToMatrix44();
+	const Matrix44 lightView     = GetMatrix44FromTransform( Inverse( Transform( lightPosition, lightRotation, Vec3::V_One ) ) );
 
 	// Note: The view looks down -Z from the light
 	const Matrix44 projection = Orthographic( -halfSize, halfSize, -halfSize, halfSize, 0.0f, Max( depth, 0.01f ) );

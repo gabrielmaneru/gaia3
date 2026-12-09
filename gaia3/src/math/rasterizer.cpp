@@ -1,8 +1,10 @@
 #include "rasterizer.h"
 
-#include <math/geometry.h>
+#include <math/geometry/polygon.h>
+#include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
+#include <math/vectorTransforms.h>
 
 #include <cmath>
 
@@ -34,19 +36,14 @@ bool ScreenProjection::GetPixelRay( const Vec2& pixel, Vec3& outOrigin, Vec3& ou
 		return false;
 
 	// Note: The pixel on the near and far planes, back through the projection
-	const Matrix44 unproject = modelViewProjection.Inverse();
+	const Matrix44 unproject = Inverse( modelViewProjection );
 	const float    x         = pixel.x / static_cast<float>( size.x ) * 2.0f - 1.0f;
 	const float    y         = 1.0f - pixel.y / static_cast<float>( size.y ) * 2.0f;
 	const Vec4     nearPoint = unproject * Vec4( x, y, -1.0f, 1.0f );
 	const Vec4     farPoint  = unproject * Vec4( x, y, 1.0f, 1.0f );
 	outOrigin                = Vec3( nearPoint ) * Scalar( 1.0f / nearPoint.w );
-	outDirection             = ( Vec3( farPoint ) * Scalar( 1.0f / farPoint.w ) - outOrigin ).NormalizedSafe();
+	outDirection             = NormalizeSafe( Vec3( farPoint ) * Scalar( 1.0f / farPoint.w ) - outOrigin );
 	return !outDirection.IsZero();
-}
-
-float DepthMap::ScreenTriangle::GetDepth( const Vec3& weights ) const
-{
-	return ( weights.x * depthOverW[0] + weights.y * depthOverW[1] + weights.z * depthOverW[2] ) / ( weights.x * inverseW[0] + weights.y * inverseW[1] + weights.z * inverseW[2] );
 }
 
 void DepthMap::Build( const std::vector<Vec3>& positions, const std::vector<u32>& indices, const ScreenProjection& projection, const BoundingBox2D& area )
@@ -116,6 +113,23 @@ void DepthMap::Build( const std::vector<Vec3>& positions, const std::vector<u32>
 	}
 }
 
+bool DepthMap::IsVisible( const Vec2& pixel, float depth, float tolerance ) const
+{
+	const int x = static_cast<int>( std::floor( pixel.x ) ) - m_Left;
+	const int y = static_cast<int>( std::floor( pixel.y ) ) - m_Top;
+	if( x < 0 || y < 0 || x >= m_Width || y >= m_Height || m_Nearest.empty() )
+		return true;
+
+	// Note: The nearest triangle's plane at the exact point, beyond its edges too
+	const u32 nearest = m_Nearest[static_cast<u64>( y ) * m_Width + x];
+	if( nearest == kNoTriangle )
+		return true;
+
+	const ScreenTriangle& triangle = m_Triangles[nearest];
+	Vec3                  weights;
+	return !GetBarycentric( triangle.pixels[0], triangle.pixels[1], triangle.pixels[2], pixel, weights ) || depth <= triangle.GetDepth( weights ) + tolerance;
+}
+
 std::vector<u32> DepthMap::GetSeenTriangles() const
 {
 	std::vector<bool> bSeen( m_Triangles.size(), false );
@@ -138,19 +152,7 @@ std::vector<u32> DepthMap::GetSeenTriangles() const
 	return seen;
 }
 
-bool DepthMap::IsVisible( const Vec2& pixel, float depth, float tolerance ) const
+float DepthMap::ScreenTriangle::GetDepth( const Vec3& weights ) const
 {
-	const int x = static_cast<int>( std::floor( pixel.x ) ) - m_Left;
-	const int y = static_cast<int>( std::floor( pixel.y ) ) - m_Top;
-	if( x < 0 || y < 0 || x >= m_Width || y >= m_Height || m_Nearest.empty() )
-		return true;
-
-	// Note: The nearest triangle's plane at the exact point, beyond its edges too
-	const u32 nearest = m_Nearest[static_cast<u64>( y ) * m_Width + x];
-	if( nearest == kNoTriangle )
-		return true;
-
-	const ScreenTriangle& triangle = m_Triangles[nearest];
-	Vec3                  weights;
-	return !GetBarycentric( triangle.pixels[0], triangle.pixels[1], triangle.pixels[2], pixel, weights ) || depth <= triangle.GetDepth( weights ) + tolerance;
+	return ( weights.x * depthOverW[0] + weights.y * depthOverW[1] + weights.z * depthOverW[2] ) / ( weights.x * inverseW[0] + weights.y * inverseW[1] + weights.z * inverseW[2] );
 }

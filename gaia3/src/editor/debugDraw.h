@@ -2,7 +2,7 @@
 
 #include <core/types.h>
 #include <gfx/color.h>
-#include <math/boundingBox.h>
+#include <math/geometry/boundingBox.h>
 #include <math/matrix.h>
 #include <math/vector.h>
 

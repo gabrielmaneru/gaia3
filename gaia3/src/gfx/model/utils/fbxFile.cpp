@@ -655,7 +655,7 @@ void BakeBone( u32 bone, const TransformParts& parts, const std::vector<const Fb
 			posed.SetPart( channel->property, channel->curves.Sample( time ) );
 		}
 
-		const Transform transform = Transform::FromMatrix44( posed.ToMatrix44() );
+		const Transform transform = GetTransformFromMatrix44( posed.ToMatrix44() );
 		Vec3            degrees   = GetEulerDegrees( transform.rotation, EulerOrder::XYZ );
 		degrees                   = bFirst ? degrees : GetNearestTurn( degrees, previousDegrees );
 		previousDegrees           = degrees;
@@ -834,7 +834,7 @@ bool FbxFile::FromDocument( const FbxDocument& document, ModelAsset& outAsset, s
 		const PropertyReader properties( object, modelTemplate );
 		const TransformParts parts  = ReadTransformParts( properties );
 		const bool           bJoint = object.properties.size() > 2 && object.properties[2].bytes == "LimbNode";
-		const u32            bone   = asset.AddBone( GetObjectName( object ), ModelAsset::kNoIndex, Transform::FromMatrix44( parts.ToMatrix44() ), bJoint );
+		const u32            bone   = asset.AddBone( GetObjectName( object ), ModelAsset::kNoIndex, GetTransformFromMatrix44( parts.ToMatrix44() ), bJoint );
 		boneOfModel[GetObjectId( object )] = bone;
 		boneParts.push_back( parts );
 		geometricMatrices.push_back( GetGeometricMatrix( properties ) );

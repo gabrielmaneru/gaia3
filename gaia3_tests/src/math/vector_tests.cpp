@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/vector.h>
 #include <math/vectorTransforms.h>
@@ -83,11 +84,11 @@ TEST( Vec2Tests, ComponentWiseMultiplyAssignAndConversions )
 	EXPECT_FLOAT_EQ( toVec4Defaults.w, 0.0f );
 }
 
-TEST( Vec2Tests, NormalizeAndNormalized )
+TEST( Vec2Tests, NormalizeInPlaceOrAsACopy )
 {
 	Vec2       v( 3.0f, 4.0f );
 	const Vec2 copy = v;
-	const Vec2 n    = v.Normalized();
+	const Vec2 n    = Normalize( v );
 
 	EXPECT_FLOAT_EQ( v.LengthSq(), 25.0f );
 	EXPECT_NEAR( n.LengthSq(), 1.0f, 1e-5f );
@@ -105,7 +106,7 @@ TEST( Vec2Tests, NormalizingAZeroVectorAsserts )
 	ExpectAsserts expected( 2 );
 	Vec2          zero = Vec2::V_Zero;
 	zero.Normalize();
-	Vec2::V_Zero.Normalized();
+	Normalize( Vec2::V_Zero );
 }
 
 TEST( Vec2Tests, IsClose )
@@ -170,11 +171,11 @@ TEST( Vec3Tests, ComponentWiseMultiplyAssignAndVec4Conversion )
 	EXPECT_FLOAT_EQ( fromVec4.z, 7.0f );
 }
 
-TEST( Vec3Tests, NormalizeAndNormalized )
+TEST( Vec3Tests, NormalizeInPlaceOrAsACopy )
 {
 	Vec3       v( 3.0f, 0.0f, 4.0f );
 	const Vec3 copy = v;
-	const Vec3 n    = v.Normalized();
+	const Vec3 n    = Normalize( v );
 
 	EXPECT_NEAR( n.LengthSq(), 1.0f, 1e-5f );
 	EXPECT_FLOAT_EQ( copy.x, v.x );
@@ -190,13 +191,13 @@ TEST( Vec3Tests, NormalizingAZeroVectorAsserts )
 	ExpectAsserts expected( 2 );
 	Vec3          zero = Vec3::V_Zero;
 	zero.Normalize();
-	Vec3::V_Zero.Normalized();
+	Normalize( Vec3::V_Zero );
 }
 
 TEST( Vec4Tests, NormalizingAZeroVectorAsserts )
 {
 	ExpectAsserts expected( 1 );
-	Vec4::V_Zero.Normalized();
+	Normalize( Vec4::V_Zero );
 }
 
 TEST( Vec4Tests, BasicOperationsAndNormalize )
@@ -212,7 +213,7 @@ TEST( Vec4Tests, BasicOperationsAndNormalize )
 
 	Vec4       n( 0.0f, 3.0f, 4.0f, 0.0f );
 	const Vec4 original = n;
-	const Vec4 copyNorm = n.Normalized();
+	const Vec4 copyNorm = Normalize( n );
 	EXPECT_NEAR( copyNorm.LengthSq(), 1.0f, 1e-5f );
 	EXPECT_FLOAT_EQ( n.x, original.x );
 	EXPECT_FLOAT_EQ( n.y, original.y );
@@ -255,6 +256,101 @@ TEST( Vec4Tests, EqualityUnaryAndComponentWiseMultiply )
 	EXPECT_FLOAT_EQ( fromVec3.y, 4.0f );
 	EXPECT_FLOAT_EQ( fromVec3.z, 6.0f );
 	EXPECT_FLOAT_EQ( fromVec3.w, 8.0f );
+}
+
+TEST( VectorTests, AScalarFillsEveryComponent )
+{
+	EXPECT_TRUE( Vec2( Scalar( 2.5f ) ) == Vec2( 2.5f, 2.5f ) );
+	EXPECT_TRUE( Vec3( Scalar( -1.0f ) ) == Vec3( -1.0f, -1.0f, -1.0f ) );
+	EXPECT_TRUE( Vec4( Scalar( 0.25f ) ) == Vec4( 0.25f, 0.25f, 0.25f, 0.25f ) );
+}
+
+TEST( VectorTests, DivideByAScalar )
+{
+	Vec2 v2( 6.0f, -3.0f );
+	EXPECT_TRUE( v2 / Scalar( 3.0f ) == Vec2( 2.0f, -1.0f ) );
+	v2 /= Scalar( -3.0f );
+	EXPECT_TRUE( v2 == Vec2( -2.0f, 1.0f ) );
+
+	Vec3 v3( 2.0f, 4.0f, -8.0f );
+	EXPECT_TRUE( v3 / Scalar( 2.0f ) == Vec3( 1.0f, 2.0f, -4.0f ) );
+	v3 /= Scalar( 4.0f );
+	EXPECT_TRUE( v3 == Vec3( 0.5f, 1.0f, -2.0f ) );
+
+	Vec4 v4( 1.0f, 2.0f, 3.0f, 4.0f );
+	EXPECT_TRUE( v4 / Scalar( 0.5f ) == Vec4( 2.0f, 4.0f, 6.0f, 8.0f ) );
+	v4 /= Scalar( 2.0f );
+	EXPECT_TRUE( v4 == Vec4( 0.5f, 1.0f, 1.5f, 2.0f ) );
+}
+
+TEST( VectorTests, DividingByZeroAsserts )
+{
+	ExpectAsserts expected( 3 );
+	Vec2( 1.0f, 1.0f ) / Scalar( 0.0f );
+	Vec3( 1.0f, 1.0f, 1.0f ) / Scalar( 0.0f );
+	Vec4( 1.0f, 1.0f, 1.0f, 1.0f ) / Scalar( 0.0f );
+}
+
+TEST( VectorTests, LengthIsTheSquareRootOfLengthSq )
+{
+	EXPECT_FLOAT_EQ( Vec2( 3.0f, -4.0f ).Length(), 5.0f );
+	EXPECT_FLOAT_EQ( Vec3( 2.0f, 3.0f, -6.0f ).Length(), 7.0f );
+	EXPECT_FLOAT_EQ( Vec4( 1.0f, 2.0f, 2.0f, 4.0f ).Length(), 5.0f );
+	EXPECT_FLOAT_EQ( Vec2::V_Zero.Length(), 0.0f );
+	EXPECT_FLOAT_EQ( Vec3::V_Zero.Length(), 0.0f );
+	EXPECT_FLOAT_EQ( Vec4::V_Zero.Length(), 0.0f );
+}
+
+TEST( VectorTests, DistanceIsBetweenTwoPointsEitherWay )
+{
+	const Vec2 a2( 1.0f, 1.0f );
+	const Vec2 b2( 4.0f, 5.0f );
+	EXPECT_FLOAT_EQ( a2.Distance( b2 ), 5.0f );
+	EXPECT_FLOAT_EQ( b2.Distance( a2 ), 5.0f );
+	EXPECT_FLOAT_EQ( a2.DistanceSq( b2 ), 25.0f );
+	EXPECT_FLOAT_EQ( a2.Distance( a2 ), 0.0f );
+
+	const Vec3 a3( 1.0f, 2.0f, 3.0f );
+	const Vec3 b3( 3.0f, 5.0f, 9.0f );
+	EXPECT_FLOAT_EQ( a3.Distance( b3 ), 7.0f );
+	EXPECT_FLOAT_EQ( b3.DistanceSq( a3 ), 49.0f );
+	EXPECT_FLOAT_EQ( a3.DistanceSq( a3 ), 0.0f );
+
+	const Vec4 b4( 1.0f, 2.0f, 2.0f, 4.0f );
+	EXPECT_FLOAT_EQ( Vec4::V_Zero.Distance( b4 ), 5.0f );
+	EXPECT_FLOAT_EQ( b4.DistanceSq( Vec4::V_Zero ), 25.0f );
+}
+
+TEST( VectorTests, DotAndCrossMembersMatchTheFreeFunctions )
+{
+	const Vec2 a2( 1.0f, 2.0f );
+	const Vec2 b2( 3.0f, 4.0f );
+	EXPECT_FLOAT_EQ( a2.Dot( b2 ), 11.0f );
+	EXPECT_FLOAT_EQ( a2.Cross( b2 ), Cross( a2, b2 ) );
+	EXPECT_FLOAT_EQ( Vec2::V_Right.Cross( Vec2::V_Up ), 1.0f );
+	EXPECT_FLOAT_EQ( Vec2::V_Up.Cross( Vec2::V_Right ), -1.0f );
+
+	const Vec3 a3( 1.0f, -2.0f, 3.0f );
+	const Vec3 b3( 4.0f, 0.5f, -1.0f );
+	EXPECT_FLOAT_EQ( a3.Dot( b3 ), Dot( a3, b3 ) );
+	EXPECT_TRUE( a3.Cross( b3 ) == Cross( a3, b3 ) );
+	EXPECT_TRUE( Vec3::V_Right.Cross( Vec3::V_Up ) == Vec3( 0.0f, 0.0f, 1.0f ) );
+
+	const Vec4 a4( 1.0f, 0.0f, 0.0f, 5.0f );
+	const Vec4 b4( 0.0f, 1.0f, 0.0f, 7.0f );
+	EXPECT_FLOAT_EQ( a4.Dot( b4 ), 35.0f );
+	EXPECT_TRUE( a4.Cross( b4 ) == Vec4( 0.0f, 0.0f, 1.0f, 0.0f ) );
+}
+
+TEST( VectorTransformsTests, CrossOfVec2IsTheZOfTheCrossIn3D )
+{
+	// Note: The signed area of the parallelogram they make, negative when b turns clockwise from a
+	const Vec2 a( 2.0f, 0.0f );
+	const Vec2 b( 1.0f, 3.0f );
+	EXPECT_FLOAT_EQ( Cross( a, b ), 6.0f );
+	EXPECT_FLOAT_EQ( Cross( b, a ), -6.0f );
+	EXPECT_FLOAT_EQ( Cross( a, a * Scalar( -2.0f ) ), 0.0f );
+	EXPECT_FLOAT_EQ( Cross( a, b ), Cross( Vec3( a ), Vec3( b ) ).z );
 }
 
 TEST( VectorTransformsTests, DotVec2 )
@@ -310,12 +406,20 @@ TEST( VectorTests, OnlyAllZerosIsZero )
 
 TEST( VectorTests, AVectorTooShortToHaveADirectionNormalizesToZero )
 {
-	EXPECT_TRUE( Vec2( 0.0f, 3.0f ).NormalizedSafe() == Vec2( 0.0f, 1.0f ) );
-	EXPECT_TRUE( Vec2( 1e-7f, 0.0f ).NormalizedSafe() == Vec2::V_Zero );
-	EXPECT_TRUE( Vec3( 0.0f, 3.0f, 0.0f ).NormalizedSafe() == Vec3( 0.0f, 1.0f, 0.0f ) );
-	EXPECT_TRUE( Vec3::V_Zero.NormalizedSafe() == Vec3::V_Zero );
-	EXPECT_TRUE( Vec4( 0.0f, 0.0f, 0.0f, -2.0f ).NormalizedSafe() == Vec4( 0.0f, 0.0f, 0.0f, -1.0f ) );
-	EXPECT_TRUE( Vec4::V_Zero.NormalizedSafe() == Vec4::V_Zero );
+	EXPECT_TRUE( NormalizeSafe( Vec2( 0.0f, 3.0f ) ) == Vec2( 0.0f, 1.0f ) );
+	EXPECT_TRUE( NormalizeSafe( Vec2( 1e-7f, 0.0f ) ) == Vec2::V_Zero );
+	EXPECT_TRUE( NormalizeSafe( Vec3( 0.0f, 3.0f, 0.0f ) ) == Vec3( 0.0f, 1.0f, 0.0f ) );
+	EXPECT_TRUE( NormalizeSafe( Vec3::V_Zero ) == Vec3::V_Zero );
+	EXPECT_TRUE( NormalizeSafe( Vec4( 0.0f, 0.0f, 0.0f, -2.0f ) ) == Vec4( 0.0f, 0.0f, 0.0f, -1.0f ) );
+	EXPECT_TRUE( NormalizeSafe( Vec4::V_Zero ) == Vec4::V_Zero );
+}
+
+TEST( VectorTests, AVectorTooShortToHaveADirectionCanNormalizeToAFallback )
+{
+	EXPECT_TRUE( NormalizeSafe( Vec2( 1e-7f, 0.0f ), Vec2::V_Up ) == Vec2::V_Up );
+	EXPECT_TRUE( NormalizeSafe( Vec3::V_Zero, Vec3::V_Front ) == Vec3::V_Front );
+	EXPECT_TRUE( NormalizeSafe( Vec3( 0.0f, 0.0f, 2.0f ), Vec3::V_Up ) == Vec3( 0.0f, 0.0f, 1.0f ) );
+	EXPECT_TRUE( NormalizeSafe( Vec4::V_Zero, Vec4::V_One ) == Vec4::V_One );
 }
 
 TEST( VectorTransformsTests, AnglesTurnTheLookFromMinusZ )
@@ -324,4 +428,20 @@ TEST( VectorTransformsTests, AnglesTurnTheLookFromMinusZ )
 	EXPECT_TRUE( IsClose( GetDirectionFromAngles( 90.0f, 0.0f ), Vec3( -1.0f, 0.0f, 0.0f ), 1e-6f ) );
 	EXPECT_TRUE( IsClose( GetDirectionFromAngles( 0.0f, 90.0f ), Vec3( 0.0f, 1.0f, 0.0f ), 1e-6f ) );
 	EXPECT_NEAR( GetDirectionFromAngles( 30.0f, -40.0f ).LengthSq(), 1.0f, 1e-5f );
+}
+
+TEST( VectorTransformsTests, PerpendicularAxesMakeARightHandedBasis )
+{
+	for( const Vec3& axis : { Vec3( 0.0f, 1.0f, 0.0f ), Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 0.0f, -1.0f, 0.0f ) } )
+	{
+		const Vec3 y = Normalize( axis );
+		Vec3       x;
+		Vec3       z;
+		GetPerpendicularAxes( axis, x, z );
+		EXPECT_NEAR( x.LengthSq(), 1.0f, 1e-5f );
+		EXPECT_NEAR( z.LengthSq(), 1.0f, 1e-5f );
+		EXPECT_NEAR( Dot( x, y ), 0.0f, 1e-5f );
+		EXPECT_NEAR( Dot( z, y ), 0.0f, 1e-5f );
+		EXPECT_TRUE( IsClose( Cross( x, y ), z, 1e-5f ) );
+	}
 }

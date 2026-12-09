@@ -57,8 +57,7 @@ struct Matrix33
 	float Determinant() const;
 	bool  IsInvertible() const;
 
-	// Note: Asserts the matrix is invertible
-	Matrix33 Inverse() const;
+	void Transpose();
 };
 
 struct Matrix44
@@ -135,6 +134,5 @@ struct Matrix44
 	float Determinant() const;
 	bool  IsInvertible() const;
 
-	// Note: Asserts the matrix is invertible
-	Matrix44 Inverse() const;
+	void Transpose();
 };

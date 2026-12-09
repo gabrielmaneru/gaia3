@@ -7,56 +7,10 @@
 
 #include <math.h>
 
-float Dot( const Quat& a, const Quat& b )
-{
-	return ( a.x * b.x ) + ( a.y * b.y ) + ( a.z * b.z ) + ( a.w * b.w );
-}
-
-Quat QuatFromMatrix33( const Matrix33& m )
-{
-	const float trace = m.m00 + m.m11 + m.m22;
-
-	Quat q;
-	if( trace > 0.0f )
-	{
-		const float s = sqrtf( trace + 1.0f ) * 2.0f;
-		q.w           = 0.25f * s;
-		q.x           = ( m.m21 - m.m12 ) / s;
-		q.y           = ( m.m02 - m.m20 ) / s;
-		q.z           = ( m.m10 - m.m01 ) / s;
-	}
-	else if( m.m00 > m.m11 && m.m00 > m.m22 )
-	{
-		const float s = sqrtf( 1.0f + m.m00 - m.m11 - m.m22 ) * 2.0f;
-		q.w           = ( m.m21 - m.m12 ) / s;
-		q.x           = 0.25f * s;
-		q.y           = ( m.m01 + m.m10 ) / s;
-		q.z           = ( m.m02 + m.m20 ) / s;
-	}
-	else if( m.m11 > m.m22 )
-	{
-		const float s = sqrtf( 1.0f + m.m11 - m.m00 - m.m22 ) * 2.0f;
-		q.w           = ( m.m02 - m.m20 ) / s;
-		q.x           = ( m.m01 + m.m10 ) / s;
-		q.y           = 0.25f * s;
-		q.z           = ( m.m12 + m.m21 ) / s;
-	}
-	else
-	{
-		const float s = sqrtf( 1.0f + m.m22 - m.m00 - m.m11 ) * 2.0f;
-		q.w           = ( m.m10 - m.m01 ) / s;
-		q.x           = ( m.m02 + m.m20 ) / s;
-		q.y           = ( m.m12 + m.m21 ) / s;
-		q.z           = 0.25f * s;
-	}
-
-	return q.Normalized();
-}
-
 Quat LookAtQuat( const Vec3& forwardDir, const Vec3& upAxis )
 {
 	const Matrix33 lookAt = LookAt33( forwardDir, upAxis );
-	return QuatFromMatrix33( lookAt );
+	return GetQuatFromMatrix33( lookAt );
 }
 
 Quat QuatFromEuler( const Vec3& degrees )
@@ -69,12 +23,12 @@ Quat QuatFromEuler( const Vec3& degrees )
 	const Quat rotationY( 0.0f, sinf( halfY ), 0.0f, cosf( halfY ) );
 	const Quat rotationZ( 0.0f, 0.0f, sinf( halfZ ), cosf( halfZ ) );
 
-	return ( rotationY * rotationX * rotationZ ).Normalized();
+	return Normalize( rotationY * rotationX * rotationZ );
 }
 
 Vec3 EulerFromQuat( const Quat& rotation )
 {
-	const Quat q = rotation.Normalized();
+	const Quat q = Normalize( rotation );
 
 	const float m00 = 1.0f - 2.0f * ( q.y * q.y + q.z * q.z );
 	const float m02 = 2.0f * ( q.x * q.z + q.w * q.y );
@@ -98,5 +52,5 @@ Vec3 EulerFromQuat( const Quat& rotation )
 
 Vec3 GetEulerDegrees( const Quat& rotation, EulerOrder order )
 {
-	return GetEulerDegrees( Transform( Vec3::V_Zero, rotation, Vec3::V_One ).ToMatrix44(), order );
+	return GetEulerDegrees( GetMatrix44FromTransform( Transform( Vec3::V_Zero, rotation, Vec3::V_One ) ), order );
 }

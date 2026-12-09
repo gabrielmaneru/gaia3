@@ -4,6 +4,7 @@
 #include <core/app.h>
 #include <gfx/color.h>
 #include <math/quaternionTransforms.h>
+#include <math/vectorTransforms.h>
 #include <scene/level.h>
 
 #include <algorithm>
@@ -57,7 +58,7 @@ TEST( LightComponentTests, DirectionalLightShinesAlongItsEntitysForward )
 	Level   level;
 	Entity* entity = level.CreateEntity( "Sun" );
 
-	const Vec3 direction = Vec3( -0.4f, -0.8f, -0.6f ).Normalized();
+	const Vec3 direction = Normalize( Vec3( -0.4f, -0.8f, -0.6f ) );
 	entity->SetRotation( LookAtQuat( direction, Vec3::V_Up ) );
 
 	shared<DirectionalLightComponent> sun = entity->AddComponent<DirectionalLightComponent>();

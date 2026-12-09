@@ -20,7 +20,8 @@
 #include <gfx/model/utils/objFile.h>
 #include <gfx/shader.h>
 #include <gfx/texture.h>
-#include <math/geometry.h>
+#include <math/geometry/polygon.h>
+#include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/matrix.h>
 #include <math/matrixTransforms.h>
@@ -57,7 +58,7 @@ constexpr const char* kTimelineWindow   = "Timeline";
 constexpr const char* kGroundModel = "plane";
 
 // Note: From high up and to one side, so shapes read well
-const Vec3 kSunDirection = Vec3( -0.4f, -0.8f, -0.6f ).Normalized();
+const Vec3 kSunDirection = Normalize( Vec3( -0.4f, -0.8f, -0.6f ) );
 
 // Note: Of one sub-mesh when subMeshIndex is not -1
 BoundingBox GetSelectionBoundingVolume( const ModelData& data, int meshIndex, int subMeshIndex )
@@ -255,7 +256,7 @@ bool DrawEyeButton( bool bShown )
 // Note: A small wire cube, its size a share of the distance from eye so it looks the same near or far
 void DrawPointBox( const Vec3& point, const Vec3& eye, float share, const Color& color, bool bDepthTest )
 {
-	const Vec3  half( Scalar( Max( sqrtf( ( eye - point ).LengthSq() ), eps_6 ) * share ) );
+	const Vec3  half( Scalar( Max( point.Distance( eye ), eps_6 ) * share ) );
 	BoundingBox box;
 	box.Add( point - half );
 	box.Add( point + half );
@@ -563,7 +564,7 @@ Matrix44 ModelEditor::GetSelectedBoneMatrix() const
 Matrix44 ModelEditor::GetBoneDrawMatrix( int bone ) const
 {
 	// Note: A mesh's geometry is drawn at its bone's place
-	const Matrix44 pending = GetPendingTransform().ToMatrix44();
+	const Matrix44 pending = GetMatrix44FromTransform( GetPendingTransform() );
 	return bone >= 0 ? pending * m_Model.GetAsset().GetBoneMatrix( static_cast<u32>( bone ) ) : pending;
 }
 
@@ -593,7 +594,7 @@ bool ModelEditor::ApplyPendingTransform()
 	if( pending.IsIdentity() )
 		return false;
 
-	const Matrix44 matrix = pending.ToMatrix44();
+	const Matrix44 matrix = GetMatrix44FromTransform( pending );
 	SetPendingTransform( Transform() );
 	return ApplyEdit( "Apply Transform", [&matrix]( EditableModelAsset& asset ) {
 		ModelOperations::Transform( asset, matrix );
@@ -633,7 +634,7 @@ bool ModelEditor::GetGizmoTarget( Transform& outTransform ) const
 		if( GetShownClip() != nullptr && !m_bAutoKey )
 			return false;
 
-		const Matrix44         pending = GetPendingTransform().ToMatrix44();
+		const Matrix44         pending = GetMatrix44FromTransform( GetPendingTransform() );
 		const std::vector<u32> bones   = GetMovedBones();
 		Vec3                   center  = Vec3::V_Zero;
 		for( const u32 bone : bones )
@@ -641,7 +642,7 @@ bool ModelEditor::GetGizmoTarget( Transform& outTransform ) const
 			center += Vec3( ( pending * GetPosedObjectMatrix( bone ) ).col[3] );
 		}
 		const Matrix44 active = pending * GetPosedObjectMatrix( static_cast<u32>( m_SelectedBone ) );
-		outTransform          = Transform( center * Scalar( 1.0f / static_cast<float>( bones.size() ) ), bones.size() == 1 ? Transform::FromMatrix44( active ).rotation : Quat(), Vec3::V_One );
+		outTransform          = Transform( center * Scalar( 1.0f / static_cast<float>( bones.size() ) ), bones.size() == 1 ? GetTransformFromMatrix44( active ).rotation : Quat(), Vec3::V_One );
 		return true;
 	}
 
@@ -661,7 +662,7 @@ bool ModelEditor::GetGizmoTarget( Transform& outTransform ) const
 	}
 	// Note: Local turns it with the active mesh, like Blender's Local orientation in Edit mode
 	const bool bLocal = GetGizmo().GetSpace() == GizmoSpace::Local && m_SelectedBone >= 0;
-	const Quat facing = bLocal ? Transform::FromMatrix44( GetBoneDrawMatrix( m_SelectedBone ) ).rotation : Quat();
+	const Quat facing = bLocal ? GetTransformFromMatrix44( GetBoneDrawMatrix( m_SelectedBone ) ).rotation : Quat();
 	outTransform      = points.empty() ? GetPendingTransform() : Transform( GetCentroid( points ), facing, Vec3::V_One );
 	return true;
 }
@@ -703,7 +704,7 @@ void ModelEditor::SetGizmoTarget( const Transform& transform )
 		const Transform& start = m_SelectionDrag.start;
 		if( m_bAffectPivotOnly && CanMovePivot() && m_SelectionDrag.bones.size() == 1 )
 		{
-			const Matrix44 pivot     = TransformInSpace( transform.ToMatrix44() * start.ToMatrix44().Inverse(), GetPendingTransform().ToMatrix44() ) * m_SelectionDrag.startBoneMatrices[0];
+			const Matrix44 pivot     = TransformInSpace( GetMatrix44FromTransform( transform ) * Inverse( GetMatrix44FromTransform( start ) ), GetMatrix44FromTransform( GetPendingTransform() ) ) * m_SelectionDrag.startBoneMatrices[0];
 			const u32      meshIndex = static_cast<u32>( m_Model.GetBoneMesh( m_SelectedBone ) );
 			if( !m_Model.IsLiveEditing() )
 			{
@@ -721,7 +722,7 @@ void ModelEditor::SetGizmoTarget( const Transform& transform )
 
 		const char*           verb    = !( transform.rotation == start.rotation ) ? "Rotate" : !( transform.scale == start.scale ) ? "Scale"
 		                                                                                                                                       : "Move";
-		const Matrix44        move    = TransformInSpace( transform.ToMatrix44() * start.ToMatrix44().Inverse(), GetPendingTransform().ToMatrix44() );
+		const Matrix44        move    = TransformInSpace( GetMatrix44FromTransform( transform ) * Inverse( GetMatrix44FromTransform( start ) ), GetMatrix44FromTransform( GetPendingTransform() ) );
 		std::vector<Matrix44> matrices;
 		for( const Matrix44& startMatrix : m_SelectionDrag.startBoneMatrices )
 		{
@@ -776,7 +777,7 @@ void ModelEditor::SetGizmoTarget( const Transform& transform )
 	m_SelectionDrag.current = transform;
 
 	// Note: Each mesh in its bone's own space
-	const Matrix44 delta = transform.ToMatrix44() * m_SelectionDrag.start.ToMatrix44().Inverse();
+	const Matrix44 delta = GetMatrix44FromTransform( transform ) * Inverse( GetMatrix44FromTransform( m_SelectionDrag.start ) );
 	const float    angle = m_AutoSmoothAngle;
 	m_Model.UpdateLiveEdit( [this, &delta, angle]( EditableModelAsset& asset ) {
 		for( const SelectionDrag::Mesh& dragged : m_SelectionDrag.meshes )
@@ -811,12 +812,12 @@ void ModelEditor::MoveBones( const std::vector<u32>& bones, const std::vector<Ma
 			const Matrix44 parentPose = parent < m_Model.GetAsset().GetBoneCount() ? GetPosedObjectMatrix( parent ) : m_Model.GetAsset().skeleton.rootMatrix;
 			if( bones[i] < m_TestPose.size() && parentPose.IsInvertible() )
 			{
-				m_TestPose[bones[i]] = Transform::FromMatrix44( parentPose.Inverse() * modelMatrices[i] );
+				m_TestPose[bones[i]] = GetTransformFromMatrix44( Inverse( parentPose ) * modelMatrices[i] );
 			}
 		}
 		PoseTestSkeleton();
-		const Matrix44 world    = GetPendingTransform().ToMatrix44() * modelMatrices[0];
-		m_SelectionDrag.current = Transform( Vec3( world.col[3] ), Transform::FromMatrix44( world ).rotation, Vec3::V_One );
+		const Matrix44 world    = GetMatrix44FromTransform( GetPendingTransform() ) * modelMatrices[0];
+		m_SelectionDrag.current = Transform( Vec3( world.col[3] ), GetTransformFromMatrix44( world ).rotation, Vec3::V_One );
 		return;
 	}
 
@@ -829,8 +830,8 @@ void ModelEditor::MoveBones( const std::vector<u32>& bones, const std::vector<Ma
 		m_Model.BeginLiveEdit( std::string( verb ) + what + ( bones.size() > 1 ? plural : "" ) + ( bKey ? ", Auto Key" : "" ) );
 	}
 
-	const Matrix44 world    = GetPendingTransform().ToMatrix44() * modelMatrices[0];
-	m_SelectionDrag.current = Transform( Vec3( world.col[3] ), Transform::FromMatrix44( world ).rotation, Vec3::V_One );
+	const Matrix44 world    = GetMatrix44FromTransform( GetPendingTransform() ) * modelMatrices[0];
+	m_SelectionDrag.current = Transform( Vec3( world.col[3] ), GetTransformFromMatrix44( world ).rotation, Vec3::V_One );
 
 	if( !bKey )
 	{
@@ -856,7 +857,7 @@ void ModelEditor::MoveBones( const std::vector<u32>& bones, const std::vector<Ma
 		if( parentPose.IsInvertible() )
 		{
 			keyed.push_back( bones[i] );
-			locals.push_back( Transform::FromMatrix44( parentPose.Inverse() * modelMatrices[i] ) );
+			locals.push_back( GetTransformFromMatrix44( Inverse( parentPose ) * modelMatrices[i] ) );
 		}
 	}
 
@@ -976,7 +977,7 @@ void ModelEditor::SetPendingTransform( const Transform& transform )
 
 BoundingBox ModelEditor::GetShownBoundingVolume() const
 {
-	return m_Model.GetDrawData().GetBoundingVolume().Transformed( GetPendingTransform().ToMatrix44() );
+	return m_Model.GetDrawData().GetBoundingVolume().Transformed( GetMatrix44FromTransform( GetPendingTransform() ) );
 }
 
 void ModelEditor::ClampSelection()
@@ -1346,7 +1347,7 @@ int ModelEditor::FindBoneAt( Vec2 pixel ) const
 
 	// Note: In pixels at a 100% display
 	// Note: A joint wins over the bones meeting at it, then the bone along its parent's line
-	const ScreenProjection         projection = GetModelProjection( GetPendingTransform().ToMatrix44() );
+	const ScreenProjection         projection = GetModelProjection( GetMatrix44FromTransform( GetPendingTransform() ) );
 	const float                    reach      = 8.0f * GetDisplayScale();
 	const std::vector<BoneSegment> segments   = GetBoneSegments();
 	for( const bool bJoints : { true, false } )
@@ -1491,7 +1492,7 @@ DepthMap ModelEditor::BuildViewDepthMap( const BoundingBox2D& area ) const
 	}
 
 	DepthMap depthMap;
-	depthMap.Build( data.positions, indices, GetModelProjection( GetPendingTransform().ToMatrix44() ), area );
+	depthMap.Build( data.positions, indices, GetModelProjection( GetMatrix44FromTransform( GetPendingTransform() ) ), area );
 	return depthMap;
 }
 
@@ -1586,7 +1587,7 @@ void ModelEditor::OnViewportBoxSelected( Vec2 from, Vec2 to )
 
 	// Note: A mesh with a face the rectangle touches, seen or with Through behind, like Edit mode's faces, and a drawn
 	// bone with its joint in it
-	const Matrix44             pending = GetPendingTransform().ToMatrix44();
+	const Matrix44             pending = GetMatrix44FromTransform( GetPendingTransform() );
 	const ModelAsset::Lookups& lookups = m_Model.GetLookups();
 	std::vector<bool>          bTouched( asset.meshes.size(), false );
 	for( const u32 triangle : m_bSelectThrough ? std::vector<u32>() : depthMap.GetSeenTriangles() )
@@ -2105,7 +2106,7 @@ void ModelEditor::BuildDockLayout( u32& viewportNode )
 void ModelEditor::DrawDebugShapes()
 {
 	const ModelData& data   = m_Model.GetDrawData();
-	const Matrix44   matrix = GetPendingTransform().ToMatrix44();
+	const Matrix44   matrix = GetMatrix44FromTransform( GetPendingTransform() );
 
 	DrawGrid();
 
@@ -2242,7 +2243,7 @@ void ModelEditor::DrawBoneShape( const Vec3& from, const Vec3& to, bool bSelecte
 	const Color edge   = bSelected ? ToColor( kColorAccentBright ) : Color::V_LightGray;
 	const Color fill   = edge.WithAlpha( bSelected ? 0.45f : 0.25f );
 	const Vec3  along  = to - from;
-	const float length = sqrtf( along.LengthSq() );
+	const float length = along.Length();
 	if( length < eps_6 )
 		return;
 	if( m_BoneShape.positions.empty() )
@@ -2284,7 +2285,7 @@ void ModelEditor::DrawSkeleton( const Matrix44& transform )
 		DrawBoneShape( TransformPoint( transform, segment.from ), place, bSelected );
 
 		const Color  color = bSelected ? ToColor( kColorAccentBright ) : Color::V_LightGray;
-		const Scalar halfSize( ( camera != nullptr ? sqrtf( ( camera->GetPosition() - place ).LengthSq() ) : 1.0f ) * 0.01f );
+		const Scalar halfSize( ( camera != nullptr ? place.Distance( camera->GetPosition() ) : 1.0f ) * 0.01f );
 		for( const Vec3& axis : { Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ), Vec3( 0.0f, 0.0f, 1.0f ) } )
 		{
 			debugDraw::DrawLine( place - axis * halfSize, place + axis * halfSize, color, false );
@@ -2458,7 +2459,6 @@ void ModelEditor::DrawNormals( const Matrix44& transform )
 		}
 	}
 
-
 	// Note: A share of the model's size, so it reads the same on a cup and on a building
 	const float length = Max( GetShownBoundingVolume().GetRadius(), 0.001f ) * 2.0f * m_NormalLength;
 
@@ -2473,7 +2473,7 @@ void ModelEditor::DrawNormals( const Matrix44& transform )
 			continue;
 
 		const Vec3 worldPosition = TransformPoint( transform, data.positions[i] );
-		const Vec3 worldNormal   = turnedNormal.Normalized();
+		const Vec3 worldNormal   = Normalize( turnedNormal );
 
 		// Note: Like the Normals draw mode
 		const Color color( worldNormal.x * 0.5f + 0.5f, worldNormal.y * 0.5f + 0.5f, worldNormal.z * 0.5f + 0.5f );
@@ -3438,7 +3438,7 @@ void ModelEditor::DrawSelectionProperties()
 		const PolygonEdge& edge  = m_SelectedEdges[0];
 		const Vec3         along = mesh.positions[edge.b] - mesh.positions[edge.a];
 		ImGui::Text( "Edge between vertices %u and %u", edge.a, edge.b );
-		ImGui::Text( "Length %.4f", sqrtf( along.LengthSq() ) );
+		ImGui::Text( "Length %.4f", along.Length() );
 		return;
 	}
 
@@ -3783,12 +3783,7 @@ void ModelEditor::AddBoneUnder( u32 parent, const Vec3& rootPosition )
 		const Vec3 joint   = Vec3( modelMatrix.col[3] );
 		const u32  grandpa = asset.skeleton.bones[parent].parent;
 		const Vec3 parentY = Vec3( modelMatrix.col[1] );
-		Vec3       along   = parentY.NormalizedSafe();
-		if( along.IsZero() )
-		{
-			along = Vec3::V_Up;
-		}
-		along *= Scalar( 0.1f );
+		Vec3       along   = NormalizeSafe( parentY, Vec3::V_Up ) * Scalar( 0.1f );
 		if( grandpa < asset.GetBoneCount() && asset.bones[grandpa].bJoint )
 		{
 			const Vec3 fromGrandpa = joint - Vec3( GetPosedObjectMatrix( grandpa ).col[3] );
@@ -3906,7 +3901,7 @@ void ModelEditor::DrawContextFace( const Matrix44& transform )
 Vec3 ModelEditor::GetAddPosition( Vec2 pixel ) const
 {
 	const RenderCamera* camera  = App::GetRenderer().GetCamera();
-	const Matrix44      pending = GetPendingTransform().ToMatrix44();
+	const Matrix44      pending = GetMatrix44FromTransform( GetPendingTransform() );
 	Vec3                origin;
 	Vec3                direction;
 	if( camera == nullptr || !pending.IsInvertible() || !GetModelProjection( Matrix44() ).GetPixelRay( pixel, origin, direction ) )
@@ -3929,7 +3924,7 @@ Vec3 ModelEditor::GetAddPosition( Vec2 pixel ) const
 	if( t < 0.0f )
 		return Vec3::V_Zero;
 
-	return TransformPoint( pending.Inverse(), origin + direction * Scalar( t ) );
+	return TransformPoint( Inverse( pending ), origin + direction * Scalar( t ) );
 }
 
 void ModelEditor::DrawParentMenuItems()
@@ -4787,7 +4782,7 @@ void ModelEditor::DrawWeights( const Matrix44& transform )
 				const Vec3  second = placedAt( b );
 				const Vec3  third  = placedAt( c );
 				const Vec3  normal = Cross( second - first, third - first );
-				const Vec3  out    = normal.NormalizedSafe() * Scalar( lift );
+				const Vec3  out    = NormalizeSafe( normal ) * Scalar( lift );
 				debugDraw::DrawTriangle( first + out, second + out, third + out, colorOf( weight ) );
 			}
 		}
@@ -4916,11 +4911,11 @@ void ModelEditor::DrawBoneTransformTools()
 	// Note: Each change of a field is one undo step, kept once the field is let go
 	if( verb != nullptr )
 	{
-		MoveBones( { static_cast<u32>( m_SelectedBone ) }, { parentObject * local.ToMatrix44() }, verb );
+		MoveBones( { static_cast<u32>( m_SelectedBone ) }, { parentObject * GetMatrix44FromTransform( local ) }, verb );
 	}
 
 	// Note: In meters, the model as it is drawn
-	const Vec3 world = TransformPoint( GetPendingTransform().ToMatrix44() * GetPosedObjectMatrix( bone ), Vec3::V_Zero );
+	const Vec3 world = TransformPoint( GetMatrix44FromTransform( GetPendingTransform() ) * GetPosedObjectMatrix( bone ), Vec3::V_Zero );
 	ImGui::TextDisabled( "In the model at %.3f, %.3f, %.3f m", world.x, world.y, world.z );
 }
 
@@ -4944,7 +4939,7 @@ void ModelEditor::DrawAssetTools()
 	ShowWrappedNote( "The whole model, whatever is selected" );
 
 	auto bake = [this]( std::string_view label, const Transform& preset ) {
-		const Matrix44 matrix = preset.ToMatrix44();
+		const Matrix44 matrix = GetMatrix44FromTransform( preset );
 		ApplyEdit( label, [&matrix]( EditableModelAsset& asset ) {
 			ModelOperations::Transform( asset, matrix );
 			asset.MakeAllEditable();
@@ -5943,7 +5938,7 @@ Transform ModelEditor::GetPosedLocal( u32 bone ) const
 	if( !parentObject.IsInvertible() )
 		return bone < asset.GetBoneCount() ? asset.skeleton.bones[bone].defaultTransform : Transform();
 
-	return Transform::FromMatrix44( parentObject.Inverse() * GetPosedObjectMatrix( bone ) );
+	return GetTransformFromMatrix44( Inverse( parentObject ) * GetPosedObjectMatrix( bone ) );
 }
 
 void ModelEditor::DrawStatistics()

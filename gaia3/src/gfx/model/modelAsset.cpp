@@ -20,7 +20,7 @@ Matrix44 ModelAsset::GetBoneMatrix( u32 bone ) const
 	u64      steps = 0;
 	while( bone < GetBoneCount() && steps++ <= GetBoneCount() )
 	{
-		matrix = skeleton.bones[bone].defaultTransform.ToMatrix44() * matrix;
+		matrix = GetMatrix44FromTransform( skeleton.bones[bone].defaultTransform ) * matrix;
 		bone   = skeleton.bones[bone].parent;
 	}
 	return skeleton.rootMatrix * matrix;
@@ -150,7 +150,7 @@ void ModelAsset::AddVertexBones( u32 meshIndex, u64 firstVertex, const std::vect
 	// Note: A bone scaled to nothing has its vertices squashed flat, where they stay
 	const Mesh&    mesh       = meshes[meshIndex];
 	const Matrix44 meshMatrix = GetMeshMatrix( meshIndex );
-	const Matrix44 toMesh     = meshMatrix.IsInvertible() ? meshMatrix.Inverse() : Matrix44();
+	const Matrix44 toMesh     = meshMatrix.IsInvertible() ? Inverse( meshMatrix ) : Matrix44();
 	const u32      meshEntry  = static_cast<u32>( outData.palette.entries.size() );
 	outData.palette.entries.push_back( { mesh.bone, toMesh } );
 

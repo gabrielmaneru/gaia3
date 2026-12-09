@@ -361,7 +361,7 @@ ModelAsset MakeArm()
 	{
 		asset.bones[bone].bBound     = true;
 		asset.bones[bone].bindMatrix = asset.GetBoneMatrix( bone );
-		asset.meshes[mesh].skin.bones.push_back( ModelAsset::SkinBone{ bone, asset.GetBoneMatrix( bone ).Inverse() * asset.GetMeshMatrix( mesh ), asset.GetBoneMatrix( bone ) } );
+		asset.meshes[mesh].skin.bones.push_back( ModelAsset::SkinBone{ bone, Inverse( asset.GetBoneMatrix( bone ) ) * asset.GetMeshMatrix( mesh ), asset.GetBoneMatrix( bone ) } );
 	}
 	asset.meshes[mesh].geometry.weights = { { VertexWeight{ 0, 1.0f } }, { VertexWeight{ 0, 0.5f }, VertexWeight{ 1, 0.5f } }, { VertexWeight{ 1, 1.0f } } };
 
@@ -405,7 +405,7 @@ float GetPoseDistance( const ModelAsset& a, const ModelAsset& b, u64 clip )
 		{
 			for( int column = 0; column < 4; ++column )
 			{
-				distance = std::max( distance, sqrtf( Vec4( poseA.GetObjectMatrix( bone ).col[column] - poseB.GetObjectMatrix( bone ).col[column] ).LengthSq() ) );
+				distance = std::max( distance, Vec4( poseA.GetObjectMatrix( bone ).col[column] - poseB.GetObjectMatrix( bone ).col[column] ).Length() );
 			}
 		}
 	}
@@ -454,7 +454,7 @@ TEST( FbxFileImportTests, PreRotationsAreBakedIntoTheBonesTransform )
 	const Transform& rest  = asset.skeleton.bones[asset.FindBone( "Square" )].defaultTransform;
 
 	EXPECT_TRUE( IsClose( rest.position, Vec3( 1.0f, 0.0f, 0.0f ), 1e-6f ) );
-	EXPECT_TRUE( IsClose( TransformPoint( rest.ToMatrix44(), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, -1.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( GetMatrix44FromTransform( rest ), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, -1.0f ), 1e-5f ) );
 }
 
 TEST( FbxFileImportTests, GeometryKeepsItsVerticesNormalsUVsAndMaterials )
@@ -773,7 +773,7 @@ TEST( FbxFileExportTests, TheRootMatrixBecomesAxesAndUnits )
 
 	// Note: A root that turns part way keeps only its axes and size
 	ModelAsset turned         = asset;
-	turned.skeleton.rootMatrix = Transform( Vec3::V_Zero, QuatFromEuler( Vec3( 0.0f, 30.0f, 0.0f ) ), Vec3::V_One ).ToMatrix44();
+	turned.skeleton.rootMatrix = GetMatrix44FromTransform( Transform( Vec3::V_Zero, QuatFromEuler( Vec3( 0.0f, 30.0f, 0.0f ) ), Vec3::V_One ) );
 	LogCapture log;
 	EXPECT_TRUE( WriteAndRead( turned, directory ).skeleton.rootMatrix.IsInvertible() );
 	EXPECT_TRUE( log.Contains( "warning: FbxFile: the root matrix isn't an axis swap and a scale" ) );
@@ -933,8 +933,8 @@ TEST( FbxFileTests, ThePhoenixFlies )
 		const u32  entry = data.boneIndices[vertex][0];
 		const Vec3 from  = TransformPoint( start.matrices[entry], data.positions[vertex] );
 		const Vec3 to    = TransformPoint( later.matrices[entry], data.positions[vertex] );
-		moved            = std::max( moved, sqrtf( ( to - from ).LengthSq() ) );
-		ASSERT_LT( sqrtf( ( to - bounds.GetCenter() ).LengthSq() ), bounds.GetRadius() * 4.0f ) << vertex;
+		moved            = std::max( moved, from.Distance( to ) );
+		ASSERT_LT( bounds.GetCenter().Distance( to ), bounds.GetRadius() * 4.0f ) << vertex;
 	}
 	EXPECT_GT( moved, bounds.GetRadius() * 0.05f );
 }

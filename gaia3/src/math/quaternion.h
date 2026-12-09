@@ -29,13 +29,10 @@ struct Quat
 	float w = 1.0f;
 
 	float LengthSq() const;
+	float Dot( const Quat& other ) const;
 
 	// Note: Asserts the length isn't 0
 	void Normalize();
-	Quat Normalized() const;
-
-	// Note: Zero when it is too short to have a direction
-	Quat NormalizedSafe() const;
 	Quat Inverse() const;
 
 	Vec3 Rotate( const Vec3& v ) const;

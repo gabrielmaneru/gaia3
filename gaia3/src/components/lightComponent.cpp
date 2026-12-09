@@ -2,6 +2,7 @@
 
 #include <core/app.h>
 #include <editor/inspector.h>
+#include <math/quaternionTransforms.h>
 #include <scene/entity.h>
 
 RTTI_DEFINE_COMP( DirectionalLightComponent,
@@ -21,7 +22,7 @@ LightParameters DirectionalLightComponent::GetLightParameters() const
 	LightParameters light;
 	light.type         = LightType::Directional;
 	light.color        = m_Color * m_Intensity;
-	light.direction    = GetOwner()->GetTransform().rotation.Normalized().Rotate( Vec3::V_Front );
+	light.direction    = Normalize( GetOwner()->GetTransform().rotation ).Rotate( Vec3::V_Front );
 	light.position     = GetOwner()->GetTransform().position;
 	light.bCastShadows = m_bCastShadows;
 	light.shadowSize   = m_ShadowSize;

@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-#include <math/boundingBox.h>
+#include <math/geometry/boundingBox.h>
 #include <math/utils/box.h>
 #include <math/vectorTransforms.h>
 
@@ -81,7 +81,7 @@ TEST( BoxTopologyTests, TrianglesFaceOutwardAndCoverTheSurface )
 		const Vec3 center = ( a + vertices[triangle[1]] + vertices[triangle[2]] ) * Scalar( 1.0f / 3.0f );
 		EXPECT_GT( Dot( normal, center - box.GetCenter() ), 0.0f ) << triangle[0] << ", " << triangle[1] << ", " << triangle[2];
 
-		area += sqrtf( normal.LengthSq() ) * 0.5f;
+		area += normal.Length() * 0.5f;
 	}
 
 	// Note: 2 * ( 1 * 2 + 2 * 3 + 1 * 3 )

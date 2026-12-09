@@ -40,7 +40,7 @@ Matrix44 CameraComponent::GetViewMatrix() const
 {
 	// Note: Without the entity's scale, which doesn't change what a camera sees
 	const Entity* owner = GetOwner();
-	return Transform( owner->GetPosition(), owner->GetRotation(), Vec3::V_One ).Inverse().ToMatrix44();
+	return GetMatrix44FromTransform( Inverse( Transform( owner->GetPosition(), owner->GetRotation(), Vec3::V_One ) ) );
 }
 
 float FreeCameraComponent::m_LinearSpeed  = FreeCameraComponent::kDefaultLinearSpeed;
@@ -128,7 +128,7 @@ void FreeCameraComponent::SetRotationAngles( float yaw, float pitch )
 void FreeCameraComponent::ComputeAnglesFromRotation()
 {
 	// Note: The entity's rotation is left untouched, so a saved camera keeps it exactly until it is moved
-	const Vec3 front = GetOwner()->GetRotation().Normalized().Rotate( Vec3::V_Front );
+	const Vec3 front = Normalize( GetOwner()->GetRotation() ).Rotate( Vec3::V_Front );
 
 	m_Yaw   = ToDegrees( atan2f( front.z, front.x ) );
 	m_Pitch = Clamp( ToDegrees( asinf( Clamp( front.y, -1.0f, 1.0f ) ) ), -89.0f, 89.0f );
@@ -141,9 +141,9 @@ void FreeCameraComponent::RecomputeRotation()
 	const float cosPitch = cosf( ToRadians( m_Pitch ) );
 	const float sinPitch = sinf( ToRadians( m_Pitch ) );
 
-	const Vec3 front = Vec3( cosYaw * cosPitch, sinPitch, sinYaw * cosPitch ).Normalized();
-	const Vec3 right = Cross( front, Vec3::V_Up ).Normalized();
-	const Vec3 up    = Cross( right, front ).Normalized();
+	const Vec3 front = Normalize( Vec3( cosYaw * cosPitch, sinPitch, sinYaw * cosPitch ) );
+	const Vec3 right = Normalize( Cross( front, Vec3::V_Up ) );
+	const Vec3 up    = Normalize( Cross( right, front ) );
 
 	GetOwner()->SetRotation( LookAtQuat( front, up ) );
 }
@@ -218,7 +218,7 @@ float OrbitCameraComponent::GetFramingDistance( const BoundingBox& boundingVolum
 
 void OrbitCameraComponent::LookFrom( const Vec3& position, const Vec3& direction, float distance )
 {
-	const Vec3 look = direction.LengthSq() > 0.0f ? direction.Normalized() : Vec3::V_Front;
+	const Vec3 look = NormalizeSafe( direction, Vec3::V_Front );
 	m_Pitch         = Clamp( ToDegrees( asinf( Clamp( look.y, -1.0f, 1.0f ) ) ), -90.0f, 90.0f );
 	m_Yaw           = ToDegrees( atan2f( -look.x, -look.z ) );
 	m_Distance      = Max( distance, 0.001f );

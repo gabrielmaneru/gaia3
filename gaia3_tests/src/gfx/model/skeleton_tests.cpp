@@ -41,7 +41,7 @@ SkeletonData MakeTwoBones()
 TEST( SkeletonTests, BonesAtTheirDefaultSitInsideTheirParentsUnderTheRoot )
 {
 	SkeletonData data = MakeTwoBones();
-	data.rootMatrix   = Transform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ).ToMatrix44();
+	data.rootMatrix   = GetMatrix44FromTransform( Transform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ) );
 
 	Skeleton skeleton;
 	skeleton.Reset( data );
@@ -108,7 +108,7 @@ TEST( SkeletonTests, ObjectMatricesKeepTheShearOfAScaledParent )
 
 	Skeleton skeleton;
 	skeleton.Reset( data );
-	EXPECT_TRUE( IsClose( skeleton.GetObjectMatrix( 1 ), data.bones[0].defaultTransform.ToMatrix44() * data.bones[1].defaultTransform.ToMatrix44(), 1e-6f ) );
+	EXPECT_TRUE( IsClose( skeleton.GetObjectMatrix( 1 ), GetMatrix44FromTransform( data.bones[0].defaultTransform ) * GetMatrix44FromTransform( data.bones[1].defaultTransform ), 1e-6f ) );
 }
 
 TEST( SkeletonTests, ParentsArePosedBeforeChildrenWhateverTheirOrder )
@@ -145,7 +145,7 @@ TEST( SkeletonTests, PosingNewDataStartsItAtItsDefault )
 TEST( SkeletonTests, AParentOutOfRangeSitsUnderTheRoot )
 {
 	SkeletonData data = MakeSkeleton( { { 7, MakeOffset( Vec3( 0.0f, 2.0f, 0.0f ) ) } } );
-	data.rootMatrix   = MakeOffset( Vec3( 1.0f, 0.0f, 0.0f ) ).ToMatrix44();
+	data.rootMatrix   = GetMatrix44FromTransform( MakeOffset( Vec3( 1.0f, 0.0f, 0.0f ) ) );
 
 	Skeleton skeleton;
 	skeleton.Reset( data );

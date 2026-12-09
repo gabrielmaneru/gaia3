@@ -1,6 +1,7 @@
 #include "editorGizmo.h"
 
 #include <editor/editorStyle.h>
+#include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
@@ -104,16 +105,16 @@ Transform ApplyGizmoMatrix( GizmoMode mode, const Transform& transform, const Ma
 		// Note: A zero scale leaves no axis to read the rotation from
 		if( fabsf( scale.x ) > eps_6 && fabsf( scale.y ) > eps_6 && fabsf( scale.z ) > eps_6 )
 		{
-			result.rotation = QuatFromMatrix33( Matrix33( axisX * Scalar( 1.0f / scale.x ),
+			result.rotation = GetQuatFromMatrix33( Matrix33( axisX * Scalar( 1.0f / scale.x ),
 			                                              axisY * Scalar( 1.0f / scale.y ),
 			                                              axisZ * Scalar( 1.0f / scale.z ) ) );
 		}
 		break;
 	case GizmoMode::Scale:
 		// Note: The matrix only tells the size of each axis, so a mirrored axis keeps its sign from the entity
-		result.scale = Vec3( copysignf( sqrtf( axisX.LengthSq() ), scale.x ),
-		                     copysignf( sqrtf( axisY.LengthSq() ), scale.y ),
-		                     copysignf( sqrtf( axisZ.LengthSq() ), scale.z ) );
+		result.scale = Vec3( copysignf( axisX.Length(), scale.x ),
+		                     copysignf( axisY.Length(), scale.y ),
+		                     copysignf( axisZ.Length(), scale.z ) );
 		break;
 	}
 
@@ -158,7 +159,7 @@ bool EditorGizmo::Manipulate( Vec2 position, Vec2 size, const Matrix44& view, co
 	if( m_Mode == GizmoMode::Scale && m_ScalePlane >= 0 )
 		return ManipulateScalePlanes( position, size, view, projection, transform );
 
-	Matrix44 matrix = transform.ToMatrix44();
+	Matrix44 matrix = GetMatrix44FromTransform( transform );
 
 	ImGuizmo::SetOrthographic( IsOrthographic( projection ) );
 	ImGuizmo::SetRect( position.x, position.y, size.x, size.y );
@@ -182,9 +183,9 @@ bool EditorGizmo::ManipulateScalePlanes( Vec2 position, Vec2 size, const Matrix4
 	// Note: Each square sits between two of the gizmo's own axes, a little out from its center, in the color of the axis
 	// it leaves alone like ImGuizmo's translation planes. One along the view is hidden
 	const Matrix44 viewProjection = projection * view;
-	const Matrix44 axes           = ::Transform( transform.position, transform.rotation, Vec3::V_One ).ToMatrix44();
-	const Vec3     eye            = GetMatrixAxis( view.Inverse(), 3 );
-	const float    reach          = Max( sqrtf( ( transform.position - eye ).LengthSq() ) * 0.05f, eps_6 );
+	const Matrix44 axes           = GetMatrix44FromTransform( ::Transform( transform.position, transform.rotation, Vec3::V_One ) );
+	const Vec3     eye            = GetMatrixAxis( Inverse( view ), 3 );
+	const float    reach          = Max( eye.Distance( transform.position ) * 0.05f, eps_6 );
 	Vec2           center;
 	Vec2           directions[3];
 	bool           bSeen = ToScreen( viewProjection, transform.position, position, size, center );
@@ -192,7 +193,7 @@ bool EditorGizmo::ManipulateScalePlanes( Vec2 position, Vec2 size, const Matrix4
 	{
 		Vec2 end;
 		bSeen             = ToScreen( viewProjection, transform.position + GetMatrixAxis( axes, axis ) * Scalar( reach ), position, size, end );
-		directions[axis] = ( end - center ).NormalizedSafe();
+		directions[axis] = NormalizeSafe( end - center );
 	}
 	if( !bSeen )
 	{
@@ -229,7 +230,7 @@ bool EditorGizmo::ManipulateScalePlanes( Vec2 position, Vec2 size, const Matrix4
 
 	if( hovered >= 0 && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && ImGui::IsWindowHovered() )
 	{
-		const Vec2 diagonal = ( directions[( hovered + 1 ) % 3] + directions[( hovered + 2 ) % 3] ).NormalizedSafe();
+		const Vec2 diagonal = NormalizeSafe( directions[( hovered + 1 ) % 3] + directions[( hovered + 2 ) % 3] );
 		m_ScalePlane        = hovered;
 		m_ScaleStart        = transform.scale;
 		m_ScaleFrom         = Max( Dot( mouse - center, diagonal ), 1.0f );
@@ -245,7 +246,7 @@ bool EditorGizmo::ManipulateScalePlanes( Vec2 position, Vec2 size, const Matrix4
 	{
 		const int  first    = ( m_ScalePlane + 1 ) % 3;
 		const int  second   = ( m_ScalePlane + 2 ) % 3;
-		const Vec2 diagonal = ( directions[first] + directions[second] ).NormalizedSafe();
+		const Vec2 diagonal = NormalizeSafe( directions[first] + directions[second] );
 		const float factor  = Max( Dot( mouse - center, diagonal ) / m_ScaleFrom, 0.001f );
 		Vec3        scale   = m_ScaleStart;
 		( &scale.x )[first] *= factor;

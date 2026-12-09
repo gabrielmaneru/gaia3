@@ -36,7 +36,7 @@ Vec3 BoundingBox::GetSize() const
 
 float BoundingBox::GetRadius() const
 {
-	return sqrtf( GetSize().LengthSq() ) * 0.5f;
+	return GetSize().Length() * 0.5f;
 }
 
 BoundingBox BoundingBox::Transformed( const Matrix44& matrix ) const

@@ -7,6 +7,7 @@
 #include <math/quaternion.h>
 #include <math/quaternionTransforms.h>
 #include <math/transform.h>
+#include <math/vectorTransforms.h>
 
 #include <cmath>
 #include <math.h>
@@ -56,13 +57,13 @@ TEST( QuatTests, ScalarMultiplyAndMultiplyAssignMatch )
 	EXPECT_FLOAT_EQ( assigned.w, scaled.w );
 }
 
-TEST( QuatTests, LengthSqNormalizeAndNormalized )
+TEST( QuatTests, LengthSqAndNormalizeInPlaceOrAsACopy )
 {
 	Quat q( 1.0f, 2.0f, 2.0f, 2.0f );
 	EXPECT_FLOAT_EQ( q.LengthSq(), 13.0f );
 
 	const Quat copy       = q;
-	const Quat normalized = q.Normalized();
+	const Quat normalized = Normalize( q );
 	EXPECT_NEAR( normalized.LengthSq(), 1.0f, 1e-5f );
 
 	EXPECT_FLOAT_EQ( q.x, copy.x );
@@ -79,7 +80,7 @@ TEST( QuatTests, NormalizingAZeroQuaternionAsserts )
 	ExpectAsserts expected( 2 );
 	Quat          zero = Quat::V_Zero;
 	zero.Normalize();
-	Quat::V_Zero.Normalized();
+	Normalize( Quat::V_Zero );
 }
 
 TEST( QuatTransformsTests, DotComputesExpectedValue )
@@ -88,22 +89,6 @@ TEST( QuatTransformsTests, DotComputesExpectedValue )
 	const Quat b( 0.5f, -1.0f, 1.5f, 2.0f );
 
 	EXPECT_FLOAT_EQ( Dot( a, b ), 11.0f );
-}
-
-TEST( QuatTransformsTests, QuatFromMatrix33IdentityIsUnitQuaternion )
-{
-	Matrix33 identity;
-	identity.SetRow( 0, Vec3( 1.0f, 0.0f, 0.0f ) );
-	identity.SetRow( 1, Vec3( 0.0f, 1.0f, 0.0f ) );
-	identity.SetRow( 2, Vec3( 0.0f, 0.0f, 1.0f ) );
-
-	const Quat q = QuatFromMatrix33( identity );
-
-	EXPECT_NEAR( q.x, 0.0f, 1e-5f );
-	EXPECT_NEAR( q.y, 0.0f, 1e-5f );
-	EXPECT_NEAR( q.z, 0.0f, 1e-5f );
-	EXPECT_NEAR( q.w, 1.0f, 1e-5f );
-	EXPECT_NEAR( q.LengthSq(), 1.0f, 1e-5f );
 }
 
 TEST( QuatTests, RotateVec3AndVec4PreserveExpectedComponents )
@@ -130,7 +115,7 @@ TEST( QuatTransformsTests, LookAtQuatMatchesMatrixLookAtOrientation )
 	const Vec3 up( 0.0f, 1.0f, 0.2f );
 
 	const Quat lookAtQuat = LookAtQuat( forward, up );
-	const Quat fromMatrix = QuatFromMatrix33( LookAt33( forward, up ) );
+	const Quat fromMatrix = GetQuatFromMatrix33( LookAt33( forward, up ) );
 
 	EXPECT_NEAR( lookAtQuat.LengthSq(), 1.0f, 1e-5f );
 	EXPECT_NEAR( fromMatrix.LengthSq(), 1.0f, 1e-5f );
@@ -149,7 +134,7 @@ TEST( QuatTransformsTests, LookAtQuatPointsTheFrontAxisAtTheTarget )
 
 	for( const Vec3& direction : directions )
 	{
-		const Vec3 expected = direction.Normalized();
+		const Vec3 expected = Normalize( direction );
 
 		EXPECT_TRUE( IsClose( LookAtQuat( expected, Vec3::V_Up ).Rotate( Vec3::V_Front ), expected, 1e-4f ) );
 	}
@@ -157,14 +142,14 @@ TEST( QuatTransformsTests, LookAtQuatPointsTheFrontAxisAtTheTarget )
 
 TEST( QuatTransformsTests, LookAtQuatKeepsTheHorizonLevel )
 {
-	const Quat rotation = LookAtQuat( Vec3( 0.3f, 0.4f, 0.8f ).Normalized(), Vec3::V_Up );
+	const Quat rotation = LookAtQuat( Normalize( Vec3( 0.3f, 0.4f, 0.8f ) ), Vec3::V_Up );
 
 	EXPECT_NEAR( rotation.Rotate( Vec3::V_Right ).y, 0.0f, 1e-4f );
 }
 
 TEST( QuatTests, InverseCancelsRotation )
 {
-	const Quat q  = Quat( 0.1f, 0.2f, 0.3f, 0.9f ).Normalized();
+	const Quat q  = Normalize( Quat( 0.1f, 0.2f, 0.3f, 0.9f ) );
 	const Quat id = q * q.Inverse();
 	const Vec3 v( 1.0f, -2.0f, 3.0f );
 
@@ -177,7 +162,7 @@ TEST( QuatTests, InverseCancelsRotation )
 
 TEST( QuatTests, MultiplyByIdentityPreservesRotation )
 {
-	const Quat q = Quat( 0.1f, 0.2f, 0.3f, 0.9f ).Normalized();
+	const Quat q = Normalize( Quat( 0.1f, 0.2f, 0.3f, 0.9f ) );
 
 	const Quat left  = Quat::V_Identity * q;
 	const Quat right = q * Quat::V_Identity;
@@ -190,53 +175,11 @@ TEST( QuatTests, MultiplyByIdentityPreservesRotation )
 
 TEST( QuatTests, ProductAppliesRightRotationFirst )
 {
-	const Quat a = Quat( 0.1f, 0.2f, 0.3f, 0.9f ).Normalized();
-	const Quat b = Quat( 0.5f, 0.0f, 0.0f, 0.6f ).Normalized();
+	const Quat a = Normalize( Quat( 0.1f, 0.2f, 0.3f, 0.9f ) );
+	const Quat b = Normalize( Quat( 0.5f, 0.0f, 0.0f, 0.6f ) );
 	const Vec3 v( 1.0f, 2.0f, 3.0f );
 
 	EXPECT_TRUE( IsClose( ( a * b ).Rotate( v ), a.Rotate( b.Rotate( v ) ), 1e-4f ) );
-}
-
-TEST( QuatTransformsTests, QuatFromMatrix33MatchesRotationsInEveryBranch )
-{
-	const Quat rotations[] = {
-	    Quat( 0.1f, 0.2f, 0.3f, 0.9f ),
-	    Quat( 0.99f, 0.05f, 0.1f, 0.05f ),
-	    Quat( 0.05f, 0.99f, 0.1f, 0.05f ),
-	    Quat( 0.05f, 0.1f, 0.99f, 0.05f ),
-	};
-
-	const Vec3 v( 1.0f, -2.0f, 3.0f );
-	for( const Quat& rotation : rotations )
-	{
-		const Quat     expected = rotation.Normalized();
-		const Matrix44 matrix   = Transform( Vec3::V_Zero, expected, Vec3::V_One ).ToMatrix44();
-		const Matrix33 basis( Vec3( matrix.col[0] ), Vec3( matrix.col[1] ), Vec3( matrix.col[2] ) );
-
-		const Quat result = QuatFromMatrix33( basis );
-
-		EXPECT_NEAR( result.LengthSq(), 1.0f, 1e-5f );
-		EXPECT_TRUE( IsClose( result.Rotate( v ), expected.Rotate( v ), 1e-4f ) );
-	}
-}
-
-TEST( QuatTransformsTests, QuatFromMatrix33HandlesHalfTurns )
-{
-	Matrix33 aroundX;
-	aroundX.SetRow( 1, Vec3( 0.0f, -1.0f, 0.0f ) );
-	aroundX.SetRow( 2, Vec3( 0.0f, 0.0f, -1.0f ) );
-
-	Matrix33 aroundY;
-	aroundY.SetRow( 0, Vec3( -1.0f, 0.0f, 0.0f ) );
-	aroundY.SetRow( 2, Vec3( 0.0f, 0.0f, -1.0f ) );
-
-	Matrix33 aroundZ;
-	aroundZ.SetRow( 0, Vec3( -1.0f, 0.0f, 0.0f ) );
-	aroundZ.SetRow( 1, Vec3( 0.0f, -1.0f, 0.0f ) );
-
-	EXPECT_NEAR( fabsf( QuatFromMatrix33( aroundX ).x ), 1.0f, 1e-5f );
-	EXPECT_NEAR( fabsf( QuatFromMatrix33( aroundY ).y ), 1.0f, 1e-5f );
-	EXPECT_NEAR( fabsf( QuatFromMatrix33( aroundZ ).z ), 1.0f, 1e-5f );
 }
 
 TEST( QuatTransformsTests, QuatFromEulerRotatesAroundEachAxis )
@@ -286,8 +229,9 @@ TEST( QuatTransformsTests, EulerConversionKeepsTheRotationStraightUp )
 	EXPECT_TRUE( IsClose( restored.Rotate( v ), original.Rotate( v ), 1e-3f ) );
 }
 
-TEST( QuatTests, AQuaternionTooShortToBeARotationNormalizesToZero )
+TEST( QuatTests, AQuaternionTooShortToBeARotationNormalizesToTheIdentity )
 {
-	EXPECT_TRUE( Quat( 0.0f, 0.0f, 0.0f, 2.0f ).NormalizedSafe() == Quat::V_Identity );
-	EXPECT_TRUE( Quat::V_Zero.NormalizedSafe() == Quat::V_Zero );
+	EXPECT_TRUE( NormalizeSafe( Quat( 0.0f, 0.0f, 0.0f, 2.0f ) ) == Quat::V_Identity );
+	EXPECT_TRUE( NormalizeSafe( Quat::V_Zero ) == Quat::V_Identity );
+	EXPECT_TRUE( NormalizeSafe( Quat::V_Zero, Quat::V_Zero ) == Quat::V_Zero );
 }

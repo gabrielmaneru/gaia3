@@ -30,6 +30,10 @@ struct Vec2
 	Vec2  operator*( const Scalar& s ) const;
 	Vec2& operator*=( const Scalar& s );
 
+	// Note: Asserts s isn't 0
+	Vec2  operator/( const Scalar& s ) const;
+	Vec2& operator/=( const Scalar& s );
+
 	static const Vec2 V_Zero;
 	static const Vec2 V_One;
 	static const Vec2 V_Right;
@@ -38,14 +42,20 @@ struct Vec2
 	float x = 0.0f;
 	float y = 0.0f;
 
+	float Length() const;
 	float LengthSq() const;
+
+	// Note: Between two points
+	float Distance( const Vec2& other ) const;
+	float DistanceSq( const Vec2& other ) const;
+
+	float Dot( const Vec2& other ) const;
+
+	// Note: The z of the cross product in 3D, positive when other turns counterclockwise from this one
+	float Cross( const Vec2& other ) const;
 
 	// Note: Asserts the length isn't 0
 	void Normalize();
-	Vec2 Normalized() const;
-
-	// Note: Zero when it is too short to have a direction
-	Vec2 NormalizedSafe() const;
 
 	// Note: Exactly, every component 0
 	bool IsZero() const;
@@ -77,6 +87,10 @@ struct Vec3
 	Vec3  operator*( const Scalar& s ) const;
 	Vec3& operator*=( const Scalar& s );
 
+	// Note: Asserts s isn't 0
+	Vec3  operator/( const Scalar& s ) const;
+	Vec3& operator/=( const Scalar& s );
+
 	static const Vec3 V_Zero;
 	static const Vec3 V_One;
 	static const Vec3 V_Right;
@@ -87,14 +101,18 @@ struct Vec3
 	float y = 0.0f;
 	float z = 0.0f;
 
+	float Length() const;
 	float LengthSq() const;
+
+	// Note: Between two points
+	float Distance( const Vec3& other ) const;
+	float DistanceSq( const Vec3& other ) const;
+
+	float Dot( const Vec3& other ) const;
+	Vec3  Cross( const Vec3& other ) const;
 
 	// Note: Asserts the length isn't 0
 	void Normalize();
-	Vec3 Normalized() const;
-
-	// Note: Zero when it is too short to have a direction
-	Vec3 NormalizedSafe() const;
 
 	// Note: Exactly, every component 0
 	bool IsZero() const;
@@ -126,6 +144,10 @@ struct Vec4
 	Vec4  operator*( const Scalar& s ) const;
 	Vec4& operator*=( const Scalar& s );
 
+	// Note: Asserts s isn't 0
+	Vec4  operator/( const Scalar& s ) const;
+	Vec4& operator/=( const Scalar& s );
+
 	static const Vec4 V_Zero;
 	static const Vec4 V_One;
 
@@ -134,14 +156,20 @@ struct Vec4
 	float z = 0.0f;
 	float w = 0.0f;
 
+	float Length() const;
 	float LengthSq() const;
+
+	// Note: Between two points
+	float Distance( const Vec4& other ) const;
+	float DistanceSq( const Vec4& other ) const;
+
+	float Dot( const Vec4& other ) const;
+
+	// Note: Of x, y and z, w is 0
+	Vec4  Cross( const Vec4& other ) const;
 
 	// Note: Asserts the length isn't 0
 	void Normalize();
-	Vec4 Normalized() const;
-
-	// Note: Zero when it is too short to have a direction
-	Vec4 NormalizedSafe() const;
 
 	// Note: Exactly, every component 0
 	bool IsZero() const;

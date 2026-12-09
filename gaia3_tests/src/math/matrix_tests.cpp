@@ -4,6 +4,7 @@
 
 #include <math.h>
 
+#include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/matrix.h>
 #include <math/matrixTransforms.h>
@@ -275,7 +276,7 @@ TEST( MatrixTests, Matrix33InverseProducesIdentityWhenMultiplied )
 	m.SetRow( 1, Vec3( 3.0f, 6.0f, 1.0f ) );
 	m.SetRow( 2, Vec3( 2.0f, 5.0f, 3.0f ) );
 
-	const Matrix33 inverse = m.Inverse();
+	const Matrix33 inverse = Inverse( m );
 	const Matrix33 left    = m * inverse;
 	const Matrix33 right   = inverse * m;
 
@@ -310,13 +311,13 @@ TEST( MatrixTests, SmallScalesStillInvert )
 	m.SetRow( 3, Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
 
 	const Vec4 point( 1000.0f, 2000.0f, 3000.0f, 1.0f );
-	const Vec4 back = m.Inverse() * ( m * point );
+	const Vec4 back = Inverse( m ) * ( m * point );
 	EXPECT_NEAR( back.x, point.x, 1e-2f );
 	EXPECT_NEAR( back.y, point.y, 1e-2f );
 	EXPECT_NEAR( back.z, point.z, 1e-2f );
 
 	const Matrix33 linear( Vec3( m.col[0] ), Vec3( m.col[1] ), Vec3( m.col[2] ) );
-	const Vec3     turned = linear.Inverse() * ( linear * Vec3( 1.0f, 2.0f, 3.0f ) );
+	const Vec3     turned = Inverse( linear ) * ( linear * Vec3( 1.0f, 2.0f, 3.0f ) );
 	EXPECT_NEAR( turned.x, 1.0f, 1e-4f );
 	EXPECT_NEAR( turned.y, 2.0f, 1e-4f );
 	EXPECT_NEAR( turned.z, 3.0f, 1e-4f );
@@ -333,14 +334,14 @@ TEST( MatrixTests, FlatMatricesAreNotInvertible )
 	// Note: Their determinant is above eps_18, at a millionth it is the limit
 	const Matrix33 tiny( Vec3( 2e-6f, 0.0f, 0.0f ), Vec3( 0.0f, 2e-6f, 0.0f ), Vec3( 0.0f, 0.0f, 2e-6f ) );
 	EXPECT_TRUE( tiny.IsInvertible() );
-	EXPECT_NEAR( tiny.Inverse().GetRow( 2 ).z, 5e5f, 1.0f );
+	EXPECT_NEAR( Inverse( tiny ).GetRow( 2 ).z, 5e5f, 1.0f );
 }
 
 TEST( MatrixTests, InvertingASingularMatrixAsserts )
 {
 	ExpectAsserts expected( 2 );
-	Matrix33( Vec3::V_Zero, Vec3::V_Zero, Vec3::V_Zero ).Inverse();
-	Matrix44( Vec4::V_Zero, Vec4::V_Zero, Vec4::V_Zero, Vec4::V_Zero ).Inverse();
+	Inverse( Matrix33( Vec3::V_Zero, Vec3::V_Zero, Vec3::V_Zero ) );
+	Inverse( Matrix44( Vec4::V_Zero, Vec4::V_Zero, Vec4::V_Zero, Vec4::V_Zero ) );
 }
 
 TEST( MatrixTests, Matrix44InverseProducesIdentityWhenMultiplied )
@@ -351,7 +352,7 @@ TEST( MatrixTests, Matrix44InverseProducesIdentityWhenMultiplied )
 	m.SetRow( 2, Vec4( 0.0f, 0.0f, 4.0f, 1.0f ) );
 	m.SetRow( 3, Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
 
-	const Matrix44 inverse = m.Inverse();
+	const Matrix44 inverse = Inverse( m );
 	const Matrix44 left    = m * inverse;
 	const Matrix44 right   = inverse * m;
 
@@ -441,7 +442,7 @@ TEST( MatrixTransformsTests, LookAt33HandlesZeroInputs )
 
 TEST( MatrixTransformsTests, LookAt33MapsTheLocalAxesToWorldDirections )
 {
-	const Vec3 forward = Vec3( 0.3f, 0.4f, 0.8f ).Normalized();
+	const Vec3 forward = Normalize( Vec3( 0.3f, 0.4f, 0.8f ) );
 
 	const Matrix33 lookAt = LookAt33( forward, Vec3::V_Up );
 
@@ -570,4 +571,89 @@ TEST( Matrix33Tests, ElementsAreReachedByColumnThenRow )
 	EXPECT_FLOAT_EQ( matrix.Get( 2, 0 ), 5.0f );
 	EXPECT_FLOAT_EQ( matrix.col[2].x, 5.0f );
 	EXPECT_FLOAT_EQ( matrix.Get( 0, 0 ), 1.0f );
+}
+
+TEST( MatrixTests, AScalarScalesEveryElement )
+{
+	Matrix33 m33( Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 4.0f, 5.0f, 6.0f ), Vec3( 7.0f, 8.0f, 9.0f ) );
+	const Matrix33 scaled33 = m33 * Scalar( 2.0f );
+	for( int column = 0; column < 3; ++column )
+	{
+		EXPECT_TRUE( scaled33.col[column] == m33.col[column] * Scalar( 2.0f ) );
+	}
+	m33 *= Scalar( 2.0f );
+	EXPECT_TRUE( IsClose( Matrix44( m33 ), Matrix44( scaled33 ), 0.0f ) );
+
+	// Note: The whole matrix, the last row and column too
+	Matrix44 m44( Vec4( 1.0f, 2.0f, 3.0f, 4.0f ), Vec4( 5.0f, 6.0f, 7.0f, 8.0f ), Vec4( 9.0f, 10.0f, 11.0f, 12.0f ), Vec4( 13.0f, 14.0f, 15.0f, 16.0f ) );
+	const Matrix44 scaled44 = m44 * Scalar( -0.5f );
+	for( int column = 0; column < 4; ++column )
+	{
+		EXPECT_TRUE( scaled44.col[column] == m44.col[column] * Scalar( -0.5f ) );
+	}
+	m44 *= Scalar( -0.5f );
+	EXPECT_TRUE( IsClose( m44, scaled44, 0.0f ) );
+}
+
+TEST( MatrixTests, DeterminantsOfKnownMatrices )
+{
+	// Note: Rows 1 2 3, 0 1 4 and 5 6 0, a determinant of 1
+	Matrix33 m33;
+	m33.SetRow( 0, Vec3( 1.0f, 2.0f, 3.0f ) );
+	m33.SetRow( 1, Vec3( 0.0f, 1.0f, 4.0f ) );
+	m33.SetRow( 2, Vec3( 5.0f, 6.0f, 0.0f ) );
+	EXPECT_FLOAT_EQ( m33.Determinant(), 1.0f );
+	EXPECT_FLOAT_EQ( Matrix33().Determinant(), 1.0f );
+
+	// Note: Swapping two rows flips the sign, scaling one scales it
+	Matrix33 swapped = m33;
+	swapped.SetRow( 0, m33.GetRow( 1 ) );
+	swapped.SetRow( 1, m33.GetRow( 0 ) );
+	EXPECT_FLOAT_EQ( swapped.Determinant(), -1.0f );
+
+	EXPECT_FLOAT_EQ( Matrix44( m33 ).Determinant(), 1.0f );
+	EXPECT_FLOAT_EQ( ( MakeTranslation( Vec3( 5.0f, -3.0f, 2.0f ) ) * MakeScale( Vec3( 2.0f, 3.0f, 4.0f ) ) ).Determinant(), 24.0f );
+	EXPECT_FLOAT_EQ( MakeScale( Vec3( -1.0f, 1.0f, 1.0f ) ).Determinant(), -1.0f );
+
+	// Note: A matrix with every element used, worked out by cofactors along the first row
+	Matrix44 full;
+	full.SetRow( 0, Vec4( 2.0f, 0.0f, 1.0f, 3.0f ) );
+	full.SetRow( 1, Vec4( 1.0f, 1.0f, 0.0f, 2.0f ) );
+	full.SetRow( 2, Vec4( 0.0f, 3.0f, 1.0f, 1.0f ) );
+	full.SetRow( 3, Vec4( 1.0f, 0.0f, 2.0f, 1.0f ) );
+	EXPECT_FLOAT_EQ( full.Determinant(), -1.0f );
+}
+
+TEST( MatrixTests, TransposeSwapsRowsAndColumns )
+{
+	Matrix33 m33( Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 4.0f, 5.0f, 6.0f ), Vec3( 7.0f, 8.0f, 9.0f ) );
+	const Matrix33 original33 = m33;
+	m33.Transpose();
+	for( int column = 0; column < 3; ++column )
+	{
+		EXPECT_TRUE( m33.GetRow( column ) == original33.col[column] );
+	}
+	EXPECT_TRUE( IsClose( Matrix44( Transpose( original33 ) ), Matrix44( m33 ), 0.0f ) );
+	m33.Transpose();
+	EXPECT_TRUE( IsClose( Matrix44( m33 ), Matrix44( original33 ), 0.0f ) );
+
+	Matrix44 m44( Vec4( 1.0f, 2.0f, 3.0f, 4.0f ), Vec4( 5.0f, 6.0f, 7.0f, 8.0f ), Vec4( 9.0f, 10.0f, 11.0f, 12.0f ), Vec4( 13.0f, 14.0f, 15.0f, 16.0f ) );
+	const Matrix44 original44 = m44;
+	m44.Transpose();
+	for( int column = 0; column < 4; ++column )
+	{
+		EXPECT_TRUE( m44.GetRow( column ) == original44.col[column] );
+	}
+	EXPECT_TRUE( IsClose( Transpose( original44 ), m44, 0.0f ) );
+	EXPECT_TRUE( IsClose( Transpose( m44 ), original44, 0.0f ) );
+}
+
+TEST( MatrixTests, ARotationsTransposeIsItsInverse )
+{
+	const Matrix44 rotation = MakeEulerRotation( Vec3( 10.0f, 20.0f, 30.0f ), EulerOrder::XYZ );
+	EXPECT_TRUE( IsClose( Transpose( rotation ), Inverse( rotation ), 1e-5f ) );
+
+	// Note: Not for a scale that stretches, where the normal matrix needs the inverse too
+	const Matrix44 stretched = MakeScale( Vec3( 2.0f, 1.0f, 1.0f ) );
+	EXPECT_FALSE( IsClose( Transpose( stretched ), Inverse( stretched ), 1e-5f ) );
 }

@@ -1,6 +1,7 @@
 #include "mathHelpers.h"
 
 #include <core/log.h>
+#include <math/mathDefines.h>
 
 #define _USE_MATH_DEFINES
 #include <math.h>

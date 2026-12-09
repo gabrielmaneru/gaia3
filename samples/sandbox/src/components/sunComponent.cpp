@@ -95,7 +95,7 @@ Vec3 SunComponent::ComputeSunDirection( float latitude, float dayOfYear, float t
 	const Vec3 north = GetNorth( northAngle );
 	const Vec3 east  = Cross( north, Vec3::V_Up );
 
-	return ( east * Scalar( towardsEast ) + north * Scalar( towardsNorth ) + Vec3::V_Up * Scalar( towardsUp ) ).Normalized();
+	return Normalize( east * Scalar( towardsEast ) + north * Scalar( towardsNorth ) + Vec3::V_Up * Scalar( towardsUp ) );
 }
 
 void SunComponent::ApplyToOwner()

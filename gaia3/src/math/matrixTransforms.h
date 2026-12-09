@@ -5,6 +5,33 @@
 #include <math/quaternion.h>
 #include <math/transform.h>
 
+inline Matrix33 Transpose( const Matrix33& matrix )
+{
+	Matrix33 transposed = matrix;
+	transposed.Transpose();
+	return transposed;
+}
+
+inline Matrix44 Transpose( const Matrix44& matrix )
+{
+	Matrix44 transposed = matrix;
+	transposed.Transpose();
+	return transposed;
+}
+
+// Note: Asserts the matrix or transform is invertible
+Matrix33  Inverse( const Matrix33& matrix );
+Matrix44  Inverse( const Matrix44& matrix );
+Transform Inverse( const Transform& transform );
+
+// Note: A negative determinant flips the X scale
+Transform GetTransformFromMatrix44( const Matrix44& matrix );
+Matrix44 GetMatrix44FromTransform( const Transform& transform );
+
+// Note: The matrix should be a rotation, the quaternion comes back normalized
+Quat GetQuatFromMatrix33( const Matrix33& m );
+Matrix33 GetMatrix33FromQuat( const Quat& rotation );
+
 Matrix33 LookAt33( const Vec3& forwardDir, const Vec3& upAxis );
 
 Matrix44 MakeTranslation( const Vec3& translation );
@@ -28,6 +55,9 @@ bool IsOrthographic( const Matrix44& projection );
 
 // Note: A transform made in the world, seen from inside space, space's inverse times transform times space
 Matrix44 TransformInSpace( const Matrix44& transform, const Matrix44& space );
+
+// Note: The inverse transpose of the linear part, which turns normals, false for a matrix that flattens
+bool GetNormalMatrix( const Matrix44& matrix, Matrix33& outNormalMatrix );
 
 // Note: The axis turned around first comes first, XYZ turns around X, then Y, then Z
 enum class EulerOrder : u8

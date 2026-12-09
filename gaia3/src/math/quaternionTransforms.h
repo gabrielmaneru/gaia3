@@ -1,12 +1,28 @@
 #pragma once
 
+#include <math/mathDefines.h>
 #include <math/matrix.h>
 #include <math/matrixTransforms.h>
 #include <math/quaternion.h>
 
-float Dot( const Quat& a, const Quat& b );
+inline float Dot( const Quat& a, const Quat& b )
+{
+	return a.Dot( b );
+}
 
-Quat QuatFromMatrix33( const Matrix33& m );
+// Note: Asserts the length isn't 0
+inline Quat Normalize( const Quat& q )
+{
+	Quat normalized = q;
+	normalized.Normalize();
+	return normalized;
+}
+
+// Note: error when it is too short to have a direction
+inline Quat NormalizeSafe( const Quat& q, const Quat& error = Quat::V_Identity )
+{
+	return q.LengthSq() > eps_12 ? Normalize( q ) : error;
+}
 
 Quat LookAtQuat( const Vec3& forwardDir, const Vec3& upAxis );
 

@@ -21,12 +21,12 @@ ScreenProjection MakeFlatProjection()
 // Note: Six away, from above and to the right, so three faces of a two unit cube show and corner 0 is hidden
 ScreenProjection MakeCubeProjection( bool bOrthographic )
 {
-	const Vec3      look = Vec3( -0.5f, -0.4f, -0.77f ).Normalized();
+	const Vec3      look = Normalize( Vec3( -0.5f, -0.4f, -0.77f ) );
 	const Transform camera( look * Scalar( -6.0f ), LookAtQuat( look, Vec3::V_Up ), Vec3::V_One );
 
 	ScreenProjection projection;
 	projection.size                = rect{ 100, 100 };
-	projection.modelView           = camera.Inverse().ToMatrix44();
+	projection.modelView           = GetMatrix44FromTransform( Inverse( camera ) );
 	const Matrix44 lens            = bOrthographic ? Orthographic( -3.0f, 3.0f, -3.0f, 3.0f, 0.1f, 100.0f ) : Perspective( ToRadians( 60.0f ), 1.0f, 0.1f, 100.0f );
 	projection.modelViewProjection = lens * projection.modelView;
 	return projection;
@@ -56,7 +56,7 @@ TEST( RasterizerTests, PointsBehindTheCameraHaveNoPixel )
 TEST( RasterizerTests, DepthIsTheDistanceAlongTheView )
 {
 	const ScreenProjection projection = MakeCubeProjection( false );
-	const Vec3             look       = Vec3( -0.5f, -0.4f, -0.77f ).Normalized();
+	const Vec3             look       = Normalize( Vec3( -0.5f, -0.4f, -0.77f ) );
 
 	Vec2  pixel;
 	float depth = 0.0f;

@@ -3,12 +3,13 @@
 #include <gfx/renderer.h>
 #include <gfx/shadowMap.h>
 #include <math/quaternionTransforms.h>
+#include <math/vectorTransforms.h>
 
 #include <math.h>
 
 namespace
 {
-const Vec3      kSunDirection  = Vec3( -0.3f, -1.0f, -0.2f ).Normalized();
+const Vec3      kSunDirection  = Normalize( Vec3( -0.3f, -1.0f, -0.2f ) );
 const Vec3      kLightPosition = Vec3( 3.0f, 2.0f, -1.0f );
 constexpr float kSize          = 40.0f;
 constexpr float kDepth         = 30.0f;

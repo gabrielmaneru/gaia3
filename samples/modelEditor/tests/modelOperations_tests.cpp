@@ -6,7 +6,7 @@
 #include <gfx/model/polygonMesh.h>
 #include <gfx/model/polygonPrimitives.h>
 #include <gfx/model/skeleton.h>
-#include <math/geometry.h>
+#include <math/geometry/polygon.h>
 #include <math/mathHelpers.h>
 #include <math/quaternionTransforms.h>
 #include <math/transform.h>
@@ -179,7 +179,7 @@ Vec3 GetWindingNormal( const PolygonMesh& mesh, u64 polygonIndex )
 	const Vec3& a = GetVertexPosition( mesh, polygonIndex, 0 );
 	const Vec3& b = GetVertexPosition( mesh, polygonIndex, 1 );
 	const Vec3& c = GetVertexPosition( mesh, polygonIndex, 2 );
-	return Cross( b - a, c - a ).Normalized();
+	return Normalize( Cross( b - a, c - a ) );
 }
 
 std::vector<std::string> GetBuiltMeshNames( const ModelAsset& asset )
@@ -200,7 +200,7 @@ TEST( ModelOperationsTests, TransformMovesTurnsAndScalesThePositions )
 {
 	PolygonMesh mesh = MakeCube();
 
-	ModelOperations::Transform( mesh, Transform( Vec3( 5.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ).ToMatrix44() );
+	ModelOperations::Transform( mesh, GetMatrix44FromTransform( Transform( Vec3( 5.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ) ) );
 
 	EXPECT_TRUE( IsClose( mesh.positions[0], Vec3( 3.0f, -2.0f, -2.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( mesh.positions[6], Vec3( 7.0f, 2.0f, 2.0f ), 1e-5f ) );
@@ -211,10 +211,10 @@ TEST( ModelOperationsTests, TransformMovesTurnsAndScalesThePositions )
 TEST( ModelOperationsTests, CentimetersToMetersAndBackKeepsTheModel )
 {
 	PolygonMesh mesh = MakeCube();
-	ModelOperations::Transform( mesh, Transform( Vec3::V_Zero, Quat(), Vec3( 100.0f, 100.0f, 100.0f ) ).ToMatrix44() );
+	ModelOperations::Transform( mesh, GetMatrix44FromTransform( Transform( Vec3::V_Zero, Quat(), Vec3( 100.0f, 100.0f, 100.0f ) ) ) );
 	EXPECT_TRUE( IsClose( mesh.positions[6], Vec3( 100.0f, 100.0f, 100.0f ), 1e-3f ) );
 
-	ModelOperations::Transform( mesh, Transform( Vec3::V_Zero, Quat(), Vec3( 0.01f, 0.01f, 0.01f ) ).ToMatrix44() );
+	ModelOperations::Transform( mesh, GetMatrix44FromTransform( Transform( Vec3::V_Zero, Quat(), Vec3( 0.01f, 0.01f, 0.01f ) ) ) );
 	EXPECT_TRUE( IsClose( mesh.positions[0], Vec3( -1.0f, -1.0f, -1.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( mesh.positions[6], Vec3( 1.0f, 1.0f, 1.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( mesh.normals[5], Vec3::V_Up, 1e-5f ) );
@@ -224,20 +224,20 @@ TEST( ModelOperationsTests, UnevenScaleKeepsNormalsAtRightAnglesToTheSurface )
 {
 	PolygonMesh mesh;
 	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 0.0f, 0.0f, -1.0f ), Vec3( -1.0f, 1.0f, 0.0f ) };
-	mesh.normals   = { Vec3( 1.0f, 1.0f, 0.0f ).Normalized() };
+	mesh.normals   = { Normalize( Vec3( 1.0f, 1.0f, 0.0f ) ) };
 	AddPolygon( mesh, { 0, 1, 2 }, "", 0 );
 
-	ModelOperations::Transform( mesh, Transform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 1.0f, 1.0f ) ).ToMatrix44() );
+	ModelOperations::Transform( mesh, GetMatrix44FromTransform( Transform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 1.0f, 1.0f ) ) ) );
 
 	EXPECT_TRUE( IsClose( mesh.normals[0], GetWindingNormal( mesh, 0 ), 1e-5f ) );
-	EXPECT_TRUE( IsClose( mesh.normals[0], Vec3( 0.5f, 1.0f, 0.0f ).Normalized(), 1e-5f ) );
+	EXPECT_TRUE( IsClose( mesh.normals[0], Normalize( Vec3( 0.5f, 1.0f, 0.0f ) ), 1e-5f ) );
 }
 
 TEST( ModelOperationsTests, MirroringKeepsFacesFacingOut )
 {
 	PolygonMesh mesh = MakeCube();
 
-	ModelOperations::Transform( mesh, Transform( Vec3::V_Zero, Quat(), Vec3( -1.0f, 1.0f, 1.0f ) ).ToMatrix44() );
+	ModelOperations::Transform( mesh, GetMatrix44FromTransform( Transform( Vec3::V_Zero, Quat(), Vec3( -1.0f, 1.0f, 1.0f ) ) ) );
 
 	for( u64 polygon = 0; polygon < mesh.polygons.size(); ++polygon )
 	{
@@ -293,7 +293,7 @@ TEST( ModelOperationsTests, AutoSmoothAtFullAngleRoundsACube )
 	{
 		for( u32 vertex = 0; vertex < 4; ++vertex )
 		{
-			EXPECT_TRUE( IsClose( GetVertexNormal( mesh, polygon, vertex ), GetVertexPosition( mesh, polygon, vertex ).Normalized(), 1e-5f ) );
+			EXPECT_TRUE( IsClose( GetVertexNormal( mesh, polygon, vertex ), Normalize( GetVertexPosition( mesh, polygon, vertex ) ), 1e-5f ) );
 		}
 	}
 }
@@ -319,7 +319,7 @@ TEST( ModelOperationsTests, AutoSmoothOnlyChangesTheGivenPolygons )
 
 	ModelOperations::AutoSmooth( mesh, 180.0f, { 5 } );
 
-	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 5, 0 ), GetVertexPosition( mesh, 5, 0 ).Normalized(), 1e-5f ) );
+	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 5, 0 ), Normalize( GetVertexPosition( mesh, 5, 0 ) ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 2, 0 ), Vec3( -1.0f, 0.0f, 0.0f ), 1e-5f ) );
 }
 
@@ -454,7 +454,7 @@ float GetFanArea( const PolygonMesh& mesh )
 		{
 			const Vec3& b = mesh.positions[mesh.vertices[polygon.firstVertex + i].position];
 			const Vec3& c = mesh.positions[mesh.vertices[polygon.firstVertex + i + 1].position];
-			area += sqrtf( Cross( b - origin, c - origin ).LengthSq() ) * 0.5f;
+			area += Cross( b - origin, c - origin ).Length() * 0.5f;
 		}
 	}
 	return area;
@@ -544,7 +544,7 @@ TEST( ModelOperationsTests, MergingFlatFacesSmoothsJoinedFacesAgain )
 	// Note: Smooth shaded to lean at the middle side, like a wall averaged with the walls around it
 	PolygonMesh mesh;
 	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 0.0f, 0.0f, -1.0f ), Vec3( 1.0f, 0.0f, -1.0f ), Vec3( 2.0f, 0.0f, -1.0f ) };
-	mesh.normals   = { Vec3::V_Up, Vec3( 0.3f, 1.0f, 0.0f ).Normalized() };
+	mesh.normals   = { Vec3::V_Up, Normalize( Vec3( 0.3f, 1.0f, 0.0f ) ) };
 	mesh.vertices  = { PolygonVertex{ 0, PolygonVertex::kNoIndex, 0 }, PolygonVertex{ 1, PolygonVertex::kNoIndex, 1 }, PolygonVertex{ 4, PolygonVertex::kNoIndex, 1 }, PolygonVertex{ 3, PolygonVertex::kNoIndex, 0 }, PolygonVertex{ 1, PolygonVertex::kNoIndex, 1 }, PolygonVertex{ 2, PolygonVertex::kNoIndex, 0 }, PolygonVertex{ 5, PolygonVertex::kNoIndex, 0 }, PolygonVertex{ 4, PolygonVertex::kNoIndex, 1 } };
 	mesh.polygons  = { Polygon{ 0, 4, "" }, Polygon{ 4, 4, "" } };
 
@@ -855,7 +855,7 @@ TEST( ModelOperationsTests, TransformingTheModelMovesEveryMeshWhereverItsBoneIs 
 	ModelAsset asset                                  = MakeThreeMeshes();
 	asset.skeleton.bones[1].defaultTransform.position = Vec3( 0.0f, 5.0f, 0.0f );
 
-	ModelOperations::Transform( asset, Transform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ).ToMatrix44() );
+	ModelOperations::Transform( asset, GetMatrix44FromTransform( Transform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ) ) );
 
 	EXPECT_TRUE( IsClose( GetModelPosition( asset, 0, 1 ), Vec3( 2.0f, 0.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( GetModelPosition( asset, 1, 1 ), Vec3( 42.0f, 10.0f, 0.0f ), 1e-5f ) );
@@ -977,7 +977,7 @@ ModelAsset MakeBoundMeshes()
 	for( ModelAsset::SkinBone& bone : asset.meshes[0].skin.bones )
 	{
 		bone.boneBindMatrix = asset.bones[bone.bone].bindMatrix;
-		bone.meshBindMatrix = bone.boneBindMatrix.Inverse() * asset.GetMeshMatrix( 0 );
+		bone.meshBindMatrix = Inverse( bone.boneBindMatrix ) * asset.GetMeshMatrix( 0 );
 	}
 	return asset;
 }
@@ -1007,7 +1007,7 @@ std::vector<Vec3> GetRestPositions( const ModelData& data )
 TEST( ModelOperationsTests, MovingAGroupMovesItsChildrenAlong )
 {
 	ModelAsset asset                                  = MakeThreeMeshes();
-	asset.skeleton.rootMatrix                         = Transform( Vec3::V_Zero, Quat(), Vec3( 0.5f, 0.5f, 0.5f ) ).ToMatrix44();
+	asset.skeleton.rootMatrix                         = GetMatrix44FromTransform( Transform( Vec3::V_Zero, Quat(), Vec3( 0.5f, 0.5f, 0.5f ) ) );
 	const u32 group                                   = asset.AddBone( "group", ModelAsset::kNoIndex, Transform() );
 	asset.skeleton.bones[2].parent                    = group;
 	asset.skeleton.bones[2].defaultTransform.position = Vec3( 0.0f, 1.0f, 0.0f );
@@ -1125,7 +1125,7 @@ TEST( ModelOperationsTests, AssigningANewBoneAddsItToTheSkinBoundWhereItIs )
 // Note: Any of these inverting a squashed matrix would fail the test with an assert
 TEST( ModelOperationsTests, SquashedBonesAreRefusedRatherThanInverted )
 {
-	const Matrix44 flat = Transform( Vec3::V_Zero, Quat(), Vec3( 1.0f, 0.0f, 1.0f ) ).ToMatrix44();
+	const Matrix44 flat = GetMatrix44FromTransform( Transform( Vec3::V_Zero, Quat(), Vec3( 1.0f, 0.0f, 1.0f ) ) );
 
 	ModelAsset asset = MakeBoundMeshes();
 	EXPECT_FALSE( ModelOperations::SetBoneModelMatrix( asset, 3, flat ) );
@@ -1664,7 +1664,7 @@ TEST( ModelOperationsTests, MovingAPivotLeavesTheMeshAndItsChildrenWhereTheyAre 
 	// Note: To the bottom, turned a quarter around Z
 	const Matrix44 pivot = ModelOperations::GetGeometryPivot( asset, 0, true );
 	EXPECT_TRUE( IsClose( Vec3( pivot.col[3] ), Vec3( 1.0f, -1.0f, 0.0f ), 1e-5f ) );
-	const Matrix44 turned = pivot * ::Transform( Vec3::V_Zero, QuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ), Vec3::V_One ).ToMatrix44();
+	const Matrix44 turned = pivot * GetMatrix44FromTransform( ::Transform( Vec3::V_Zero, QuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ), Vec3::V_One ) );
 	ASSERT_TRUE( ModelOperations::SetMeshPivot( asset, 0, turned ) );
 
 	EXPECT_TRUE( IsClose( asset.GetMeshMatrix( 0 ), turned, 1e-5f ) );

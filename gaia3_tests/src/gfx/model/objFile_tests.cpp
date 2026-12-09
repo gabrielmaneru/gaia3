@@ -547,7 +547,7 @@ TEST( ObjFileImportTests, TheBoneShapeRunsFromJointToJointFacingOut )
 		const Vec3& a       = bone.positions[bone.vertices[polygon.firstVertex].position];
 		const Vec3& b       = bone.positions[bone.vertices[polygon.firstVertex + 1].position];
 		const Vec3& c       = bone.positions[bone.vertices[polygon.firstVertex + 2].position];
-		const Vec3  winding = Cross( b - a, c - a ).Normalized();
+		const Vec3  winding = Normalize( Cross( b - a, c - a ) );
 		const Vec3  outward = ( a + b + c ) * Scalar( 1.0f / 3.0f ) - Vec3( 0.0f, 0.1f, 0.0f );
 		EXPECT_GT( Dot( winding, outward ), 0.0f );
 		EXPECT_GT( Dot( winding, bone.normals[bone.vertices[polygon.firstVertex].normal] ), 0.999f );

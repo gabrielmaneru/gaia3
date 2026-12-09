@@ -2,7 +2,7 @@
 
 #include "modelOperations.h"
 
-#include <math/geometry.h>
+#include <math/geometry/polygon.h>
 #include <math/mathHelpers.h>
 
 #include <algorithm>
@@ -267,7 +267,7 @@ std::vector<PolygonEdge> ModelSelection::FindEdgesInRect( const PolygonMesh& mes
 		}
 
 		// Note: About two samples a pixel, those near the ends left out, a hidden edge meets the seen ones there
-		const float length = sqrtf( ( b - a ).LengthSq() );
+		const float length = a.Distance( b );
 		const int   steps  = Min( Max( static_cast<int>( length * 2.0f ), 2 ), 4096 );
 		bool        bSeen  = false;
 		for( int step = 1; step < steps && !bSeen; ++step )

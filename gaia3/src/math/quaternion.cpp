@@ -52,6 +52,11 @@ float Quat::LengthSq() const
 	return ( x * x ) + ( y * y ) + ( z * z ) + ( w * w );
 }
 
+float Quat::Dot( const Quat& other ) const
+{
+	return ( x * other.x ) + ( y * other.y ) + ( z * other.z ) + ( w * other.w );
+}
+
 void Quat::Normalize()
 {
 	const float lengthSq = LengthSq();
@@ -59,18 +64,6 @@ void Quat::Normalize()
 
 	const Scalar invLength( 1.0f / sqrtf( lengthSq ) );
 	*this *= invLength;
-}
-
-Quat Quat::Normalized() const
-{
-	Quat v = *this;
-	v.Normalize();
-	return v;
-}
-
-Quat Quat::NormalizedSafe() const
-{
-	return LengthSq() > eps_12 ? Normalized() : V_Zero;
 }
 
 Quat Quat::Inverse() const

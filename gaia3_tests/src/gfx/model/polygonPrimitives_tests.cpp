@@ -4,8 +4,8 @@
 #include <gfx/model/polygonPrimitives.h>
 #include <gfx/model/utils/fbxFile.h>
 #include <gfx/model/utils/objFile.h>
-#include <math/boundingBox.h>
-#include <math/geometry.h>
+#include <math/geometry/boundingBox.h>
+#include <math/geometry/polygon.h>
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
 
@@ -108,7 +108,7 @@ TEST( PolygonPrimitivesTests, ASphereHasQuadBandsAndTriangleFansAtThePoles )
 	EXPECT_EQ( sphere.GetTriangleCount(), 2u * 8u + 2u * 2u * 8u );
 	for( const Vec3& position : sphere.positions )
 	{
-		EXPECT_NEAR( sqrtf( position.LengthSq() ), 1.5f, 1e-5f );
+		EXPECT_NEAR( position.Length(), 1.5f, 1e-5f );
 	}
 	EXPECT_NEAR( GetBounds( sphere ).max.y, 1.5f, 1e-6f );
 	EXPECT_NEAR( GetBounds( sphere ).min.y, -1.5f, 1e-6f );

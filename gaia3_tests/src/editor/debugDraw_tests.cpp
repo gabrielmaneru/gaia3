@@ -1,5 +1,6 @@
 #include <core/app.h>
 #include <editor/debugDraw.h>
+#include <math/matrixTransforms.h>
 #include <math/transform.h>
 #include <math/vectorTransforms.h>
 
@@ -92,7 +93,7 @@ TEST( EditorDebugDrawTests, ASolidBoxIsItsSixFacesAsTriangles )
 	float area = 0.0f;
 	for( const EditorDebugDraw::Triangle& triangle : triangles )
 	{
-		area += sqrtf( Cross( triangle.b - triangle.a, triangle.c - triangle.a ).LengthSq() ) * 0.5f;
+		area += Cross( triangle.b - triangle.a, triangle.c - triangle.a ).Length() * 0.5f;
 	}
 	EXPECT_NEAR( area, 22.0f, 0.001f );
 }
@@ -104,7 +105,7 @@ TEST( EditorDebugDrawTests, BoxesFollowTheirTransform )
 	box.Add( Vec3( 1.0f, 1.0f, 1.0f ) );
 
 	EditorDebugDraw editorDebugDraw;
-	editorDebugDraw.AddBox( box, Transform( Vec3( 10.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ).ToMatrix44(), Color::V_White );
+	editorDebugDraw.AddBox( box, GetMatrix44FromTransform( Transform( Vec3( 10.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ) ), Color::V_White );
 
 	BoundingBox drawn;
 	for( const EditorDebugDraw::Line& line : editorDebugDraw.GetLines( true ) )

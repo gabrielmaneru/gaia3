@@ -2,7 +2,7 @@
 
 #include <core/types.h>
 #include <gfx/model/polygonMesh.h>
-#include <math/boundingBox.h>
+#include <math/geometry/boundingBox.h>
 #include <math/rasterizer.h>
 #include <math/vector.h>
 
@@ -38,7 +38,6 @@ std::vector<PolygonEdge> FindEdgesInRect( const PolygonMesh& mesh, const ScreenP
 std::vector<u32> FindPolygonsInRect( const PolygonMesh& mesh, const ScreenProjection& projection, const BoundingBox2D& area );
 
 const char* GetModeName( SelectionMode mode );
-
 
 u32 GetSubMeshIndex( const PolygonMesh& mesh, u32 polygonIndex );
 

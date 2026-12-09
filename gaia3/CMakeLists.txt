@@ -36,8 +36,8 @@ add_library(gaia3 STATIC
     src/gfx/shadowMap.cpp
     src/gfx/texture.cpp
     src/gfx/texture2D.cpp
-    src/math/boundingBox.cpp
-    src/math/geometry.cpp
+    src/math/geometry/boundingBox.cpp
+    src/math/geometry/polygon.cpp
     src/math/mathHelpers.cpp
     src/math/matrix.cpp
     src/math/matrixTransforms.cpp

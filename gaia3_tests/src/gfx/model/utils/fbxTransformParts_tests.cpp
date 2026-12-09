@@ -35,9 +35,9 @@ TEST( FbxTransformPartsTests, PartsSetFromATransformPlaceTheNodeThereAndKeepThei
 	parts.rotationOffset = Vec3( 0.5f, 0.0f, 0.0f );
 	parts.scalingPivot   = Vec3( 0.0f, 1.0f, 0.0f );
 
-	const Transform transform( Vec3( 4.0f, -2.0f, 7.0f ), Transform::FromMatrix44( MakeEulerRotation( Vec3( 10.0f, 20.0f, 30.0f ), EulerOrder::XYZ ) ).rotation, Vec3( 2.0f, 2.0f, 2.0f ) );
+	const Transform transform( Vec3( 4.0f, -2.0f, 7.0f ), GetTransformFromMatrix44( MakeEulerRotation( Vec3( 10.0f, 20.0f, 30.0f ), EulerOrder::XYZ ) ).rotation, Vec3( 2.0f, 2.0f, 2.0f ) );
 	parts.SetFromTransform( transform );
-	EXPECT_TRUE( IsClose( parts.ToMatrix44(), transform.ToMatrix44(), 1e-4f ) );
+	EXPECT_TRUE( IsClose( parts.ToMatrix44(), GetMatrix44FromTransform( transform ), 1e-4f ) );
 	EXPECT_TRUE( IsClose( parts.preRotation, Vec3( -90.0f, 0.0f, 0.0f ), 1e-6f ) );
 	EXPECT_TRUE( IsClose( parts.rotationPivot, Vec3( 1.0f, 2.0f, 3.0f ), 1e-6f ) );
 }
