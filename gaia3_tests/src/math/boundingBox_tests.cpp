@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <math/geometry/boundingBox.h>
+#include <math/boundingBox.h>
 #include <math/matrixTransforms.h>
 
 #include <math.h>

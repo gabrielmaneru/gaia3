@@ -141,13 +141,15 @@ void EditorGizmo::ScaleStyle( float displayScale )
 void EditorGizmo::BeginFrame()
 {
 	ImGuizmo::BeginFrame();
-	m_bInUse = false;
-	m_bOver  = false;
+	m_bInUse      = false;
+	m_bOver       = false;
+	m_bUsesWindow = false;
 }
 
 void EditorGizmo::UseCurrentWindow()
 {
 	ImGuizmo::SetDrawlist();
+	m_bUsesWindow = true;
 }
 
 bool EditorGizmo::Manipulate( Vec2 position, Vec2 size, const Matrix44& view, const Matrix44& projection, Transform& transform )
@@ -206,7 +208,7 @@ bool EditorGizmo::ManipulateScalePlanes( Vec2 position, Vec2 size, const Matrix4
 	using namespace EditorStyle;
 	const ImVec4 colors[3] = { kColorAxisX, kColorAxisY, kColorAxisZ };
 	const Vec2   mouse( ImGui::GetIO().MousePos.x, ImGui::GetIO().MousePos.y );
-	ImDrawList*  drawList = ImGui::GetWindowDrawList();
+	ImDrawList*  drawList = m_bUsesWindow ? ImGui::GetWindowDrawList() : ImGui::GetBackgroundDrawList();
 	int          hovered  = -1;
 	for( int plane = 0; plane < 3; ++plane )
 	{
@@ -228,7 +230,9 @@ bool EditorGizmo::ManipulateScalePlanes( Vec2 position, Vec2 size, const Matrix4
 		drawList->AddQuadFilled( ImVec2( corners[0].x, corners[0].y ), ImVec2( corners[1].x, corners[1].y ), ImVec2( corners[2].x, corners[2].y ), ImVec2( corners[3].x, corners[3].y ), ImGui::GetColorU32( WithAlpha( bActive ? kColorTextBright : colors[plane], bActive ? 0.8f : 0.5f ) ) );
 	}
 
-	if( hovered >= 0 && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && ImGui::IsWindowHovered() )
+	// Note: Over the whole window, the click is the gizmo's where no ImGui window covers it
+	const bool bWindowHovered = m_bUsesWindow ? ImGui::IsWindowHovered() : !ImGui::GetIO().WantCaptureMouse;
+	if( hovered >= 0 && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && bWindowHovered )
 	{
 		const Vec2 diagonal = NormalizeSafe( directions[( hovered + 1 ) % 3] + directions[( hovered + 2 ) % 3] );
 		m_ScalePlane        = hovered;
@@ -249,8 +253,8 @@ bool EditorGizmo::ManipulateScalePlanes( Vec2 position, Vec2 size, const Matrix4
 		const Vec2 diagonal = NormalizeSafe( directions[first] + directions[second] );
 		const float factor  = Max( Dot( mouse - center, diagonal ) / m_ScaleFrom, 0.001f );
 		Vec3        scale   = m_ScaleStart;
-		( &scale.x )[first] *= factor;
-		( &scale.x )[second] *= factor;
+		scale[first] *= factor;
+		scale[second] *= factor;
 		bMoved          = scale != transform.scale;
 		transform.scale = scale;
 	}

@@ -8,11 +8,11 @@
 #include <gfx/model/skeleton.h>
 #include <math/geometry/polygon.h>
 #include <math/mathHelpers.h>
-#include <math/quaternionTransforms.h>
-#include <math/transform.h>
-#include <math/utils/box.h>
-#include <math/vectorTransforms.h>
 #include <math/matrixTransforms.h>
+#include <math/quaternionTransforms.h>
+#include <math/topology/box.h>
+#include <math/transform.h>
+#include <math/vectorTransforms.h>
 
 #include <gtest/gtest.h>
 
@@ -256,7 +256,7 @@ TEST( ModelOperationsTests, FlipFacesTurnsEveryFaceAround )
 	ModelOperations::FlipFaces( mesh );
 
 	EXPECT_TRUE( IsClose( GetWindingNormal( mesh, 5 ), -before, 1e-5f ) );
-	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 5, 0 ), -Vec3::V_Up, 1e-5f ) );
+	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 5, 0 ), Vec3::V_Down, 1e-5f ) );
 	EXPECT_EQ( mesh.polygons[5].vertexCount, 4u );
 }
 
@@ -306,7 +306,7 @@ TEST( ModelOperationsTests, AutoSmoothRoundsACylinderAndKeepsItsCapsFlat )
 	ModelOperations::AutoSmooth( mesh, 70.0f );
 
 	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 0, 0 ), Vec3::V_Up, 1e-5f ) );
-	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 1, 0 ), -Vec3::V_Up, 1e-5f ) );
+	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 1, 0 ), Vec3::V_Down, 1e-5f ) );
 
 	const Vec3& sideNormal = GetVertexNormal( mesh, 2, 0 );
 	EXPECT_TRUE( IsClose( sideNormal, Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
@@ -995,7 +995,7 @@ std::vector<Vec3> GetRestPositions( const ModelData& data )
 		Vec3 posed = Vec3::V_Zero;
 		for( int i = 0; i < 4; ++i )
 		{
-			const float weight = ( &data.boneWeights[vertex].x )[i];
+			const float weight = data.boneWeights[vertex][i];
 			posed += Vec3( pose.matrices[data.boneIndices[vertex][i]] * Vec4( data.positions[vertex], 1.0f ) ) * Scalar( weight );
 		}
 		positions.push_back( posed );

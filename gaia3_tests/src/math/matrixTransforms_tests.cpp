@@ -195,3 +195,127 @@ TEST( MatrixTransformsTests, AQuaternionsMatrixTurnsLikeIt )
 	// Note: A quaternion that isn't unit length still gives a rotation
 	EXPECT_TRUE( IsClose( Matrix44( GetMatrix33FromQuat( Quat( 0.0f, 0.0f, 0.0f, 3.0f ) ) ), Matrix44(), 1e-6f ) );
 }
+
+TEST( MatrixTransformsTests, TheMaxScaleIsTheLargestStretch )
+{
+	EXPECT_NEAR( GetMaxScale( Matrix44() ), 1.0f, 1e-6f );
+	EXPECT_NEAR( GetMaxScale( MakeScale( Vec3( 2.0f, 2.0f, 2.0f ) ) ), 2.0f, 1e-6f );
+
+	// Note: Moving changes nothing, turning keeps the stretch, a mirror stretches by its size
+	const Matrix44 turned = MakeTranslation( Vec3( 5.0f, 6.0f, 7.0f ) ) * MakeRotation( QuatFromEuler( Vec3( 20.0f, 30.0f, 40.0f ) ) ) * MakeScale( Vec3( 1.0f, 3.0f, 2.0f ) );
+	EXPECT_NEAR( GetMaxScale( turned ), 3.0f, 1e-5f );
+	EXPECT_NEAR( GetMaxScale( MakeScale( Vec3( -4.0f, 1.0f, 1.0f ) ) ), 4.0f, 1e-6f );
+	EXPECT_NEAR( GetMaxScale( MakeScale( Vec3( 0.0f, 0.0f, 0.0f ) ) ), 0.0f, 1e-6f );
+}
+
+TEST( MatrixTransformsTests, TheMaxScaleIsNeverLessThanAShearStretches )
+{
+	// Note: x + y along X stretches (1, 1.618) by the golden ratio, more than any column's length
+	const Matrix44 shear( Vec4( 1.0f, 0.0f, 0.0f, 0.0f ), Vec4( 1.0f, 1.0f, 0.0f, 0.0f ), Vec4( 0.0f, 0.0f, 1.0f, 0.0f ), Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
+	const float    maxScale = GetMaxScale( shear );
+	EXPECT_GE( maxScale, 1.618034f );
+	EXPECT_LE( maxScale, 2.0f );
+
+	for( float yaw = 0.0f; yaw < 360.0f; yaw += 10.0f )
+	{
+		for( float pitch = -90.0f; pitch <= 90.0f; pitch += 10.0f )
+		{
+			EXPECT_LE( TransformDirection( shear, GetDirectionFromAngles( yaw, pitch ) ).Length(), maxScale + 1e-5f );
+		}
+	}
+}
+
+TEST( MatrixTransformsTests, SortingAxesMovesEachWithItsSize )
+{
+	Matrix33 axes;
+	Vec3     sizes( 1.0f, 3.0f, 2.0f );
+	SortAxesBySize( axes, sizes );
+
+	EXPECT_TRUE( sizes == Vec3( 3.0f, 2.0f, 1.0f ) );
+	EXPECT_TRUE( IsClose( axes[0], Vec3::V_Up, 1e-6f ) );
+	EXPECT_TRUE( IsClose( axes[1], Vec3::V_Back, 1e-6f ) );
+	EXPECT_TRUE( IsClose( axes[2], Vec3::V_Right, 1e-6f ) );
+}
+
+TEST( MatrixTransformsTests, SortingAxesNeverMirrorsThem )
+{
+	// Note: Every order of three sizes, one swap or two, must still give a turn and never a mirror
+	const Vec3 orders[] = { Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 1.0f, 3.0f, 2.0f ), Vec3( 2.0f, 1.0f, 3.0f ),
+	                        Vec3( 2.0f, 3.0f, 1.0f ), Vec3( 3.0f, 1.0f, 2.0f ), Vec3( 3.0f, 2.0f, 1.0f ) };
+	for( const Vec3& order : orders )
+	{
+		Matrix33 axes  = GetMatrix33FromQuat( QuatFromEuler( Vec3( 20.0f, 40.0f, 60.0f ) ) );
+		Vec3     sizes = order;
+		SortAxesBySize( axes, sizes );
+		EXPECT_TRUE( sizes == Vec3( 3.0f, 2.0f, 1.0f ) );
+		EXPECT_NEAR( axes.Determinant(), 1.0f, 1e-5f );
+	}
+}
+
+TEST( MatrixTransformsTests, ADiagonalMatrixGivesItsAxesLargestFirst )
+{
+	const Matrix33 diagonal( Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 3.0f, 0.0f ), Vec3( 0.0f, 0.0f, 2.0f ) );
+	Matrix33       vectors;
+	Vec3           values;
+	GetEigenDecomposition( diagonal, vectors, values );
+
+	EXPECT_TRUE( IsClose( values, Vec3( 3.0f, 2.0f, 1.0f ), 1e-6f ) );
+	EXPECT_NEAR( fabsf( vectors.col[0].y ), 1.0f, 1e-6f );
+	EXPECT_NEAR( fabsf( vectors.col[1].z ), 1.0f, 1e-6f );
+	EXPECT_NEAR( fabsf( vectors.col[2].x ), 1.0f, 1e-6f );
+	EXPECT_NEAR( vectors.Determinant(), 1.0f, 1e-6f );
+}
+
+TEST( MatrixTransformsTests, ATurnedStretchGivesBackItsTurnAndStretch )
+{
+	const Matrix33 turn = GetMatrix33FromQuat( QuatFromEuler( Vec3( 30.0f, -50.0f, 70.0f ) ) );
+	const Matrix33 stretch( Vec3( 5.0f, 0.0f, 0.0f ), Vec3( 0.0f, 2.0f, 0.0f ), Vec3( 0.0f, 0.0f, 1.0f ) );
+	Matrix33       vectors;
+	Vec3           values;
+	GetEigenDecomposition( turn * stretch * Transpose( turn ), vectors, values );
+
+	EXPECT_TRUE( IsClose( values, Vec3( 5.0f, 2.0f, 1.0f ), 1e-5f ) );
+	for( int i = 0; i < 3; ++i )
+	{
+		EXPECT_NEAR( fabsf( vectors.col[i].Dot( turn.col[i] ) ), 1.0f, 1e-5f ) << i;
+	}
+	EXPECT_NEAR( vectors.Determinant(), 1.0f, 1e-5f );
+}
+
+TEST( MatrixTransformsTests, TheMatrixOnlyStretchesItsEigenvectors )
+{
+	const Matrix33 symmetric( Vec3( 4.0f, 1.0f, -2.0f ), Vec3( 1.0f, 3.0f, 0.5f ), Vec3( -2.0f, 0.5f, 1.0f ) );
+	Matrix33       vectors;
+	Vec3           values;
+	GetEigenDecomposition( symmetric, vectors, values );
+
+	for( int i = 0; i < 3; ++i )
+	{
+		EXPECT_TRUE( IsClose( symmetric * vectors[i], vectors[i] * Scalar( values[i] ), 1e-4f ) ) << i;
+		EXPECT_NEAR( vectors.col[i].Length(), 1.0f, 1e-5f ) << i;
+	}
+	EXPECT_GE( values.x, values.y );
+	EXPECT_GE( values.y, values.z );
+	EXPECT_NEAR( vectors.col[0].Dot( vectors.col[1] ), 0.0f, 1e-5f );
+	EXPECT_NEAR( vectors.Determinant(), 1.0f, 1e-5f );
+}
+
+TEST( MatrixTransformsTests, RepeatedEigenvaluesStillGiveAxesAtRightAngles )
+{
+	// Note: Any two directions in the plane of the repeated value are right, only the third is fixed
+	const Matrix33 turn = GetMatrix33FromQuat( QuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) ) );
+	const Matrix33 stretch( Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 0.0f, 2.0f, 0.0f ), Vec3( 0.0f, 0.0f, 1.0f ) );
+	Matrix33       vectors;
+	Vec3           values;
+	GetEigenDecomposition( turn * stretch * Transpose( turn ), vectors, values );
+
+	EXPECT_TRUE( IsClose( values, Vec3( 2.0f, 2.0f, 1.0f ), 1e-5f ) );
+	EXPECT_NEAR( fabsf( vectors.col[2].Dot( turn.col[2] ) ), 1.0f, 1e-5f );
+	EXPECT_NEAR( vectors.col[0].Dot( vectors.col[1] ), 0.0f, 1e-5f );
+	EXPECT_NEAR( vectors.Determinant(), 1.0f, 1e-5f );
+
+	// Note: With nothing to turn, the vectors are the world's axes
+	GetEigenDecomposition( Matrix33( Vec3::V_Zero, Vec3::V_Zero, Vec3::V_Zero ), vectors, values );
+	EXPECT_TRUE( values == Vec3::V_Zero );
+	EXPECT_TRUE( IsClose( Matrix44( vectors ), Matrix44(), 0.0f ) );
+}

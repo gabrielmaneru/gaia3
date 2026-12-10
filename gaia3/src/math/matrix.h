@@ -26,6 +26,10 @@ struct Matrix33
 	Matrix33& operator*=( const Scalar& s );
 	Vec3      operator*( const Vec3& v ) const;
 
+	// Note: A column, so matrix[column][row] is one entry, like Get
+	Vec3&       operator[]( int column ) { return col[column]; }
+	const Vec3& operator[]( int column ) const { return col[column]; }
+
 	static const Matrix33 V_Identity;
 
 	union
@@ -85,12 +89,23 @@ struct Matrix44
 		col[2] = _col2;
 		col[3] = _col3;
 	}
+	explicit Matrix44( Vec3 _col0, Vec3 _col1, Vec3 _col2, Vec3 _col3 )
+	{
+		col[0] = Vec4(_col0, 0.0f);
+		col[1] = Vec4(_col1, 0.0f);
+		col[2] = Vec4(_col2, 0.0f);
+		col[3] = Vec4(_col3, 1.0f);
+	}
 
 	Matrix44  operator*( const Matrix44& rhs ) const;
 	Matrix44& operator*=( const Matrix44& rhs );
 	Matrix44  operator*( const Scalar& s ) const;
 	Matrix44& operator*=( const Scalar& s );
 	Vec4      operator*( const Vec4& v ) const;
+
+	// Note: A column, so matrix[column][row] is one entry, like Get
+	Vec4&       operator[]( int column ) { return col[column]; }
+	const Vec4& operator[]( int column ) const { return col[column]; }
 
 	static const Matrix44 V_Identity;
 

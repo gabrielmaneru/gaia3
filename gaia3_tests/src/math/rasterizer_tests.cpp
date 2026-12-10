@@ -4,8 +4,8 @@
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
 #include <math/rasterizer.h>
+#include <math/topology/box.h>
 #include <math/transform.h>
-#include <math/utils/box.h>
 #include <math/vectorTransforms.h>
 
 namespace

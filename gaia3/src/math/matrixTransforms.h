@@ -59,6 +59,18 @@ Matrix44 TransformInSpace( const Matrix44& transform, const Matrix44& space );
 // Note: The inverse transpose of the linear part, which turns normals, false for a matrix that flattens
 bool GetNormalMatrix( const Matrix44& matrix, Matrix33& outNormalMatrix );
 
+// Note: How far the matrix stretches any direction at most, exact without shear and never less with it
+float GetMaxScale( const Matrix44& matrix );
+
+// Note: Largest size first, each column swapped along with its size, then the third column set to the cross of the
+// first two so they never mirror. Only for unit columns at right angles whose sign doesn't matter, like eigenvectors
+// or a box's axes
+void SortAxesBySize( Matrix33& axes, Vec3& sizes );
+
+// Note: The directions a symmetric matrix only stretches, as columns at right angles and right handed, with how much
+// it stretches each, largest first
+void GetEigenDecomposition( const Matrix33& symmetric, Matrix33& outVectors, Vec3& outValues );
+
 // Note: The axis turned around first comes first, XYZ turns around X, then Y, then Z
 enum class EulerOrder : u8
 {

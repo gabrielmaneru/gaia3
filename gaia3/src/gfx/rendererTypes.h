@@ -50,7 +50,7 @@ struct LightParameters
 	Color color = Color::V_White;
 
 	Vec3  position;
-	Vec3  direction = Vec3( 0.0f, 0.0f, -1.0f );
+	Vec3  direction = Vec3::V_Front;
 	float range     = 0.0f;
 
 	// Note: The shadow map covers a box from position, shadowSize across and shadowDepth along the light

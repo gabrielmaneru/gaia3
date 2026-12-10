@@ -1,6 +1,6 @@
 #include "modelOperations.h"
 
-#include <math/geometry/boundingBox.h>
+#include <math/boundingBox.h>
 #include <math/geometry/polygon.h>
 #include <math/mathDefines.h>
 #include <math/mathHelpers.h>
@@ -1141,14 +1141,14 @@ u32 PickCutSides( const PolygonMesh& mesh, const Polygon& polygon, ModelOperatio
 	int                     index    = static_cast<int>( axis ) - 1;
 	if( axis == ModelOperations::CutAxis::Auto )
 	{
-		const float lengths[2] = { along[0].LengthSq(), along[1].LengthSq() };
-		if( fabsf( lengths[0] - lengths[1] ) > Max( lengths[0], lengths[1] ) * 0.02f )
-			return lengths[1] > lengths[0] ? 1 : 0;
+		const float lengthsSq[2] = { along[0].LengthSq(), along[1].LengthSq() };
+		if( fabsf( lengthsSq[0] - lengthsSq[1] ) > Max( lengthsSq[0], lengthsSq[1] ) * 0.02f )
+			return lengthsSq[1] > lengthsSq[0] ? 1 : 0;
 
 		index = 1;
 	}
 
-	auto alignment = [index]( const Vec3& direction ) { return fabsf( ( &direction.x )[index] ) / Max( direction.Length(), eps_6 ); };
+	auto alignment = [index]( const Vec3& direction ) { return fabsf( direction[index] ) / Max( direction.Length(), eps_6 ); };
 	return alignment( along[1] ) > alignment( along[0] ) ? 1 : 0;
 }
 } // namespace
@@ -1360,7 +1360,7 @@ Matrix44 ModelOperations::PlaceOnFace( const std::vector<Vec3>& corners, Primiti
 	       R a = a c + v x a + v ( v . a ) / ( 1 + c )
 	   Its columns are where X, Y and Z go. Facing straight down it is half a turn around X
 	*/
-	const Vec3  basis[3] = { Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ), Vec3( 0.0f, 0.0f, 1.0f ) };
+	const Vec3  basis[3] = { Vec3::V_Right, Vec3::V_Up, Vec3::V_Back };
 	const float cosine   = Dot( basis[1], normal );
 	const Vec3  turn     = Cross( basis[1], normal );
 	Vec3        axes[3];

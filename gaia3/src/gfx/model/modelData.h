@@ -4,7 +4,7 @@
 #include <gfx/material.h>
 #include <gfx/model/animation.h>
 #include <gfx/model/matrixPalette.h>
-#include <math/geometry/boundingBox.h>
+#include <math/boundingBox.h>
 #include <math/vector.h>
 
 #include <array>

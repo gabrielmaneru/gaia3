@@ -8,6 +8,7 @@
 #include <math/vectorTransforms.h>
 
 #include <math.h>
+#include <utility>
 
 namespace
 {
@@ -20,10 +21,10 @@ Matrix44 MakeAxisRotation( int axis, float degrees )
 	const int   b = ( axis + 2 ) % 3;
 
 	Matrix44 matrix;
-	( &matrix.col[a].x )[a] = c;
-	( &matrix.col[a].x )[b] = s;
-	( &matrix.col[b].x )[a] = -s;
-	( &matrix.col[b].x )[b] = c;
+	matrix[a][a] = c;
+	matrix[a][b] = s;
+	matrix[b][a] = -s;
+	matrix[b][b] = c;
 	return matrix;
 }
 
@@ -229,7 +230,7 @@ Matrix33 LookAt33( const Vec3& forwardDir, const Vec3& upAxis )
 	if( right.LengthSq() <= 0.0f )
 	{
 		// Note: front and upAxis are parallel, another axis gives the right
-		const Vec3 helper = IsClose( front, Vec3::V_Up, eps_6 ) || IsClose( front, -Vec3::V_Up, eps_6 ) ? Vec3::V_Right : Vec3::V_Up;
+		const Vec3 helper = IsClose( front, Vec3::V_Up, eps_6 ) || IsClose( front, Vec3::V_Down, eps_6 ) ? Vec3::V_Right : Vec3::V_Up;
 		right             = Cross( front, helper );
 	}
 	right.Normalize();
@@ -332,6 +333,94 @@ bool GetNormalMatrix( const Matrix44& matrix, Matrix33& outNormalMatrix )
 
 	outNormalMatrix = Transpose( Inverse( linear ) );
 	return true;
+}
+
+float GetMaxScale( const Matrix44& matrix )
+{
+	// Note: The largest stretch is the square root of the largest eigenvalue of the columns' dot products, and no
+	// eigenvalue is above the largest row sum of their sizes (Gershgorin). Without shear only the diagonal is left
+	const Vec3 columns[3] = { Vec3( matrix.col[0] ), Vec3( matrix.col[1] ), Vec3( matrix.col[2] ) };
+
+	float largest = 0.0f;
+	for( const Vec3& column : columns )
+	{
+		float sum = 0.0f;
+		for( const Vec3& other : columns )
+		{
+			sum += fabsf( column.Dot( other ) );
+		}
+		largest = Max( largest, sum );
+	}
+	return sqrtf( largest );
+}
+
+void SortAxesBySize( Matrix33& axes, Vec3& sizes )
+{
+	for( int i = 0; i < 2; ++i )
+	{
+		for( int j = 0; j < 2 - i; ++j )
+		{
+			if( sizes[j] < sizes[j + 1] )
+			{
+				std::swap( sizes[j], sizes[j + 1] );
+				std::swap( axes[j], axes[j + 1] );
+			}
+		}
+	}
+	axes[2] = Cross( axes[0], axes[1] );
+}
+
+void GetEigenDecomposition( const Matrix33& symmetric, Matrix33& outVectors, Vec3& outValues )
+{
+	// Note: Jacobi's method. Each step turns space in the plane of two axes, by the angle that zeroes the largest entry
+	// off the diagonal. The others shrink overall, so the matrix becomes diagonal, its eigenvalues, and the turns
+	// gathered in the vectors are its eigenvectors. Entries are [column][row], so [q][p] is row p of column q
+	Matrix33 matrix = symmetric;
+	Matrix33 vectors;
+
+	// Find the epsilon scale for the stopping test
+	float epsScale = 0.0f;
+	for( int column = 0; column < 3; ++column )
+	{
+		for( int row = 0; row < 3; ++row )
+		{
+			epsScale += fabsf( matrix[column][row] );
+		}
+	}
+
+	for( int step = 0; step < 50; ++step )
+	{
+		// Pick the largest entry off the diagonal: [0,1] or [0,2] or [1,2]
+		int row = 0;
+		int col = 1;
+		if( fabsf( matrix[2][0] ) > fabsf( matrix[col][row] ) )
+		{
+			col = 2;
+		}
+		if( fabsf( matrix[2][1] ) > fabsf( matrix[col][row] ) )
+		{
+			row = 1;
+			col = 2;
+		}
+		if( fabsf( matrix[col][row] ) <= eps_6 * epsScale )
+			break;
+
+		const float angle = 0.5f * atan2f( 2.0f * matrix[col][row], matrix[col][col] - matrix[row][row] );
+		Matrix33    turn;
+		turn[row][row] = cosf( angle );
+		turn[col][col] = cosf( angle );
+		turn[col][row] = sinf( angle );
+		turn[row][col] = -sinf( angle );
+
+		matrix  = Transpose( turn ) * matrix * turn;
+		vectors = vectors * turn;
+	}
+
+	Vec3 values( matrix[0][0], matrix[1][1], matrix[2][2] );
+	SortAxesBySize( vectors, values );
+
+	outVectors = vectors;
+	outValues  = values;
 }
 
 Matrix44 MakeEulerRotation( const Vec3& degrees, EulerOrder order )

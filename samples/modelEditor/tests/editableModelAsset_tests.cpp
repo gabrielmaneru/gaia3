@@ -3,7 +3,7 @@
 #include "testAsserts.h"
 
 #include <gfx/model/polygonPrimitives.h>
-#include <math/geometry/boundingBox.h>
+#include <math/boundingBox.h>
 
 #include <gtest/gtest.h>
 

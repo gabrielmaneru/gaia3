@@ -34,10 +34,16 @@ struct Vec2
 	Vec2  operator/( const Scalar& s ) const;
 	Vec2& operator/=( const Scalar& s );
 
+	// Note: 0 is x, 1 is y and so on
+	float&       operator[]( int i ) { return ( &x )[i]; }
+	const float& operator[]( int i ) const { return ( &x )[i]; }
+
 	static const Vec2 V_Zero;
 	static const Vec2 V_One;
 	static const Vec2 V_Right;
+	static const Vec2 V_Left;
 	static const Vec2 V_Up;
+	static const Vec2 V_Down;
 
 	float x = 0.0f;
 	float y = 0.0f;
@@ -91,11 +97,18 @@ struct Vec3
 	Vec3  operator/( const Scalar& s ) const;
 	Vec3& operator/=( const Scalar& s );
 
+	// Note: 0 is x, 1 is y and so on
+	float&       operator[]( int i ) { return ( &x )[i]; }
+	const float& operator[]( int i ) const { return ( &x )[i]; }
+
 	static const Vec3 V_Zero;
 	static const Vec3 V_One;
 	static const Vec3 V_Right;
+	static const Vec3 V_Left;
 	static const Vec3 V_Up;
+	static const Vec3 V_Down;
 	static const Vec3 V_Front;
+	static const Vec3 V_Back;
 
 	float x = 0.0f;
 	float y = 0.0f;
@@ -147,6 +160,10 @@ struct Vec4
 	// Note: Asserts s isn't 0
 	Vec4  operator/( const Scalar& s ) const;
 	Vec4& operator/=( const Scalar& s );
+
+	// Note: 0 is x, 1 is y and so on
+	float&       operator[]( int i ) { return ( &x )[i]; }
+	const float& operator[]( int i ) const { return ( &x )[i]; }
 
 	static const Vec4 V_Zero;
 	static const Vec4 V_One;

@@ -6,8 +6,8 @@ add_library(gaia3 STATIC
     src/components/modelComponent.cpp
     src/core/app.cpp
     src/core/log.cpp
-    src/core/session.cpp
     src/core/serializationTypes.cpp
+    src/core/session.cpp
     src/core/time.cpp
     src/editor/debugDraw.cpp
     src/editor/editorGizmo.cpp
@@ -36,17 +36,30 @@ add_library(gaia3 STATIC
     src/gfx/shadowMap.cpp
     src/gfx/texture.cpp
     src/gfx/texture2D.cpp
-    src/math/geometry/boundingBox.cpp
+    src/math/boundingBox.cpp
+    src/math/geometry/closestPoint.cpp
+    src/math/geometry/intersection.cpp
     src/math/geometry/polygon.cpp
+    src/math/geometry/raycast.cpp
     src/math/mathHelpers.cpp
     src/math/matrix.cpp
     src/math/matrixTransforms.cpp
+    src/math/orientedBoundingBox.cpp
     src/math/quaternion.cpp
     src/math/quaternionTransforms.cpp
     src/math/rasterizer.cpp
+    src/math/shapes/axisAlignedBox.cpp
+    src/math/shapes/capsule.cpp
+    src/math/shapes/frustum.cpp
+    src/math/shapes/orientedBox.cpp
+    src/math/shapes/plane.cpp
+    src/math/shapes/ray.cpp
+    src/math/shapes/segment.cpp
+    src/math/shapes/sphere.cpp
+    src/math/shapes/triangle.cpp
+    src/math/topology/box.cpp
+    src/math/topology/quad.cpp
     src/math/transform.cpp
-    src/math/utils/box.cpp
-    src/math/utils/quad.cpp
     src/math/vector.cpp
     src/math/vectorTransforms.cpp
     src/platform/input.cpp

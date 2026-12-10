@@ -2,8 +2,8 @@
 
 #include <gtest/gtest.h>
 
-#include <math/geometry/boundingBox.h>
-#include <math/utils/box.h>
+#include <math/boundingBox.h>
+#include <math/topology/box.h>
 #include <math/vectorTransforms.h>
 
 #include <math.h>

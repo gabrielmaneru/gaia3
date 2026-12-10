@@ -113,9 +113,21 @@ Tests and samples can be switched off with `-DGAIA3_BUILD_TESTS=OFF` and `-DGAIA
 | Argument | Effect |
 |---|---|
 | `-no_editor` | Runs the game alone, full window |
-| `-no_dock` | Uses the floating editor layout, currently only used for testing |
+| `-no_dock` | Uses the floating editor layout: the game in the whole window, the editor's windows over it |
 | `-frames N` | Closes after `N` frames |
 | `-level name` | Opens that level at startup instead of the default one |
+
+### Run the Geometry Lab
+
+A third sample, a floating editor over the whole window that shows the geometry library one scene at a time, from its shapes and their transforms to closest points, overlaps and raycasts. Pick a scene in **Scenes** or with the left and right arrows, **Reload** puts the current one back as it started, click a shape or near its cross to move it with the gizmo, and read the results in **Scene**. Right drag orbits, middle drag pans and the wheel zooms.
+
+```bash
+./out/build/x64-Debug/samples/geometryLab/geometryLab.exe
+```
+
+| Argument | Effect |
+|---|---|
+| `-frames N` | Closes after `N` frames |
 
 ### Run the Model Editor
 
@@ -187,7 +199,7 @@ Merged faces are always convex, since faces are still cut into a fan of triangle
 ctest --test-dir out/build/x64-Debug
 ```
 
-This also opens the sandbox for a few frames in each editor mode, and the Model Editor, so it needs a GPU.
+This also opens the sandbox for a few frames in each editor mode, the Model Editor and the Geometry Lab, so it needs a GPU.
 
 ## Using the editor
 
@@ -416,15 +428,17 @@ gaia3/
 │       ├── editor/        EditorShell, LevelEditor, EditorGizmo, Inspector widgets, editor style, debug draw
 │       ├── gfx/           Renderer, Framebuffer, Model (the GPU resource), Material, Shader, Texture, pick buffer
 │       │   └── model/     The model as an asset: ModelAsset, PolygonMesh and PolygonPrimitives (cube, UV sphere, cylinder), ModelData, Skeleton, animation, and in utils/ the ObjFile, FbxDocument and FbxFile formats
-│       ├── math/          Vectors, matrices, quaternions, transforms, rasterizer (ScreenProjection, DepthMap)
-│       │   ├── geometry/  BoundingBox and BoundingBox2D, polygon helpers (segment distance, barycentric weights, normals, convexity)
-│       │   └── utils/     Shape topology tables, like BoxTopology's edges and triangles
+│       ├── math/          Vectors, matrices, quaternions, transforms, BoundingBox, BoundingBox2D and OrientedBoundingBox, rasterizer (ScreenProjection, DepthMap)
+│       │   ├── geometry/  Polygon helpers (segment distance, barycentric weights, normals, convexity), closest points between shapes, overlap tests, which side of a plane or frustum a shape is on, and raycasts
+│       │   ├── shapes/    AxisAlignedBox, Ray, Segment, Plane, Sphere, OrientedBox, Capsule, Triangle, Frustum
+│       │   └── topology/  Static classes with a shape's topology, like BoxTopology's edges and triangles
 │       ├── platform/      Window and Input
 │       ├── scene/         Level, Entity, Component
 │       └── system/        RTTI, Resource, ResourceManager, ResourceRef
 ├── gaia3_tests/           GoogleTest suite
 ├── samples/sandbox/       Sample app, and the reference for using the engine
 ├── samples/modelEditor/   Model Editor sample, its own editor built on EditorShell
+├── samples/geometryLab/   Geometry Lab sample, scenes showing the geometry library
 ├── vcpkg.json             Dependency manifest
 └── CMakeSettings.json     Visual Studio configurations
 ```

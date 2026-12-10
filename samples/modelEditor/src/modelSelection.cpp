@@ -34,9 +34,9 @@ u32 ModelSelection::GetSubMeshIndex( const PolygonMesh& mesh, u32 polygonIndex )
 
 u32 ModelSelection::FindNearestVertex( const PolygonMesh& mesh, u32 polygonIndex, const ScreenProjection& projection, Vec2 pixel )
 {
-	const Polygon& polygon      = mesh.polygons[polygonIndex];
-	u32            nearest      = PolygonVertex::kNoIndex;
-	float          bestDistance = 0.0f;
+	const Polygon& polygon        = mesh.polygons[polygonIndex];
+	u32            nearest        = PolygonVertex::kNoIndex;
+	float          bestDistanceSq = 0.0f;
 	for( u32 i = 0; i < polygon.vertexCount; ++i )
 	{
 		const u32 position = mesh.vertices[polygon.firstVertex + i].position;
@@ -45,11 +45,11 @@ u32 ModelSelection::FindNearestVertex( const PolygonMesh& mesh, u32 polygonIndex
 		if( !projection.Project( mesh.positions[position], screen ) )
 			continue;
 
-		const float distance = ( screen - pixel ).LengthSq();
-		if( nearest == PolygonVertex::kNoIndex || distance < bestDistance )
+		const float distanceSq = ( screen - pixel ).LengthSq();
+		if( nearest == PolygonVertex::kNoIndex || distanceSq < bestDistanceSq )
 		{
-			nearest      = position;
-			bestDistance = distance;
+			nearest        = position;
+			bestDistanceSq = distanceSq;
 		}
 	}
 	return nearest;

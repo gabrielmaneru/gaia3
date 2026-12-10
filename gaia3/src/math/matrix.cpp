@@ -104,12 +104,12 @@ Vec3 Matrix33::GetRow( int row ) const
 
 float Matrix33::Get( int column, int row ) const
 {
-	return ( &col[column].x )[row];
+	return col[column][row];
 }
 
 void Matrix33::Set( int column, int row, float value )
 {
-	( &col[column].x )[row] = value;
+	col[column][row] = value;
 }
 
 float Matrix33::Determinant() const
@@ -251,12 +251,12 @@ Vec4 Matrix44::GetRow( int row ) const
 
 float Matrix44::Get( int column, int row ) const
 {
-	return ( &col[column].x )[row];
+	return col[column][row];
 }
 
 void Matrix44::Set( int column, int row, float value )
 {
-	( &col[column].x )[row] = value;
+	col[column][row] = value;
 }
 
 bool Matrix44::IsIdentity() const

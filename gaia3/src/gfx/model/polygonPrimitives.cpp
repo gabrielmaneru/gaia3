@@ -2,7 +2,7 @@
 
 #include <core/log.h>
 #include <math/mathHelpers.h>
-#include <math/utils/box.h>
+#include <math/topology/box.h>
 
 #include <cmath>
 #include <initializer_list>
@@ -51,7 +51,7 @@ PolygonMesh PolygonPrimitives::MakeBox( const Vec3& size )
 	mesh.positions.resize( BoxTopology::kVertexCount );
 	BoxTopology::GetVertices( -half, half, mesh.positions.data() );
 	mesh.uvs     = { Vec2( 0.0f, 0.0f ), Vec2( 1.0f, 0.0f ), Vec2( 1.0f, 1.0f ), Vec2( 0.0f, 1.0f ) };
-	mesh.normals = { Vec3( 0.0f, 0.0f, -1.0f ), Vec3( 0.0f, 0.0f, 1.0f ), Vec3( -1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, -1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) };
+	mesh.normals = { Vec3::V_Front, Vec3::V_Back, Vec3::V_Left, Vec3::V_Right, Vec3::V_Down, Vec3::V_Up };
 
 	// Note: kQuads go round counter-clockwise like the UVs, so no face's texture is mirrored
 	for( u32 face = 0; face < BoxTopology::kFaceCount; ++face )
@@ -143,7 +143,7 @@ PolygonMesh PolygonPrimitives::MakeCylinder( float radius, float depth, u32 segm
 	}
 	const u32 topNormal = segments;
 	mesh.normals.push_back( Vec3::V_Up );
-	mesh.normals.push_back( -Vec3::V_Up );
+	mesh.normals.push_back( Vec3::V_Down );
 
 	// Note: The sides' rows from the bottom up, a column wider for the seam, then the top cap's and the bottom cap's,
 	// each seen from outside so neither is mirrored

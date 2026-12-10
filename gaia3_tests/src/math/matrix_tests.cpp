@@ -657,3 +657,21 @@ TEST( MatrixTests, ARotationsTransposeIsItsInverse )
 	const Matrix44 stretched = MakeScale( Vec3( 2.0f, 1.0f, 1.0f ) );
 	EXPECT_FALSE( IsClose( Transpose( stretched ), Inverse( stretched ), 1e-5f ) );
 }
+
+TEST( MatrixTests, IndexingGivesAColumnThenARow )
+{
+	Matrix33 m33( Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 4.0f, 5.0f, 6.0f ), Vec3( 7.0f, 8.0f, 9.0f ) );
+	EXPECT_TRUE( m33[1] == Vec3( 4.0f, 5.0f, 6.0f ) );
+	EXPECT_FLOAT_EQ( m33[2][0], m33.Get( 2, 0 ) );
+	EXPECT_FLOAT_EQ( m33[2][0], m33.m02 );
+	m33[0][1] = 10.0f;
+	EXPECT_FLOAT_EQ( m33.m10, 10.0f );
+
+	Matrix44 m44;
+	m44[3] = Vec4( 1.0f, 2.0f, 3.0f, 1.0f );
+	EXPECT_FLOAT_EQ( m44.m03, 1.0f );
+	EXPECT_FLOAT_EQ( m44[3][2], 3.0f );
+
+	const Matrix44& constant = m44;
+	EXPECT_FLOAT_EQ( constant[0][0], 1.0f );
+}

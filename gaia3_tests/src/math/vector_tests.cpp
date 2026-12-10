@@ -28,7 +28,24 @@ TEST( Vec2Tests, DefaultAndConstants )
 
 	EXPECT_TRUE( Vec2::V_One == Vec2( 1.0f, 1.0f ) );
 	EXPECT_TRUE( Vec2::V_Right == Vec2( 1.0f, 0.0f ) );
+	EXPECT_TRUE( Vec2::V_Left == Vec2( -1.0f, 0.0f ) );
 	EXPECT_TRUE( Vec2::V_Up == Vec2( 0.0f, 1.0f ) );
+	EXPECT_TRUE( Vec2::V_Down == Vec2( 0.0f, -1.0f ) );
+}
+
+TEST( Vec3Tests, NamedDirectionsAreTheUnitAxes )
+{
+	EXPECT_TRUE( Vec3::V_Zero == Vec3( 0.0f, 0.0f, 0.0f ) );
+	EXPECT_TRUE( Vec3::V_One == Vec3( 1.0f, 1.0f, 1.0f ) );
+	EXPECT_TRUE( Vec3::V_Right == Vec3( 1.0f, 0.0f, 0.0f ) );
+	EXPECT_TRUE( Vec3::V_Left == Vec3( -1.0f, 0.0f, 0.0f ) );
+	EXPECT_TRUE( Vec3::V_Up == Vec3( 0.0f, 1.0f, 0.0f ) );
+	EXPECT_TRUE( Vec3::V_Down == Vec3( 0.0f, -1.0f, 0.0f ) );
+
+	// Note: The camera looks along -Z, so front is -Z and back is +Z
+	EXPECT_TRUE( Vec3::V_Front == Vec3( 0.0f, 0.0f, -1.0f ) );
+	EXPECT_TRUE( Vec3::V_Back == Vec3( 0.0f, 0.0f, 1.0f ) );
+	EXPECT_TRUE( Vec3::V_Right.Cross( Vec3::V_Up ) == Vec3::V_Back );
 }
 
 TEST( Vec2Tests, AddSubtractMultiply )
@@ -444,4 +461,34 @@ TEST( VectorTransformsTests, PerpendicularAxesMakeARightHandedBasis )
 		EXPECT_NEAR( Dot( z, y ), 0.0f, 1e-5f );
 		EXPECT_TRUE( IsClose( Cross( x, y ), z, 1e-5f ) );
 	}
+}
+
+TEST( Vec2Tests, IndexingReadsAndWritesEachComponent )
+{
+	Vec2 v( 1.0f, 2.0f );
+	EXPECT_FLOAT_EQ( v[0], 1.0f );
+	EXPECT_FLOAT_EQ( v[1], 2.0f );
+	v[1] = 5.0f;
+	EXPECT_TRUE( v == Vec2( 1.0f, 5.0f ) );
+}
+
+TEST( Vec3Tests, IndexingReadsAndWritesEachComponent )
+{
+	Vec3 v( 1.0f, 2.0f, 3.0f );
+	for( int i = 0; i < 3; ++i )
+	{
+		v[i] *= 2.0f;
+	}
+	EXPECT_TRUE( v == Vec3( 2.0f, 4.0f, 6.0f ) );
+
+	const Vec3& constant = v;
+	EXPECT_FLOAT_EQ( constant[2], 6.0f );
+}
+
+TEST( Vec4Tests, IndexingReadsAndWritesEachComponent )
+{
+	Vec4 v( 1.0f, 2.0f, 3.0f, 4.0f );
+	EXPECT_FLOAT_EQ( v[3], 4.0f );
+	v[0] = -1.0f;
+	EXPECT_TRUE( v == Vec4( -1.0f, 2.0f, 3.0f, 4.0f ) );
 }

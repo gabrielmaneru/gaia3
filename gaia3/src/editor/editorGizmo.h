@@ -52,6 +52,9 @@ public:
 
 	void DrawMenu();
 
+	// Note: The mode and space choices without a menu around them, like inside a window
+	void DrawMenuItems();
+
 	// Note: True while hovered, so a click there doesn't reach what is behind
 	bool DrawDropdown();
 
@@ -59,8 +62,6 @@ public:
 	static const char* GetSpaceName( GizmoSpace space );
 
 private:
-	void DrawMenuItems();
-
 	// Note: ImGuizmo scales one axis or all three, these squares between two axes scale both
 	bool ManipulateScalePlanes( Vec2 position, Vec2 size, const Matrix44& view, const Matrix44& projection, Transform& transform );
 
@@ -68,6 +69,9 @@ private:
 	GizmoSpace m_Space  = GizmoSpace::World;
 	bool       m_bInUse = false;
 	bool       m_bOver  = false;
+
+	// Note: False over the whole window, where there is no current ImGui window to draw in
+	bool m_bUsesWindow = false;
 
 	// Note: The axis the dragged square leaves alone, -1 while none is
 	int   m_ScalePlane = -1;

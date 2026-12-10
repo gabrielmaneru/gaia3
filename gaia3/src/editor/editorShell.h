@@ -14,7 +14,7 @@ struct EditorConfig
 {
 	bool enabled = false;
 
-	// Note: Floating mode is only used for testing for now
+	// Note: Floating shows the game in the whole window, with the editor's windows over it and no menu bar
 	bool docked = false;
 
 	GizmoMode  gizmoMode  = GizmoMode::Selection;

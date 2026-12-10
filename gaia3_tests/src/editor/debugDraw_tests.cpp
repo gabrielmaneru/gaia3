@@ -1,6 +1,9 @@
 #include <core/app.h>
 #include <editor/debugDraw.h>
+#include <math/geometry/polygon.h>
+#include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
+#include <math/quaternionTransforms.h>
 #include <math/transform.h>
 #include <math/vectorTransforms.h>
 
@@ -127,10 +130,159 @@ TEST( EditorDebugDrawTests, AnEmptyBoxAddsNothing )
 	EXPECT_TRUE( editorDebugDraw.GetTriangles( true ).empty() );
 }
 
+TEST( EditorDebugDrawTests, AnAxisAlignedBoxIsTheEdgesBetweenItsCorners )
+{
+	const AxisAlignedBox box( Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 1.0f, 2.0f, 3.0f ) );
+	Vec3                 corners[AxisAlignedBox::kCornerCount];
+	box.GetCorners( corners );
+	auto isCorner = [&]( const Vec3& point ) {
+		for( const Vec3& corner : corners )
+		{
+			if( IsClose( point, corner, 1e-6f ) )
+				return true;
+		}
+		return false;
+	};
+
+	EditorDebugDraw editorDebugDraw;
+	editorDebugDraw.AddAxisAlignedBox( box, Color::V_White );
+	const std::vector<EditorDebugDraw::Line>& lines = editorDebugDraw.GetLines( true );
+	ASSERT_EQ( lines.size(), 12u );
+	for( const EditorDebugDraw::Line& line : lines )
+	{
+		EXPECT_TRUE( isCorner( line.from ) );
+		EXPECT_TRUE( isCorner( line.to ) );
+	}
+
+	editorDebugDraw.AddAxisAlignedBox( box, Color::V_White, true, true );
+	EXPECT_EQ( editorDebugDraw.GetTriangles( true ).size(), 12u );
+}
+
+TEST( EditorDebugDrawTests, AnOrientedBoxIsTheEdgesBetweenItsCorners )
+{
+	const OrientedBox box( Vec3( 1.0f, 2.0f, 3.0f ), GetMatrix33FromQuat( QuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) ) ), Vec3( 1.0f, 2.0f, 3.0f ) );
+	Vec3              corners[OrientedBox::kCornerCount];
+	box.GetCorners( corners );
+	auto isCorner = [&]( const Vec3& point ) {
+		for( const Vec3& corner : corners )
+		{
+			if( IsClose( point, corner, 1e-5f ) )
+				return true;
+		}
+		return false;
+	};
+
+	EditorDebugDraw editorDebugDraw;
+	editorDebugDraw.AddOrientedBox( box, Color::V_White );
+	const std::vector<EditorDebugDraw::Line>& lines = editorDebugDraw.GetLines( true );
+	ASSERT_EQ( lines.size(), 12u );
+	for( const EditorDebugDraw::Line& line : lines )
+	{
+		EXPECT_TRUE( isCorner( line.from ) );
+		EXPECT_TRUE( isCorner( line.to ) );
+	}
+
+	editorDebugDraw.AddOrientedBox( box, Color::V_White, true, true );
+	EXPECT_EQ( editorDebugDraw.GetTriangles( true ).size(), 12u );
+}
+
+TEST( EditorDebugDrawTests, ASphereIsACircleRoundEachAxis )
+{
+	const Sphere    sphere( Vec3( 1.0f, -2.0f, 3.0f ), 1.5f );
+	EditorDebugDraw editorDebugDraw;
+	editorDebugDraw.AddSphere( sphere, Color::V_White, false );
+
+	const std::vector<EditorDebugDraw::Line>& lines = editorDebugDraw.GetLines( false );
+	EXPECT_EQ( lines.size(), 3u * 32u );
+	for( const EditorDebugDraw::Line& line : lines )
+	{
+		EXPECT_NEAR( line.from.Distance( sphere.center ), sphere.radius, 1e-5f );
+		EXPECT_NEAR( line.to.Distance( sphere.center ), sphere.radius, 1e-5f );
+	}
+}
+
+TEST( EditorDebugDrawTests, ACapsuleIsDrawnOnItsSurface )
+{
+	const Capsule   capsule( Segment( Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 2.0f, 2.0f ) ), 0.5f );
+	EditorDebugDraw editorDebugDraw;
+	editorDebugDraw.AddCapsule( capsule, Color::V_White );
+
+	// Note: Two circles, four sides and four half circles
+	const std::vector<EditorDebugDraw::Line>& lines = editorDebugDraw.GetLines( true );
+	EXPECT_EQ( lines.size(), 2u * 32u + 4u + 4u * 16u );
+	for( const EditorDebugDraw::Line& line : lines )
+	{
+		EXPECT_NEAR( sqrtf( GetDistanceToSegmentSq( line.from, capsule.segment.a, capsule.segment.b ) ), capsule.radius, 1e-5f );
+		EXPECT_NEAR( sqrtf( GetDistanceToSegmentSq( line.to, capsule.segment.a, capsule.segment.b ) ), capsule.radius, 1e-5f );
+	}
+
+	// Note: With its ends together it is a sphere
+	EditorDebugDraw sphereDraw;
+	sphereDraw.AddCapsule( Capsule( Segment( Vec3::V_One, Vec3::V_One ), 0.5f ), Color::V_White );
+	EXPECT_EQ( sphereDraw.GetLines( true ).size(), 3u * 32u );
+}
+
+TEST( EditorDebugDrawTests, AFrustumIsTheEdgesBetweenItsCorners )
+{
+	const Frustum   frustum( Perspective( 1.0f, 1.5f, 0.5f, 20.0f ) );
+	EditorDebugDraw editorDebugDraw;
+	editorDebugDraw.AddFrustum( frustum, Color::V_White );
+
+	const std::vector<EditorDebugDraw::Line>& lines = editorDebugDraw.GetLines( true );
+	ASSERT_EQ( lines.size(), 12u );
+	EXPECT_TRUE( lines[0].from == frustum.corners[0] );
+}
+
+TEST( EditorDebugDrawTests, ARayIsALineWithAnArrowhead )
+{
+	const Ray       ray( Vec3( 1.0f, 1.0f, 1.0f ), Vec3( 0.0f, 0.0f, -1.0f ) );
+	EditorDebugDraw editorDebugDraw;
+	editorDebugDraw.AddRay( ray, 10.0f, Color::V_White );
+
+	const std::vector<EditorDebugDraw::Line>& lines = editorDebugDraw.GetLines( true );
+	ASSERT_EQ( lines.size(), 5u );
+	EXPECT_TRUE( lines[0].from == ray.origin );
+	EXPECT_TRUE( IsClose( lines[0].to, Vec3( 1.0f, 1.0f, -9.0f ), 1e-6f ) );
+	for( size_t i = 1; i < lines.size(); ++i )
+	{
+		// Note: Back from the tip, a little to the side
+		EXPECT_TRUE( lines[i].from == lines[0].to );
+		EXPECT_NEAR( lines[i].to.z, -8.0f, 1e-5f );
+	}
+}
+
+TEST( EditorDebugDrawTests, APlaneIsASquareOnItWithItsNormal )
+{
+	const Plane     plane = Plane::FromPointAndNormal( Vec3( 0.0f, 2.0f, 0.0f ), Vec3( 0.0f, 1.0f, 1.0f ) );
+	const Vec3      center( 3.0f, 5.0f, -1.0f );
+	EditorDebugDraw editorDebugDraw;
+	editorDebugDraw.AddPlane( plane, center, 4.0f, Color::V_White );
+
+	const std::vector<EditorDebugDraw::Line>& lines = editorDebugDraw.GetLines( true );
+	ASSERT_EQ( lines.size(), 5u );
+	for( size_t i = 0; i < 4; ++i )
+	{
+		EXPECT_NEAR( plane.GetSignedDistance( lines[i].from ), 0.0f, 1e-5f );
+		EXPECT_NEAR( lines[i].from.Distance( lines[i].to ), 4.0f, 1e-5f );
+	}
+
+	// Note: The normal starts at the point of the plane nearest center
+	const EditorDebugDraw::Line& normal = lines[4];
+	EXPECT_NEAR( plane.GetSignedDistance( normal.from ), 0.0f, 1e-5f );
+	EXPECT_TRUE( IsClose( Normalize( center - normal.from ), plane.normal, 1e-5f ) );
+	EXPECT_TRUE( IsClose( Normalize( normal.to - normal.from ), plane.normal, 1e-5f ) );
+}
 TEST( DebugDrawTests, DrawingWithoutAnEditorDoesNothing )
 {
 	ASSERT_EQ( App::GetEditor(), nullptr );
 	debugDraw::DrawLine( Vec3::V_Zero, Vec3::V_One, Color::V_White );
 	debugDraw::DrawTriangle( Vec3::V_Zero, Vec3::V_One, Vec3::V_Up, Color::V_White.WithAlpha( 0.25f ), false );
 	debugDraw::DrawBox( BoundingBox(), Matrix44(), Color::V_White, true, true );
+	debugDraw::DrawAxisAlignedBox( AxisAlignedBox(), Color::V_White );
+	debugDraw::DrawOrientedBox( OrientedBox(), Color::V_White );
+	debugDraw::DrawSphere( Sphere( Vec3::V_Zero, 1.0f ), Color::V_White );
+	debugDraw::DrawCapsule( Capsule( Segment( Vec3::V_Zero, Vec3::V_Up ), 1.0f ), Color::V_White );
+	debugDraw::DrawFrustum( Frustum(), Color::V_White );
+	debugDraw::DrawRay( Ray(), 1.0f, Color::V_White );
+	debugDraw::DrawPlane( Plane(), Vec3::V_Zero, 1.0f, Color::V_White );
 }

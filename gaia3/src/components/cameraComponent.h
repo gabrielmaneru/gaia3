@@ -1,7 +1,7 @@
 #pragma once
 
 #include <gfx/rendererTypes.h>
-#include <math/geometry/boundingBox.h>
+#include <math/boundingBox.h>
 #include <scene/componentFactory.h>
 
 // The shared base of the camera types, a perspective lens seeing from its entity's transform. Each type gives its

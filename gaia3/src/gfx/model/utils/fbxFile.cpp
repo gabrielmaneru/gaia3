@@ -1456,7 +1456,7 @@ AnimationClip::Channel TurnRotation( const AnimationClip::Channel& channel, Eule
 		const float axes[3] = { degrees.x, degrees.y, degrees.z };
 		for( int axis = 0; axis < 3; ++axis )
 		{
-			turned.curves[axis]->defaultValue = ( &turned.defaultValue.x )[axis];
+			turned.curves[axis]->defaultValue = turned.defaultValue[axis];
 			turned.curves[axis]->keys.push_back( AnimationClip::Key{ time, axes[axis], AnimationClip::Key::kLinear } );
 		}
 		if( time >= stop )
@@ -1532,7 +1532,7 @@ void WriteAnimations( const ModelAsset& asset, const std::vector<i64>& modelIds,
 				std::vector<FbxNode> defaults;
 				for( int axis = 0; axis < 3; ++axis )
 				{
-					defaults.push_back( MakeP( kAxes[axis], "Number", "", "A", { FbxProperty::MakeDouble( ( &channel.defaultValue.x )[axis] ) } ) );
+					defaults.push_back( MakeP( kAxes[axis], "Number", "", "A", { FbxProperty::MakeDouble( channel.defaultValue[axis] ) } ) );
 				}
 				const i64 curveNodeId = scene.Add( "AnimationCurveNode", kNodeNames[target], "AnimCurveNode", "", { MakeBlock( "Properties70", {}, std::move( defaults ) ) } );
 				scene.Connect( curveNodeId, layerId );

@@ -9,7 +9,9 @@
 const Vec2 Vec2::V_Zero = Vec2();
 const Vec2 Vec2::V_One( 1.0f, 1.0f );
 const Vec2 Vec2::V_Right( 1.0f, 0.0f );
+const Vec2 Vec2::V_Left( -1.0f, 0.0f );
 const Vec2 Vec2::V_Up( 0.0f, 1.0f );
+const Vec2 Vec2::V_Down( 0.0f, -1.0f );
 
 Vec2 Vec2::operator-() const
 {
@@ -141,8 +143,11 @@ bool Vec2::IsZero() const
 const Vec3 Vec3::V_Zero = Vec3();
 const Vec3 Vec3::V_One( 1.0f, 1.0f, 1.0f );
 const Vec3 Vec3::V_Right( 1.0f, 0.0f, 0.0f );
+const Vec3 Vec3::V_Left( -1.0f, 0.0f, 0.0f );
 const Vec3 Vec3::V_Up( 0.0f, 1.0f, 0.0f );
+const Vec3 Vec3::V_Down( 0.0f, -1.0f, 0.0f );
 const Vec3 Vec3::V_Front( 0.0f, 0.0f, -1.0f );
+const Vec3 Vec3::V_Back( 0.0f, 0.0f, 1.0f );
 
 Vec3::Vec3( const Vec2& _v, float _z )
     : x( _v.x ), y( _v.y ), z( _z )

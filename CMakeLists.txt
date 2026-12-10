@@ -24,5 +24,6 @@ endif()
 # 3. Sample Projects
 if(GAIA3_BUILD_SAMPLES)
     add_subdirectory(samples/sandbox)
+    add_subdirectory(samples/geometryLab)
     add_subdirectory(samples/modelEditor)
 endif()

@@ -2,7 +2,7 @@
 
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
-#include <math/utils/box.h>
+#include <math/topology/box.h>
 
 #include <cmath>
 

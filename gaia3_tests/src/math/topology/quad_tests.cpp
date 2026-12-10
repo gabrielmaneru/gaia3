@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-#include <math/utils/quad.h>
+#include <math/topology/quad.h>
 #include <math/vectorTransforms.h>
 
 #include <math.h>

@@ -1,6 +1,7 @@
 #include "rasterizer.h"
 
 #include <math/geometry/polygon.h>
+#include <math/geometry/raycast.h>
 #include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
@@ -32,18 +33,13 @@ bool ScreenProjection::Project( const Vec3& point, Vec2& outPixel, float& outDep
 
 bool ScreenProjection::GetPixelRay( const Vec2& pixel, Vec3& outOrigin, Vec3& outDirection ) const
 {
-	if( !modelViewProjection.IsInvertible() || size.x <= 0 || size.y <= 0 )
+	Ray ray;
+	if( !MakeScreenRay( modelViewProjection, pixel, Vec2( static_cast<float>( size.x ), static_cast<float>( size.y ) ), ray ) )
 		return false;
 
-	// Note: The pixel on the near and far planes, back through the projection
-	const Matrix44 unproject = Inverse( modelViewProjection );
-	const float    x         = pixel.x / static_cast<float>( size.x ) * 2.0f - 1.0f;
-	const float    y         = 1.0f - pixel.y / static_cast<float>( size.y ) * 2.0f;
-	const Vec4     nearPoint = unproject * Vec4( x, y, -1.0f, 1.0f );
-	const Vec4     farPoint  = unproject * Vec4( x, y, 1.0f, 1.0f );
-	outOrigin                = Vec3( nearPoint ) * Scalar( 1.0f / nearPoint.w );
-	outDirection             = NormalizeSafe( Vec3( farPoint ) * Scalar( 1.0f / farPoint.w ) - outOrigin );
-	return !outDirection.IsZero();
+	outOrigin    = ray.origin;
+	outDirection = ray.direction;
+	return true;
 }
 
 void DepthMap::Build( const std::vector<Vec3>& positions, const std::vector<u32>& indices, const ScreenProjection& projection, const BoundingBox2D& area )

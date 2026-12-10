@@ -4,7 +4,7 @@
 #include <gfx/model/polygonPrimitives.h>
 #include <gfx/model/utils/fbxFile.h>
 #include <gfx/model/utils/objFile.h>
-#include <math/geometry/boundingBox.h>
+#include <math/boundingBox.h>
 #include <math/geometry/polygon.h>
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>

@@ -63,7 +63,7 @@ void createDefaultLevel( Level* pLevel )
 	Entity* pCamera = pLevel->CreateEntity( "Camera" );
 	{
 		pCamera->SetPosition( Vec3( 1.0f, 1.0f, -4.12f ) );
-		pCamera->SetRotation( LookAtQuat( Vec3( 0.0f, 0.0f, 1.0f ), Vec3::V_Up ) );
+		pCamera->SetRotation( LookAtQuat( Vec3::V_Back, Vec3::V_Up ) );
 		pCamera->AddComponent<FreeCameraComponent>();
 	}
 

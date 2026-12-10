@@ -2,8 +2,15 @@
 
 #include <core/types.h>
 #include <gfx/color.h>
-#include <math/geometry/boundingBox.h>
+#include <math/boundingBox.h>
 #include <math/matrix.h>
+#include <math/shapes/axisAlignedBox.h>
+#include <math/shapes/capsule.h>
+#include <math/shapes/frustum.h>
+#include <math/shapes/orientedBox.h>
+#include <math/shapes/plane.h>
+#include <math/shapes/ray.h>
+#include <math/shapes/sphere.h>
 #include <math/vector.h>
 
 #include <vector>
@@ -35,6 +42,23 @@ public:
 	void AddTriangle( const Vec3& a, const Vec3& b, const Vec3& c, const Color& color, bool bDepthTest = true );
 
 	void AddBox( const BoundingBox& box, const Matrix44& transform, const Color& color, bool bDepthTest = true, bool bSolid = false );
+	void AddAxisAlignedBox( const AxisAlignedBox& box, const Color& color, bool bDepthTest = true, bool bSolid = false );
+	void AddOrientedBox( const OrientedBox& box, const Color& color, bool bDepthTest = true, bool bSolid = false );
+
+	// Note: A circle round each axis
+	void AddSphere( const Sphere& sphere, const Color& color, bool bDepthTest = true );
+
+	// Note: A circle at each end, the four lines between them and the half circles over each end
+	void AddCapsule( const Capsule& capsule, const Color& color, bool bDepthTest = true );
+
+	// Note: The twelve edges between its corners
+	void AddFrustum( const Frustum& frustum, const Color& color, bool bDepthTest = true );
+
+	// Note: From the origin for length, with an arrowhead
+	void AddRay( const Ray& ray, float length, const Color& color, bool bDepthTest = true );
+
+	// Note: A square of size around the point of the plane nearest center, with its normal from the middle
+	void AddPlane( const Plane& plane, const Vec3& center, float size, const Color& color, bool bDepthTest = true );
 
 	const std::vector<Line>&     GetLines( bool bDepthTest ) const { return bDepthTest ? m_DepthTestedLines : m_OverlayLines; }
 	const std::vector<Triangle>& GetTriangles( bool bDepthTest ) const { return bDepthTest ? m_DepthTestedTriangles : m_OverlayTriangles; }
@@ -67,4 +91,11 @@ void DrawLine( const Vec3& from, const Vec3& to, const Color& color, bool bDepth
 void DrawTriangle( const Vec3& a, const Vec3& b, const Vec3& c, const Color& color, bool bDepthTest = true );
 
 void DrawBox( const BoundingBox& box, const Matrix44& transform, const Color& color, bool bDepthTest = true, bool bSolid = false );
+void DrawAxisAlignedBox( const AxisAlignedBox& box, const Color& color, bool bDepthTest = true, bool bSolid = false );
+void DrawOrientedBox( const OrientedBox& box, const Color& color, bool bDepthTest = true, bool bSolid = false );
+void DrawSphere( const Sphere& sphere, const Color& color, bool bDepthTest = true );
+void DrawCapsule( const Capsule& capsule, const Color& color, bool bDepthTest = true );
+void DrawFrustum( const Frustum& frustum, const Color& color, bool bDepthTest = true );
+void DrawRay( const Ray& ray, float length, const Color& color, bool bDepthTest = true );
+void DrawPlane( const Plane& plane, const Vec3& center, float size, const Color& color, bool bDepthTest = true );
 } // namespace debugDraw

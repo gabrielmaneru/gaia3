@@ -1,7 +1,7 @@
 #pragma once
 
 #include <core/types.h>
-#include <math/geometry/boundingBox.h>
+#include <math/boundingBox.h>
 #include <math/matrix.h>
 #include <math/vector.h>
 

@@ -2,7 +2,7 @@
 
 #include <core/types.h>
 #include <gfx/model/polygonMesh.h>
-#include <math/geometry/boundingBox.h>
+#include <math/boundingBox.h>
 #include <math/rasterizer.h>
 #include <math/vector.h>
 

@@ -2206,16 +2206,16 @@ void ModelEditor::DrawGrid()
 		// Note: Each line holds this axis at one value and runs along the other
 		const int   fixed  = axes[side];
 		const int   runs   = axes[1 - side];
-		const float center = ( &target.x )[fixed];
-		const float middle = ( &target.x )[runs];
+		const float center = target[fixed];
+		const float middle = target[runs];
 		for( i64 n = static_cast<i64>( std::ceil( ( center - extent ) / step ) ); static_cast<float>( n ) * step <= center + extent; ++n )
 		{
 			// Note: A hair above a ground at the origin, so the lines don't flicker on it
 			Vec3 from          = bOrthographic ? Vec3::V_Zero : Vec3( 0.0f, extent * 1e-4f, 0.0f );
-			( &from.x )[fixed] = static_cast<float>( n ) * step;
+			from[fixed] = static_cast<float>( n ) * step;
 			Vec3 to            = from;
-			( &from.x )[runs]  = middle - extent;
-			( &to.x )[runs]    = middle + extent;
+			from[runs]  = middle - extent;
+			to[runs]    = middle + extent;
 
 			const Color& lineColor = n == 0 ? axisColors[runs] : ( n % 10 == 0 ? major : minor );
 			debugDraw::DrawLine( from, to, lineColor );
@@ -2286,7 +2286,7 @@ void ModelEditor::DrawSkeleton( const Matrix44& transform )
 
 		const Color  color = bSelected ? ToColor( kColorAccentBright ) : Color::V_LightGray;
 		const Scalar halfSize( ( camera != nullptr ? place.Distance( camera->GetPosition() ) : 1.0f ) * 0.01f );
-		for( const Vec3& axis : { Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ), Vec3( 0.0f, 0.0f, 1.0f ) } )
+		for( const Vec3& axis : { Vec3::V_Right, Vec3::V_Up, Vec3::V_Back } )
 		{
 			debugDraw::DrawLine( place - axis * halfSize, place + axis * halfSize, color, false );
 		}
@@ -3913,14 +3913,14 @@ Vec3 ModelEditor::GetAddPosition( Vec2 pixel ) const
 	int             axis    = 0;
 	for( int i = 1; i < 3; ++i )
 	{
-		if( fabsf( ( &forward.x )[i] ) > fabsf( ( &forward.x )[axis] ) )
+		if( fabsf( forward[i] ) > fabsf( forward[axis] ) )
 		{
 			axis = i;
 		}
 	}
 
-	const float along = ( &direction.x )[axis];
-	const float t     = fabsf( along ) > eps_6 ? -( &origin.x )[axis] / along : -1.0f;
+	const float along = direction[axis];
+	const float t     = fabsf( along ) > eps_6 ? -origin[axis] / along : -1.0f;
 	if( t < 0.0f )
 		return Vec3::V_Zero;
 

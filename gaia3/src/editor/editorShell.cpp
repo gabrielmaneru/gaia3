@@ -95,10 +95,18 @@ void EditorShell::Draw()
 	}
 	else
 	{
-		// Note: Without a Viewport panel the gizmo covers the whole window
+		// Note: Without a Viewport panel the whole window is the Viewport, where no ImGui window covers it
 		const rect canvas = App::GetWindow().GetCanvas();
-		m_ViewportSize    = canvas;
-		DrawGizmo( Vec2( 0.0f, 0.0f ), Vec2( static_cast<float>( canvas.x ), static_cast<float>( canvas.y ) ) );
+		const Vec2 size( static_cast<float>( canvas.x ), static_cast<float>( canvas.y ) );
+		m_ViewportSize     = canvas;
+		m_bViewportHovered = !ImGui::GetIO().WantCaptureMouse;
+		DrawGizmo( Vec2::V_Zero, size );
+
+		if( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && m_bViewportHovered && !m_Gizmo.IsOver() && !m_Gizmo.IsInUse() )
+		{
+			const ImVec2 mouse = ImGui::GetMousePos();
+			PickAt( Vec2::V_Zero, size, Vec2( mouse.x, mouse.y ) );
+		}
 	}
 
 	DrawPanels();

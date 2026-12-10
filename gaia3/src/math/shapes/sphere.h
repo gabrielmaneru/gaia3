@@ -1,0 +1,20 @@
+#pragma once
+
+#include <math/matrix.h>
+#include <math/vector.h>
+
+struct Sphere
+{
+	Sphere() = default;
+
+	explicit Sphere( const Vec3& _center, float _radius )
+	    : center( _center ), radius( _radius )
+	{
+	}
+
+	Vec3  center;
+	float radius = 0.0f;
+
+	// Note: The radius grows by the matrix's largest stretch, so it holds the transformed sphere
+	Sphere Transformed( const Matrix44& matrix ) const;
+};

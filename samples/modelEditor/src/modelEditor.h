@@ -7,7 +7,7 @@
 
 #include <editor/editorShell.h>
 #include <gfx/model/skeleton.h>
-#include <math/geometry/boundingBox.h>
+#include <math/boundingBox.h>
 #include <math/quaternion.h>
 #include <math/transform.h>
 

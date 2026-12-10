@@ -1,10 +1,9 @@
 # Create gaia3_tests executable
 add_executable(gaia3_tests
-    src/main.cpp
     src/components/components_tests.cpp
     src/components/light_tests.cpp
-    src/core/log_tests.cpp
     src/core/logPolicy_tests.cpp
+    src/core/log_tests.cpp
     src/core/serializationTypes_tests.cpp
     src/core/session_tests.cpp
     src/core/time_tests.cpp
@@ -15,27 +14,41 @@ add_executable(gaia3_tests
     src/gfx/model/animation_tests.cpp
     src/gfx/model/fbxDocument_tests.cpp
     src/gfx/model/fbxFile_tests.cpp
-    src/gfx/model/modelData_tests.cpp
     src/gfx/model/modelAsset_tests.cpp
+    src/gfx/model/modelData_tests.cpp
     src/gfx/model/objFile_tests.cpp
-    src/gfx/pickBuffer_tests.cpp
     src/gfx/model/polygonMesh_tests.cpp
     src/gfx/model/polygonPrimitives_tests.cpp
     src/gfx/model/skeleton_tests.cpp
     src/gfx/model/utils/fbxTransformParts_tests.cpp
+    src/gfx/pickBuffer_tests.cpp
     src/gfx/shader_tests.cpp
     src/gfx/shadowMap_tests.cpp
     src/gfx/texture_tests.cpp
-    src/math/geometry/boundingBox_tests.cpp
+    src/main.cpp
+    src/math/boundingBox_tests.cpp
+    src/math/geometry/closestPoint_tests.cpp
+    src/math/geometry/intersection_tests.cpp
     src/math/geometry/polygon_tests.cpp
+    src/math/geometry/raycast_tests.cpp
     src/math/mathHelpers_tests.cpp
-    src/math/matrix_tests.cpp
     src/math/matrixTransforms_tests.cpp
+    src/math/matrix_tests.cpp
+    src/math/orientedBoundingBox_tests.cpp
     src/math/quaternion_tests.cpp
     src/math/rasterizer_tests.cpp
+    src/math/shapes/axisAlignedBox_tests.cpp
+    src/math/shapes/capsule_tests.cpp
+    src/math/shapes/frustum_tests.cpp
+    src/math/shapes/orientedBox_tests.cpp
+    src/math/shapes/plane_tests.cpp
+    src/math/shapes/ray_tests.cpp
+    src/math/shapes/segment_tests.cpp
+    src/math/shapes/sphere_tests.cpp
+    src/math/shapes/triangle_tests.cpp
+    src/math/topology/box_tests.cpp
+    src/math/topology/quad_tests.cpp
     src/math/transform_tests.cpp
-    src/math/utils/box_tests.cpp
-    src/math/utils/quad_tests.cpp
     src/math/vector_tests.cpp
     src/scene/authoring_tests.cpp
     src/scene/componentFactory_tests.cpp
@@ -43,9 +56,9 @@ add_executable(gaia3_tests
     src/scene/entity_tests.cpp
     src/scene/level_tests.cpp
     src/scene/testComponents.cpp
-    src/system/resource_tests.cpp
     src/system/resourceManager_tests.cpp
     src/system/resourceRef_tests.cpp
+    src/system/resource_tests.cpp
     src/system/rtti_tests.cpp
 )
 
