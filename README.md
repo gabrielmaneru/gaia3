@@ -70,7 +70,7 @@
 - `Color` properties, like a light's, get a color picker in the Inspector
 - Unity and Unreal inspired theme that follows the Windows display scale
 - Off by default, each app turns it on through `AppConfig`
-- Built on `EditorShell`, which holds the ImGui setup, viewport, gizmo and Settings menu. `LevelEditor` adds the level tools and is the default, and an app can supply its own editor with `AppConfig::createEditor`
+- Built on `EditorShell`, which holds the ImGui setup, viewport, gizmo and Settings menu. `LevelEditor` adds the level tools and is the default, and an app can supply its own editor with `AppConfig::createEditorFn`
 
 **Foundations**
 - Math library: vectors, matrices, quaternions and transforms, 3D and 2D bounding boxes, polygon geometry, and a CPU rasterizer that projects points to pixels and tells what a camera sees
@@ -119,7 +119,7 @@ Tests and samples can be switched off with `-DGAIA3_BUILD_TESTS=OFF` and `-DGAIA
 
 ### Run the Geometry Lab
 
-A third sample, a floating editor over the whole window that shows the geometry library one scene at a time, from its shapes and their transforms to closest points, overlaps, raycasts and bounding volumes. Pick a scene in **Scenes** or with the left and right arrows, **Reload** puts the current one back as it started, click a shape or near its cross to move it with the gizmo, and read the results in **Scene**. Right drag orbits, middle drag pans and the wheel zooms. The Raycast and Bounding volumes scenes also work on the samples' shared models in `samples/assets/models`: a teapot, Suzanne and the Stanford bunny and dragon, the dragon's 200 thousand triangles slow in a Debug build.
+A third sample, a floating editor over the whole window that shows the geometry library one scene at a time, from its shapes and their transforms to closest points, overlaps, raycasts, bounding volumes and bounding volume hierarchies. Pick a scene in **Scenes** or with the left and right arrows, **Reload** puts the current one back as it started, click a shape or near its cross to move it with the gizmo, and read the results in **Scene**. Right drag orbits, middle drag pans and the wheel zooms. The Raycast, Bounding volumes and Bounding volume hierarchy scenes also work on the samples' shared models in `samples/assets/models`: a teapot, Suzanne and the Stanford bunny and dragon, the dragon's 200 thousand triangles slow in a Debug build.
 
 ```bash
 ./out/build/x64-Debug/samples/geometryLab/geometryLab.exe
@@ -431,6 +431,7 @@ gaia3/
 │       ├── math/          Vectors, matrices, quaternions, transforms, BoundingBox, BoundingBox2D and OrientedBoundingBox, rasterizer (ScreenProjection, DepthMap)
 │       │   ├── geometry/  Polygon helpers (segment distance, barycentric weights, normals, convexity), closest points between shapes, overlap tests, which side of a plane or frustum a shape is on, raycasts, and bounding spheres and boxes around points
 │       │   ├── shapes/    AxisAlignedBox, Ray, Segment, Plane, Sphere, OrientedBox, Capsule, Triangle, Frustum
+│       │   ├── spatial/   Structures that find what is near what: StaticBvh and DynamicBvh, bounding volume hierarchies
 │       │   └── topology/  Static classes with a shape's topology, like BoxTopology's edges and triangles
 │       ├── platform/      Window and Input
 │       ├── scene/         Level, Entity, Component

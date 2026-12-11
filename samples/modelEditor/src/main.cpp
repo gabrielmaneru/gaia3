@@ -62,7 +62,7 @@ int main( int argc, char** argv )
 
 	config.editor.enabled = true;
 	config.editor.docked  = true;
-	config.createEditor   = []( const EditorConfig& editorConfig ) -> unique<EditorShell> {
+	config.createEditorFn = []( const EditorConfig& editorConfig ) -> unique<EditorShell> {
 		return new_unique<ModelEditor>( editorConfig );
 	};
 

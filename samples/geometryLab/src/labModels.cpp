@@ -38,7 +38,7 @@ const ModelData& GetLabModel( LabModel model )
 	if( bLoaded[index] )
 		return models[index];
 
-	bLoaded[index]   = true;
+	bLoaded[index]  = true;
 	ModelData& data = models[index];
 	switch( model )
 	{
@@ -65,9 +65,9 @@ const ModelData& GetLabModel( LabModel model )
 	if( bounds.IsEmpty() )
 		return data;
 
-	const Vec3  size    = bounds.GetSize();
-	const Vec3  center  = bounds.GetCenter();
-	const float scale   = 2.0f / Max( size.x, Max( size.y, size.z ) );
+	const Vec3  size   = bounds.GetSize();
+	const Vec3  center = bounds.GetCenter();
+	const float scale  = 2.0f / Max( size.x, Max( size.y, size.z ) );
 	for( Vec3& position : data.positions )
 	{
 		position = ( position - center ) * Scalar( scale );

@@ -48,6 +48,9 @@ add_executable(gaia3_tests
     src/math/shapes/segment_tests.cpp
     src/math/shapes/sphere_tests.cpp
     src/math/shapes/triangle_tests.cpp
+    src/math/spatial/bvh_tests.cpp
+    src/math/spatial/dynamicBvh_tests.cpp
+    src/math/spatial/staticBvh_tests.cpp
     src/math/topology/box_tests.cpp
     src/math/topology/quad_tests.cpp
     src/math/transform_tests.cpp

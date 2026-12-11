@@ -2,6 +2,7 @@
 
 #include "labShapes.h"
 #include "scenes/boundingVolumeScene.h"
+#include "scenes/bvhScene.h"
 #include "scenes/closestPointScene.h"
 #include "scenes/overlapScene.h"
 #include "scenes/raycastScene.h"
@@ -22,12 +23,13 @@
 GeometryLab::GeometryLab( const EditorConfig& config )
     : EditorShell( config )
 {
-	m_SceneMakers.push_back( []() -> unique<LabScene> { return new_unique<ShapesScene>(); } );
-	m_SceneMakers.push_back( []() -> unique<LabScene> { return new_unique<ClosestPointScene>(); } );
-	m_SceneMakers.push_back( []() -> unique<LabScene> { return new_unique<OverlapScene>(); } );
-	m_SceneMakers.push_back( []() -> unique<LabScene> { return new_unique<RaycastScene>(); } );
-	m_SceneMakers.push_back( []() -> unique<LabScene> { return new_unique<BoundingVolumeScene>(); } );
-	for( const std::function<unique<LabScene>()>& makeScene : m_SceneMakers )
+	m_SceneMakerFns.push_back( []() -> unique<LabScene> { return new_unique<ShapesScene>(); } );
+	m_SceneMakerFns.push_back( []() -> unique<LabScene> { return new_unique<ClosestPointScene>(); } );
+	m_SceneMakerFns.push_back( []() -> unique<LabScene> { return new_unique<OverlapScene>(); } );
+	m_SceneMakerFns.push_back( []() -> unique<LabScene> { return new_unique<RaycastScene>(); } );
+	m_SceneMakerFns.push_back( []() -> unique<LabScene> { return new_unique<BoundingVolumeScene>(); } );
+	m_SceneMakerFns.push_back( []() -> unique<LabScene> { return new_unique<BvhScene>(); } );
+	for( const std::function<unique<LabScene>()>& makeScene : m_SceneMakerFns )
 	{
 		m_Scenes.push_back( makeScene() );
 	}
@@ -228,5 +230,5 @@ void GeometryLab::SelectScene( u32 scene )
 
 void GeometryLab::ReloadScene()
 {
-	m_Scenes[m_Current] = m_SceneMakers[m_Current]();
+	m_Scenes[m_Current] = m_SceneMakerFns[m_Current]();
 }

@@ -234,7 +234,7 @@ std::string Inspector::HiddenLabel( const char* label )
 	return std::string( "##" ) + label;
 }
 
-bool Inspector::EditResource( const char* label, u64 resourceTypeId, std::string& resourceName, const std::function<bool( std::string_view )>& isDisabled )
+bool Inspector::EditResource( const char* label, u64 resourceTypeId, std::string& resourceName, const std::function<bool( std::string_view )>& isDisabledFn )
 {
 	const std::string currentName = resourceName;
 	const char*       preview     = currentName.empty() ? kNoResourceLabel : currentName.c_str();
@@ -251,7 +251,7 @@ bool Inspector::EditResource( const char* label, u64 resourceTypeId, std::string
 
 		for( const std::string& name : App::GetSession().GetResourceManager().GetResourceNamesByTypeId( resourceTypeId ) )
 		{
-			const ImGuiSelectableFlags flags = isDisabled != nullptr && isDisabled( name ) ? ImGuiSelectableFlags_Disabled : ImGuiSelectableFlags_None;
+			const ImGuiSelectableFlags flags = isDisabledFn != nullptr && isDisabledFn( name ) ? ImGuiSelectableFlags_Disabled : ImGuiSelectableFlags_None;
 			if( ImGui::Selectable( name.c_str(), name == currentName, flags ) && name != currentName )
 			{
 				resourceName = name;

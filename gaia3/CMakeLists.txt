@@ -59,6 +59,9 @@ add_library(gaia3 STATIC
     src/math/shapes/segment.cpp
     src/math/shapes/sphere.cpp
     src/math/shapes/triangle.cpp
+    src/math/spatial/bvh.cpp
+    src/math/spatial/dynamicBvh.cpp
+    src/math/spatial/staticBvh.cpp
     src/math/topology/box.cpp
     src/math/topology/quad.cpp
     src/math/transform.cpp

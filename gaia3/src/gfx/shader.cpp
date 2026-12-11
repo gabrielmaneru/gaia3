@@ -48,7 +48,7 @@ std::string ReadIncludeName( const std::string& line )
 	return line.substr( open + 1, close - open - 1 );
 }
 
-bool PasteIncludes( std::string_view source, int sourceIndex, const Shader::IncludeReader& readInclude, std::string& outSource, std::vector<std::string>& outSourceNames )
+bool PasteIncludes( std::string_view source, int sourceIndex, const Shader::IncludeReaderFn& readIncludeFn, std::string& outSource, std::vector<std::string>& outSourceNames )
 {
 	std::istringstream stream{ std::string( source ) };
 	std::string        line;
@@ -82,7 +82,7 @@ bool PasteIncludes( std::string_view source, int sourceIndex, const Shader::Incl
 		}
 
 		std::string includeSource;
-		if( !readInclude( includeName, includeSource ) )
+		if( !readIncludeFn( includeName, includeSource ) )
 		{
 			GAIA_ERROR( "Shader: {} line {}: include {} is not available", outSourceNames[sourceIndex], lineNumber, includeName );
 			return false;
@@ -92,7 +92,7 @@ bool PasteIncludes( std::string_view source, int sourceIndex, const Shader::Incl
 		const int includeIndex = static_cast<int>( outSourceNames.size() ) - 1;
 
 		outSource.append( "#line 1 " + std::to_string( includeIndex ) + "\n" );
-		if( !PasteIncludes( includeSource, includeIndex, readInclude, outSource, outSourceNames ) )
+		if( !PasteIncludes( includeSource, includeIndex, readIncludeFn, outSource, outSourceNames ) )
 			return false;
 
 		outSource.append( "#line " + std::to_string( lineNumber + 1 ) + " " + std::to_string( sourceIndex ) + "\n" );
@@ -161,13 +161,13 @@ Shader::Shader( std::string_view path, ResourceState state )
 {
 }
 
-bool Shader::ResolveIncludes( std::string_view source, const IncludeReader& readInclude, std::string& outSource, std::vector<std::string>& outSourceNames )
+bool Shader::ResolveIncludes( std::string_view source, const IncludeReaderFn& readIncludeFn, std::string& outSource, std::vector<std::string>& outSourceNames )
 {
 	outSource.clear();
 	outSourceNames.clear();
 	outSourceNames.emplace_back( "main" );
 
-	return PasteIncludes( source, 0, readInclude, outSource, outSourceNames );
+	return PasteIncludes( source, 0, readIncludeFn, outSource, outSourceNames );
 }
 
 bool Shader::SplitStages( std::string_view source, std::string& outVertex, std::string& outFragment )
@@ -235,8 +235,8 @@ bool Shader::LoadInternal()
 	}
 
 	// Note: Found by name like any resource, so an app can override them
-	ResourceManager& manager     = App::GetSession().GetResourceManager();
-	auto             readInclude = [&manager]( std::string_view includeName, std::string& outSource ) {
+	ResourceManager& manager       = App::GetSession().GetResourceManager();
+	auto             readIncludeFn = [&manager]( std::string_view includeName, std::string& outSource ) {
 		const shared<ShaderInclude> include = manager.FindResource<ShaderInclude>( includeName, true );
 		if( include == nullptr )
 			return false;
@@ -249,7 +249,7 @@ bool Shader::LoadInternal()
 	std::string              fragmentWithIncludes;
 	std::vector<std::string> vertexSourceNames;
 	std::vector<std::string> fragmentSourceNames;
-	if( !ResolveIncludes( vertexSource, readInclude, vertexWithIncludes, vertexSourceNames ) || !ResolveIncludes( fragmentSource, readInclude, fragmentWithIncludes, fragmentSourceNames ) )
+	if( !ResolveIncludes( vertexSource, readIncludeFn, vertexWithIncludes, vertexSourceNames ) || !ResolveIncludes( fragmentSource, readIncludeFn, fragmentWithIncludes, fragmentSourceNames ) )
 	{
 		GAIA_ERROR( "Shader {}: an include could not be pasted", GetName() );
 		return false;

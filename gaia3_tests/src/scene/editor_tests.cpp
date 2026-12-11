@@ -66,7 +66,7 @@ TEST( EditorDefaultsTests, TheLevelEditorIsUsedWithoutAFactory )
 {
 	const AppConfig config;
 
-	EXPECT_FALSE( static_cast<bool>( config.createEditor ) );
+	EXPECT_FALSE( static_cast<bool>( config.createEditorFn ) );
 	EXPECT_EQ( App::GetEditor(), nullptr );
 }
 
@@ -74,11 +74,11 @@ TEST( EditorDefaultsTests, AppsCanSupplyTheirOwnEditor )
 {
 	AppConfig config;
 	config.editor.gizmoMode = GizmoMode::Rotate;
-	config.createEditor     = []( const EditorConfig& editorConfig ) -> unique<EditorShell> {
+	config.createEditorFn   = []( const EditorConfig& editorConfig ) -> unique<EditorShell> {
 		return new_unique<ToolEditor>( editorConfig );
 	};
 
-	const unique<EditorShell> editor = config.createEditor( config.editor );
+	const unique<EditorShell> editor = config.createEditorFn( config.editor );
 	ASSERT_NE( editor, nullptr );
 	EXPECT_EQ( editor->GetGizmo().GetMode(), GizmoMode::Rotate );
 	EXPECT_NE( dynamic_cast<const ToolEditor*>( editor.get() ), nullptr );

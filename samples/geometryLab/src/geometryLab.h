@@ -38,7 +38,7 @@ private:
 
 	LabScene& GetScene() const { return *m_Scenes[m_Current]; }
 
-	std::vector<std::function<unique<LabScene>()>> m_SceneMakers;
+	std::vector<std::function<unique<LabScene>()>> m_SceneMakerFns;
 	std::vector<unique<LabScene>>                  m_Scenes;
-	u32                           m_Current = 0;
+	u32                                            m_Current = 0;
 };

@@ -29,7 +29,7 @@ class Shader : public Resource
 {
 	RTTI_DECLARE_RESOURCE( Shader )
 public:
-	using IncludeReader = std::function<bool( std::string_view includeName, std::string& outSource )>;
+	using IncludeReaderFn = std::function<bool( std::string_view includeName, std::string& outSource )>;
 
 	explicit Shader( std::string_view path, ResourceState state = ResourceState::NotLoaded );
 
@@ -37,7 +37,7 @@ public:
 	static bool SplitStages( std::string_view source, std::string& outVertex, std::string& outFragment );
 
 	// Note: Each include is pasted once, #line lines make errors name the right file, 0 being source
-	static bool ResolveIncludes( std::string_view source, const IncludeReader& readInclude, std::string& outSource, std::vector<std::string>& outSourceNames );
+	static bool ResolveIncludes( std::string_view source, const IncludeReaderFn& readIncludeFn, std::string& outSource, std::vector<std::string>& outSourceNames );
 
 	bool LoadInternal() override;
 	bool UnloadInternal() override;

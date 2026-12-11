@@ -29,9 +29,9 @@ bool App::Init( const AppConfig& config )
 
 	if( config.editor.enabled )
 	{
-		if( config.createEditor )
+		if( config.createEditorFn )
 		{
-			m_Editor = config.createEditor( config.editor );
+			m_Editor = config.createEditorFn( config.editor );
 		}
 		else
 		{

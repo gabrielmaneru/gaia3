@@ -21,7 +21,7 @@ struct AppConfig
 	EditorConfig editor;
 
 	// Note: Empty builds the LevelEditor
-	std::function<unique<EditorShell>( const EditorConfig& )> createEditor;
+	std::function<unique<EditorShell>( const EditorConfig& )> createEditorFn;
 
 	// Note: Zero runs until the window closes
 	u64 maxFrames = 0;

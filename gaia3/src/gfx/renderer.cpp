@@ -117,12 +117,12 @@ void EnableDebugOutput()
 }
 } // namespace
 
-bool Renderer::Init( ProcAddressFn procAddressLoader, rect canvas )
+bool Renderer::Init( ProcAddressFn procAddressLoaderFn, rect canvas )
 {
-	GAIA_ASSERT( procAddressLoader != nullptr );
+	GAIA_ASSERT( procAddressLoaderFn != nullptr );
 	GAIA_ASSERT( canvas.x > 0 && canvas.y > 0 );
 
-	if( !gladLoadGLLoader( reinterpret_cast<GLADloadproc>( procAddressLoader ) ) )
+	if( !gladLoadGLLoader( reinterpret_cast<GLADloadproc>( procAddressLoaderFn ) ) )
 	{
 		GAIA_ERROR( "Renderer init failed: GLAD loader initialization failed" );
 		return false;

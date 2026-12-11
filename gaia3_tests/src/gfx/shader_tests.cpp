@@ -52,7 +52,7 @@ TEST( ShaderTests, UnknownStagesAreReported )
 
 namespace
 {
-Shader::IncludeReader MakeReader( std::map<std::string, std::string> includes )
+Shader::IncludeReaderFn MakeReader( std::map<std::string, std::string> includes )
 {
 	return [includes]( std::string_view includeName, std::string& outSource ) {
 		const auto includeIt = includes.find( std::string( includeName ) );
@@ -86,7 +86,7 @@ TEST( ShaderTests, IncludesArePastedWithLineMarks )
 
 TEST( ShaderTests, IncludesCanIncludeOthersAndArePastedOnce )
 {
-	const Shader::IncludeReader reader = MakeReader( {
+	const Shader::IncludeReaderFn reader = MakeReader( {
 	    { "lighting.glsli", "#include \"math.glsli\"\nvec3 Light() { return vec3( Twice( 1.0 ) ); }\n" },
 	    { "math.glsli", "float Twice( float x ) { return 2.0 * x; }\n" },
 	} );
@@ -106,7 +106,7 @@ TEST( ShaderTests, IncludesCanIncludeOthersAndArePastedOnce )
 
 TEST( ShaderTests, IncludesThatIncludeEachOtherStop )
 {
-	const Shader::IncludeReader reader = MakeReader( {
+	const Shader::IncludeReaderFn reader = MakeReader( {
 	    { "a.glsli", "#include \"b.glsli\"\nfloat A;\n" },
 	    { "b.glsli", "#include \"a.glsli\"\nfloat B;\n" },
 	} );

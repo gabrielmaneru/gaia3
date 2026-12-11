@@ -11,7 +11,7 @@
 class Renderer
 {
 public:
-	bool Init( ProcAddressFn procAddressLoader, rect canvas );
+	bool Init( ProcAddressFn procAddressLoaderFn, rect canvas );
 	void Render( rect renderSize );
 	void PresentToWindow( rect canvas ) const;
 	void Shutdown();
