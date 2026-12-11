@@ -1,6 +1,7 @@
 #pragma once
 
 #include <gfx/model/matrixPalette.h>
+#include <gfx/model/poseBuffer.h>
 #include <gfx/model/skeleton.h>
 #include <gfx/renderer/rendererTypes.h>
 #include <scene/componentFactory.h>
@@ -23,8 +24,8 @@ public:
 	Matrix44    GetModelMatrix() const override;
 	BoundingBox GetWorldBoundingBox() const override;
 	bool        RaycastWorld( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle ) const override;
-	void        Draw( const DrawContext& context ) const override;
-	void        DrawShadow( const DrawContext& context, const Shader& shadowShader ) const override;
+	void        GatherDrawables( DrawableWriter& writer ) const override;
+	void        Draw( const DrawContext& context, const Drawable& drawable, DrawPass pass ) const override;
 	void        DrawPick( const DrawContext& context, const Shader& pickShader ) const override;
 
 	void SetModel( const shared<Model>& model ) { m_Model = model; }
@@ -44,6 +45,7 @@ private:
 	shared<Model>   m_Model;
 	const Skeleton* m_Skeleton = nullptr;
 	SkeletonPose    m_Pose;
+	PoseBuffer      m_PoseBuffer;
 
 	std::vector<bool> m_bHiddenSubMeshes;
 };

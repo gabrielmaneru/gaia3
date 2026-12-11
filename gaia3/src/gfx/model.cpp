@@ -4,8 +4,10 @@
 #include <core/log.h>
 #include <gfx/material.h>
 #include <gfx/model/matrixPalette.h>
+#include <gfx/model/poseBuffer.h>
 #include <gfx/model/utils/fbxFile.h>
 #include <gfx/model/utils/objFile.h>
+#include <gfx/renderer/drawList.h>
 #include <gfx/shader.h>
 
 #include <glad/glad.h>
@@ -155,10 +157,9 @@ bool Model::Build( ModelData data )
 		{
 			m_BoneIndexBuffer  = CreateIndexAttributeBuffer( kBoneIndexAttribute, data.boneIndices );
 			m_BoneWeightBuffer = CreateAttributeBuffer( kBoneWeightAttribute, data.boneWeights );
-			glGenBuffers( 1, &m_PoseBuffer );
-			m_SkeletonData = std::move( data.skeletonData );
-			m_Palette      = std::move( data.palette );
-			m_AnimationLib = std::move( data.animationLib );
+			m_SkeletonData     = std::move( data.skeletonData );
+			m_Palette          = std::move( data.palette );
+			m_AnimationLib     = std::move( data.animationLib );
 		}
 
 		glGenBuffers( 1, &m_IndexBuffer );
@@ -215,6 +216,10 @@ bool Model::Build( ModelData data )
 			subMesh.indexCount   = subMeshData.indexCount;
 			subMesh.materialSlot = subMeshData.materialSlot;
 			subMesh.material     = slotIt->second;
+			for( u32 i = subMesh.indexOffset; i < subMesh.indexOffset + subMesh.indexCount && i < data.indices.size(); ++i )
+			{
+				subMesh.bounds.Add( data.positions[data.indices[i]] );
+			}
 			m_SubMeshes.push_back( subMesh );
 		}
 	}
@@ -235,8 +240,8 @@ bool Model::Build( ModelData data )
 
 bool Model::UnloadInternal()
 {
-	const u32 buffers[] = { m_PositionBuffer, m_NormalBuffer, m_UVBuffer, m_TangentBuffer, m_IndexBuffer, m_BoneIndexBuffer, m_BoneWeightBuffer, m_PoseBuffer };
-	glDeleteBuffers( 8, buffers );
+	const u32 buffers[] = { m_PositionBuffer, m_NormalBuffer, m_UVBuffer, m_TangentBuffer, m_IndexBuffer, m_BoneIndexBuffer, m_BoneWeightBuffer };
+	glDeleteBuffers( 7, buffers );
 	glDeleteVertexArrays( 1, &m_VertexArray );
 
 	m_VertexArray    = 0;
@@ -248,7 +253,6 @@ bool Model::UnloadInternal()
 
 	m_BoneIndexBuffer  = 0;
 	m_BoneWeightBuffer = 0;
-	m_PoseBuffer       = 0;
 	m_Bounds           = BoundingBox();
 	m_Triangles.Clear();
 	m_SkeletonData = SkeletonData();
@@ -306,10 +310,12 @@ std::vector<const MaterialEntry*> Model::GetMaterials() const
 
 BoundingBox Model::GetPosedBounds( const SkeletonPose* pose ) const
 {
-	if( pose == nullptr || pose->IsEmpty() || pose->matrices.size() != m_Palette.entries.size() )
-		return m_Bounds;
+	return FitsPose( pose ) ? pose->GetPosedBounds( m_Bounds ) : m_Bounds;
+}
 
-	return pose->GetPosedBounds( m_Bounds );
+bool Model::FitsPose( const SkeletonPose* pose ) const
+{
+	return pose != nullptr && !pose->IsEmpty() && pose->matrices.size() == m_Palette.entries.size();
 }
 
 bool Model::RaycastWorld( const Ray& ray, const Matrix44& modelMatrix, float maxDistance, RayHit& outHit, u32& outTriangle ) const
@@ -317,27 +323,52 @@ bool Model::RaycastWorld( const Ray& ray, const Matrix44& modelMatrix, float max
 	return m_Triangles.RaycastWorld( ray, modelMatrix, maxDistance, outHit, outTriangle );
 }
 
-bool Model::BindPose( const SkeletonPose* pose ) const
+bool Model::BindPose( const PoseBuffer* poseBuffer ) const
 {
-	if( pose == nullptr || m_PoseBuffer == 0 || pose->IsEmpty() || pose->matrices.size() != m_Palette.entries.size() )
+	if( m_BoneIndexBuffer == 0 || poseBuffer == nullptr || poseBuffer->IsEmpty() || poseBuffer->GetMatrixCount() != m_Palette.entries.size() )
 		return false;
 
-	// Note: Must match the pose buffer binding in the shaders
-	constexpr u32 kPoseBinding = 0;
-	static_assert( sizeof( Matrix44 ) == 16 * sizeof( float ), "The pose buffer holds plain 4x4 float matrices" );
-
-	// Note: A new buffer each draw, the model can be drawn in several poses
-	glBindBuffer( GL_SHADER_STORAGE_BUFFER, m_PoseBuffer );
-	glBufferData( GL_SHADER_STORAGE_BUFFER, pose->matrices.size() * sizeof( Matrix44 ), pose->matrices.data(), GL_STREAM_DRAW );
-	glBindBufferBase( GL_SHADER_STORAGE_BUFFER, kPoseBinding, m_PoseBuffer );
-	glBindBuffer( GL_SHADER_STORAGE_BUFFER, 0 );
+	poseBuffer->Bind();
 	return true;
 }
 
-void Model::Draw( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const SkeletonPose* pose ) const
+void Model::GatherDrawables( DrawableWriter& writer, const std::vector<const MaterialEntry*>& overrideMaterials, const SkeletonPose* pose ) const
 {
 	const bool bOverride = overrideMaterials.size() == m_SubMeshes.size();
-	const bool bPosed    = BindPose( pose );
+	const bool bPosed    = FitsPose( pose );
+	for( u32 i = 0; i < m_SubMeshes.size(); ++i )
+	{
+		const SubMesh&    subMesh = m_SubMeshes[i];
+		const BoundingBox bounds  = bPosed ? pose->GetPosedBounds( subMesh.bounds ) : subMesh.bounds;
+		writer.Add( i, bOverride ? overrideMaterials[i] : subMesh.material, bounds.Transformed( writer.GetModelMatrix() ) );
+	}
+}
+
+void Model::Draw( const DrawContext& context, const Drawable& drawable, DrawPass pass, const PoseBuffer* poseBuffer ) const
+{
+	if( drawable.element >= m_SubMeshes.size() || drawable.material == nullptr )
+		return;
+
+	const bool bPosed = BindPose( poseBuffer );
+
+	// Note: The renderer bound the shader and material, only what is this drawable's own is left
+	const Shader* shader = pass == DrawPass::Shadow ? context.shadowShader : drawable.material->shader.get();
+	if( shader == nullptr )
+		return;
+
+	shader->SetMatrix44( "u_Model", context.model );
+	shader->SetInt( "u_Posed", bPosed ? 1 : 0 );
+
+	glBindVertexArray( m_VertexArray );
+	DrawElements( m_SubMeshes[drawable.element] );
+	glBindVertexArray( 0 );
+}
+
+void Model::DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader, const PoseBuffer* poseBuffer ) const
+{
+	const bool     bOverride      = overrideMaterials.size() == m_SubMeshes.size();
+	const bool     bPosed         = BindPose( poseBuffer );
+	const Matrix44 viewProjection = context.projection * context.view;
 
 	glBindVertexArray( m_VertexArray );
 
@@ -348,53 +379,19 @@ void Model::Draw( const DrawContext& context, const std::vector<const MaterialEn
 		if( material == nullptr )
 			continue;
 
-		material->Bind( context );
-		if( material->shader != nullptr )
-		{
-			material->shader->SetInt( "u_Posed", bPosed ? 1 : 0 );
-		}
+		material->BindSurface( context, viewProjection, pickShader );
+		pickShader.SetInt( "u_Posed", bPosed ? 1 : 0 );
 
-		const u64 byteOffset = static_cast<u64>( subMesh.indexOffset ) * sizeof( u32 );
-		glDrawElements( GL_TRIANGLES, subMesh.indexCount, GL_UNSIGNED_INT, reinterpret_cast<const void*>( byteOffset ) );
+		// Note: Where the sub-mesh starts, so the pick pass counts triangles like the ModelData
+		pickShader.SetUInt( "u_FirstTriangle", subMesh.indexOffset / 3 );
+		DrawElements( subMesh );
 	}
 
 	glBindVertexArray( 0 );
 }
 
-void Model::DrawShadow( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shadowShader, const SkeletonPose* pose ) const
+void Model::DrawElements( const SubMesh& subMesh ) const
 {
-	DrawSurface( context, overrideMaterials, shadowShader, context.shadowMatrix, false, pose );
-}
-
-void Model::DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader, const SkeletonPose* pose ) const
-{
-	DrawSurface( context, overrideMaterials, pickShader, context.projection * context.view, true, pose );
-}
-
-void Model::DrawSurface( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shader, const Matrix44& viewProjection, bool bFirstTriangle, const SkeletonPose* pose ) const
-{
-	const bool bOverride = overrideMaterials.size() == m_SubMeshes.size();
-	const bool bPosed    = BindPose( pose );
-
-	glBindVertexArray( m_VertexArray );
-
-	for( u64 i = 0; i < m_SubMeshes.size(); ++i )
-	{
-		const SubMesh&       subMesh  = m_SubMeshes[i];
-		const MaterialEntry* material = bOverride ? overrideMaterials[i] : subMesh.material;
-		if( material == nullptr )
-			continue;
-
-		material->BindSurface( context, viewProjection, shader );
-		shader.SetInt( "u_Posed", bPosed ? 1 : 0 );
-		if( bFirstTriangle )
-		{
-			shader.SetUInt( "u_FirstTriangle", subMesh.indexOffset / 3 );
-		}
-
-		const u64 byteOffset = static_cast<u64>( subMesh.indexOffset ) * sizeof( u32 );
-		glDrawElements( GL_TRIANGLES, subMesh.indexCount, GL_UNSIGNED_INT, reinterpret_cast<const void*>( byteOffset ) );
-	}
-
-	glBindVertexArray( 0 );
+	const u64 byteOffset = static_cast<u64>( subMesh.indexOffset ) * sizeof( u32 );
+	glDrawElements( GL_TRIANGLES, subMesh.indexCount, GL_UNSIGNED_INT, reinterpret_cast<const void*>( byteOffset ) );
 }

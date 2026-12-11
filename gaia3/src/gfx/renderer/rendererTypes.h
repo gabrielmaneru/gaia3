@@ -8,8 +8,11 @@
 
 #include <vector>
 
+class DrawableWriter;
 class Shader;
 class Renderable;
+enum class DrawPass : u8;
+struct Drawable;
 struct Ray;
 struct RayHit;
 
@@ -83,6 +86,9 @@ struct DrawContext
 	u32      shadowMap          = 0;
 	float    shadowDepthBias    = 0.0f;
 	float    shadowNormalOffset = 0.0f;
+
+	// Note: The shader the shadow pass draws depth with, set only while it draws
+	const Shader* shadowShader = nullptr;
 };
 
 // Note: triangle counts in the ModelData the renderable draws
@@ -99,16 +105,19 @@ public:
 	// The draws then only read it
 	virtual void PrepareDraw() {}
 
-	virtual Matrix44 GetModelMatrix() const                   = 0;
-	virtual void     Draw( const DrawContext& context ) const = 0;
+	// Adds what it draws this frame, one drawable per element, like a model's sub-meshes. Read after PrepareDraw.
+	// Renderables that keep the default add nothing to a DrawList
+	virtual void GatherDrawables( DrawableWriter& writer ) const {}
+
+	virtual Matrix44 GetModelMatrix() const = 0;
+
+	// Draws one of the drawables it gathered, in the pass. The renderer has bound the drawable's shader and material,
+	// context.shadowShader in the shadow pass, so only what is the drawable's own is left, like context.model
+	virtual void Draw( const DrawContext& context, const Drawable& drawable, DrawPass pass ) const = 0;
 
 	// In world space, holding everything it draws this frame, read after PrepareDraw. Renderables that keep the
 	// default empty box are never culled
 	virtual BoundingBox GetWorldBoundingBox() const { return BoundingBox(); }
-
-	// Draws only depth into the shadow map, seen through context.shadowMatrix. Renderables that cast no shadow
-	// keep the default
-	virtual void DrawShadow( const DrawContext& context, const Shader& shadowShader ) const {}
 
 	// Draws its triangles into the pick pass, see Model::DrawPick. Renderables that can't be clicked keep the
 	// default

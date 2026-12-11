@@ -230,38 +230,50 @@ Color MaterialData::GetEmissiveColor() const
 	return emissiveTexture.empty() ? Color::V_Black : Color::V_White;
 }
 
-void MaterialEntry::Bind( const DrawContext& context ) const
+void MaterialEntry::BindShader( const DrawContext& context, const Shader& shader )
+{
+	// Note: A sampler2DShadow sharing a unit with a sampler2D fails to draw, so the shadow map gets its own
+	glActiveTexture( GL_TEXTURE0 + kShadowMapUnit );
+	glBindTexture( GL_TEXTURE_2D, context.shadowMap );
+
+	shader.Use();
+	shader.SetMatrix44( "u_View", context.view );
+	shader.SetMatrix44( "u_Projection", context.projection );
+	shader.SetInt( "u_DrawMode", static_cast<int>( context.drawMode ) );
+
+	const u64 lightCount = Min<u64>( context.lights.size(), kMaxLights );
+	shader.SetInt( "u_LightCount", static_cast<int>( lightCount ) );
+	for( u64 i = 0; i < lightCount; ++i )
+	{
+		const LightParameters& light = context.lights[i];
+		const std::string      index = "[" + std::to_string( i ) + "]";
+
+		shader.SetInt( ( "u_LightType" + index ).c_str(), static_cast<int>( light.type ) );
+		shader.SetColorRGB( ( "u_LightColor" + index ).c_str(), light.color );
+		shader.SetVec3( ( "u_LightPosition" + index ).c_str(), light.position );
+		shader.SetVec3( ( "u_LightDirection" + index ).c_str(), light.direction );
+		shader.SetFloat( ( "u_LightRange" + index ).c_str(), light.range );
+	}
+
+	shader.SetVec3( "u_CameraPosition", context.cameraPosition );
+
+	shader.SetInt( "u_ShadowMap", kShadowMapUnit );
+	shader.SetInt( "u_ShadowLight", context.shadowLight );
+	if( context.shadowLight >= 0 )
+	{
+		shader.SetMatrix44( "u_ShadowMatrix", context.shadowMatrix );
+		shader.SetFloat( "u_ShadowDepthBias", context.shadowDepthBias );
+		shader.SetFloat( "u_ShadowNormalOffset", context.shadowNormalOffset );
+	}
+}
+
+void MaterialEntry::BindMaterial( const DrawContext& context ) const
 {
 	if( shader == nullptr )
 		return;
 
 	SetCulling( data.bTwoSided );
 
-	// Note: A sampler2DShadow sharing a unit with a sampler2D fails to draw, so the shadow map gets its own
-	glActiveTexture( GL_TEXTURE0 + kShadowMapUnit );
-	glBindTexture( GL_TEXTURE_2D, context.shadowMap );
-
-	shader->Use();
-	shader->SetMatrix44( "u_Model", context.model );
-	shader->SetMatrix44( "u_View", context.view );
-	shader->SetMatrix44( "u_Projection", context.projection );
-	shader->SetInt( "u_DrawMode", static_cast<int>( context.drawMode ) );
-
-	const u64 lightCount = Min<u64>( context.lights.size(), kMaxLights );
-	shader->SetInt( "u_LightCount", static_cast<int>( lightCount ) );
-	for( u64 i = 0; i < lightCount; ++i )
-	{
-		const LightParameters& light = context.lights[i];
-		const std::string      index = "[" + std::to_string( i ) + "]";
-
-		shader->SetInt( ( "u_LightType" + index ).c_str(), static_cast<int>( light.type ) );
-		shader->SetColorRGB( ( "u_LightColor" + index ).c_str(), light.color );
-		shader->SetVec3( ( "u_LightPosition" + index ).c_str(), light.position );
-		shader->SetVec3( ( "u_LightDirection" + index ).c_str(), light.direction );
-		shader->SetFloat( ( "u_LightRange" + index ).c_str(), light.range );
-	}
-
-	shader->SetVec3( "u_CameraPosition", context.cameraPosition );
 	shader->SetColorRGB( "u_Color", data.diffuseColor );
 	BindCutOut( *this, *shader, IsAlphaTested() && context.bAlphaTest );
 
@@ -274,27 +286,26 @@ void MaterialEntry::Bind( const DrawContext& context ) const
 
 	shader->SetColorRGB( "u_EmissiveColor", data.GetEmissiveColor() );
 	BindOptionalTexture( *shader, emissiveTexture, kEmissiveUnit, "u_UseEmissiveTexture", "u_EmissiveTexture" );
+}
 
-	shader->SetInt( "u_ShadowMap", kShadowMapUnit );
-	shader->SetInt( "u_ShadowLight", context.shadowLight );
-	if( context.shadowLight >= 0 )
-	{
-		shader->SetMatrix44( "u_ShadowMatrix", context.shadowMatrix );
-		shader->SetFloat( "u_ShadowDepthBias", context.shadowDepthBias );
-		shader->SetFloat( "u_ShadowNormalOffset", context.shadowNormalOffset );
-	}
+void MaterialEntry::BindSurfaceShader( const Shader& shader, const Matrix44& viewProjection )
+{
+	shader.Use();
+	shader.SetMatrix44( "u_ViewProjection", viewProjection );
+}
+
+void MaterialEntry::BindSurfaceMaterial( const DrawContext& context, const Shader& shader ) const
+{
+	SetCulling( data.bTwoSided );
+	BindCutOut( *this, shader, IsAlphaTested() && context.bAlphaTest );
 }
 
 void MaterialEntry::BindSurface( const DrawContext& context, const Matrix44& viewProjection, const Shader& shader ) const
 {
-	SetCulling( data.bTwoSided );
-
-	shader.Use();
+	BindSurfaceShader( shader, viewProjection );
+	BindSurfaceMaterial( context, shader );
 	shader.SetMatrix44( "u_Model", context.model );
-	shader.SetMatrix44( "u_ViewProjection", viewProjection );
-	BindCutOut( *this, shader, IsAlphaTested() && context.bAlphaTest );
 }
-
 Material::Material( std::string_view path, ResourceState state )
     : Resource( path, state )
 {

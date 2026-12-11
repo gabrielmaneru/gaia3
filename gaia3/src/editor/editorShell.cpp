@@ -261,6 +261,12 @@ void EditorShell::DrawRenderSettings()
 	const CullStats& stats = renderer.GetCullStats();
 	ImGui::TextDisabled( "Drawn %u, culled %u", stats.drawn, stats.culled );
 	ImGui::TextDisabled( "Shadows drawn %u, culled %u", stats.shadowDrawn, stats.shadowCulled );
+
+	ImGui::SeparatorText( "Draw List" );
+	const DrawPassStats& mainStats   = renderer.GetDrawStats( DrawPass::Main );
+	const DrawPassStats& shadowStats = renderer.GetDrawStats( DrawPass::Shadow );
+	ImGui::TextDisabled( "Draws %u, shaders %u, materials %u", mainStats.draws, mainStats.shaderSwitches, mainStats.materialSwitches );
+	ImGui::TextDisabled( "Shadow draws %u, materials %u", shadowStats.draws, shadowStats.materialSwitches );
 }
 
 void EditorShell::DrawShadowSettings()

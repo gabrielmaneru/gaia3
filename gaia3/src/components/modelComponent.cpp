@@ -28,6 +28,7 @@ void ModelComponent::OnRemoveComponent()
 	m_SubMeshOverrides.clear();
 	m_Skeleton.Clear();
 	m_Pose.Clear();
+	m_PoseBuffer.Destroy();
 }
 
 void ModelComponent::OnPropertyChanged( std::string_view propertyName )
@@ -61,6 +62,7 @@ void ModelComponent::PrepareDraw()
 	if( model == nullptr || m_Skeleton.IsEmpty() )
 	{
 		m_Pose.Clear();
+		m_PoseBuffer.Clear();
 		return;
 	}
 
@@ -71,6 +73,9 @@ void ModelComponent::PrepareDraw()
 		const MatrixPaletteData::Entry& entry = entries[i];
 		m_Pose.matrices[i]                    = entry.bone < m_Skeleton.GetBoneCount() ? m_Skeleton.GetObjectMatrix( entry.bone ) * entry.offset : Matrix44();
 	}
+
+	// Note: Once a frame, every pass and sub-mesh then only binds it
+	m_PoseBuffer.Upload( m_Pose );
 }
 
 void ModelComponent::DrawInspector()
@@ -188,19 +193,19 @@ bool ModelComponent::SetMaterialOverride( std::string_view libraryName )
 	return m_MaterialOverride.GetName() == libraryName;
 }
 
-void ModelComponent::Draw( const DrawContext& context ) const
+void ModelComponent::GatherDrawables( DrawableWriter& writer ) const
 {
 	if( m_Model.Get() != nullptr )
 	{
-		m_Model.Get()->Draw( context, m_SubMeshOverrides, &m_Pose );
+		m_Model.Get()->GatherDrawables( writer, m_SubMeshOverrides, &m_Pose );
 	}
 }
 
-void ModelComponent::DrawShadow( const DrawContext& context, const Shader& shadowShader ) const
+void ModelComponent::Draw( const DrawContext& context, const Drawable& drawable, DrawPass pass ) const
 {
 	if( m_Model.Get() != nullptr )
 	{
-		m_Model.Get()->DrawShadow( context, m_SubMeshOverrides, shadowShader, &m_Pose );
+		m_Model.Get()->Draw( context, drawable, pass, &m_PoseBuffer );
 	}
 }
 
@@ -208,6 +213,6 @@ void ModelComponent::DrawPick( const DrawContext& context, const Shader& pickSha
 {
 	if( m_Model.Get() != nullptr )
 	{
-		m_Model.Get()->DrawPick( context, m_SubMeshOverrides, pickShader, &m_Pose );
+		m_Model.Get()->DrawPick( context, m_SubMeshOverrides, pickShader, &m_PoseBuffer );
 	}
 }

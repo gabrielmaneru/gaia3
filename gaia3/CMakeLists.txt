@@ -24,11 +24,13 @@ add_library(gaia3 STATIC
     src/gfx/model/modelData.cpp
     src/gfx/model/polygonMesh.cpp
     src/gfx/model/polygonPrimitives.cpp
+    src/gfx/model/poseBuffer.cpp
     src/gfx/model/skeleton.cpp
     src/gfx/model/utils/fbxDocument.cpp
     src/gfx/model/utils/fbxFile.cpp
     src/gfx/model/utils/fbxTransformParts.cpp
     src/gfx/model/utils/objFile.cpp
+    src/gfx/renderer/drawList.cpp
     src/gfx/renderer/pickBuffer.cpp
     src/gfx/renderer/renderer.cpp
     src/gfx/renderer/rendererTypes.cpp

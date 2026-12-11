@@ -65,9 +65,22 @@ struct MaterialEntry
 
 	bool IsAlphaTested() const { return !data.opacityTexture.empty(); }
 
-	void Bind( const DrawContext& context ) const;
+	// Note: Split by how often each part changes, so a sorted pass binds a part only when it differs from the last.
+	// The model matrix is the drawable's, set as u_Model by whoever draws it
 
-	// Note: For passes that only need the shape, like shadow and pick, with the pass's own viewProjection
+	// Note: What every material drawn with the shader shares in a pass: camera, lights, draw mode and shadow. Makes it
+	// the current program
+	static void BindShader( const DrawContext& context, const Shader& shader );
+
+	// Note: Its own values, textures and culling, into its shader once BindShader made it current
+	void BindMaterial( const DrawContext& context ) const;
+
+	// Note: For passes that only need the shape, like shadow and pick, one shader for every material with the pass's
+	// own viewProjection
+	static void BindSurfaceShader( const Shader& shader, const Matrix44& viewProjection );
+	void        BindSurfaceMaterial( const DrawContext& context, const Shader& shader ) const;
+
+	// Note: Both surface parts and context.model, for a pass drawn unsorted like pick
 	void BindSurface( const DrawContext& context, const Matrix44& viewProjection, const Shader& shader ) const;
 };
 

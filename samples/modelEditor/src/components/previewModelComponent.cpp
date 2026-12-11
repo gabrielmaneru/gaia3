@@ -19,6 +19,7 @@ void PreviewModelComponent::OnRemoveComponent()
 	m_Model.reset();
 	m_Skeleton = nullptr;
 	m_Pose.Clear();
+	m_PoseBuffer.Destroy();
 }
 
 void PreviewModelComponent::PrepareDraw()
@@ -26,6 +27,7 @@ void PreviewModelComponent::PrepareDraw()
 	if( m_Model == nullptr || m_Skeleton == nullptr || m_Skeleton->IsEmpty() )
 	{
 		m_Pose.Clear();
+		m_PoseBuffer.Clear();
 		return;
 	}
 
@@ -36,6 +38,9 @@ void PreviewModelComponent::PrepareDraw()
 		const MatrixPaletteData::Entry& entry = entries[i];
 		m_Pose.matrices[i]                    = entry.bone < m_Skeleton->GetBoneCount() ? m_Skeleton->GetObjectMatrix( entry.bone ) * entry.offset : Matrix44();
 	}
+
+	// Note: Once a frame, every pass and sub-mesh then only binds it
+	m_PoseBuffer.Upload( m_Pose );
 }
 
 std::vector<const MaterialEntry*> PreviewModelComponent::GetShownMaterials() const
@@ -72,19 +77,19 @@ bool PreviewModelComponent::RaycastWorld( const Ray& ray, float maxDistance, Ray
 	return m_Model != nullptr && m_Model->RaycastWorld( ray, GetModelMatrix(), maxDistance, outHit, outTriangle );
 }
 
-void PreviewModelComponent::Draw( const DrawContext& context ) const
+void PreviewModelComponent::GatherDrawables( DrawableWriter& writer ) const
 {
 	if( m_Model != nullptr )
 	{
-		m_Model->Draw( context, GetShownMaterials(), &m_Pose );
+		m_Model->GatherDrawables( writer, GetShownMaterials(), &m_Pose );
 	}
 }
 
-void PreviewModelComponent::DrawShadow( const DrawContext& context, const Shader& shadowShader ) const
+void PreviewModelComponent::Draw( const DrawContext& context, const Drawable& drawable, DrawPass pass ) const
 {
 	if( m_Model != nullptr )
 	{
-		m_Model->DrawShadow( context, GetShownMaterials(), shadowShader, &m_Pose );
+		m_Model->Draw( context, drawable, pass, &m_PoseBuffer );
 	}
 }
 
@@ -92,6 +97,6 @@ void PreviewModelComponent::DrawPick( const DrawContext& context, const Shader& 
 {
 	if( m_Model != nullptr )
 	{
-		m_Model->DrawPick( context, GetShownMaterials(), pickShader, &m_Pose );
+		m_Model->DrawPick( context, GetShownMaterials(), pickShader, &m_PoseBuffer );
 	}
 }

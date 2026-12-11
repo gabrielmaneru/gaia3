@@ -8,6 +8,7 @@
 #include <core/time.h>
 #include <gfx/material.h>
 #include <gfx/model.h>
+#include <gfx/renderer/drawList.h>
 #include <math/mathHelpers.h>
 #include <math/quaternionTransforms.h>
 #include <math/vectorTransforms.h>
@@ -522,7 +523,9 @@ TEST( ModelComponentTests, DrawWithoutAResourceDoesNothing )
 	model->SetModel( "missing.obj" );
 
 	const Renderable& renderable = *model;
-	renderable.Draw( DrawContext() );
+	DrawList          list;
+	list.Gather( renderable, DrawList::GetPassBit( DrawPass::Main ) );
+	EXPECT_TRUE( list.GetDrawables().empty() );
 }
 
 TEST( ModelComponentTests, AModelWithoutAResourceHasNoSkeletonOrPose )
@@ -669,7 +672,9 @@ TEST( ModelComponentTests, EmptyModelIsValidAndLogsNothing )
 	EXPECT_FALSE( log.Contains( "error" ) );
 
 	const Renderable& renderable = *model;
-	renderable.Draw( DrawContext() );
+	DrawList          list;
+	list.Gather( renderable, DrawList::GetPassBit( DrawPass::Main ) );
+	EXPECT_TRUE( list.GetDrawables().empty() );
 }
 
 TEST( ModelComponentTests, EmptyResourcesStayValidAsPropertiesChange )
@@ -689,7 +694,9 @@ TEST( ModelComponentTests, EmptyResourcesStayValidAsPropertiesChange )
 	EXPECT_FALSE( log.Contains( "warning" ) );
 
 	const Renderable& renderable = *model;
-	renderable.Draw( DrawContext() );
+	DrawList          list;
+	list.Gather( renderable, DrawList::GetPassBit( DrawPass::Main ) );
+	EXPECT_TRUE( list.GetDrawables().empty() );
 }
 
 TEST( ModelComponentTests, AnEmptyModelKeepsItsOverride )

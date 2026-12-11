@@ -19,7 +19,7 @@ public:
 	void OnRemoveComponent() override { Renderable::Unregister(); }
 
 	Matrix44 GetModelMatrix() const override { return Matrix44(); }
-	void     Draw( const DrawContext& ) const override {}
+	void     Draw( const DrawContext&, const Drawable&, DrawPass ) const override {}
 
 	BoundingBox GetWorldBoundingBox() const override
 	{

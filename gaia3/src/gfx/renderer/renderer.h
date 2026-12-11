@@ -2,6 +2,7 @@
 
 #include <core/types.h>
 #include <gfx/framebuffer.h>
+#include <gfx/renderer/drawList.h>
 #include <gfx/renderer/pickBuffer.h>
 #include <gfx/renderer/rendererTypes.h>
 #include <gfx/renderer/shadowMap.h>
@@ -67,12 +68,15 @@ public:
 
 	const CullStats& GetCullStats() const { return m_CullStats; }
 
+	// Note: Last frame's DrawList, how each pass drew
+	const DrawPassStats& GetDrawStats( DrawPass pass ) const { return m_DrawStats[static_cast<u32>( pass )]; }
+
 	// Note: Each renderable's leaf follows its bounds. An empty box leaves it out of the tree, never culled. Render
 	// calls it after PrepareDraw
 	void UpdateTree();
 
-	// Note: Those the frustum doesn't cull, in no order, with the tree as last updated. outCulled is how many were left
-	// out. Todo: A draw list that sorts them, by material and by depth
+	// Note: Those the frustum doesn't cull, in no order, with the tree as last updated, the DrawList sorts what is drawn.
+	// outCulled is how many were left out
 	void GatherVisible( const Frustum& frustum, std::vector<const Renderable*>& outVisible, u32& outCulled ) const;
 
 	// Note: Null for a handle no renderable holds
@@ -87,8 +91,17 @@ public:
 	PickResult Pick( Vec2 pixel, int radius );
 
 private:
-	// Note: shadowLight stays -1 without one
-	void DrawShadowMap( DrawContext& context );
+	// Note: Fills the context's shadow values and the frustum the light sees. False without a shadow this frame, then
+	// shadowLight stays -1
+	bool PrepareShadow( DrawContext& context, Frustum& outFrustum );
+
+	// Note: Culls for the camera, and the light when shadowFrustum isn't null, then gathers and sorts what they see
+	void BuildDrawList( const DrawContext& context, const Frustum* shadowFrustum, DrawList& outList );
+
+	void DrawShadowPass( DrawContext& context, const DrawList& list );
+
+	// Note: The pass's buckets in order
+	static void DrawQueues( DrawContext& context, const DrawList& list, DrawPass pass );
 
 	Framebuffer m_RenderTarget;
 	DrawMode    m_DrawMode   = DrawMode::Lit;
@@ -116,6 +129,8 @@ private:
 	DynamicBvh m_RenderableTree;
 	bool       m_bCulling = true;
 	CullStats  m_CullStats;
+
+	DrawPassStats m_DrawStats[static_cast<u32>( DrawPass::Count )];
 
 	std::vector<RenderCamera*> m_Cameras;
 	std::vector<RenderLight*>  m_Lights;

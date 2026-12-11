@@ -27,7 +27,7 @@ public:
 	~BoxRenderable() override { Unregister(); }
 
 	Matrix44    GetModelMatrix() const override { return Matrix44(); }
-	void        Draw( const DrawContext& ) const override {}
+	void        Draw( const DrawContext&, const Drawable&, DrawPass ) const override {}
 	BoundingBox GetWorldBoundingBox() const override { return m_Bounds; }
 
 	void SetBounds( const BoundingBox& bounds ) { m_Bounds = bounds; }

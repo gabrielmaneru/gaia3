@@ -2,6 +2,7 @@
 
 #include <core/app.h>
 #include <core/log.h>
+#include <gfx/material.h>
 #include <gfx/shader.h>
 
 #include <glad/glad.h>
@@ -186,7 +187,19 @@ void Renderer::Render( rect renderSize )
 	context.drawMode   = m_DrawMode;
 	context.bAlphaTest = m_bAlphaTest;
 
-	DrawShadowMap( context );
+	// Note: One list a frame, every pass draws from it
+	Frustum    shadowFrustum;
+	const bool bShadow = PrepareShadow( context, shadowFrustum );
+	DrawList   drawList;
+	BuildDrawList( context, bShadow ? &shadowFrustum : nullptr, drawList );
+	for( u32 pass = 0; pass < static_cast<u32>( DrawPass::Count ); ++pass )
+	{
+		m_DrawStats[pass] = drawList.GetStats( static_cast<DrawPass>( pass ) );
+	}
+	if( bShadow )
+	{
+		DrawShadowPass( context, drawList );
+	}
 
 	m_RenderTarget.Bind();
 	glViewport( 0, 0, renderSize.x, renderSize.y );
@@ -196,29 +209,20 @@ void Renderer::Render( rect renderSize )
 	glClearColor( clearColor.r, clearColor.g, clearColor.b, clearColor.a );
 	glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
 
-	std::vector<const Renderable*> visible;
-	GatherVisible( Frustum( context.projection * context.view ), visible, m_CullStats.culled );
-	m_CullStats.drawn = static_cast<u32>( visible.size() );
-	for( const Renderable* renderable : visible )
-	{
-		context.model = renderable->GetModelMatrix();
-		renderable->Draw( context );
-	}
+	DrawQueues( context, drawList, DrawPass::Main );
 
 	Framebuffer::Unbind();
 }
 
-void Renderer::DrawShadowMap( DrawContext& context )
+bool Renderer::PrepareShadow( DrawContext& context, Frustum& outFrustum )
 {
-	m_CullStats.shadowDrawn  = 0;
-	m_CullStats.shadowCulled = 0;
-	context.shadowLight      = -1;
-	context.shadowMap        = m_NoShadowMap.GetId();
-	m_ShadowCaster           = nullptr;
+	context.shadowLight = -1;
+	context.shadowMap   = m_NoShadowMap.GetId();
+	m_ShadowCaster      = nullptr;
 
 	const int shadowLight = FindShadowLight( context.lights );
 	if( !m_ShadowSettings.bEnabled || shadowLight < 0 )
-		return;
+		return false;
 
 	if( m_ShadowShader == nullptr )
 	{
@@ -232,12 +236,12 @@ void Renderer::DrawShadowMap( DrawContext& context )
 				GAIA_ERROR( "Renderer: the {} shader is not available, drawing without shadows", kShadowShaderName );
 				m_bReportedShadowShader = true;
 			}
-			return;
+			return false;
 		}
 	}
 
 	if( !m_ShadowMap.Resize( m_ShadowSettings.mapSize ) )
-		return;
+		return false;
 
 	const LightParameters& light      = context.lights[shadowLight];
 	const ShadowView       shadowView = FitShadowToBox( light.position, light.direction, light.shadowSize, light.shadowDepth, m_ShadowSettings.mapSize );
@@ -251,6 +255,54 @@ void Renderer::DrawShadowMap( DrawContext& context )
 	context.shadowDepthBias    = m_ShadowSettings.depthBias;
 	context.shadowNormalOffset = m_ShadowSettings.normalBias * shadowView.texelWorldSize;
 
+	// Note: Without a near side, as depth clamp keeps the casters before it
+	outFrustum                    = Frustum( shadowView.viewProjection );
+	outFrustum.planes[4].distance = -FLT_MAX;
+	return true;
+}
+
+void Renderer::BuildDrawList( const DrawContext& context, const Frustum* shadowFrustum, DrawList& outList )
+{
+	// Note: Each renderable is gathered once with every pass that sees it, in handle order so the list is the same
+	// every frame for the same scene
+	std::vector<u32>               passMasks( m_Renderables.size(), 0 );
+	std::vector<const Renderable*> visible;
+	GatherVisible( Frustum( context.projection * context.view ), visible, m_CullStats.culled );
+	m_CullStats.drawn = static_cast<u32>( visible.size() );
+	for( const Renderable* renderable : visible )
+	{
+		passMasks[renderable->m_RenderHandle] |= DrawList::GetPassBit( DrawPass::Main );
+	}
+
+	m_CullStats.shadowDrawn  = 0;
+	m_CullStats.shadowCulled = 0;
+	if( shadowFrustum != nullptr )
+	{
+		GatherVisible( *shadowFrustum, visible, m_CullStats.shadowCulled );
+		m_CullStats.shadowDrawn = static_cast<u32>( visible.size() );
+		for( const Renderable* renderable : visible )
+		{
+			passMasks[renderable->m_RenderHandle] |= DrawList::GetPassBit( DrawPass::Shadow );
+		}
+
+		const LightParameters& light = context.lights[context.shadowLight];
+		outList.SetView( DrawPass::Shadow, light.position, light.direction );
+	}
+
+	const Matrix44 cameraMatrix = Inverse( context.view );
+	outList.SetView( DrawPass::Main, context.cameraPosition, -Vec3( cameraMatrix.col[2] ) );
+	for( u32 handle = 0; handle < passMasks.size(); ++handle )
+	{
+		if( passMasks[handle] != 0 )
+		{
+			outList.Gather( *m_Renderables[handle], passMasks[handle] );
+		}
+	}
+	outList.Sort();
+}
+
+void Renderer::DrawShadowPass( DrawContext& context, const DrawList& list )
+{
 	// Note: The last frame's color program samples the shadow map, which is now the target
 	glUseProgram( 0 );
 	m_ShadowMap.Bind();
@@ -260,21 +312,62 @@ void Renderer::DrawShadowMap( DrawContext& context )
 	// Note: Casters between the light and the box are flattened onto its near side instead of cut away
 	glEnable( GL_DEPTH_CLAMP );
 
-	// Note: Without a near side, as depth clamp keeps the casters before it
-	Frustum shadowFrustum( shadowView.viewProjection );
-	shadowFrustum.planes[4].distance = -FLT_MAX;
+	context.shadowShader = m_ShadowShader.get();
+	DrawQueues( context, list, DrawPass::Shadow );
+	context.shadowShader = nullptr;
 
-	std::vector<const Renderable*> visible;
-	GatherVisible( shadowFrustum, visible, m_CullStats.shadowCulled );
-	m_CullStats.shadowDrawn = static_cast<u32>( visible.size() );
-	for( const Renderable* renderable : visible )
-	{
-		context.model = renderable->GetModelMatrix();
-		renderable->DrawShadow( context, *m_ShadowShader );
-	}
 	glDisable( GL_DEPTH_CLAMP );
 	glUseProgram( 0 );
 	Framebuffer::Unbind();
+}
+
+void Renderer::DrawQueues( DrawContext& context, const DrawList& list, DrawPass pass )
+{
+	// Note: In the order the list sorted them, so each shader and material is bound once per run of drawables using it,
+	// as the list's stats count
+	const bool           bShadow          = pass == DrawPass::Shadow;
+	const Shader*        previousShader   = nullptr;
+	const MaterialEntry* previousMaterial = nullptr;
+	for( u32 bucket = 0; bucket < static_cast<u32>( DrawBucket::Count ); ++bucket )
+	{
+		for( const u32 index : list.GetQueue( pass, static_cast<DrawBucket>( bucket ) ) )
+		{
+			const Drawable&      drawable = list.GetDrawables()[index];
+			const MaterialEntry& material = *drawable.material;
+			const Shader*        shader   = bShadow ? context.shadowShader : material.shader.get();
+			if( shader == nullptr )
+				continue;
+
+			if( shader != previousShader )
+			{
+				if( bShadow )
+				{
+					MaterialEntry::BindSurfaceShader( *shader, context.shadowMatrix );
+				}
+				else
+				{
+					MaterialEntry::BindShader( context, *shader );
+				}
+				previousShader = shader;
+			}
+
+			if( &material != previousMaterial )
+			{
+				if( bShadow )
+				{
+					material.BindSurfaceMaterial( context, *shader );
+				}
+				else
+				{
+					material.BindMaterial( context );
+				}
+				previousMaterial = &material;
+			}
+
+			context.model = drawable.model;
+			drawable.renderable->Draw( context, drawable, pass );
+		}
+	}
 }
 
 void Renderer::UpdateTree()

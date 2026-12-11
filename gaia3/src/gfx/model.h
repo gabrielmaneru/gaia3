@@ -8,8 +8,11 @@
 #include <string>
 #include <vector>
 
+class DrawableWriter;
 class Material;
+class PoseBuffer;
 class Shader;
+struct Drawable;
 struct MaterialEntry;
 struct SkeletonPose;
 
@@ -51,25 +54,32 @@ public:
 	// Note: Each sub-mesh's own, in order, for overrides that change only some. A null one isn't drawn
 	std::vector<const MaterialEntry*> GetMaterials() const;
 
-	// Note: pose of another size than the palette draws it as built
-	void Draw( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const SkeletonPose* pose = nullptr ) const;
+	// Note: One drawable per sub-mesh with a material, the element is its index. overrideMaterials replaces all of them
+	// when it has one per sub-mesh. Each box is the sub-mesh's in pose, placed by the writer's model matrix
+	void GatherDrawables( DrawableWriter& writer, const std::vector<const MaterialEntry*>& overrideMaterials, const SkeletonPose* pose = nullptr ) const;
 
-	void DrawShadow( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shadowShader, const SkeletonPose* pose = nullptr ) const;
+	// Note: The drawable's sub-mesh, its shader and material already bound by the renderer. A pose buffer of another size
+	// than the palette draws it as built
+	void Draw( const DrawContext& context, const Drawable& drawable, DrawPass pass, const PoseBuffer* poseBuffer = nullptr ) const;
 
 	// Note: The renderer sets which object it is
-	void DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader, const SkeletonPose* pose = nullptr ) const;
+	void DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader, const PoseBuffer* poseBuffer = nullptr ) const;
 
 private:
-	// Note: bFirstTriangle tells the shader where each sub-mesh starts, for the pick pass
-	void DrawSurface( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& shader, const Matrix44& viewProjection, bool bFirstTriangle, const SkeletonPose* pose ) const;
+	struct SubMesh;
+
+	bool FitsPose( const SkeletonPose* pose ) const;
 
 	// Note: False when the pose doesn't fit the model
-	bool BindPose( const SkeletonPose* pose ) const;
+	bool BindPose( const PoseBuffer* poseBuffer ) const;
+
+	void DrawElements( const SubMesh& subMesh ) const;
 
 	struct SubMesh
 	{
 		u32                  indexOffset = 0;
 		u32                  indexCount  = 0;
+		BoundingBox          bounds;
 		std::string          materialSlot;
 		const MaterialEntry* material = nullptr;
 	};
@@ -84,7 +94,6 @@ private:
 	// Note: Only made for a model something moves
 	u32 m_BoneIndexBuffer  = 0;
 	u32 m_BoneWeightBuffer = 0;
-	u32 m_PoseBuffer       = 0;
 
 	BoundingBox       m_Bounds;
 	TriangleBvh       m_Triangles;

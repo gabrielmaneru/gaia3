@@ -1,6 +1,7 @@
 #pragma once
 
 #include <gfx/model/matrixPalette.h>
+#include <gfx/model/poseBuffer.h>
 #include <gfx/model/skeleton.h>
 #include <gfx/renderer/rendererTypes.h>
 #include <scene/componentFactory.h>
@@ -48,8 +49,8 @@ public:
 
 private:
 	void PrepareDraw() override;
-	void Draw( const DrawContext& context ) const override;
-	void DrawShadow( const DrawContext& context, const Shader& shadowShader ) const override;
+	void GatherDrawables( DrawableWriter& writer ) const override;
+	void Draw( const DrawContext& context, const Drawable& drawable, DrawPass pass ) const override;
 	void DrawPick( const DrawContext& context, const Shader& pickShader ) const override;
 	void ResolveResources();
 
@@ -63,4 +64,5 @@ private:
 
 	Skeleton     m_Skeleton;
 	SkeletonPose m_Pose;
+	PoseBuffer   m_PoseBuffer;
 };

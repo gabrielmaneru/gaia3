@@ -21,6 +21,7 @@ add_executable(gaia3_tests
     src/gfx/model/polygonPrimitives_tests.cpp
     src/gfx/model/skeleton_tests.cpp
     src/gfx/model/utils/fbxTransformParts_tests.cpp
+    src/gfx/renderer/drawList_tests.cpp
     src/gfx/renderer/pickBuffer_tests.cpp
     src/gfx/renderer/rendererCulling_tests.cpp
     src/gfx/renderer/rendererRaycast_tests.cpp

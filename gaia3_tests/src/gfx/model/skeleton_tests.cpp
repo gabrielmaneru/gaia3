@@ -1,6 +1,7 @@
 #include "testHelpers.h"
 
 #include <gfx/model/matrixPalette.h>
+#include <gfx/model/poseBuffer.h>
 #include <gfx/model/skeleton.h>
 #include <math/mathHelpers.h>
 #include <math/quaternionTransforms.h>
@@ -181,4 +182,19 @@ TEST( SkeletonPoseTests, AnEmptyPoseHasEmptyBounds )
 	bounds.Add( Vec3::V_One );
 
 	EXPECT_TRUE( SkeletonPose().GetPosedBounds( bounds ).IsEmpty() );
+}
+
+TEST( PoseBufferTests, AnEmptyPoseLeavesItEmptyWithoutTheGpu )
+{
+	PoseBuffer buffer;
+	buffer.Upload( SkeletonPose() );
+	EXPECT_TRUE( buffer.IsEmpty() );
+	EXPECT_EQ( buffer.GetMatrixCount(), 0u );
+
+	// Note: Nothing to bind or free, so neither needs a GL context
+	buffer.Bind();
+	buffer.Destroy();
+
+	const PoseBuffer copy = buffer;
+	EXPECT_TRUE( copy.IsEmpty() );
 }
