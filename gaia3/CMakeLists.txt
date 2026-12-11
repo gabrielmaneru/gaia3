@@ -37,7 +37,9 @@ add_library(gaia3 STATIC
     src/gfx/texture.cpp
     src/gfx/texture2D.cpp
     src/math/boundingBox.cpp
+    src/math/geometry/boundingVolume.cpp
     src/math/geometry/closestPoint.cpp
+    src/math/geometry/helpers.cpp
     src/math/geometry/intersection.cpp
     src/math/geometry/polygon.cpp
     src/math/geometry/raycast.cpp

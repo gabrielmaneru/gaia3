@@ -24,6 +24,9 @@ struct OrientedBox
 	Matrix33 axes;
 	Vec3     halfSize;
 
+	// Note: How far it reaches from its center along direction, its half sizes along it. A distance for a unit direction
+	float GetReach( const Vec3& direction ) const;
+
 	// Note: Numbered like a BoundingBox's, see BoxTopology
 	void GetCorners( Vec3 outCorners[kCornerCount] ) const;
 

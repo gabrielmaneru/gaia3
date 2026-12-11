@@ -28,6 +28,26 @@ TEST( AxisAlignedBoxTests, ItReachesItsHalfSizeEachWayFromItsCenter )
 	EXPECT_TRUE( AxisAlignedBox().halfSize == Vec3::V_Zero );
 }
 
+TEST( AxisAlignedBoxTests, ItsReachIsHowFarItsFarthestCornerGoesAlongADirection )
+{
+	const AxisAlignedBox box( Vec3( 5.0f, -2.0f, 1.0f ), Vec3( 1.0f, 2.0f, 3.0f ) );
+	EXPECT_FLOAT_EQ( box.GetReach( Vec3::V_Right ), 1.0f );
+	EXPECT_FLOAT_EQ( box.GetReach( Vec3::V_Back ), 3.0f );
+	EXPECT_FLOAT_EQ( box.GetReach( Vec3::V_Down ), 2.0f );
+
+	Vec3 corners[AxisAlignedBox::kCornerCount];
+	box.GetCorners( corners );
+	for( const Vec3& direction : { Vec3( 1.0f, 1.0f, 0.0f ), Vec3( -0.3f, 0.5f, 0.8f ), Vec3( 2.0f, -1.0f, -3.0f ) } )
+	{
+		float farthest = 0.0f;
+		for( const Vec3& corner : corners )
+		{
+			farthest = Max( farthest, ( corner - box.center ).Dot( direction ) );
+		}
+		EXPECT_NEAR( box.GetReach( direction ), farthest, 1e-5f );
+	}
+}
+
 TEST( AxisAlignedBoxTests, ABoundingBoxGivesTheSameBox )
 {
 	BoundingBox bounds;

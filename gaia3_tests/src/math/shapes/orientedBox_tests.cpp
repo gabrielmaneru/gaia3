@@ -44,6 +44,25 @@ TEST( OrientedBoxTests, ABoundingBoxKeepsTheWorldsAxes )
 	EXPECT_TRUE( empty.halfSize == Vec3::V_Zero );
 }
 
+TEST( OrientedBoxTests, ItsReachIsHowFarItsFarthestCornerGoesAlongADirection )
+{
+	const OrientedBox box( Vec3( 5.0f, -2.0f, 1.0f ), GetMatrix33FromQuat( QuatFromEuler( Vec3( 30.0f, -20.0f, 70.0f ) ) ), Vec3( 1.0f, 2.0f, 3.0f ) );
+	EXPECT_NEAR( box.GetReach( box.axes[0] ), 1.0f, 1e-5f );
+	EXPECT_NEAR( box.GetReach( -box.axes[2] ), 3.0f, 1e-5f );
+
+	Vec3 corners[OrientedBox::kCornerCount];
+	box.GetCorners( corners );
+	for( const Vec3& direction : { Vec3::V_Up, Vec3( -0.3f, 0.5f, 0.8f ), Vec3( 2.0f, -1.0f, -3.0f ) } )
+	{
+		float farthest = 0.0f;
+		for( const Vec3& corner : corners )
+		{
+			farthest = Max( farthest, ( corner - box.center ).Dot( direction ) );
+		}
+		EXPECT_NEAR( box.GetReach( direction ), farthest, 1e-4f );
+	}
+}
+
 TEST( OrientedBoxTests, ItsMatrixTakesTheUnitBoxToItsCorners )
 {
 	const OrientedBox box = MakeTurnedBox();

@@ -2,8 +2,6 @@
 
 #include <editor/debugDraw.h>
 #include <gfx/color.h>
-#include <gfx/model/polygonPrimitives.h>
-#include <math/matrixTransforms.h>
 
 #include <imgui.h>
 
@@ -11,14 +9,14 @@ RaycastScene::RaycastScene()
 {
 	m_Ray    = AddHandle( "Ray", Vec3( -2.5f, 0.2f, 0.1f ) );
 	m_Target = AddHandle( "Target", Vec3::V_Zero );
-	PolygonPrimitives::MakeCylinder( 0.5f, 1.2f, 12 ).BuildModelData( m_Mesh );
 }
 
 const char* RaycastScene::GetDescription() const
 {
 	return "The ray goes from its handle along the handle's X. Turn it with the gizmo to sweep it over the target. "
 	       "The hit is in yellow, with its normal, facing back toward the ray. Starting inside a solid shape hits "
-	       "at the start, and a plane or a triangle is hit from either side.";
+	       "at the start, and a plane or a triangle is hit from either side. A mesh tests every triangle, so the dragon's "
+	       "200 thousand are slow until the bounding volume hierarchy.";
 }
 
 const char* RaycastScene::GetTargetName( Target target )
@@ -38,7 +36,7 @@ const char* RaycastScene::GetTargetName( Target target )
 	case Target::Triangle:
 		return "Triangle";
 	case Target::Mesh:
-		return "Mesh, a cylinder";
+		return "Mesh";
 	case Target::Count:
 		break;
 	}
@@ -68,24 +66,10 @@ void RaycastScene::Update()
 	}
 	else
 	{
-		std::vector<Vec3> positions;
-		positions.reserve( m_Mesh.positions.size() );
-		for( const Vec3& position : m_Mesh.positions )
-		{
-			positions.push_back( TransformPoint( targetMatrix, position ) );
-		}
-		m_bHit = Raycast( ray, positions, m_Mesh.indices, m_Hit, m_Triangle );
-
-		for( u64 i = 0; i + 2 < m_Mesh.indices.size(); i += 3 )
-		{
-			const Color& color = m_bHit && i / 3 == m_Triangle ? Color::V_Yellow : Color::V_LightBlue;
-			const Vec3&  a     = positions[m_Mesh.indices[i]];
-			const Vec3&  b     = positions[m_Mesh.indices[i + 1]];
-			const Vec3&  c     = positions[m_Mesh.indices[i + 2]];
-			debugDraw::DrawLine( a, b, color );
-			debugDraw::DrawLine( b, c, color );
-			debugDraw::DrawLine( c, a, color );
-		}
+		const ModelData&        model  = GetLabModel( m_Model );
+		const std::vector<Vec3> points = GetLabModelPoints( model, targetMatrix );
+		m_bHit                         = Raycast( ray, points, model.indices, m_Hit, m_Triangle );
+		DrawLabModel( model, points, Color::V_LightBlue, m_bHit ? m_Triangle : kNoTriangle );
 	}
 
 	if( m_bHit )
@@ -116,6 +100,18 @@ void RaycastScene::DrawWindow()
 		}
 		ImGui::EndCombo();
 	}
+	if( m_Kind == Target::Mesh && ImGui::BeginCombo( "Model", GetLabModelName( m_Model ) ) )
+	{
+		for( u32 i = 0; i < static_cast<u32>( LabModel::Count ); ++i )
+		{
+			const LabModel model = static_cast<LabModel>( i );
+			if( ImGui::Selectable( GetLabModelName( model ), model == m_Model ) )
+			{
+				m_Model = model;
+			}
+		}
+		ImGui::EndCombo();
+	}
 
 	if( !m_bHit )
 	{
@@ -128,6 +124,6 @@ void RaycastScene::DrawWindow()
 	ImGui::Text( "Normal %.3f %.3f %.3f", m_Hit.normal.x, m_Hit.normal.y, m_Hit.normal.z );
 	if( m_Kind == Target::Mesh )
 	{
-		ImGui::Text( "Triangle %u of %llu", m_Triangle, static_cast<unsigned long long>( m_Mesh.GetTriangleCount() ) );
+		ImGui::Text( "Triangle %u of %llu", m_Triangle, static_cast<unsigned long long>( GetLabModel( m_Model ).GetTriangleCount() ) );
 	}
 }

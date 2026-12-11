@@ -27,7 +27,9 @@ add_executable(gaia3_tests
     src/gfx/texture_tests.cpp
     src/main.cpp
     src/math/boundingBox_tests.cpp
+    src/math/geometry/boundingVolume_tests.cpp
     src/math/geometry/closestPoint_tests.cpp
+    src/math/geometry/helpers_tests.cpp
     src/math/geometry/intersection_tests.cpp
     src/math/geometry/polygon_tests.cpp
     src/math/geometry/raycast_tests.cpp

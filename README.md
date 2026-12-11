@@ -119,7 +119,7 @@ Tests and samples can be switched off with `-DGAIA3_BUILD_TESTS=OFF` and `-DGAIA
 
 ### Run the Geometry Lab
 
-A third sample, a floating editor over the whole window that shows the geometry library one scene at a time, from its shapes and their transforms to closest points, overlaps and raycasts. Pick a scene in **Scenes** or with the left and right arrows, **Reload** puts the current one back as it started, click a shape or near its cross to move it with the gizmo, and read the results in **Scene**. Right drag orbits, middle drag pans and the wheel zooms.
+A third sample, a floating editor over the whole window that shows the geometry library one scene at a time, from its shapes and their transforms to closest points, overlaps, raycasts and bounding volumes. Pick a scene in **Scenes** or with the left and right arrows, **Reload** puts the current one back as it started, click a shape or near its cross to move it with the gizmo, and read the results in **Scene**. Right drag orbits, middle drag pans and the wheel zooms. The Raycast and Bounding volumes scenes also work on the samples' shared models in `samples/assets/models`: a teapot, Suzanne and the Stanford bunny and dragon, the dragon's 200 thousand triangles slow in a Debug build.
 
 ```bash
 ./out/build/x64-Debug/samples/geometryLab/geometryLab.exe
@@ -429,7 +429,7 @@ gaia3/
 │       ├── gfx/           Renderer, Framebuffer, Model (the GPU resource), Material, Shader, Texture, pick buffer
 │       │   └── model/     The model as an asset: ModelAsset, PolygonMesh and PolygonPrimitives (cube, UV sphere, cylinder), ModelData, Skeleton, animation, and in utils/ the ObjFile, FbxDocument and FbxFile formats
 │       ├── math/          Vectors, matrices, quaternions, transforms, BoundingBox, BoundingBox2D and OrientedBoundingBox, rasterizer (ScreenProjection, DepthMap)
-│       │   ├── geometry/  Polygon helpers (segment distance, barycentric weights, normals, convexity), closest points between shapes, overlap tests, which side of a plane or frustum a shape is on, and raycasts
+│       │   ├── geometry/  Polygon helpers (segment distance, barycentric weights, normals, convexity), closest points between shapes, overlap tests, which side of a plane or frustum a shape is on, raycasts, and bounding spheres and boxes around points
 │       │   ├── shapes/    AxisAlignedBox, Ray, Segment, Plane, Sphere, OrientedBox, Capsule, Triangle, Frustum
 │       │   └── topology/  Static classes with a shape's topology, like BoxTopology's edges and triangles
 │       ├── platform/      Window and Input
@@ -439,6 +439,7 @@ gaia3/
 ├── samples/sandbox/       Sample app, and the reference for using the engine
 ├── samples/modelEditor/   Model Editor sample, its own editor built on EditorShell
 ├── samples/geometryLab/   Geometry Lab sample, scenes showing the geometry library
+├── samples/assets/        Models shared by the samples, with their sources in models/README.md
 ├── vcpkg.json             Dependency manifest
 └── CMakeSettings.json     Visual Studio configurations
 ```

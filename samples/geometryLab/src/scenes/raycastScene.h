@@ -1,9 +1,9 @@
 #pragma once
 
 #include "labScene.h"
+#include "labModels.h"
 #include "labShapes.h"
 
-#include <gfx/model/modelData.h>
 #include <math/geometry/raycast.h>
 
 // A ray and a target shape or mesh, with the hit point and its normal
@@ -34,12 +34,10 @@ private:
 
 	static const char* GetTargetName( Target target );
 
-	// Note: The mesh target is a cylinder, its triangles moved by the target's handle each frame
-	ModelData m_Mesh;
-
-	u32    m_Ray    = 0;
-	u32    m_Target = 0;
-	Target m_Kind   = Target::OrientedBox;
+	u32      m_Ray    = 0;
+	u32      m_Target = 0;
+	Target   m_Kind   = Target::OrientedBox;
+	LabModel m_Model  = LabModel::Teapot;
 
 	// Note: The last update's results, for the window
 	bool   m_bHit     = false;

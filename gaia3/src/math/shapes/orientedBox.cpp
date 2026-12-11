@@ -17,6 +17,11 @@ OrientedBox::OrientedBox( const BoundingBox& box )
 	halfSize = box.GetSize() * Scalar( 0.5f );
 }
 
+float OrientedBox::GetReach( const Vec3& direction ) const
+{
+	return halfSize.x * fabsf( axes[0].Dot( direction ) ) + halfSize.y * fabsf( axes[1].Dot( direction ) ) + halfSize.z * fabsf( axes[2].Dot( direction ) );
+}
+
 void OrientedBox::GetCorners( Vec3 outCorners[kCornerCount] ) const
 {
 	BoxTopology::GetVertices( -halfSize, halfSize, outCorners );

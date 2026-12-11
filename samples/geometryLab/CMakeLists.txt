@@ -2,8 +2,10 @@
 add_executable(geometryLab
     src/main.cpp
     src/geometryLab.cpp
+    src/labModels.cpp
     src/labScene.cpp
     src/labShapes.cpp
+    src/scenes/boundingVolumeScene.cpp
     src/scenes/closestPointScene.cpp
     src/scenes/overlapScene.cpp
     src/scenes/raycastScene.cpp
@@ -19,9 +21,10 @@ target_include_directories(geometryLab PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-# Note: Absolute so assets are found from any working directory. The lab has no assets of its own
+# Note: Absolute so assets are found from any working directory. The lab's models are the samples' shared ones
 target_compile_definitions(geometryLab PRIVATE
     GAIA3_ASSETS_PATH="${CMAKE_SOURCE_DIR}/gaia3/assets/"
+    SAMPLES_ASSETS_PATH="${CMAKE_SOURCE_DIR}/samples/assets/"
 )
 
 # Link against the core engine

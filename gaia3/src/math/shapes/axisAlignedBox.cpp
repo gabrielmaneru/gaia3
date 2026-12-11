@@ -14,6 +14,11 @@ AxisAlignedBox::AxisAlignedBox( const BoundingBox& box )
 	halfSize = box.GetSize() * Scalar( 0.5f );
 }
 
+float AxisAlignedBox::GetReach( const Vec3& direction ) const
+{
+	return halfSize.x * fabsf( direction.x ) + halfSize.y * fabsf( direction.y ) + halfSize.z * fabsf( direction.z );
+}
+
 void AxisAlignedBox::GetCorners( Vec3 outCorners[kCornerCount] ) const
 {
 	BoxTopology::GetVertices( GetMin(), GetMax(), outCorners );
@@ -21,13 +26,12 @@ void AxisAlignedBox::GetCorners( Vec3 outCorners[kCornerCount] ) const
 
 AxisAlignedBox AxisAlignedBox::Transformed( const Matrix44& matrix ) const
 {
-	// Note: Each new half size is how far the old half sizes reach along that world axis, the row's absolute values
-	// times them (Arvo's method)
+	// Note: Each new half size is how far the old box reaches along that row of the matrix, the world axis seen from
+	// the box (Arvo's method)
 	AxisAlignedBox transformed( TransformPoint( matrix, center ), Vec3::V_Zero );
 	for( int axis = 0; axis < 3; ++axis )
 	{
-		const Vec4 row                     = matrix.GetRow( axis );
-		transformed.halfSize[axis] = fabsf( row.x ) * halfSize.x + fabsf( row.y ) * halfSize.y + fabsf( row.z ) * halfSize.z;
+		transformed.halfSize[axis] = GetReach( Vec3( matrix.GetRow( axis ) ) );
 	}
 	return transformed;
 }

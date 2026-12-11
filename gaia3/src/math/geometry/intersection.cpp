@@ -10,42 +10,36 @@
 
 namespace
 {
-// Note: How far the box reaches from its center along axis, its half sizes along it
-float GetReach( const OrientedBox& box, const Vec3& axis )
-{
-	return box.halfSize.x * fabsf( box.axes[0].Dot( axis ) ) + box.halfSize.y * fabsf( box.axes[1].Dot( axis ) )
-	       + box.halfSize.z * fabsf( box.axes[2].Dot( axis ) );
-}
 
 // Note: Whether the boxes' shadows on axis are apart
 bool IsSeparatingAxis( const Vec3& axis, const OrientedBox& first, const OrientedBox& second )
 {
-	return fabsf( ( second.center - first.center ).Dot( axis ) ) > GetReach( first, axis ) + GetReach( second, axis );
+	return fabsf( ( second.center - first.center ).Dot( axis ) ) > first.GetReach( axis ) + second.GetReach( axis );
 }
 
-// Note: Whether the shadows on axis of the triangle and of the box at the origin along the world's axes are apart
-bool IsSeparatingAxis( const Vec3& axis, const Vec3 corners[3], const Vec3& halfSize )
+// Note: Whether the shadows on axis of the triangle and of the box at the origin are apart
+bool IsSeparatingAxis( const Vec3& axis, const Vec3 corners[3], const AxisAlignedBox& box )
 {
 	const float a     = corners[0].Dot( axis );
 	const float b     = corners[1].Dot( axis );
 	const float c     = corners[2].Dot( axis );
-	const float reach = halfSize.x * fabsf( axis.x ) + halfSize.y * fabsf( axis.y ) + halfSize.z * fabsf( axis.z );
+	const float reach = box.GetReach( axis );
 	return Min( a, Min( b, c ) ) > reach || Max( a, Max( b, c ) ) < -reach;
 }
 
-// Note: The triangle's corners in the space of a box at the origin along the world's axes
-bool IntersectsBoxAtOrigin( const Vec3 corners[3], const Vec3& halfSize )
+// Note: The triangle's corners in the space of a box at the origin
+bool IntersectsBoxAtOrigin( const Vec3 corners[3], const AxisAlignedBox& box )
 {
 	const Vec3 boxAxes[3] = { Vec3::V_Right, Vec3::V_Up, Vec3::V_Back };
 	for( const Vec3& axis : boxAxes )
 	{
-		if( IsSeparatingAxis( axis, corners, halfSize ) )
+		if( IsSeparatingAxis( axis, corners, box ) )
 			return false;
 	}
 
 	// Note: A triangle with no area has no normal, the zero axis never separates and the edges still test it
 	const Vec3 edges[3] = { corners[1] - corners[0], corners[2] - corners[1], corners[0] - corners[2] };
-	if( IsSeparatingAxis( Cross( edges[0], edges[1] ), corners, halfSize ) )
+	if( IsSeparatingAxis( Cross( edges[0], edges[1] ), corners, box ) )
 		return false;
 
 	for( const Vec3& edge : edges )
@@ -57,7 +51,7 @@ bool IntersectsBoxAtOrigin( const Vec3 corners[3], const Vec3& halfSize )
 			if( axis.LengthSq() <= eps_6 * edge.LengthSq() )
 				continue;
 
-			if( IsSeparatingAxis( axis, corners, halfSize ) )
+			if( IsSeparatingAxis( axis, corners, box ) )
 				return false;
 		}
 	}
@@ -98,13 +92,12 @@ Span GetSpan( const Plane& plane, const Sphere& sphere )
 
 Span GetSpan( const Plane& plane, const AxisAlignedBox& box )
 {
-	const Vec3& n = plane.normal;
-	return MakeSpan( plane.GetSignedDistance( box.center ), box.halfSize.x * fabsf( n.x ) + box.halfSize.y * fabsf( n.y ) + box.halfSize.z * fabsf( n.z ) );
+	return MakeSpan( plane.GetSignedDistance( box.center ), box.GetReach( plane.normal ) );
 }
 
 Span GetSpan( const Plane& plane, const OrientedBox& box )
 {
-	return MakeSpan( plane.GetSignedDistance( box.center ), GetReach( box, plane.normal ) );
+	return MakeSpan( plane.GetSignedDistance( box.center ), box.GetReach( plane.normal ) );
 }
 
 Span GetSpan( const Plane& plane, const Capsule& capsule )
@@ -228,14 +221,14 @@ bool Intersects( const Triangle& triangle, const Sphere& sphere )
 bool Intersects( const Triangle& triangle, const AxisAlignedBox& box )
 {
 	const Vec3 corners[3] = { triangle.a - box.center, triangle.b - box.center, triangle.c - box.center };
-	return IntersectsBoxAtOrigin( corners, box.halfSize );
+	return IntersectsBoxAtOrigin( corners, AxisAlignedBox( Vec3::V_Zero, box.halfSize ) );
 }
 
 bool Intersects( const Triangle& triangle, const OrientedBox& box )
 {
 	const Matrix33 toBox      = Transpose( box.axes );
 	const Vec3     corners[3] = { toBox * ( triangle.a - box.center ), toBox * ( triangle.b - box.center ), toBox * ( triangle.c - box.center ) };
-	return IntersectsBoxAtOrigin( corners, box.halfSize );
+	return IntersectsBoxAtOrigin( corners, AxisAlignedBox( Vec3::V_Zero, box.halfSize ) );
 }
 
 PlaneSide GetPlaneSide( const Plane& plane, const Segment& segment )

@@ -1,6 +1,7 @@
 #include "geometryLab.h"
 
 #include "labShapes.h"
+#include "scenes/boundingVolumeScene.h"
 #include "scenes/closestPointScene.h"
 #include "scenes/overlapScene.h"
 #include "scenes/raycastScene.h"
@@ -25,6 +26,7 @@ GeometryLab::GeometryLab( const EditorConfig& config )
 	m_SceneMakers.push_back( []() -> unique<LabScene> { return new_unique<ClosestPointScene>(); } );
 	m_SceneMakers.push_back( []() -> unique<LabScene> { return new_unique<OverlapScene>(); } );
 	m_SceneMakers.push_back( []() -> unique<LabScene> { return new_unique<RaycastScene>(); } );
+	m_SceneMakers.push_back( []() -> unique<LabScene> { return new_unique<BoundingVolumeScene>(); } );
 	for( const std::function<unique<LabScene>()>& makeScene : m_SceneMakers )
 	{
 		m_Scenes.push_back( makeScene() );
