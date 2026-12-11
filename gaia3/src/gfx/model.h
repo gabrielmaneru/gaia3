@@ -1,7 +1,8 @@
 #pragma once
 
 #include <gfx/model/modelData.h>
-#include <gfx/rendererTypes.h>
+#include <gfx/renderer/rendererTypes.h>
+#include <math/spatial/triangleBvh.h>
 #include <system/resource.h>
 
 #include <string>
@@ -36,6 +37,16 @@ public:
 	const SkeletonData&      GetSkeletonData() const { return m_SkeletonData; }
 	const MatrixPaletteData& GetMatrixPalette() const { return m_Palette; }
 	const AnimationLibrary&  GetAnimationLib() const { return m_AnimationLib; }
+
+	// Note: In model space, as built
+	const BoundingBox& GetBounds() const { return m_Bounds; }
+
+	// Note: A pose that doesn't fit the palette gives the bounds as built, as the draws use the model as built then
+	BoundingBox GetPosedBounds( const SkeletonPose* pose ) const;
+
+	// Note: The nearest triangle, placed by modelMatrix, in world space like the ray. A skinned model is tested as built,
+	// not in its pose
+	bool RaycastWorld( const Ray& ray, const Matrix44& modelMatrix, float maxDistance, RayHit& outHit, u32& outTriangle ) const;
 
 	// Note: Each sub-mesh's own, in order, for overrides that change only some. A null one isn't drawn
 	std::vector<const MaterialEntry*> GetMaterials() const;
@@ -75,6 +86,8 @@ private:
 	u32 m_BoneWeightBuffer = 0;
 	u32 m_PoseBuffer       = 0;
 
+	BoundingBox       m_Bounds;
+	TriangleBvh       m_Triangles;
 	SkeletonData      m_SkeletonData;
 	MatrixPaletteData m_Palette;
 	AnimationLibrary  m_AnimationLib;

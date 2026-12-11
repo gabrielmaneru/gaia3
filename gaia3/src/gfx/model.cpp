@@ -127,6 +127,8 @@ bool Model::Build( ModelData data )
 		UnloadInternal();
 	}
 
+	m_Bounds = data.GetBoundingVolume();
+
 	// Note: OBJ files have no tangents
 	if( data.tangents.size() != data.positions.size() )
 	{
@@ -225,6 +227,9 @@ bool Model::Build( ModelData data )
 
 	GAIA_INFO( "Model {}: {} vertices, {} triangles, {} meshes, {} sub-meshes", GetName(), data.positions.size(), data.indices.size() / 3, data.meshes.size(), m_SubMeshes.size() );
 
+	// Note: Kept for raycasts, the last use of data
+	m_Triangles.SetMesh( std::move( data.positions ), std::move( data.indices ) );
+
 	return true;
 }
 
@@ -244,9 +249,11 @@ bool Model::UnloadInternal()
 	m_BoneIndexBuffer  = 0;
 	m_BoneWeightBuffer = 0;
 	m_PoseBuffer       = 0;
-	m_SkeletonData     = SkeletonData();
-	m_Palette          = MatrixPaletteData();
-	m_AnimationLib     = AnimationLibrary();
+	m_Bounds           = BoundingBox();
+	m_Triangles.Clear();
+	m_SkeletonData = SkeletonData();
+	m_Palette      = MatrixPaletteData();
+	m_AnimationLib = AnimationLibrary();
 
 	m_SubMeshes.clear();
 	m_Libraries.clear();
@@ -295,6 +302,19 @@ std::vector<const MaterialEntry*> Model::GetMaterials() const
 		materials.push_back( subMesh.material );
 	}
 	return materials;
+}
+
+BoundingBox Model::GetPosedBounds( const SkeletonPose* pose ) const
+{
+	if( pose == nullptr || pose->IsEmpty() || pose->matrices.size() != m_Palette.entries.size() )
+		return m_Bounds;
+
+	return pose->GetPosedBounds( m_Bounds );
+}
+
+bool Model::RaycastWorld( const Ray& ray, const Matrix44& modelMatrix, float maxDistance, RayHit& outHit, u32& outTriangle ) const
+{
+	return m_Triangles.RaycastWorld( ray, modelMatrix, maxDistance, outHit, outTriangle );
 }
 
 bool Model::BindPose( const SkeletonPose* pose ) const

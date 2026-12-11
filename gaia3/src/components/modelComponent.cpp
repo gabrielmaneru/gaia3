@@ -144,6 +144,19 @@ Matrix44 ModelComponent::GetModelMatrix() const
 	return GetMatrix44FromTransform( GetOwner()->GetTransform() );
 }
 
+BoundingBox ModelComponent::GetWorldBoundingBox() const
+{
+	if( m_Model.Get() == nullptr )
+		return BoundingBox();
+
+	return m_Model.Get()->GetPosedBounds( &m_Pose ).Transformed( GetModelMatrix() );
+}
+
+bool ModelComponent::RaycastWorld( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle ) const
+{
+	return m_Model.Get() != nullptr && m_Model.Get()->RaycastWorld( ray, GetModelMatrix(), maxDistance, outHit, outTriangle );
+}
+
 void ModelComponent::SetModel( std::string_view modelName )
 {
 	if( m_Model.GetName() != modelName )

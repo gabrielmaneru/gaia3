@@ -4,6 +4,7 @@
 #include "scenes/boundingVolumeScene.h"
 #include "scenes/bvhScene.h"
 #include "scenes/closestPointScene.h"
+#include "scenes/cullingScene.h"
 #include "scenes/overlapScene.h"
 #include "scenes/raycastScene.h"
 #include "scenes/shapesScene.h"
@@ -12,7 +13,7 @@
 #include <editor/debugDraw.h>
 #include <gfx/color.h>
 #include <gfx/framebuffer.h>
-#include <gfx/renderer.h>
+#include <gfx/renderer/renderer.h>
 #include <math/geometry/raycast.h>
 #include <platform/window.h>
 
@@ -29,6 +30,7 @@ GeometryLab::GeometryLab( const EditorConfig& config )
 	m_SceneMakerFns.push_back( []() -> unique<LabScene> { return new_unique<RaycastScene>(); } );
 	m_SceneMakerFns.push_back( []() -> unique<LabScene> { return new_unique<BoundingVolumeScene>(); } );
 	m_SceneMakerFns.push_back( []() -> unique<LabScene> { return new_unique<BvhScene>(); } );
+	m_SceneMakerFns.push_back( []() -> unique<LabScene> { return new_unique<CullingScene>(); } );
 	for( const std::function<unique<LabScene>()>& makeScene : m_SceneMakerFns )
 	{
 		m_Scenes.push_back( makeScene() );

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/types.h>
+#include <math/boundingBox.h>
 #include <math/matrix.h>
 
 #include <vector>
@@ -30,4 +31,16 @@ struct SkeletonPose
 
 	bool IsEmpty() const { return matrices.empty(); }
 	void Clear() { matrices.clear(); }
+
+	// Note: Holds every vertex of bounds once posed. Each matrix moves a vertex inside the box around its moved
+	// bounds, and a blend of points inside a box stays inside it
+	BoundingBox GetPosedBounds( const BoundingBox& bounds ) const
+	{
+		BoundingBox posed;
+		for( const Matrix44& matrix : matrices )
+		{
+			posed.Add( bounds.Transformed( matrix ) );
+		}
+		return posed;
+	}
 };

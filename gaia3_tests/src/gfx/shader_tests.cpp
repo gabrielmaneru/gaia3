@@ -1,6 +1,6 @@
 #include "testHelpers.h"
 
-#include <gfx/rendererTypes.h>
+#include <gfx/renderer/rendererTypes.h>
 #include <gfx/shader.h>
 
 #include <algorithm>

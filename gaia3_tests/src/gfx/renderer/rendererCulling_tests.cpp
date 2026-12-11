@@ -1,0 +1,194 @@
+#include <gtest/gtest.h>
+
+#include <core/app.h>
+#include <gfx/renderer/renderer.h>
+#include <math/geometry/intersection.h>
+#include <math/mathHelpers.h>
+#include <math/matrixTransforms.h>
+#include <math/shapes/axisAlignedBox.h>
+#include <math/shapes/frustum.h>
+
+#include <algorithm>
+#include <random>
+#include <vector>
+
+namespace
+{
+// Note: Registered while it lives, drawing nothing
+class BoxRenderable : public Renderable
+{
+public:
+	explicit BoxRenderable( const BoundingBox& bounds )
+	    : m_Bounds( bounds )
+	{
+		Register();
+	}
+
+	~BoxRenderable() override { Unregister(); }
+
+	Matrix44    GetModelMatrix() const override { return Matrix44(); }
+	void        Draw( const DrawContext& ) const override {}
+	BoundingBox GetWorldBoundingBox() const override { return m_Bounds; }
+
+	void SetBounds( const BoundingBox& bounds ) { m_Bounds = bounds; }
+
+private:
+	BoundingBox m_Bounds;
+};
+
+BoundingBox MakeBox( const Vec3& center, float halfSize )
+{
+	BoundingBox box;
+	box.Add( center - Vec3( Scalar( halfSize ) ) );
+	box.Add( center + Vec3( Scalar( halfSize ) ) );
+	return box;
+}
+
+// Note: Looking down -z from the origin, seeing up to 10 away
+Frustum MakeView()
+{
+	return Frustum( Perspective( ToRadians( 60.0f ), 1.0f, 0.5f, 10.0f ) );
+}
+
+std::vector<const Renderable*> GetVisible( const Frustum& frustum )
+{
+	Renderer& renderer = App::GetRenderer();
+	renderer.UpdateTree();
+
+	std::vector<const Renderable*> visible;
+	u32                            culled = 0;
+	renderer.GatherVisible( frustum, visible, culled );
+	EXPECT_EQ( visible.size() + culled, renderer.GetRenderableCount() );
+	return visible;
+}
+
+bool Holds( const std::vector<const Renderable*>& renderables, const Renderable* renderable )
+{
+	return std::find( renderables.begin(), renderables.end(), renderable ) != renderables.end();
+}
+
+} // namespace
+
+TEST( RendererCullingTests, KeepsWhatTheFrustumSeesAndLittleMore )
+{
+	std::mt19937                          random( 7 );
+	std::uniform_real_distribution<float> position( -12.0f, 12.0f );
+	std::vector<unique<BoxRenderable>>    boxes;
+	for( int i = 0; i < 300; ++i )
+	{
+		boxes.push_back( new_unique<BoxRenderable>( MakeBox( Vec3( position( random ), position( random ), position( random ) ), 0.3f ) ) );
+	}
+
+	const Frustum                        frustum = MakeView();
+	const std::vector<const Renderable*> visible = GetVisible( frustum );
+	EXPECT_LT( visible.size(), boxes.size() );
+	for( const unique<BoxRenderable>& box : boxes )
+	{
+		const BoundingBox bounds = box->GetWorldBoundingBox();
+
+		// Note: The tree tests fattened boxes, so it may keep a box just outside, never drop one inside
+		BoundingBox fat = bounds;
+		fat.Add( bounds.min - Vec3( Scalar( 0.2f ) ) );
+		fat.Add( bounds.max + Vec3( Scalar( 0.2f ) ) );
+		if( GetFrustumSide( frustum, AxisAlignedBox( bounds ) ) != FrustumSide::Outside )
+		{
+			EXPECT_TRUE( Holds( visible, box.get() ) );
+		}
+		else if( GetFrustumSide( frustum, AxisAlignedBox( fat ) ) == FrustumSide::Outside )
+		{
+			EXPECT_FALSE( Holds( visible, box.get() ) );
+		}
+	}
+}
+
+TEST( RendererCullingTests, AnEmptyBoxIsNeverCulled )
+{
+	const BoxRenderable unbounded( BoundingBox{} );
+	const BoxRenderable behind( MakeBox( Vec3::V_Back * Scalar( 5.0f ), 0.5f ) );
+
+	const std::vector<const Renderable*> visible = GetVisible( MakeView() );
+	EXPECT_TRUE( Holds( visible, &unbounded ) );
+	EXPECT_FALSE( Holds( visible, &behind ) );
+}
+
+TEST( RendererCullingTests, TurnedOffItKeepsEverything )
+{
+	const BoxRenderable behind( MakeBox( Vec3::V_Back * Scalar( 5.0f ), 0.5f ) );
+
+	Renderer& renderer = App::GetRenderer();
+	renderer.SetCullingEnabled( false );
+	const std::vector<const Renderable*> visible = GetVisible( MakeView() );
+	renderer.SetCullingEnabled( true );
+
+	EXPECT_TRUE( Holds( visible, &behind ) );
+}
+
+TEST( RendererCullingTests, ARenderableMovedOutOfViewIsCulled )
+{
+	BoxRenderable box( MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
+	EXPECT_TRUE( Holds( GetVisible( MakeView() ), &box ) );
+
+	box.SetBounds( MakeBox( Vec3::V_Back * Scalar( 5.0f ), 0.5f ) );
+	EXPECT_FALSE( Holds( GetVisible( MakeView() ), &box ) );
+}
+
+TEST( RendererCullingTests, UnregisteringOneKeepsTheOthersRight )
+{
+	const Vec3          ahead = Vec3::V_Front * Scalar( 5.0f );
+	const BoxRenderable first( MakeBox( ahead, 0.5f ) );
+	auto                middle = new_unique<BoxRenderable>( MakeBox( ahead, 0.5f ) );
+	const BoxRenderable last( MakeBox( Vec3::V_Back * Scalar( 5.0f ), 0.5f ) );
+	GetVisible( MakeView() );
+
+	middle.reset();
+	const std::vector<const Renderable*> visible = GetVisible( MakeView() );
+	EXPECT_TRUE( Holds( visible, &first ) );
+	EXPECT_FALSE( Holds( visible, &last ) );
+}
+
+TEST( RendererCullingTests, HandlesStayWhenOthersUnregister )
+{
+	const BoxRenderable first( MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
+	auto                middle = new_unique<BoxRenderable>( MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
+	const BoxRenderable last( MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
+
+	const u32 firstHandle  = first.GetRenderHandle();
+	const u32 middleHandle = middle->GetRenderHandle();
+	const u32 lastHandle   = last.GetRenderHandle();
+	middle.reset();
+
+	Renderer& renderer = App::GetRenderer();
+	EXPECT_EQ( first.GetRenderHandle(), firstHandle );
+	EXPECT_EQ( last.GetRenderHandle(), lastHandle );
+	EXPECT_EQ( renderer.GetRenderable( lastHandle ), &last );
+	EXPECT_EQ( renderer.GetRenderable( middleHandle ), nullptr );
+
+	// Note: The next one takes the free slot
+	const BoxRenderable next( MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
+	EXPECT_EQ( next.GetRenderHandle(), middleHandle );
+}
+
+TEST( RendererCullingTests, DeletingHalfOfManyKeepsTheRestFound )
+{
+	std::vector<unique<BoxRenderable>> boxes;
+	for( int i = 0; i < 400; ++i )
+	{
+		const float x = static_cast<float>( i % 20 ) - 10.0f;
+		const float y = static_cast<float>( i / 20 ) - 10.0f;
+		boxes.push_back( new_unique<BoxRenderable>( MakeBox( Vec3( x * 0.25f, y * 0.25f, -5.0f ), 0.1f ) ) );
+	}
+	EXPECT_EQ( GetVisible( MakeView() ).size(), boxes.size() );
+
+	// Note: Between frames, removed from the tree one by one, without rebuilding it
+	for( u64 i = 0; i < boxes.size(); i += 2 )
+	{
+		boxes[i].reset();
+	}
+
+	const std::vector<const Renderable*> visible = GetVisible( MakeView() );
+	EXPECT_EQ( visible.size(), boxes.size() / 2 );
+	for( u64 i = 1; i < boxes.size(); i += 2 )
+	{
+		EXPECT_TRUE( Holds( visible, boxes[i].get() ) );
+	}
+}

@@ -2,11 +2,30 @@
 
 #include <core/types.h>
 #include <gfx/framebuffer.h>
-#include <gfx/pickBuffer.h>
-#include <gfx/rendererTypes.h>
-#include <gfx/shadowMap.h>
+#include <gfx/renderer/pickBuffer.h>
+#include <gfx/renderer/rendererTypes.h>
+#include <gfx/renderer/shadowMap.h>
 #include <gfx/texture2D.h>
+#include <math/geometry/raycast.h>
+#include <math/spatial/dynamicBvh.h>
 #include <platform/window.h>
+
+// Note: How many renderables each pass drew and how many its frustum culled, last frame
+struct CullStats
+{
+	u32 drawn        = 0;
+	u32 culled       = 0;
+	u32 shadowDrawn  = 0;
+	u32 shadowCulled = 0;
+};
+
+// Note: The renderable a ray hit first, and where. triangle counts like a PickResult's
+struct SceneRayHit
+{
+	const Renderable* renderable = nullptr;
+	u32               triangle   = 0;
+	RayHit            hit;
+};
 
 class Renderer
 {
@@ -42,6 +61,28 @@ public:
 	bool IsAlphaTestEnabled() const { return m_bAlphaTest; }
 	void SetAlphaTestEnabled( bool bEnabled ) { m_bAlphaTest = bEnabled; }
 
+	// Note: Off draws every renderable in every pass, to compare
+	bool IsCullingEnabled() const { return m_bCulling; }
+	void SetCullingEnabled( bool bEnabled ) { m_bCulling = bEnabled; }
+
+	const CullStats& GetCullStats() const { return m_CullStats; }
+
+	// Note: Each renderable's leaf follows its bounds. An empty box leaves it out of the tree, never culled. Render
+	// calls it after PrepareDraw
+	void UpdateTree();
+
+	// Note: Those the frustum doesn't cull, in no order, with the tree as last updated. outCulled is how many were left
+	// out. Todo: A draw list that sorts them, by material and by depth
+	void GatherVisible( const Frustum& frustum, std::vector<const Renderable*>& outVisible, u32& outCulled ) const;
+
+	// Note: Null for a handle no renderable holds
+	Renderable* GetRenderable( u32 handle ) const { return handle < m_Renderables.size() ? m_Renderables[handle] : nullptr; }
+	u32         GetRenderableCount() const { return m_RenderableCount; }
+
+	// Note: On the CPU, through the tree as last updated, then each renderable's own RaycastWorld. Unlike Pick it needs no
+	// draw, but tests skinned models as built
+	bool RaycastWorld( const Ray& ray, float maxDistance, SceneRayHit& outHit ) const;
+
 	// Note: Draws the scene again into the pick pass, so it is meant for clicks rather than every frame
 	PickResult Pick( Vec2 pixel, int radius );
 
@@ -66,7 +107,16 @@ private:
 	shared<Shader>     m_ShadowShader;
 	bool               m_bReportedShadowShader = false;
 
-	std::vector<Renderable*>   m_Renderables;
+	// Note: Indexed by handle. An unregistered renderable leaves its slot null, and the next to register takes it,
+	// so the others' handles never change
+	std::vector<Renderable*> m_Renderables;
+	std::vector<u32>         m_FreeHandles;
+	u32                      m_RenderableCount = 0;
+
+	DynamicBvh m_RenderableTree;
+	bool       m_bCulling = true;
+	CullStats  m_CullStats;
+
 	std::vector<RenderCamera*> m_Cameras;
 	std::vector<RenderLight*>  m_Lights;
 

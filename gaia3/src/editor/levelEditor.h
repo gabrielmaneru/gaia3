@@ -26,6 +26,11 @@ public:
 	Entity* CloneEntity( u64 id );
 	bool    DeleteEntity( u64 id );
 
+	// Note: Moves it down until the bottom of what it draws rests on what is below, found with a CPU raycast through the
+	// renderer's tree as last updated. False when nothing is below
+	bool        DropToSurface( u64 id );
+	static bool DropToSurface( Entity& entity );
+
 protected:
 	void DrawMenus() override;
 	void DrawPanels() override;

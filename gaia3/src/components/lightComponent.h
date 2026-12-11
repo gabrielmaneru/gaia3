@@ -1,7 +1,7 @@
 #pragma once
 
 #include <gfx/color.h>
-#include <gfx/rendererTypes.h>
+#include <gfx/renderer/rendererTypes.h>
 #include <scene/componentFactory.h>
 
 // The shared base of the light types

@@ -8,6 +8,7 @@ add_executable(geometryLab
     src/scenes/boundingVolumeScene.cpp
     src/scenes/bvhScene.cpp
     src/scenes/closestPointScene.cpp
+    src/scenes/cullingScene.cpp
     src/scenes/overlapScene.cpp
     src/scenes/raycastScene.cpp
     src/scenes/shapesScene.cpp

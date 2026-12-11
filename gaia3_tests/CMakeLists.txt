@@ -21,9 +21,11 @@ add_executable(gaia3_tests
     src/gfx/model/polygonPrimitives_tests.cpp
     src/gfx/model/skeleton_tests.cpp
     src/gfx/model/utils/fbxTransformParts_tests.cpp
-    src/gfx/pickBuffer_tests.cpp
+    src/gfx/renderer/pickBuffer_tests.cpp
+    src/gfx/renderer/rendererCulling_tests.cpp
+    src/gfx/renderer/rendererRaycast_tests.cpp
+    src/gfx/renderer/shadowMap_tests.cpp
     src/gfx/shader_tests.cpp
-    src/gfx/shadowMap_tests.cpp
     src/gfx/texture_tests.cpp
     src/main.cpp
     src/math/boundingBox_tests.cpp
@@ -51,6 +53,7 @@ add_executable(gaia3_tests
     src/math/spatial/bvh_tests.cpp
     src/math/spatial/dynamicBvh_tests.cpp
     src/math/spatial/staticBvh_tests.cpp
+    src/math/spatial/triangleBvh_tests.cpp
     src/math/topology/box_tests.cpp
     src/math/topology/quad_tests.cpp
     src/math/transform_tests.cpp

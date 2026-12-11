@@ -2,7 +2,7 @@
 
 #include <gfx/model/matrixPalette.h>
 #include <gfx/model/skeleton.h>
-#include <gfx/rendererTypes.h>
+#include <gfx/renderer/rendererTypes.h>
 #include <scene/componentFactory.h>
 #include <system/resourceRef.h>
 
@@ -27,7 +27,9 @@ public:
 
 	void DrawInspector() override;
 
-	Matrix44 GetModelMatrix() const override;
+	Matrix44    GetModelMatrix() const override;
+	BoundingBox GetWorldBoundingBox() const override;
+	bool        RaycastWorld( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle ) const override;
 
 	void SetModel( std::string_view modelName );
 

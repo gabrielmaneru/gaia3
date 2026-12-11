@@ -29,11 +29,11 @@ add_library(gaia3 STATIC
     src/gfx/model/utils/fbxFile.cpp
     src/gfx/model/utils/fbxTransformParts.cpp
     src/gfx/model/utils/objFile.cpp
-    src/gfx/pickBuffer.cpp
-    src/gfx/renderer.cpp
-    src/gfx/rendererTypes.cpp
+    src/gfx/renderer/pickBuffer.cpp
+    src/gfx/renderer/renderer.cpp
+    src/gfx/renderer/rendererTypes.cpp
+    src/gfx/renderer/shadowMap.cpp
     src/gfx/shader.cpp
-    src/gfx/shadowMap.cpp
     src/gfx/texture.cpp
     src/gfx/texture2D.cpp
     src/math/boundingBox.cpp
@@ -62,6 +62,7 @@ add_library(gaia3 STATIC
     src/math/spatial/bvh.cpp
     src/math/spatial/dynamicBvh.cpp
     src/math/spatial/staticBvh.cpp
+    src/math/spatial/triangleBvh.cpp
     src/math/topology/box.cpp
     src/math/topology/quad.cpp
     src/math/transform.cpp

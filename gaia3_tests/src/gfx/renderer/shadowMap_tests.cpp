@@ -1,7 +1,7 @@
 #include "testHelpers.h"
 
-#include <gfx/renderer.h>
-#include <gfx/shadowMap.h>
+#include <gfx/renderer/renderer.h>
+#include <gfx/renderer/shadowMap.h>
 #include <math/quaternionTransforms.h>
 #include <math/vectorTransforms.h>
 

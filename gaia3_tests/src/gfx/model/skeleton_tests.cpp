@@ -1,5 +1,6 @@
 #include "testHelpers.h"
 
+#include <gfx/model/matrixPalette.h>
 #include <gfx/model/skeleton.h>
 #include <math/mathHelpers.h>
 #include <math/quaternionTransforms.h>
@@ -150,4 +151,34 @@ TEST( SkeletonTests, AParentOutOfRangeSitsUnderTheRoot )
 	Skeleton skeleton;
 	skeleton.Reset( data );
 	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 0 ) ), Vec3( 1.0f, 2.0f, 0.0f ), 1e-6f ) );
+}
+
+TEST( SkeletonPoseTests, PosedBoundsHoldEveryBlendOfTheMatrices )
+{
+	BoundingBox bounds;
+	bounds.Add( -Vec3::V_One );
+	bounds.Add( Vec3::V_One );
+
+	SkeletonPose pose;
+	pose.matrices = std::vector<Matrix44>{ MakeTranslation( Vec3::V_Right * Scalar( 4.0f ) ), MakeEulerRotation( Vec3( 0.0f, 0.0f, 45.0f ), EulerOrder::XYZ ) * MakeScale( Vec3( 2.0f, 1.0f, 1.0f ) ) };
+
+	const BoundingBox posed     = pose.GetPosedBounds( bounds );
+	const Vec3        corners[] = { Vec3( -1.0f, -1.0f, -1.0f ), Vec3( 1.0f, -1.0f, 1.0f ), Vec3( -1.0f, 1.0f, 1.0f ), Vec3( 1.0f, 1.0f, -1.0f ), Vec3( 0.3f, -0.7f, 0.2f ) };
+	for( const Vec3& corner : corners )
+	{
+		const Vec3 first  = TransformPoint( pose.matrices[0], corner );
+		const Vec3 second = TransformPoint( pose.matrices[1], corner );
+		for( float weight = 0.0f; weight <= 1.0f; weight += 0.25f )
+		{
+			EXPECT_TRUE( posed.Contains( first * Scalar( weight ) + second * Scalar( 1.0f - weight ) ) );
+		}
+	}
+}
+
+TEST( SkeletonPoseTests, AnEmptyPoseHasEmptyBounds )
+{
+	BoundingBox bounds;
+	bounds.Add( Vec3::V_One );
+
+	EXPECT_TRUE( SkeletonPose().GetPosedBounds( bounds ).IsEmpty() );
 }

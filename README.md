@@ -47,6 +47,8 @@
 
 **Rendering**
 - OpenGL 4.6 core renderer that draws into a framebuffer
+- Frustum culling of the main and shadow passes through a dynamic bounding volume hierarchy of each renderable's world box, a skinned model's box holding every pose. Each renderable keeps a handle, its slot in the renderer, that stays the same while others come and go
+- CPU raycasts of the scene, `Renderer::RaycastWorld`, through the same tree and then each model's own tree of its triangles, built the first time a ray is cast
 - The driver's debug output goes to the log, each message once, from a debug context in Debug builds
 - Wavefront `.obj` models, where each object or group becomes a mesh with one sub-mesh per material
 - `ModelAsset` keeps a whole model for editing, whatever file it came from, with nothing of any file format in it: a `SkeletonData` of bones, each with a name, a parent and its place inside it, under a root matrix that turns the file's axes and units into the engine's; meshes, each on a bone and moving with it, with a skin of the bones that bend it; its materials and the `.mtl` libraries they are in; and an `AnimationLibrary` of clips keying the bones' positions, rotations and scales. A bone is a joint or a group, and keeps where it was when skins were bound to it. Every format reads into one and writes from one; an OBJ object becomes a mesh on a root bone of its own. Draw data has one mesh per mesh, so their indices match
@@ -119,7 +121,7 @@ Tests and samples can be switched off with `-DGAIA3_BUILD_TESTS=OFF` and `-DGAIA
 
 ### Run the Geometry Lab
 
-A third sample, a floating editor over the whole window that shows the geometry library one scene at a time, from its shapes and their transforms to closest points, overlaps, raycasts, bounding volumes and bounding volume hierarchies. Pick a scene in **Scenes** or with the left and right arrows, **Reload** puts the current one back as it started, click a shape or near its cross to move it with the gizmo, and read the results in **Scene**. Right drag orbits, middle drag pans and the wheel zooms. The Raycast, Bounding volumes and Bounding volume hierarchy scenes also work on the samples' shared models in `samples/assets/models`: a teapot, Suzanne and the Stanford bunny and dragon, the dragon's 200 thousand triangles slow in a Debug build.
+A third sample, a floating editor over the whole window that shows the geometry library one scene at a time, from its shapes and their transforms to closest points, overlaps, raycasts, bounding volumes, bounding volume hierarchies and frustum culling. Pick a scene in **Scenes** or with the left and right arrows, **Reload** puts the current one back as it started, click a shape or near its cross to move it with the gizmo, and read the results in **Scene**. Right drag orbits, middle drag pans and the wheel zooms. The Raycast, Bounding volumes and Bounding volume hierarchy scenes also work on the samples' shared models in `samples/assets/models`: a teapot, Suzanne and the Stanford bunny and dragon, the dragon's 200 thousand triangles slow in a Debug build.
 
 ```bash
 ./out/build/x64-Debug/samples/geometryLab/geometryLab.exe
@@ -220,9 +222,9 @@ Hold the **right mouse button** in the Viewport to control the camera. It keeps 
 |---|---|
 | **Level** menu | New, Open, Save, Save As |
 | **Gizmo** menu | Switch between Selection, Translate, Rotate and Scale, and between World and Local axes |
-| **Settings** menu | Draw mode: Lit, Normals (world-space normals as colors), Shadows (white where the sun reaches), Roughness or Metallic (the PBR values in gray), UVs (U as red and V as green over a checker that shows stretching and seams), Emissive (the light the materials give off, black where they give none). An Alpha Test toggle that shows cut-outs as whole faces when off. Sun shadow settings: on or off, map size and the two biases. The camera linear and angular speed, shared by every camera. None of it is saved in levels |
+| **Settings** menu | Draw mode: Lit, Normals (world-space normals as colors), Shadows (white where the sun reaches), Roughness or Metallic (the PBR values in gray), UVs (U as red and V as green over a checker that shows stretching and seams), Emissive (the light the materials give off, black where they give none). An Alpha Test toggle that shows cut-outs as whole faces when off. Sun shadow settings: on or off, map size and the two biases. Frustum culling on or off, with how many renderables each pass drew and culled. The camera linear and angular speed, shared by every camera. None of it is saved in levels |
 | **Viewport**, left click | Selects the entity of what is under the mouse, pixel-perfect and through cut-out holes, or clears the selection on empty space. Gizmo handles take the click first |
-| **Hierarchy**, right click on an entity | Rename, Clone, Delete |
+| **Hierarchy**, right click on an entity | Rename, Clone, Drop to Surface (moves it down onto what is below, with a CPU raycast), Delete |
 | **Hierarchy**, right click on empty space | Create Entity |
 | **Inspector**, right click on empty space | Add Component, grayed out for types already present |
 | **Inspector**, right click on a component | Remove Component |
@@ -426,12 +428,13 @@ gaia3/
 │       ├── components/    Cameras (FreeCameraComponent, OrbitCameraComponent), ModelComponent, AnimationComponent, lights (DirectionalLightComponent, PointLightComponent)
 │       ├── core/          App, Session, logging, type aliases
 │       ├── editor/        EditorShell, LevelEditor, EditorGizmo, Inspector widgets, editor style, debug draw
-│       ├── gfx/           Renderer, Framebuffer, Model (the GPU resource), Material, Shader, Texture, pick buffer
+│       ├── gfx/           Framebuffer, Model (the GPU resource), Material, Shader, Texture
+│       │   ├── renderer/  Renderer and what it draws (Renderable, RenderCamera, RenderLight), its shadow map and pick buffer
 │       │   └── model/     The model as an asset: ModelAsset, PolygonMesh and PolygonPrimitives (cube, UV sphere, cylinder), ModelData, Skeleton, animation, and in utils/ the ObjFile, FbxDocument and FbxFile formats
 │       ├── math/          Vectors, matrices, quaternions, transforms, BoundingBox, BoundingBox2D and OrientedBoundingBox, rasterizer (ScreenProjection, DepthMap)
 │       │   ├── geometry/  Polygon helpers (segment distance, barycentric weights, normals, convexity), closest points between shapes, overlap tests, which side of a plane or frustum a shape is on, raycasts, and bounding spheres and boxes around points
 │       │   ├── shapes/    AxisAlignedBox, Ray, Segment, Plane, Sphere, OrientedBox, Capsule, Triangle, Frustum
-│       │   ├── spatial/   Structures that find what is near what: StaticBvh and DynamicBvh, bounding volume hierarchies
+│       │   ├── spatial/   Structures that find what is near what: StaticBvh and DynamicBvh, bounding volume hierarchies, and TriangleBvh, a mesh's triangles in a StaticBvh
 │       │   └── topology/  Static classes with a shape's topology, like BoxTopology's edges and triangles
 │       ├── platform/      Window and Input
 │       ├── scene/         Level, Entity, Component

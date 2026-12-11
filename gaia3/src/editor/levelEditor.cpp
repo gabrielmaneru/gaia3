@@ -1,9 +1,10 @@
 #include "levelEditor.h"
 
 #include <core/app.h>
+#include <core/log.h>
 #include <editor/editorStyle.h>
 #include <editor/inspector.h>
-#include <gfx/renderer.h>
+#include <gfx/renderer/renderer.h>
 #include <math/quaternionTransforms.h>
 #include <scene/component.h>
 
@@ -203,6 +204,41 @@ void LevelEditor::OnViewportPicked( const PickResult& result, Vec2 pixel )
 	SelectEntity( component != nullptr ? component->GetOwner() : nullptr );
 }
 
+bool LevelEditor::DropToSurface( u64 id )
+{
+	Level*  level  = GetLevel();
+	Entity* entity = level != nullptr ? level->FindEntity( id ) : nullptr;
+	return entity != nullptr && DropToSurface( *entity );
+}
+
+bool LevelEditor::DropToSurface( Entity& entity )
+{
+	BoundingBox bounds;
+	for( const shared<Component>& component : entity.GetComponents() )
+	{
+		if( const Renderable* renderable = dynamic_cast<const Renderable*>( component.get() ) )
+		{
+			bounds.Add( renderable->GetWorldBoundingBox() );
+		}
+	}
+	if( bounds.IsEmpty() )
+	{
+		bounds.Add( entity.GetPosition() );
+	}
+
+	// Note: From just under its bottom, so the ray never starts inside what it draws itself
+	constexpr float kBelow       = 0.001f;
+	constexpr float kMaxDrop     = 1000.0f;
+	const Vec3      center       = bounds.GetCenter();
+	const Vec3      bottomCenter = Vec3( center.x, bounds.min.y, center.z );
+	SceneRayHit     hit;
+	if( !App::GetRenderer().RaycastWorld( Ray( bottomCenter + Vec3::V_Down * Scalar( kBelow ), Vec3::V_Down ), kMaxDrop, hit ) )
+		return false;
+
+	entity.SetPosition( entity.GetPosition() + Vec3::V_Down * Scalar( hit.hit.distance + kBelow ) );
+	return true;
+}
+
 void LevelEditor::DrawSaveAsPopup()
 {
 	constexpr const char* kSaveAsPopup = "Save Level As";
@@ -265,6 +301,7 @@ void LevelEditor::DrawHierarchy()
 			// Note: Changes to the entity list wait until the loop ends, they would invalidate it
 			u64 entityToClone  = 0;
 			u64 entityToDelete = 0;
+			u64 entityToDrop   = 0;
 
 			const Entity* selectedEntity = GetSelectedEntity();
 			for( const unique<Entity>& entity : level->GetEntities() )
@@ -296,6 +333,11 @@ void LevelEditor::DrawHierarchy()
 						entityToClone = entity->GetId();
 					}
 
+					if( ImGui::MenuItem( "Drop to Surface" ) )
+					{
+						entityToDrop = entity->GetId();
+					}
+
 					if( ImGui::MenuItem( "Delete" ) )
 					{
 						entityToDelete = entity->GetId();
@@ -324,6 +366,11 @@ void LevelEditor::DrawHierarchy()
 			if( entityToDelete != 0 )
 			{
 				DeleteEntity( entityToDelete );
+			}
+
+			if( entityToDrop != 0 && !DropToSurface( entityToDrop ) )
+			{
+				GAIA_WARN( "Level Editor: nothing below entity {} to drop it on", entityToDrop );
 			}
 		}
 

@@ -1,0 +1,116 @@
+#include <gtest/gtest.h>
+
+#include <gfx/model/modelData.h>
+#include <gfx/model/polygonPrimitives.h>
+#include <math/geometry/raycast.h>
+#include <math/matrixTransforms.h>
+#include <math/spatial/triangleBvh.h>
+#include <math/vectorTransforms.h>
+
+#include <cfloat>
+#include <random>
+
+namespace
+{
+ModelData MakeSphereMesh()
+{
+	ModelData mesh;
+	PolygonPrimitives::MakeUVSphere( 1.0f, 24, 16 ).BuildModelData( mesh );
+	return mesh;
+}
+
+// Note: From around a sphere of radius 3 toward a point near the center, a few of them missing
+std::vector<Ray> MakeRays( u32 count )
+{
+	std::mt19937                          random( 5 );
+	std::uniform_real_distribution<float> unit( -1.0f, 1.0f );
+	std::vector<Ray>                      rays;
+	for( u32 i = 0; i < count; ++i )
+	{
+		const Vec3 from = Normalize( Vec3( unit( random ), unit( random ), unit( random ) ) + Vec3( Scalar( 0.01f ) ) ) * Scalar( 3.0f );
+		const Vec3 to   = Vec3( unit( random ), unit( random ), unit( random ) ) * Scalar( 1.2f );
+		rays.push_back( Ray( from, to - from ) );
+	}
+	return rays;
+}
+
+} // namespace
+
+TEST( TriangleBvhTests, AnEmptyMeshIsNeverHit )
+{
+	const TriangleBvh mesh;
+	RayHit            hit;
+	u32               triangle = 0;
+	EXPECT_TRUE( mesh.IsEmpty() );
+	EXPECT_FALSE( mesh.RaycastLocal( Ray( Vec3::V_Zero, Vec3::V_Front ), FLT_MAX, hit, triangle ) );
+}
+
+TEST( TriangleBvhTests, FindsTheSameTriangleAsTestingEveryOne )
+{
+	const ModelData data = MakeSphereMesh();
+	TriangleBvh     mesh;
+	mesh.SetMesh( data.positions, data.indices );
+	EXPECT_EQ( mesh.GetTriangleCount(), data.indices.size() / 3 );
+
+	for( const Ray& ray : MakeRays( 200 ) )
+	{
+		RayHit     expected;
+		u32        expectedTriangle = 0;
+		const bool bExpected        = Raycast( ray, data.positions, data.indices, expected, expectedTriangle );
+
+		RayHit     hit;
+		u32        triangle = 0;
+		const bool bHit     = mesh.RaycastLocal( ray, FLT_MAX, hit, triangle );
+		ASSERT_EQ( bHit, bExpected );
+		if( bHit )
+		{
+			EXPECT_NEAR( hit.distance, expected.distance, 1e-4f );
+		}
+	}
+}
+
+TEST( TriangleBvhTests, MaxDistanceStopsShortOfTheMesh )
+{
+	const ModelData data = MakeSphereMesh();
+	TriangleBvh     mesh;
+	mesh.SetMesh( data.positions, data.indices );
+
+	RayHit hit;
+	u32    triangle = 0;
+	EXPECT_TRUE( mesh.RaycastLocal( Ray( Vec3::V_Back * Scalar( 3.0f ), Vec3::V_Front ), 2.5f, hit, triangle ) );
+	EXPECT_NEAR( hit.distance, 2.0f, 0.01f );
+	EXPECT_FALSE( mesh.RaycastLocal( Ray( Vec3::V_Back * Scalar( 3.0f ), Vec3::V_Front ), 1.5f, hit, triangle ) );
+}
+
+TEST( TriangleBvhTests, RaycastWorldPlacesTheMeshByItsMatrix )
+{
+	const ModelData data = MakeSphereMesh();
+	TriangleBvh     mesh;
+	mesh.SetMesh( data.positions, data.indices );
+
+	const Matrix44    matrix = MakeTranslation( Vec3( 2.0f, -1.0f, 4.0f ) ) * MakeEulerRotation( Vec3( 20.0f, 35.0f, -10.0f ), EulerOrder::XYZ ) * MakeScale( Vec3( 2.0f, 0.5f, 1.5f ) );
+	std::vector<Vec3> worldPositions;
+	for( const Vec3& position : data.positions )
+	{
+		worldPositions.push_back( TransformPoint( matrix, position ) );
+	}
+
+	for( const Ray& localRay : MakeRays( 100 ) )
+	{
+		const Ray  ray = localRay.Transformed( matrix );
+		RayHit     expected;
+		u32        expectedTriangle = 0;
+		const bool bExpected        = Raycast( ray, worldPositions, data.indices, expected, expectedTriangle );
+
+		RayHit     hit;
+		u32        triangle = 0;
+		const bool bHit     = mesh.RaycastWorld( ray, matrix, FLT_MAX, hit, triangle );
+		ASSERT_EQ( bHit, bExpected );
+		if( bHit )
+		{
+			EXPECT_NEAR( hit.distance, expected.distance, 1e-3f );
+			EXPECT_NEAR( hit.point.Distance( expected.point ), 0.0f, 1e-3f );
+			EXPECT_GT( hit.normal.Dot( expected.normal ), 0.999f );
+		}
+	}
+}

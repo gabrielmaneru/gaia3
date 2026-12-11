@@ -776,6 +776,18 @@ TEST( ModelComponentTests, AnOverrideIsAcceptedWhenTheModelDoesNotUseIt )
 	EXPECT_TRUE( entity->AddComponent<ModelComponent>()->SetMaterialOverride( "error" ) );
 }
 
+TEST( ModelComponentTests, AModelWithoutAResourceIsNeverCulled )
+{
+	Level   level;
+	Entity* entity = level.CreateEntity( "Model" );
+
+	shared<ModelComponent> model = entity->AddComponent<ModelComponent>();
+	model->SetModel( "missing.obj" );
+
+	const Renderable& renderable = *model;
+	EXPECT_TRUE( renderable.GetWorldBoundingBox().IsEmpty() );
+}
+
 TEST( ModelComponentTests, AnUnloadedModelUsesNoMaterialLibrary )
 {
 	const Model model( "models/sponza.obj" );

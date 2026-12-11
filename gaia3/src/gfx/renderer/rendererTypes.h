@@ -2,6 +2,7 @@
 
 #include <core/types.h>
 #include <gfx/color.h>
+#include <math/boundingBox.h>
 #include <math/matrix.h>
 #include <math/vector.h>
 
@@ -9,6 +10,8 @@
 
 class Shader;
 class Renderable;
+struct Ray;
+struct RayHit;
 
 // Note: Must match kMaxLights in shaders/default.glsl
 constexpr u32 kMaxLights = 8;
@@ -99,6 +102,10 @@ public:
 	virtual Matrix44 GetModelMatrix() const                   = 0;
 	virtual void     Draw( const DrawContext& context ) const = 0;
 
+	// In world space, holding everything it draws this frame, read after PrepareDraw. Renderables that keep the
+	// default empty box are never culled
+	virtual BoundingBox GetWorldBoundingBox() const { return BoundingBox(); }
+
 	// Draws only depth into the shadow map, seen through context.shadowMatrix. Renderables that cast no shadow
 	// keep the default
 	virtual void DrawShadow( const DrawContext& context, const Shader& shadowShader ) const {}
@@ -107,11 +114,28 @@ public:
 	// default
 	virtual void DrawPick( const DrawContext& context, const Shader& pickShader ) const {}
 
+	// The nearest of its triangles the ray hits within maxDistance, all in world space. outTriangle counts like a
+	// PickResult's. Renderables that can't be hit keep the default
+	virtual bool RaycastWorld( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle ) const { return false; }
+
+	static constexpr u32 kNoHandle = ~0u;
+
+	// Note: Its slot in the renderer while registered, kept until it unregisters, kNoHandle otherwise
+	u32 GetRenderHandle() const { return m_RenderHandle; }
+
 protected:
 	virtual ~Renderable() = default;
 
 	void Register();
 	void Unregister();
+
+private:
+	u32 m_RenderHandle = kNoHandle;
+
+	// Note: Its leaf in the renderer's tree, kNoHandle while out of it
+	u32 m_RenderLeaf = kNoHandle;
+
+	friend class Renderer;
 };
 
 class RenderCamera

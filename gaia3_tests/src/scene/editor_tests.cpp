@@ -5,7 +5,7 @@
 #include <components/modelComponent.h>
 #include <core/app.h>
 #include <editor/levelEditor.h>
-#include <gfx/renderer.h>
+#include <gfx/renderer/renderer.h>
 #include <platform/input.h>
 
 namespace

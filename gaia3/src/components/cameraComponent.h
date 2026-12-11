@@ -1,6 +1,6 @@
 #pragma once
 
-#include <gfx/rendererTypes.h>
+#include <gfx/renderer/rendererTypes.h>
 #include <math/boundingBox.h>
 #include <scene/componentFactory.h>
 

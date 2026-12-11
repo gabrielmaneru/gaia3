@@ -6,7 +6,7 @@
 #include <editor/editorStyle.h>
 #include <editor/inspector.h>
 #include <gfx/framebuffer.h>
-#include <gfx/renderer.h>
+#include <gfx/renderer/renderer.h>
 #include <math/mathHelpers.h>
 #include <platform/input.h>
 
@@ -251,6 +251,16 @@ void EditorShell::DrawRenderSettings()
 	{
 		renderer.SetAlphaTestEnabled( !renderer.IsAlphaTestEnabled() );
 	}
+
+	ImGui::SeparatorText( "Culling" );
+	if( ImGui::MenuItem( "Frustum Culling", nullptr, renderer.IsCullingEnabled() ) )
+	{
+		renderer.SetCullingEnabled( !renderer.IsCullingEnabled() );
+	}
+
+	const CullStats& stats = renderer.GetCullStats();
+	ImGui::TextDisabled( "Drawn %u, culled %u", stats.drawn, stats.culled );
+	ImGui::TextDisabled( "Shadows drawn %u, culled %u", stats.shadowDrawn, stats.shadowCulled );
 }
 
 void EditorShell::DrawShadowSettings()
@@ -436,7 +446,7 @@ void EditorShell::UpdateBoxSelect( Vec2 position, Vec2 size )
 
 	if( m_bBoxDragged )
 	{
-		ImDrawList* drawList = ImGui::GetWindowDrawList();
+		ImDrawList*  drawList = ImGui::GetWindowDrawList();
 		const ImVec2 from( Min( m_BoxStart.x, mouse.x ), Min( m_BoxStart.y, mouse.y ) );
 		const ImVec2 to( Max( m_BoxStart.x, mouse.x ), Max( m_BoxStart.y, mouse.y ) );
 		drawList->AddRectFilled( from, to, ImGui::GetColorU32( EditorStyle::WithAlpha( EditorStyle::kColorAccentBright, 0.15f ) ) );

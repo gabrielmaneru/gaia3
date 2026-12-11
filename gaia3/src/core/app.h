@@ -2,7 +2,7 @@
 
 #include <core/session.h>
 #include <editor/editorShell.h>
-#include <gfx/renderer.h>
+#include <gfx/renderer/renderer.h>
 #include <platform/window.h>
 
 #include <functional>

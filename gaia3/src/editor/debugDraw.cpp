@@ -46,7 +46,8 @@ void AddArc( EditorDebugDraw& draw, const Vec3& center, const Vec3& u, const Vec
 		draw.AddLine( previous, next, color, bDepthTest );
 		previous = next;
 	}
-}} // namespace
+}
+} // namespace
 
 void EditorDebugDraw::AddLine( const Vec3& from, const Vec3& to, const Color& color, bool bDepthTest )
 {
@@ -236,14 +237,25 @@ void EditorDebugDraw::Render( const Matrix44& viewProjection )
 	glBindVertexArray( m_VertexArray );
 
 	// Note: LEQUAL keeps a shape lying on a surface, like a normal's first pixel
-	glDepthMask( GL_FALSE );
 	glDepthFunc( GL_LEQUAL );
 	glDisable( GL_CULL_FACE );
+
+	// Note: Opaque triangles write depth, so a solid shape hides its own far side and what is behind it. See-through
+	// ones and lines only test it, unsorted
+	std::vector<Triangle> opaqueTriangles;
+	std::vector<Triangle> translucentTriangles;
+	for( const Triangle& triangle : m_DepthTestedTriangles )
+	{
+		( triangle.color.a >= 1.0f ? opaqueTriangles : translucentTriangles ).push_back( triangle );
+	}
+	glDepthMask( GL_TRUE );
+	DrawTriangles( opaqueTriangles );
+	glDepthMask( GL_FALSE );
 
 	// Note: The target's own alpha is kept, or the Viewport image would turn see-through
 	glEnable( GL_BLEND );
 	glBlendFuncSeparate( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE );
-	DrawTriangles( m_DepthTestedTriangles );
+	DrawTriangles( translucentTriangles );
 	DrawLines( m_DepthTestedLines );
 
 	glDisable( GL_DEPTH_TEST );

@@ -6,8 +6,10 @@
 
 #include <glad/glad.h>
 #include <math/matrixTransforms.h>
+#include <math/shapes/frustum.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <set>
 #include <string_view>
 
@@ -163,8 +165,12 @@ void Renderer::Render( rect renderSize )
 
 	for( Renderable* renderable : m_Renderables )
 	{
-		renderable->PrepareDraw();
+		if( renderable != nullptr )
+		{
+			renderable->PrepareDraw();
+		}
 	}
+	UpdateTree();
 
 	DrawContext context;
 
@@ -190,7 +196,10 @@ void Renderer::Render( rect renderSize )
 	glClearColor( clearColor.r, clearColor.g, clearColor.b, clearColor.a );
 	glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
 
-	for( const Renderable* renderable : m_Renderables )
+	std::vector<const Renderable*> visible;
+	GatherVisible( Frustum( context.projection * context.view ), visible, m_CullStats.culled );
+	m_CullStats.drawn = static_cast<u32>( visible.size() );
+	for( const Renderable* renderable : visible )
 	{
 		context.model = renderable->GetModelMatrix();
 		renderable->Draw( context );
@@ -201,9 +210,11 @@ void Renderer::Render( rect renderSize )
 
 void Renderer::DrawShadowMap( DrawContext& context )
 {
-	context.shadowLight = -1;
-	context.shadowMap   = m_NoShadowMap.GetId();
-	m_ShadowCaster      = nullptr;
+	m_CullStats.shadowDrawn  = 0;
+	m_CullStats.shadowCulled = 0;
+	context.shadowLight      = -1;
+	context.shadowMap        = m_NoShadowMap.GetId();
+	m_ShadowCaster           = nullptr;
 
 	const int shadowLight = FindShadowLight( context.lights );
 	if( !m_ShadowSettings.bEnabled || shadowLight < 0 )
@@ -249,15 +260,82 @@ void Renderer::DrawShadowMap( DrawContext& context )
 	// Note: Casters between the light and the box are flattened onto its near side instead of cut away
 	glEnable( GL_DEPTH_CLAMP );
 
-	for( const Renderable* renderable : m_Renderables )
+	// Note: Without a near side, as depth clamp keeps the casters before it
+	Frustum shadowFrustum( shadowView.viewProjection );
+	shadowFrustum.planes[4].distance = -FLT_MAX;
+
+	std::vector<const Renderable*> visible;
+	GatherVisible( shadowFrustum, visible, m_CullStats.shadowCulled );
+	m_CullStats.shadowDrawn = static_cast<u32>( visible.size() );
+	for( const Renderable* renderable : visible )
 	{
 		context.model = renderable->GetModelMatrix();
 		renderable->DrawShadow( context, *m_ShadowShader );
 	}
-
 	glDisable( GL_DEPTH_CLAMP );
 	glUseProgram( 0 );
 	Framebuffer::Unbind();
+}
+
+void Renderer::UpdateTree()
+{
+	for( Renderable* renderable : m_Renderables )
+	{
+		if( renderable == nullptr )
+			continue;
+
+		const BoundingBox bounds = renderable->GetWorldBoundingBox();
+		u32&              leaf   = renderable->m_RenderLeaf;
+		if( bounds.IsEmpty() )
+		{
+			if( leaf != Renderable::kNoHandle )
+			{
+				m_RenderableTree.Remove( leaf );
+				leaf = Renderable::kNoHandle;
+			}
+		}
+		else if( leaf == Renderable::kNoHandle )
+		{
+			leaf = m_RenderableTree.Add( bounds, renderable->m_RenderHandle );
+		}
+		else
+		{
+			m_RenderableTree.Move( leaf, bounds );
+		}
+	}
+}
+
+void Renderer::GatherVisible( const Frustum& frustum, std::vector<const Renderable*>& outVisible, u32& outCulled ) const
+{
+	outVisible.clear();
+	for( const Renderable* renderable : m_Renderables )
+	{
+		if( renderable != nullptr && ( !m_bCulling || renderable->m_RenderLeaf == Renderable::kNoHandle ) )
+		{
+			outVisible.push_back( renderable );
+		}
+	}
+
+	if( m_bCulling )
+	{
+		m_RenderableTree.Query( frustum, [this, &outVisible]( u32 handle ) { outVisible.push_back( m_Renderables[handle] ); } );
+	}
+	outCulled = m_RenderableCount - static_cast<u32>( outVisible.size() );
+}
+bool Renderer::RaycastWorld( const Ray& ray, float maxDistance, SceneRayHit& outHit ) const
+{
+	auto testRenderableFn = [&]( u32 handle, float& distance ) {
+		const Renderable* renderable = m_Renderables[handle];
+		RayHit            hit;
+		u32               triangle = 0;
+		if( !renderable->RaycastWorld( ray, distance, hit, triangle ) || hit.distance > distance )
+			return false;
+
+		distance = hit.distance;
+		outHit   = SceneRayHit{ renderable, triangle, hit };
+		return true;
+	};
+	return m_RenderableTree.Raycast( ray, maxDistance, testRenderableFn );
 }
 
 PickResult Renderer::Pick( Vec2 pixel, int radius )
@@ -294,14 +372,17 @@ PickResult Renderer::Pick( Vec2 pixel, int radius )
 	// Note: Or the color program would be recompiled for the pick pass's whole-number target
 	glUseProgram( 0 );
 	m_PickBuffer.BindAndClear();
-	for( u64 i = 0; i < m_Renderables.size(); ++i )
+	for( const Renderable* renderable : m_Renderables )
 	{
-		// Note: 0 is left for nothing, so the first renderable is 1
-		m_PickShader->Use();
-		m_PickShader->SetUInt( "u_ObjectId", static_cast<u32>( i + 1 ) );
+		if( renderable == nullptr )
+			continue;
 
-		context.model = m_Renderables[i]->GetModelMatrix();
-		m_Renderables[i]->DrawPick( context, *m_PickShader );
+		// Note: 0 is left for nothing, so the handle is one less
+		m_PickShader->Use();
+		m_PickShader->SetUInt( "u_ObjectId", renderable->m_RenderHandle + 1 );
+
+		context.model = renderable->GetModelMatrix();
+		renderable->DrawPick( context, *m_PickShader );
 	}
 	glUseProgram( 0 );
 
@@ -312,10 +393,10 @@ PickResult Renderer::Pick( Vec2 pixel, int radius )
 	Framebuffer::Unbind();
 
 	PickPixel hit;
-	if( !PickBuffer::FindNearestHit( pixels, readSize, centerX, centerY, hit ) || hit.object > m_Renderables.size() )
+	if( !PickBuffer::FindNearestHit( pixels, readSize, centerX, centerY, hit ) || GetRenderable( hit.object - 1 ) == nullptr )
 		return {};
 
-	return PickResult{ m_Renderables[hit.object - 1], hit.triangle };
+	return PickResult{ GetRenderable( hit.object - 1 ), hit.triangle };
 }
 
 int Renderer::FindShadowLight( const std::vector<LightParameters>& lights )
@@ -358,7 +439,18 @@ void Renderer::PresentToWindow( rect canvas ) const
 
 void Renderer::Shutdown()
 {
+	for( Renderable* renderable : m_Renderables )
+	{
+		if( renderable != nullptr )
+		{
+			renderable->m_RenderHandle = Renderable::kNoHandle;
+			renderable->m_RenderLeaf   = Renderable::kNoHandle;
+		}
+	}
 	m_Renderables.clear();
+	m_FreeHandles.clear();
+	m_RenderableCount = 0;
+	m_RenderableTree.Clear();
 	m_Cameras.clear();
 	m_Lights.clear();
 

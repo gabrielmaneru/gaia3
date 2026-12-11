@@ -59,6 +59,19 @@ Matrix44 PreviewModelComponent::GetModelMatrix() const
 	return GetMatrix44FromTransform( GetOwner()->GetTransform() );
 }
 
+BoundingBox PreviewModelComponent::GetWorldBoundingBox() const
+{
+	if( m_Model == nullptr )
+		return BoundingBox();
+
+	return m_Model->GetPosedBounds( &m_Pose ).Transformed( GetModelMatrix() );
+}
+
+bool PreviewModelComponent::RaycastWorld( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle ) const
+{
+	return m_Model != nullptr && m_Model->RaycastWorld( ray, GetModelMatrix(), maxDistance, outHit, outTriangle );
+}
+
 void PreviewModelComponent::Draw( const DrawContext& context ) const
 {
 	if( m_Model != nullptr )
