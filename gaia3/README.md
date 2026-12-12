@@ -1,0 +1,166 @@
+# Engine guide
+
+How the engine is organized and what its assets look like. To build and run it, see the [main README](../README.md).
+
+- [How it fits together](#how-it-fits-together)
+- [Components](#components)
+- [Resources](#resources)
+- [Materials](#materials)
+- [Shaders](#shaders)
+- [Textures](#textures)
+- [Conventions](#conventions)
+- [Logging](#logging)
+- [Folders](#folders)
+
+## How it fits together
+
+```mermaid
+graph TD
+    App --> Window
+    App --> Renderer
+    App --> Session
+    App -. optional .-> EditorShell
+    EditorShell --> LevelEditor
+
+    Session --> ResourceManager
+    Session --> Level
+    ResourceManager --> Resources[Model, Material, Shader, Texture, Level]
+
+    Level --> Entity
+    Level --> PhysicsWorld
+    Entity --> Component
+```
+
+- `App` owns the window, the renderer and the session, and runs the frame.
+- `Session` holds the open level and whether it is stopped, playing or paused.
+- `EditorShell` is the base of every editor: ImGui, the viewport and the gizmo. `LevelEditor` is the default, and an app gives its own with `AppConfig::createEditorFn`.
+
+## Components
+
+An entity has one component of each type.
+
+| Component | What it does |
+|---|---|
+| `ModelComponent` | Draws a model, with an optional material override |
+| `AnimationComponent` | Plays a clip on the entity's model, looping or once, at any speed |
+| `FreeCameraComponent`, `OrbitCameraComponent` | The camera, flying or around a target |
+| `DirectionalLightComponent`, `PointLightComponent` | Lights. A directional one can cast shadows |
+| `RigidBodyComponent` | Moves the entity as a static, kinematic or dynamic body |
+| `ColliderComponent` | Its shape for physics: sphere, box, capsule, or a model's triangles for what never moves |
+
+To write one, override what it needs:
+
+| Function | When it runs |
+|---|---|
+| `OnAddComponent`, `OnRemoveComponent` | It joins or leaves its entity |
+| `Update( deltaTime )` | Each frame while the game plays. Return `UpdateGroup::Always` from `GetUpdateGroup` to also update while stopped or paused |
+| `OnPropertyChanged` | One of its properties was edited |
+| `DrawInspector` | Draws its own Inspector, with the `Inspector::Edit...` widgets |
+
+Components listen to their entity's events, which are plain structs:
+
+```cpp
+Subscribe( GetOwner(), &MyComponent::OnTransformChanged );
+```
+
+## Resources
+
+Each type has its own folder in the assets: `levels/`, `models/`, `materials/`, `shaders/` and `textures/`. Resources are found by name, so `models/cube.obj` is `cube`, and an app's replace the engine's with the same name.
+
+A component keeps one as a `ResourceRef<Model>`, which saves its name and shows a dropdown in the Inspector.
+
+The engine has these models, one unit across: `cube`, `tetrahedron`, `octahedron`, `icosahedron`, `dodecahedron`, `plane`, `quad` and `triangle`.
+
+A new type declares its folder and file extensions:
+
+```cpp
+RTTI_DEFINE_RESOURCE( Level,
+                      RTTI_RESOURCE_FOLDER( "levels" ),
+                      RTTI_RESOURCE_EXTENSIONS( ".lvl" ),
+                      RTTI_PROPERTY( m_Entities ) )
+```
+
+## Materials
+
+Standard `.mtl` files, each a library with one material per `newmtl`:
+
+```text
+newmtl floor
+Kd 1.0 1.0 1.0
+map_Kd floor.png
+Pr 0.8
+```
+
+| Line | Meaning |
+|---|---|
+| `Kd`, `map_Kd` | Color and its texture, multiplied |
+| `map_d` | Cut-out mask, pixels under half aren't drawn |
+| `map_Bump`, `bump`, `norm` | Normal map |
+| `Pr`, `map_Pr` | Roughness and its texture |
+| `Pm`, `map_Pm` | Metallic and its texture |
+| `Ke`, `map_Ke` | Emissive color and its texture |
+| `Ns` | Shininess, turned into roughness when there is no `Pr` |
+| `shader` | Shader to draw with, `default` when left out. Only in gaia3 |
+| `two_sided` | Draws both sides of each face. Only in gaia3 |
+
+A model takes its materials from the libraries its `mtllib` lines name. A part without a material uses `default`, and one whose material is missing draws with the `error` texture.
+
+## Shaders
+
+A `.glsl` file holds both stages, after a `#type vertex` and a `#type fragment` line. Shared code goes in `.glsli` files, added with `#include "pbr.glsli"`, and an app can replace them like any resource.
+
+## Textures
+
+BMP, PNG, JPEG and TGA. An optional `.meta` file next to one, like `error.bmp.meta`, changes how it is read:
+
+```json
+{ "filter": "nearest", "wrap": "repeat", "mipmaps": true }
+```
+
+| Setting | Values |
+|---|---|
+| `filter` | `nearest` or `linear` |
+| `wrap` | `repeat`, `mirror` or `clamp` |
+| `mipmaps` | `true` or `false` |
+| `flipGreen` | `true` for a DirectX normal map, as the engine reads them the OpenGL way |
+
+## Conventions
+
+| Topic | Convention |
+|---|---|
+| Up and forward | `+Y` and `-Z` |
+| Matrices | Column-major, `a * b` applies `b` first |
+| Quaternions | Hamilton product |
+| Euler angles | Degrees, applied in the order Z, X, Y |
+| Colors | Textures in sRGB, lighting in linear |
+
+## Logging
+
+| Macro | Used for |
+|---|---|
+| `GAIA_INFO` | Progress and environment details |
+| `GAIA_WARN` | Something was wrong, but a result was still accepted |
+| `GAIA_ERROR` | An operation failed and returned false, the engine continues |
+| `GAIA_ASSERT` | Execution stops in every build, with a breakpoint first in Debug |
+
+## Folders
+
+```text
+src/
+├── components/        The components above
+├── core/              App, Session, logging
+├── editor/            EditorShell, LevelEditor, gizmo, Inspector widgets, debug drawing
+├── gfx/               Model, Material, Shader, Texture, Framebuffer
+│   ├── renderer/      Renderer, shadow map and picking
+│   └── model/         A model's data, skeleton and animation, and the OBJ and FBX formats in utils
+├── math/              Vectors, matrices, quaternions, transforms, bounding boxes
+│   ├── geometry/      Closest points, overlaps, raycasts, bounding volumes
+│   ├── shapes/        Sphere, OrientedBox, Capsule, Triangle and the rest
+│   ├── spatial/       Bounding volume hierarchies
+│   └── topology/      The edges and faces of shapes
+├── physics/           PhysicsWorld, RigidBody, Collider
+│   └── contacts/      Where two shapes touch
+├── platform/          Window and input
+├── scene/             Level, Entity, Component
+└── system/            Reflection, events, resources
+```
