@@ -11,6 +11,7 @@
 #include <core/log.h>
 #include <core/time.h>
 #include <editor/debugDraw.h>
+#include <editor/editorIcons.h>
 #include <editor/editorStyle.h>
 #include <editor/inspector.h>
 #include <gfx/color.h>
@@ -232,27 +233,13 @@ bool SetWeightOf( EditableModelAsset& asset, u32 meshIndex, const std::vector<u3
 // Note: An eye, open while shown, dimmed and struck through while hidden. True when clicked
 bool DrawEyeButton( bool bShown )
 {
-	const float  size     = ImGui::GetFrameHeight();
-	const bool   bPushed  = ImGui::InvisibleButton( "eye", ImVec2( size, size ) );
-	const ImVec2 center   = ImVec2( ( ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x ) * 0.5f, ( ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y ) * 0.5f );
-	const ImU32  color    = ImGui::GetColorU32( bShown || ImGui::IsItemHovered() ? ImGuiCol_Text : ImGuiCol_TextDisabled );
-	const float  width    = size * 0.36f;
-	const float  height   = size * 0.22f;
-	ImDrawList*  drawList = ImGui::GetWindowDrawList();
-
-	// Note: The lids are two curves meeting at the corners, the pupil a dot
-	const ImVec2 left( center.x - width, center.y );
-	const ImVec2 right( center.x + width, center.y );
-	drawList->AddBezierQuadratic( left, ImVec2( center.x, center.y - height * 2.0f ), right, color, 1.5f );
-	drawList->AddBezierQuadratic( left, ImVec2( center.x, center.y + height * 2.0f ), right, color, 1.5f );
-	drawList->AddCircleFilled( center, height * 0.8f, color );
-	if( !bShown )
-	{
-		drawList->AddLine( ImVec2( center.x - width, center.y + width ), ImVec2( center.x + width, center.y - width ), color, 1.5f );
-	}
+	const float  size    = ImGui::GetFrameHeight();
+	const bool   bPushed = ImGui::InvisibleButton( "eye", ImVec2( size, size ) );
+	const ImVec2 from    = ImGui::GetItemRectMin();
+	const ImVec4 color   = ImGui::GetStyleColorVec4( bShown || ImGui::IsItemHovered() ? ImGuiCol_Text : ImGuiCol_TextDisabled );
+	EditorIcons::Draw( ImGui::GetWindowDrawList(), bShown ? EditorIcon::Shown : EditorIcon::Hidden, Vec2( from.x + size * 0.5f, from.y + size * 0.5f ), size * 0.85f, color );
 	return bPushed;
 }
-
 // Note: A small wire cube, its size a share of the distance from eye so it looks the same near or far
 void DrawPointBox( const Vec3& point, const Vec3& eye, float share, const Color& color, bool bDepthTest )
 {
@@ -1832,65 +1819,41 @@ bool ModelEditor::DrawViewportOverlay( Vec2 position, Vec2 size )
 	const float margin = 8.0f * GetDisplayScale();
 	ImGui::SetCursorScreenPos( ImVec2( position.x + margin, position.y + margin ) );
 
-	ImGui::PushStyleColor( ImGuiCol_FrameBg, WithAlpha( kColorStrip, 0.85f ) );
-	ImGui::PushStyleColor( ImGuiCol_FrameBgHovered, WithAlpha( kColorStripHovered, 0.9f ) );
-	ImGui::PushStyleColor( ImGuiCol_Button, WithAlpha( kColorStrip, 0.85f ) );
-	ImGui::PushStyleColor( ImGuiCol_ButtonHovered, WithAlpha( kColorStripHovered, 0.9f ) );
-	ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2( 8.0f * GetDisplayScale(), 5.0f * GetDisplayScale() ) );
-	ImGui::PushStyleVar( ImGuiStyleVar_FrameRounding, 4.0f * GetDisplayScale() );
+	PushToolbarStyle( GetDisplayScale() );
 
-	bool bOver = GetGizmo().DrawDropdown();
-	ShowTooltip( "What the gizmo does and which axes it follows" );
+	bool bOver = GetGizmo().DrawButtons( true );
 
-	ImGui::SameLine( 0.0f, margin );
-	const bool bModeOpen = ImGui::BeginCombo( "##Mode", m_EditorMode == EditorMode::Object ? "Object Mode" : "Edit Mode", ImGuiComboFlags_WidthFitPreview );
+	// Note: What a click selects, the parts of a mesh in Edit mode and whole meshes in Object mode
+	struct SelectionButton
+	{
+		SelectionMode mode;
+		EditorIcon    icon;
+		const char*   tooltip;
+	};
+	constexpr SelectionButton kSelectionButtons[kSelectionModeCount] = {
+	    { SelectionMode::Vertex, EditorIcon::Vertex, "Edit mode: select vertices (1)" },
+	    { SelectionMode::Edge, EditorIcon::Edge, "Edit mode: select edges (2)" },
+	    { SelectionMode::Face, EditorIcon::Face, "Edit mode: select faces (3)" },
+	    { SelectionMode::SubMesh, EditorIcon::SubMesh, "Edit mode: select sub-meshes (4)" } };
+
+	const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
+	ImGui::SameLine( 0.0f, margin * 2.0f );
+	for( const SelectionButton& button : kSelectionButtons )
+	{
+		if( EditorIcons::Button( button.tooltip, button.icon, button.tooltip, m_EditorMode == EditorMode::Edit && m_SelectionMode == button.mode ) )
+		{
+			SetSelectionMode( button.mode );
+		}
+		bOver |= ImGui::IsItemHovered();
+		ImGui::SameLine( 0.0f, spacing );
+	}
+	if( EditorIcons::Button( "Mesh", EditorIcon::Mesh, "Object mode: select and move whole meshes and bones (Tab switches to Edit mode and back)", m_EditorMode == EditorMode::Object ) )
+	{
+		SetEditorMode( EditorMode::Object );
+	}
 	bOver |= ImGui::IsItemHovered();
-	ShowTooltip( "Object mode picks and moves whole meshes and bones, Edit mode a mesh's vertices, edges, faces or sub-meshes. Tab switches, like Blender" );
-	if( bModeOpen )
-	{
-		if( ImGui::MenuItem( "Object Mode", "Tab", m_EditorMode == EditorMode::Object ) )
-		{
-			SetEditorMode( EditorMode::Object );
-		}
-		if( ImGui::MenuItem( "Edit Mode", "Tab", m_EditorMode == EditorMode::Edit ) )
-		{
-			SetEditorMode( EditorMode::Edit );
-		}
-		ImGui::EndCombo();
-	}
-
-	// Note: Only Edit mode picks parts of a mesh
-	ImGui::SameLine( 0.0f, margin );
-	// Note: An open combo is its own popup window, so only a closed, disabled one may end the disabled block after it
-	const bool bDisabled = m_EditorMode != EditorMode::Edit;
-	if( bDisabled )
-	{
-		ImGui::BeginDisabled();
-	}
-	const std::string preview = std::string( "Select: " ) + ModelSelection::GetModeName( m_SelectionMode );
-	const bool        bOpen   = ImGui::BeginCombo( "##Select", preview.c_str(), ImGuiComboFlags_WidthFitPreview );
-	bOver |= ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled );
-	if( bDisabled )
-	{
-		ImGui::EndDisabled();
-	}
-	ShowTooltip( "What a click in the Viewport selects in Edit mode, also on the keys 1 to 4, which go to Edit mode" );
-	if( bOpen )
-	{
-		for( int i = 0; i < kSelectionModeCount; ++i )
-		{
-			const SelectionMode mode     = static_cast<SelectionMode>( i );
-			const std::string   shortcut = std::to_string( i + 1 );
-			if( ImGui::MenuItem( ModelSelection::GetModeName( mode ), shortcut.c_str(), m_SelectionMode == mode ) )
-			{
-				SetSelectionMode( mode );
-			}
-		}
-		ImGui::EndCombo();
-	}
-
 	// Note: Like Blender's X-ray toggle
-	ImGui::SameLine( 0.0f, margin );
+	ImGui::SameLine( 0.0f, margin * 2.0f );
 	ImGui::PushStyleColor( ImGuiCol_Button, m_bSelectThrough ? kColorAccent : WithAlpha( kColorStrip, 0.85f ) );
 	if( ImGui::Button( "Through" ) )
 	{
@@ -1944,8 +1907,7 @@ bool ModelEditor::DrawViewportOverlay( Vec2 position, Vec2 size )
 		ImGui::EndCombo();
 	}
 
-	ImGui::PopStyleVar( 2 );
-	ImGui::PopStyleColor( 4 );
+	PopToolbarStyle();
 	return bOver;
 }
 
@@ -5146,7 +5108,7 @@ void ModelEditor::DrawTimeline()
 	const u64 clipIndex = static_cast<u64>( m_AnimationClip );
 	const int endFrame  = static_cast<int>( std::lround( static_cast<double>( shown->stop - shown->start ) / GetTicksPerFrame() ) );
 	ImGui::SameLine();
-	if( ImGui::Button( m_bAnimationPlays ? "Pause" : "Play" ) )
+	if( EditorIcons::Button( "Play", m_bAnimationPlays ? EditorIcon::Pause : EditorIcon::Play, m_bAnimationPlays ? "Pause the clip" : "Play the clip" ) )
 	{
 		m_bAnimationPlays = !m_bAnimationPlays;
 	}

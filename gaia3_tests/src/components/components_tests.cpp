@@ -5,7 +5,6 @@
 #include <components/lightComponent.h>
 #include <components/modelComponent.h>
 #include <core/app.h>
-#include <core/time.h>
 #include <gfx/material.h>
 #include <gfx/model.h>
 #include <gfx/renderer/drawList.h>
@@ -535,7 +534,6 @@ TEST( ModelComponentTests, AModelWithoutAResourceHasNoSkeletonOrPose )
 
 	shared<ModelComponent> model = entity->AddComponent<ModelComponent>();
 	model->SetModel( "missing.obj" );
-	entity->Update();
 
 	Renderable& renderable = *model;
 	renderable.PrepareDraw();
@@ -579,22 +577,19 @@ TEST( AnimationComponentTests, WithoutAModelComponentItDoesNothing )
 	Level   level;
 	Entity* entity = level.CreateEntity( "Animated" );
 
-	Time::Start();
-	Time::Advance( 0.05f );
-
 	shared<AnimationComponent> animation = entity->AddComponent<AnimationComponent>();
 	animation->SetAnimation( "fly" );
-	entity->Update();
+	EXPECT_EQ( animation->GetUpdateGroup(), UpdateGroup::Game );
+	entity->Update( UpdateGroup::Game, 0.05f );
 	EXPECT_EQ( animation->GetAnimationTime(), 0.0 );
 
 	// Note: Nor with a ModelComponent whose model doesn't load
 	entity->AddComponent<ModelComponent>()->SetModel( "missing" );
-	entity->Update();
+	entity->Update( UpdateGroup::Game, 0.05f );
 	EXPECT_EQ( animation->GetAnimationTime(), 0.0 );
 	EXPECT_TRUE( entity->GetComponent<ModelComponent>()->GetSkeleton().IsEmpty() );
 
 	EXPECT_TRUE( entity->RemoveComponent<AnimationComponent>() );
-	Time::Start();
 }
 
 TEST( AnimationComponentTests, ChangingTheClipStartsItAgain )
@@ -629,7 +624,7 @@ TEST( AnimationComponentTests, ALevelLoadsItBeforeOrAfterTheModel )
 	ASSERT_NE( entity, nullptr );
 	EXPECT_NE( entity->GetComponent<AnimationComponent>(), nullptr );
 	EXPECT_NE( entity->GetComponent<ModelComponent>(), nullptr );
-	entity->Update();
+	entity->Update( UpdateGroup::Game, 0.05f );
 }
 
 TEST( AnimationComponentTests, OldLevelsWithTheAnimationOnTheModelStillLoad )

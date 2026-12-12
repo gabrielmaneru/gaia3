@@ -69,6 +69,10 @@ inline void PopGrayHeaders()
 	ImGui::PopStyleColor( 3 );
 }
 
+// Note: For the buttons and dropdowns over the Viewport, see-through so the game shows around them
+void PushToolbarStyle( float displayScale );
+void PopToolbarStyle();
+
 // Note: Sizes are for a 100% display, the shell scales them afterwards
 void ApplyEditorStyle();
 

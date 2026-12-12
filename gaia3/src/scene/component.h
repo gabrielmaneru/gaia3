@@ -1,12 +1,20 @@
 #pragma once
 
+#include <system/eventDispatcher.h>
 #include <system/rtti.h>
 
 #include <string_view>
 
 class Entity;
 
-class Component
+// When a component updates
+enum class UpdateGroup
+{
+	Always, // Every frame, also while the game is stopped or paused, like the camera
+	Game    // Only while the game advances
+};
+
+class Component : public EventListener
 {
 public:
 	virtual ~Component() = default;
@@ -14,11 +22,12 @@ public:
 	virtual void OnAddComponent() {};
 	virtual void OnRemoveComponent() {};
 
-	virtual void Update() {};
+	// Note: deltaTime is the frame's seconds for UpdateGroup::Always, the game's for UpdateGroup::Game
+	virtual void        Update( float deltaTime ) {};
+	virtual UpdateGroup GetUpdateGroup() const { return UpdateGroup::Game; }
 
-	// Called after the editor changes a property or the owner's transform
+	// Called after the editor changes a property
 	virtual void OnPropertyChanged( std::string_view propertyName ) {};
-	virtual void OnTransformChanged() {};
 
 	// The default edits every RTTI property, override it to build a dedicated editing experience
 	virtual void DrawInspector();

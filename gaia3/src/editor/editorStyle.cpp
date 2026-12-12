@@ -83,6 +83,22 @@ void EditorStyle::ApplyEditorStyle()
 	colors[ImGuiCol_NavCursor]      = kColorAccentBright;
 }
 
+void EditorStyle::PushToolbarStyle( float displayScale )
+{
+	ImGui::PushStyleColor( ImGuiCol_FrameBg, WithAlpha( kColorStrip, 0.85f ) );
+	ImGui::PushStyleColor( ImGuiCol_FrameBgHovered, WithAlpha( kColorStripHovered, 0.9f ) );
+	ImGui::PushStyleColor( ImGuiCol_Button, WithAlpha( kColorStrip, 0.85f ) );
+	ImGui::PushStyleColor( ImGuiCol_ButtonHovered, WithAlpha( kColorStripHovered, 0.9f ) );
+	ImGui::PushStyleVar( ImGuiStyleVar_FramePadding, ImVec2( 8.0f * displayScale, 5.0f * displayScale ) );
+	ImGui::PushStyleVar( ImGuiStyleVar_FrameRounding, 4.0f * displayScale );
+}
+
+void EditorStyle::PopToolbarStyle()
+{
+	ImGui::PopStyleVar( 2 );
+	ImGui::PopStyleColor( 4 );
+}
+
 void EditorStyle::LoadEditorFont( std::string_view commonPath )
 {
 	const std::filesystem::path fontPath = std::filesystem::path( commonPath ) / "fonts" / "CascadiaMono-Regular.ttf";

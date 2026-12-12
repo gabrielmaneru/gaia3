@@ -2,11 +2,15 @@
 
 #include "testComponents.h"
 
+#include <components/cameraComponent.h>
+#include <components/lightComponent.h>
 #include <components/modelComponent.h>
 #include <core/app.h>
 #include <editor/levelEditor.h>
 #include <gfx/renderer/renderer.h>
 #include <platform/input.h>
+
+#include <imgui.h>
 
 namespace
 {
@@ -90,6 +94,12 @@ TEST( EditorDefaultsTests, TheLevelEditorIsAnEditorShell )
 	EditorShell& shell = levelEditor;
 
 	EXPECT_TRUE( shell.DisplaysRenderTarget() );
+}
+
+TEST( EditorDefaultsTests, OnlyTheLevelEditorWaitsToPlay )
+{
+	EXPECT_FALSE( LevelEditor().StartsPlaying() );
+	EXPECT_TRUE( ToolEditor().StartsPlaying() );
 }
 
 TEST( EditorDefaultsTests, FloatingEditorLeavesTheGameInTheWindow )
@@ -200,6 +210,7 @@ namespace
 class ClickableLevelEditor : public LevelEditor
 {
 public:
+	using LevelEditor::DrawViewportOverlay;
 	using LevelEditor::OnViewportPicked;
 };
 } // namespace
@@ -225,6 +236,29 @@ TEST_F( EditorTests, ClickingEmptySpaceClearsTheSelection )
 	editor.OnViewportPicked( PickResult{}, Vec2( 10.0f, 20.0f ) );
 
 	EXPECT_EQ( editor.GetSelectedEntity(), nullptr );
+}
+
+TEST_F( EditorTests, TheSelectionStaysThroughStop )
+{
+	GetSessionLevel()->RemoveEntity( GetSessionLevel()->CreateEntity( "Removed" )->GetId() );
+	const Entity* entity = GetSessionLevel()->CreateEntity( "Entity" );
+
+	LevelEditor editor;
+	editor.SelectEntity( entity );
+	ASSERT_TRUE( App::GetSession().Play() );
+	ASSERT_TRUE( App::GetSession().Stop() );
+
+	ASSERT_NE( editor.GetSelectedEntity(), nullptr );
+	EXPECT_EQ( editor.GetSelectedEntity()->GetName(), "Entity" );
+}
+
+TEST_F( EditorTests, ANewLevelStopsTheGame )
+{
+	LevelEditor editor;
+	ASSERT_TRUE( App::GetSession().Play() );
+	editor.NewLevel();
+
+	EXPECT_EQ( App::GetSession().GetPlayState(), PlayState::Stopped );
 }
 
 TEST_F( EditorTests, GetLevelReturnsTheSessionLevel )
@@ -375,4 +409,211 @@ TEST( EditorLevelTests, SaveLevelNeedsANameForNewLevels )
 	EXPECT_FALSE( editor.SaveLevel() );
 
 	App::GetSession().Shutdown();
+}
+
+namespace
+{
+// Note: The real play buttons in an ImGui without a window, clicked with the mouse
+class PlayButtonTests : public EditorTests
+{
+protected:
+	void SetUp() override
+	{
+		EditorTests::SetUp();
+		ImGui::CreateContext();
+		ImGuiIO& io    = ImGui::GetIO();
+		io.DisplaySize = ImVec2( m_Size.x, m_Size.y );
+		io.IniFilename = nullptr;
+		io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+		DrawFrame();
+	}
+
+	void TearDown() override
+	{
+		ImGui::DestroyContext();
+		EditorTests::TearDown();
+	}
+
+	bool DrawFrame()
+	{
+		ImGui::NewFrame();
+		ImGui::SetNextWindowPos( ImVec2( 0.0f, 0.0f ) );
+		ImGui::SetNextWindowSize( ImVec2( m_Size.x, m_Size.y ) );
+		ImGui::Begin( "Viewport", nullptr, ImGuiWindowFlags_NoDecoration );
+		const bool bOver = m_Editor.DrawViewportOverlay( Vec2::V_Zero, m_Size );
+		ImGui::End();
+		ImGui::Render();
+		return bOver;
+	}
+
+	// Note: 0 is Play or Stop, then Pause and Step
+	void Click( int button )
+	{
+		const float spacing = 4.0f;
+		ClickAt( m_Size.x * 0.5f + ( static_cast<float>( button ) - 1.0f ) * ( GetButtonSize() + spacing ) );
+	}
+
+	// Note: The modes as in GizmoMode, then the space
+	void ClickGizmo( int button )
+	{
+		const float margin  = 8.0f;
+		const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
+		ClickAt( margin + GetButtonSize() * 0.5f + static_cast<float>( button ) * ( GetButtonSize() + spacing ) );
+	}
+
+	void ClickAt( float x )
+	{
+		ImGuiIO& io = ImGui::GetIO();
+		io.AddMousePosEvent( x, 18.0f );
+		DrawFrame();
+		io.AddMouseButtonEvent( 0, true );
+		EXPECT_TRUE( DrawFrame() );
+		io.AddMouseButtonEvent( 0, false );
+		DrawFrame();
+	}
+
+	// Note: The text's height and the toolbar's padding
+	static float GetButtonSize() { return ImGui::GetFontSize() + 10.0f; }
+
+	static PlayState GetState() { return App::GetSession().GetPlayState(); }
+
+	const Vec2 m_Size = Vec2( 800.0f, 600.0f );
+
+	ClickableLevelEditor m_Editor;
+};
+} // namespace
+
+TEST_F( PlayButtonTests, PlayTurnsIntoStop )
+{
+	Click( 0 );
+	EXPECT_EQ( GetState(), PlayState::Playing );
+	Click( 0 );
+	EXPECT_EQ( GetState(), PlayState::Stopped );
+}
+
+TEST_F( PlayButtonTests, PauseTurnsIntoResume )
+{
+	Click( 0 );
+	Click( 1 );
+	EXPECT_EQ( GetState(), PlayState::Paused );
+	Click( 1 );
+	EXPECT_EQ( GetState(), PlayState::Playing );
+}
+
+TEST_F( PlayButtonTests, StepAdvancesThePausedGame )
+{
+	const HealthComponent& health = *GetSessionLevel()->CreateEntity( "Entity" )->AddComponent<HealthComponent>();
+	Click( 0 );
+	Click( 1 );
+	Click( 2 );
+	App::GetSession().Update();
+
+	EXPECT_EQ( health.updateCount, 1 );
+	EXPECT_EQ( GetState(), PlayState::Paused );
+}
+
+TEST_F( PlayButtonTests, OnlyPlayWorksWhileStopped )
+{
+	for( const int button : { 1, 2 } )
+	{
+		Click( button );
+		EXPECT_EQ( GetState(), PlayState::Stopped );
+	}
+}
+
+TEST_F( PlayButtonTests, AwayFromTheButtonsTheMouseIsTheGames )
+{
+	ImGui::GetIO().AddMousePosEvent( 400.0f, 300.0f );
+	DrawFrame();
+	EXPECT_FALSE( DrawFrame() );
+}
+
+TEST_F( PlayButtonTests, GizmoButtonsPickTheModeAndSpace )
+{
+	for( const GizmoMode mode : { GizmoMode::Scale, GizmoMode::Rotate, GizmoMode::Translate, GizmoMode::Selection } )
+	{
+		ClickGizmo( static_cast<int>( mode ) );
+		EXPECT_EQ( m_Editor.GetGizmo().GetMode(), mode );
+	}
+
+	ClickGizmo( 4 );
+	EXPECT_EQ( m_Editor.GetGizmo().GetSpace(), GizmoSpace::Local );
+	ClickGizmo( 4 );
+	EXPECT_EQ( m_Editor.GetGizmo().GetSpace(), GizmoSpace::World );
+}
+
+namespace
+{
+// Note: A camera at the origin looking along -Z
+class EntityIconTests : public EditorTests
+{
+protected:
+	void SetUp() override
+	{
+		EditorTests::SetUp();
+		Create<FreeCameraComponent>( Vec3::V_Zero );
+	}
+
+	template <typename T>
+	Entity* Create( const Vec3& position )
+	{
+		Entity* entity = GetSessionLevel()->CreateEntity( "Entity" );
+		entity->SetPosition( position );
+		entity->AddComponent<T>();
+		return entity;
+	}
+
+	static constexpr rect kSize    = { 800, 600 };
+	const Vec2            m_Middle = Vec2( 400.0f, 300.0f );
+
+	ClickableLevelEditor m_Editor;
+};
+} // namespace
+
+TEST_F( EntityIconTests, LightsAndOtherCamerasHaveOne )
+{
+	const Entity* lamp   = Create<PointLightComponent>( Vec3( 0.0f, 0.0f, -5.0f ) );
+	const Entity* sun    = Create<DirectionalLightComponent>( Vec3( 0.0f, 0.0f, -9.0f ) );
+	const Entity* camera = Create<FreeCameraComponent>( Vec3( 0.0f, 0.0f, -7.0f ) );
+	Create<HealthComponent>( Vec3( 0.0f, 0.0f, -3.0f ) );
+
+	// Note: The farthest first, without the camera seen through nor the entity that is neither
+	const std::vector<LevelEditor::EntityIcon> icons = m_Editor.FindEntityIcons( kSize );
+	ASSERT_EQ( icons.size(), 3u );
+	EXPECT_EQ( icons[0].entity, sun );
+	EXPECT_EQ( icons[0].icon, EditorIcon::Sun );
+	EXPECT_EQ( icons[1].entity, camera );
+	EXPECT_EQ( icons[1].icon, EditorIcon::Camera );
+	EXPECT_EQ( icons[2].entity, lamp );
+	EXPECT_EQ( icons[2].icon, EditorIcon::PointLight );
+	EXPECT_NEAR( icons[2].pixel.x, m_Middle.x, 1e-2f );
+	EXPECT_NEAR( icons[2].pixel.y, m_Middle.y, 1e-2f );
+}
+
+TEST_F( EntityIconTests, AModelOrBeingBehindTheCameraHidesIt )
+{
+	Create<PointLightComponent>( Vec3( 0.0f, 0.0f, -5.0f ) )->AddComponent<ModelComponent>();
+	Create<PointLightComponent>( Vec3( 0.0f, 0.0f, 5.0f ) );
+
+	EXPECT_TRUE( m_Editor.FindEntityIcons( kSize ).empty() );
+}
+
+TEST_F( EntityIconTests, TheyHideWhileTheGamePlays )
+{
+	Create<PointLightComponent>( Vec3( 0.0f, 0.0f, -5.0f ) );
+
+	ASSERT_TRUE( App::GetSession().Play() );
+	EXPECT_TRUE( m_Editor.FindEntityIcons( kSize ).empty() );
+	App::GetSession().Pause();
+	EXPECT_EQ( m_Editor.FindEntityIcons( kSize ).size(), 1u );
+}
+
+TEST_F( EntityIconTests, AClickTakesTheNearestUnderIt )
+{
+	const Entity* nearest = Create<PointLightComponent>( Vec3( 0.0f, 0.0f, -5.0f ) );
+	Create<PointLightComponent>( Vec3( 0.0f, 0.0f, -9.0f ) );
+
+	EXPECT_EQ( m_Editor.FindEntityIconAt( m_Middle, kSize ), nearest );
+	EXPECT_EQ( m_Editor.FindEntityIconAt( m_Middle + Vec2( 10.0f, 0.0f ), kSize ), nearest );
+	EXPECT_EQ( m_Editor.FindEntityIconAt( m_Middle + Vec2( 40.0f, 0.0f ), kSize ), nullptr );
 }

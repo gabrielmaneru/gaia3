@@ -1,6 +1,10 @@
 #include "testHelpers.h"
 
+#include "../scene/testComponents.h"
+
+#include <components/cameraComponent.h>
 #include <core/session.h>
+#include <core/time.h>
 #include <gfx/material.h>
 #include <gfx/model.h>
 #include <gfx/shader.h>
@@ -345,4 +349,183 @@ TEST( SessionTests, SaveCurrentLevelWritesChangesToItsFile )
 	Level reloaded( path );
 	ASSERT_TRUE( reloaded.Load() );
 	EXPECT_EQ( reloaded.GetEntities().size(), 2u );
+}
+
+namespace
+{
+class PlayTests : public testing::Test
+{
+protected:
+	void SetUp() override
+	{
+		Time::Start();
+		ASSERT_TRUE( m_Session.Init( "", "", m_Directory.GetPath() ) );
+
+		Entity* player = GetLevel().CreateEntity( "Player" );
+		m_PlayerId     = player->GetId();
+		player->AddComponent<HealthComponent>();
+		player->AddComponent<ArmorComponent>();
+	}
+
+	void TearDown() override { Time::Start(); }
+
+	void RunFrame( float seconds )
+	{
+		Time::Advance( seconds );
+		m_Session.Update();
+	}
+
+	Level&           GetLevel() { return *m_Session.GetCurrentLevel(); }
+	Entity&          GetPlayer() { return *GetLevel().FindEntity( m_PlayerId ); }
+	HealthComponent& GetHealth() { return *GetPlayer().GetComponent<HealthComponent>(); }
+	ArmorComponent&  GetArmor() { return *GetPlayer().GetComponent<ArmorComponent>(); }
+
+	ScopedTempDir m_Directory;
+	Session       m_Session;
+	u64           m_PlayerId = 0;
+};
+} // namespace
+
+TEST_F( PlayTests, AStoppedGameOnlyUpdatesWhatAlwaysUpdates )
+{
+	EXPECT_EQ( m_Session.GetPlayState(), PlayState::Stopped );
+	RunFrame( 0.05f );
+
+	EXPECT_EQ( GetHealth().updateCount, 0 );
+	EXPECT_EQ( GetArmor().updateCount, 1 );
+}
+
+TEST_F( PlayTests, APlayingGameAdvancesByTheFrameTime )
+{
+	ASSERT_TRUE( m_Session.Play() );
+	RunFrame( 0.05f );
+
+	EXPECT_EQ( GetHealth().updateCount, 1 );
+	EXPECT_FLOAT_EQ( GetHealth().updatedTime, 0.05f );
+	EXPECT_EQ( GetArmor().updateCount, 1 );
+}
+
+TEST_F( PlayTests, StepAdvancesAPausedGameOnce )
+{
+	ASSERT_TRUE( m_Session.Play() );
+	m_Session.Pause();
+	RunFrame( 0.05f );
+	EXPECT_EQ( GetHealth().updateCount, 0 );
+
+	m_Session.Step();
+	RunFrame( 0.05f );
+	RunFrame( 0.05f );
+	EXPECT_EQ( GetHealth().updateCount, 1 );
+	EXPECT_FLOAT_EQ( GetHealth().updatedTime, Session::kStepTime );
+	EXPECT_EQ( GetArmor().updateCount, 3 );
+	EXPECT_EQ( m_Session.GetPlayState(), PlayState::Paused );
+}
+
+TEST_F( PlayTests, PauseAndStepNeedARunningGame )
+{
+	m_Session.Pause();
+	m_Session.Step();
+	RunFrame( 0.05f );
+
+	EXPECT_EQ( m_Session.GetPlayState(), PlayState::Stopped );
+	EXPECT_EQ( GetHealth().updateCount, 0 );
+}
+
+TEST_F( PlayTests, ResumingKeepsWhatStopGoesBackTo )
+{
+	ASSERT_TRUE( m_Session.Play() );
+	GetHealth().m_Health = 1;
+	m_Session.Pause();
+	ASSERT_TRUE( m_Session.Play() );
+	ASSERT_TRUE( m_Session.Stop() );
+
+	EXPECT_EQ( GetHealth().m_Health, 100 );
+}
+
+TEST_F( PlayTests, StopPutsTheLevelBack )
+{
+	const u64 removedId = GetLevel().CreateEntity( "Removed" )->GetId();
+	ASSERT_TRUE( m_Session.Play() );
+
+	GetPlayer().SetPosition( Vec3( 1.0f, 2.0f, 3.0f ) );
+	GetHealth().m_Health = 1;
+	GetLevel().CreateEntity( "Added" );
+	ASSERT_TRUE( GetLevel().RemoveEntity( removedId ) );
+	ASSERT_TRUE( m_Session.Stop() );
+
+	EXPECT_EQ( m_Session.GetPlayState(), PlayState::Stopped );
+	EXPECT_EQ( GetLevel().GetEntities().size(), 2u );
+	EXPECT_NE( GetLevel().FindEntity( removedId ), nullptr );
+	EXPECT_TRUE( GetPlayer().GetPosition() == Vec3::V_Zero );
+	EXPECT_EQ( GetHealth().m_Health, 100 );
+}
+
+TEST_F( PlayTests, PlayingAgainStartsFromTheSameLevel )
+{
+	for( int i = 0; i < 2; ++i )
+	{
+		ASSERT_TRUE( m_Session.Play() );
+		EXPECT_EQ( GetHealth().m_Health, 100 );
+
+		GetHealth().m_Health = 1;
+		m_Session.Pause();
+		ASSERT_TRUE( m_Session.Stop() );
+	}
+	EXPECT_EQ( GetHealth().m_Health, 100 );
+}
+
+TEST_F( PlayTests, TheCameraStaysWhereItIs )
+{
+	Entity*   camera   = GetLevel().CreateEntity( "Camera" );
+	const u64 cameraId = camera->GetId();
+	camera->AddComponent<OrbitCameraComponent>()->SetOrbit( Vec3::V_Zero, 5.0f, 0.0f, 0.0f );
+	EXPECT_EQ( camera->GetComponent<CameraComponent>()->GetUpdateGroup(), UpdateGroup::Always );
+
+	ASSERT_TRUE( m_Session.Play() );
+	const Vec3 target( 1.0f, 2.0f, 3.0f );
+	camera->GetComponent<OrbitCameraComponent>()->SetOrbit( target, 8.0f, 30.0f, -20.0f );
+	const Vec3 position = camera->GetPosition();
+
+	ASSERT_TRUE( m_Session.Stop() );
+	camera = GetLevel().FindEntity( cameraId );
+	ASSERT_NE( camera, nullptr );
+	EXPECT_TRUE( camera->GetComponent<OrbitCameraComponent>()->GetTarget() == target );
+	EXPECT_LT( camera->GetPosition().Distance( position ), 1e-4f );
+}
+
+TEST_F( PlayTests, SavingNeedsAStoppedGame )
+{
+	ASSERT_TRUE( m_Session.SaveCurrentLevelAs( "played.lvl" ) );
+	ASSERT_TRUE( m_Session.Play() );
+	EXPECT_FALSE( m_Session.SaveCurrentLevel() );
+	EXPECT_FALSE( m_Session.SaveCurrentLevelAs( "other.lvl" ) );
+	m_Session.Pause();
+	EXPECT_FALSE( m_Session.SaveCurrentLevel() );
+
+	ASSERT_TRUE( m_Session.Stop() );
+	EXPECT_TRUE( m_Session.SaveCurrentLevel() );
+}
+
+TEST_F( PlayTests, ALevelOpenedByTheGameIsTheOneStopGoesBackTo )
+{
+	SaveLevelWithEntity( m_Directory.PathTo( "levels/next.lvl" ), "Next" );
+	ASSERT_TRUE( m_Session.Init( "", "", m_Directory.GetPath() ) );
+	ASSERT_TRUE( m_Session.Play() );
+	ASSERT_TRUE( m_Session.OpenLevel( "next" ) );
+	EXPECT_EQ( m_Session.GetPlayState(), PlayState::Playing );
+
+	GetLevel().ClearEntities();
+	ASSERT_TRUE( m_Session.Stop() );
+	ASSERT_EQ( GetLevel().GetEntities().size(), 1u );
+	EXPECT_EQ( GetLevel().GetEntities()[0]->GetName(), "Next" );
+}
+
+TEST_F( PlayTests, ComponentsStillHearTheirEntityMoveAfterStop )
+{
+	ASSERT_TRUE( m_Session.Play() );
+	ASSERT_TRUE( m_Session.Stop() );
+
+	const size_t moveCount = GetArmor().moves.size();
+	GetPlayer().SetPosition( Vec3::V_One );
+	EXPECT_EQ( GetArmor().moves.size(), moveCount + 1 );
 }

@@ -33,27 +33,13 @@ void ModelComponent::OnRemoveComponent()
 
 void ModelComponent::OnPropertyChanged( std::string_view propertyName )
 {
-	// Note: Another model starts again at rest on the next Update
+	// Note: Another model starts again at rest
 	if( propertyName == "m_Model" )
 	{
 		m_Skeleton.Clear();
 	}
 
 	ResolveResources();
-}
-
-void ModelComponent::Update()
-{
-	// Note: Only a new or reloaded model resets the skeleton, so whatever posed it this frame is kept
-	const Model* model = GetModel();
-	if( model == nullptr || model->GetSkeletonData().IsEmpty() )
-	{
-		m_Skeleton.Clear();
-	}
-	else if( m_Skeleton.GetBoneCount() != model->GetSkeletonData().GetBoneCount() )
-	{
-		m_Skeleton.Reset( model->GetSkeletonData() );
-	}
 }
 
 void ModelComponent::PrepareDraw()
@@ -110,6 +96,16 @@ void ModelComponent::ResolveResources()
 	if( !m_Model.Resolve( manager ) )
 	{
 		GAIA_ERROR( "ModelComponent: failed to load {}", m_Model.GetName() );
+	}
+
+	// Note: Only a new model resets the skeleton, so changing the material keeps its pose
+	if( GetModel() == nullptr )
+	{
+		m_Skeleton.Clear();
+	}
+	else if( m_Skeleton.IsEmpty() )
+	{
+		m_Skeleton.Reset( GetModel()->GetSkeletonData() );
 	}
 
 	m_SubMeshOverrides.clear();

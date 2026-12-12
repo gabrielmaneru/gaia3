@@ -8,6 +8,14 @@
 #include <string_view>
 #include <vector>
 
+// A level kept in memory, with the entity ids a .lvl doesn't save
+struct LevelSnapshot
+{
+	Json::Value      levelJson;
+	std::vector<u64> entityIds;
+	u64              nextEntityId = 1;
+};
+
 class Level : public Resource
 {
 	RTTI_DECLARE_RESOURCE( Level )
@@ -16,11 +24,14 @@ public:
 	explicit Level( std::string_view path, ResourceState state = ResourceState::NotLoaded );
 	~Level();
 
-	void Update();
+	void Update( UpdateGroup group, float deltaTime );
 
 	bool LoadInternal() override;
 	bool UnloadInternal() override;
 	bool SaveAsInternal( std::string_view path ) override;
+
+	bool TakeSnapshot( LevelSnapshot& outSnapshot ) const;
+	bool RestoreSnapshot( const LevelSnapshot& snapshot );
 
 	Entity* CreateEntity( std::string_view entityName );
 	Entity* CloneEntity( u64 id );
@@ -44,6 +55,9 @@ public:
 	}
 
 private:
+	bool ReadJson( const Json::Value& levelJson );
+	bool WriteJson( Json::Value& outJson ) const;
+
 	std::string MakeCloneName( std::string_view sourceName ) const;
 
 	ComponentFactory            m_ComponentFactory;

@@ -22,36 +22,37 @@ Entity::~Entity()
 	ClearComponents();
 }
 
-void Entity::Update()
+void Entity::Update( UpdateGroup group, float deltaTime )
 {
 	for( auto& pComp : m_Components )
 	{
-		pComp->Update();
+		if( pComp->GetUpdateGroup() == group )
+		{
+			pComp->Update( deltaTime );
+		}
 	}
 }
 
 void Entity::SetTransform( const Transform& newTransform )
 {
+	const TransformChanged event{ m_Transform, newTransform };
 	m_Transform = newTransform;
-	NotifyTransformChanged();
+	Trigger( event );
 }
 
 void Entity::SetPosition( const Vec3& newPosition )
 {
-	m_Transform.position = newPosition;
-	NotifyTransformChanged();
+	SetTransform( Transform( newPosition, m_Transform.rotation, m_Transform.scale ) );
 }
 
 void Entity::SetRotation( const Quat& newRotation )
 {
-	m_Transform.rotation = newRotation;
-	NotifyTransformChanged();
+	SetTransform( Transform( m_Transform.position, newRotation, m_Transform.scale ) );
 }
 
 void Entity::SetScale( const Vec3& newScale )
 {
-	m_Transform.scale = newScale;
-	NotifyTransformChanged();
+	SetTransform( Transform( m_Transform.position, m_Transform.rotation, newScale ) );
 }
 
 Component* Entity::AddComponentByName( std::string_view typeName )
@@ -198,6 +199,7 @@ bool Entity::RemoveComponentInternal( Component* component )
 		m_Level->UnregisterComponent( componentToRemove );
 
 	componentToRemove->OnRemoveComponent();
+	componentToRemove->UnsubscribeAll();
 	componentToRemove->SetOwner( nullptr );
 
 	m_Components.erase( it );
@@ -215,16 +217,9 @@ void Entity::ClearComponents()
 			m_Level->UnregisterComponent( component );
 
 		component->OnRemoveComponent();
+		component->UnsubscribeAll();
 		component->SetOwner( nullptr );
 	}
 
 	m_Components.clear();
-}
-
-void Entity::NotifyTransformChanged()
-{
-	for( auto& pComp : m_Components )
-	{
-		pComp->OnTransformChanged();
-	}
 }

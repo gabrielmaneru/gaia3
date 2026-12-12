@@ -32,17 +32,18 @@ Vec3 GetNorth( float northAngle )
 
 void SunComponent::OnAddComponent()
 {
-	ApplyToOwner();
-}
-
-void SunComponent::Update()
-{
-	// Note: Every frame, so moving the entity by hand doesn't stick
+	Subscribe( GetOwner(), &SunComponent::OnTransformChanged );
 	ApplyToOwner();
 }
 
 void SunComponent::OnPropertyChanged( std::string_view propertyName )
 {
+	ApplyToOwner();
+}
+
+void SunComponent::OnTransformChanged( const TransformChanged& event )
+{
+	// Note: Moving the entity by hand doesn't stick
 	ApplyToOwner();
 }
 
@@ -78,6 +79,42 @@ void SunComponent::DrawInspector()
 	Inspector::ShowNote( note.c_str() );
 }
 
+void SunComponent::SetOrigin( const Vec3& origin )
+{
+	m_Origin = origin;
+	ApplyToOwner();
+}
+
+void SunComponent::SetDistance( float distance )
+{
+	m_Distance = distance;
+	ApplyToOwner();
+}
+
+void SunComponent::SetLatitude( float latitude )
+{
+	m_Latitude = latitude;
+	ApplyToOwner();
+}
+
+void SunComponent::SetDayOfYear( float dayOfYear )
+{
+	m_DayOfYear = dayOfYear;
+	ApplyToOwner();
+}
+
+void SunComponent::SetTime( float time )
+{
+	m_Time = time;
+	ApplyToOwner();
+}
+
+void SunComponent::SetNorthAngle( float northAngle )
+{
+	m_NorthAngle = northAngle;
+	ApplyToOwner();
+}
+
 Vec3 SunComponent::ComputeSunDirection( float latitude, float dayOfYear, float time, float northAngle )
 {
 	// Note: The Earth's tilt moves the sun north and south over the year, furthest north around 21 June
@@ -100,11 +137,13 @@ Vec3 SunComponent::ComputeSunDirection( float latitude, float dayOfYear, float t
 
 void SunComponent::ApplyToOwner()
 {
-	if( !HasOwner() )
+	if( !HasOwner() || m_bApplying )
 		return;
 
+	m_bApplying      = true;
 	const Vec3 toSun = ComputeSunDirection( m_Latitude, m_DayOfYear, m_Time, m_NorthAngle );
 
 	GetOwner()->SetPosition( m_Origin + toSun * Scalar( m_Distance ) );
 	GetOwner()->SetRotation( LookAtQuat( -toSun, Vec3::V_Up ) );
+	m_bApplying = false;
 }

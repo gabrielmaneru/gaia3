@@ -46,19 +46,16 @@ Level::~Level()
 	ClearEntities();
 }
 
-void Level::Update()
+void Level::Update( UpdateGroup group, float deltaTime )
 {
 	for( auto& pEntity : m_Entities )
 	{
-		pEntity->Update();
+		pEntity->Update( group, deltaTime );
 	}
 }
 
 bool Level::LoadInternal()
 {
-	m_ComponentFactory.Clear();
-	m_NextEntityId = 1;
-
 	std::ifstream inputFile( GetPath().data() );
 	if( !inputFile.is_open() )
 	{
@@ -74,6 +71,24 @@ bool Level::LoadInternal()
 		GAIA_ERROR( "Level {}: invalid JSON: {}", GetName(), parseErrors );
 		return false;
 	}
+
+	if( !ReadJson( levelJson ) )
+		return false;
+
+	GAIA_INFO( "Level {}: {} entities", GetName(), m_Entities.size() );
+	for( const unique<Entity>& entity : m_Entities )
+	{
+		if( entity != nullptr )
+			GAIA_INFO( "  Entity {}: {} components", entity->GetName(), entity->GetComponents().size() );
+	}
+
+	return true;
+}
+
+bool Level::ReadJson( const Json::Value& levelJson )
+{
+	m_ComponentFactory.Clear();
+	m_NextEntityId = 1;
 
 	if( !rtti::Deserialize( *this, levelJson ) )
 	{
@@ -113,13 +128,6 @@ bool Level::LoadInternal()
 		}
 	}
 
-	GAIA_INFO( "Level {}: {} entities", GetName(), m_Entities.size() );
-	for( const unique<Entity>& entity : m_Entities )
-	{
-		if( entity != nullptr )
-			GAIA_INFO( "  Entity {}: {} components", entity->GetName(), entity->GetComponents().size() );
-	}
-
 	return true;
 }
 
@@ -142,14 +150,35 @@ bool Level::SaveAsInternal( std::string_view path )
 	std::filesystem::create_directories( filePath.parent_path(), ec );
 
 	Json::Value levelJson;
+	if( !WriteJson( levelJson ) )
+		return false;
 
-	if( !rtti::Serialize( *this, levelJson ) )
+	std::ofstream outputFile( filePath );
+	if( !outputFile.is_open() )
+	{
+		GAIA_ERROR( "Level: failed to open {} for writing", path );
+		return false;
+	}
+
+	outputFile << levelJson;
+	if( !outputFile.good() )
+	{
+		GAIA_ERROR( "Level: failed to write {}", path );
+		return false;
+	}
+
+	return true;
+}
+
+bool Level::WriteJson( Json::Value& outJson ) const
+{
+	if( !rtti::Serialize( *this, outJson ) )
 	{
 		GAIA_ERROR( "Level {}: failed to serialize level data", GetName() );
 		return false;
 	}
 
-	Json::Value& entitiesJson = levelJson["m_Entities"];
+	Json::Value& entitiesJson = outJson["m_Entities"];
 	if( !entitiesJson.isArray() )
 	{
 		GAIA_ERROR( "Level {}: missing entity list", GetName() );
@@ -171,20 +200,34 @@ bool Level::SaveAsInternal( std::string_view path )
 		entitiesJson[i]["m_SerializedComponents"] = std::move( serializedComponents );
 	}
 
-	std::ofstream outputFile( filePath );
-	if( !outputFile.is_open() )
-	{
-		GAIA_ERROR( "Level: failed to open {} for writing", path );
-		return false;
-	}
+	return true;
+}
 
-	outputFile << levelJson;
-	if( !outputFile.good() )
-	{
-		GAIA_ERROR( "Level: failed to write {}", path );
+bool Level::TakeSnapshot( LevelSnapshot& outSnapshot ) const
+{
+	outSnapshot = LevelSnapshot();
+	if( !WriteJson( outSnapshot.levelJson ) )
 		return false;
-	}
 
+	for( const unique<Entity>& entity : m_Entities )
+	{
+		outSnapshot.entityIds.push_back( entity->GetId() );
+	}
+	outSnapshot.nextEntityId = m_NextEntityId;
+	return true;
+}
+
+bool Level::RestoreSnapshot( const LevelSnapshot& snapshot )
+{
+	ClearEntities();
+	if( !ReadJson( snapshot.levelJson ) )
+		return false;
+
+	for( size_t i = 0; i < m_Entities.size(); ++i )
+	{
+		m_Entities[i]->m_Id = snapshot.entityIds[i];
+	}
+	m_NextEntityId = snapshot.nextEntityId;
 	return true;
 }
 

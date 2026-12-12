@@ -8,6 +8,7 @@
 
 #include <string_view>
 
+struct ImDrawList;
 struct PickResult;
 
 struct EditorConfig
@@ -42,6 +43,9 @@ public:
 	// Note: When true, the game shows inside the Viewport window instead of the full window
 	bool DisplaysRenderTarget() const { return m_Config.docked; }
 	rect GetViewportSize() const { return m_ViewportSize; }
+
+	// False for editors where the game waits until the user plays it
+	virtual bool StartsPlaying() const { return true; }
 
 	EditorGizmo&       GetGizmo() { return m_Gizmo; }
 	const EditorGizmo& GetGizmo() const { return m_Gizmo; }
@@ -86,7 +90,11 @@ protected:
 	// buttons. Returns true while the mouse is over them, so a click there neither picks nor reaches the game
 	virtual bool DrawViewportOverlay( Vec2 position, Vec2 size ) { return false; }
 
-	// False for editors that show the gizmo's choices elsewhere, like a dropdown over the Viewport
+	// Draws marks over the scene but under the gizmo and any window, at position and size in screen pixels. The whole
+	// window without a Viewport
+	virtual void DrawViewportMarks( ImDrawList* drawList, Vec2 position, Vec2 size ) {}
+
+	// False for editors that show the gizmo's choices elsewhere, like buttons over the Viewport
 	virtual bool ShowsGizmoMenu() const { return true; }
 
 	float GetDisplayScale() const { return m_DisplayScale; }

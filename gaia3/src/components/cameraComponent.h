@@ -4,6 +4,8 @@
 #include <math/boundingBox.h>
 #include <scene/componentFactory.h>
 
+struct TransformChanged;
+
 // The shared base of the camera types, a perspective lens seeing from its entity's transform. Each type gives its
 // own near and far planes
 class CameraComponent : public Component, public RenderCamera
@@ -11,6 +13,9 @@ class CameraComponent : public Component, public RenderCamera
 public:
 	void OnAddComponent() override { RenderCamera::Register(); }
 	void OnRemoveComponent() override { RenderCamera::Unregister(); }
+
+	// Note: The camera is the editor's, so it moves the same whether the game advances or not
+	UpdateGroup GetUpdateGroup() const override { return UpdateGroup::Always; }
 
 	Matrix44 GetProjectionMatrix( rect canvas ) const override;
 	Matrix44 GetViewMatrix() const override;
@@ -38,9 +43,8 @@ public:
 	FreeCameraComponent() = default;
 
 	void OnAddComponent() override;
-	void Update() override;
+	void Update( float deltaTime ) override;
 
-	void OnTransformChanged() override;
 	void DrawInspector() override;
 
 	float GetNearPlane() const override { return m_NearPlane; }
@@ -62,6 +66,7 @@ public:
 	static constexpr float kDefaultAngularSpeed = 0.2f; // deg
 
 private:
+	void OnTransformChanged( const TransformChanged& event );
 	void ComputeAnglesFromRotation();
 	void RecomputeRotation();
 
@@ -86,7 +91,7 @@ public:
 	OrbitCameraComponent() = default;
 
 	void OnAddComponent() override;
-	void Update() override;
+	void Update( float deltaTime ) override;
 
 	Matrix44 GetProjectionMatrix( rect canvas ) const override;
 

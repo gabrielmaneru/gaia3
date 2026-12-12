@@ -24,8 +24,6 @@ public:
 	void OnRemoveComponent() override;
 	void OnPropertyChanged( std::string_view propertyName ) override;
 
-	void Update() override;
-
 	void DrawInspector() override;
 
 	Matrix44    GetModelMatrix() const override;

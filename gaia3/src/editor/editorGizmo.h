@@ -55,8 +55,9 @@ public:
 	// Note: The mode and space choices without a menu around them, like inside a window
 	void DrawMenuItems();
 
-	// Note: True while hovered, so a click there doesn't reach what is behind
-	bool DrawDropdown();
+	// Note: A button for each mode, then one that switches the space. True while hovered, so a click there doesn't reach
+	// what is behind. bShowKeys adds Q, W, E and R to the tooltips, for editors that have those keys
+	bool DrawButtons( bool bShowKeys = false );
 
 	static const char* GetModeName( GizmoMode mode );
 	static const char* GetSpaceName( GizmoSpace space );

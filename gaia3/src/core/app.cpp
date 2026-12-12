@@ -51,6 +51,11 @@ bool App::Init( const AppConfig& config )
 
 void App::Run()
 {
+	if( m_Editor == nullptr || m_Editor->StartsPlaying() )
+	{
+		m_Session.Play();
+	}
+
 	Time::Start();
 	do
 	{

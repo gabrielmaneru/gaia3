@@ -49,10 +49,11 @@ float FreeCameraComponent::m_AngularSpeed = FreeCameraComponent::kDefaultAngular
 void FreeCameraComponent::OnAddComponent()
 {
 	CameraComponent::OnAddComponent();
+	Subscribe( GetOwner(), &FreeCameraComponent::OnTransformChanged );
 	ComputeAnglesFromRotation();
 }
 
-void FreeCameraComponent::Update()
+void FreeCameraComponent::Update( float deltaTime )
 {
 	if( Input::IsMouseButtonDown( eInputMouseButtons::RIGHT ) )
 	{
@@ -97,7 +98,7 @@ void FreeCameraComponent::Update()
 	}
 }
 
-void FreeCameraComponent::OnTransformChanged()
+void FreeCameraComponent::OnTransformChanged( const TransformChanged& event )
 {
 	ComputeAnglesFromRotation();
 }
@@ -154,7 +155,7 @@ void OrbitCameraComponent::OnAddComponent()
 	ApplyToOwner();
 }
 
-void OrbitCameraComponent::Update()
+void OrbitCameraComponent::Update( float deltaTime )
 {
 	if( Input::IsMouseButtonDown( eInputMouseButtons::RIGHT ) )
 	{

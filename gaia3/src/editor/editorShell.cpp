@@ -100,6 +100,7 @@ void EditorShell::Draw()
 		const Vec2 size( static_cast<float>( canvas.x ), static_cast<float>( canvas.y ) );
 		m_ViewportSize     = canvas;
 		m_bViewportHovered = !ImGui::GetIO().WantCaptureMouse;
+		DrawViewportMarks( ImGui::GetBackgroundDrawList(), Vec2::V_Zero, size );
 		DrawGizmo( Vec2::V_Zero, size );
 
 		if( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && m_bViewportHovered && !m_Gizmo.IsOver() && !m_Gizmo.IsInUse() )
@@ -385,6 +386,7 @@ void EditorShell::DrawViewport()
 		const u32 texture = App::GetRenderer().GetRenderTarget().GetColorTexture();
 		ImGui::Image( static_cast<ImTextureID>( texture ), size, ImVec2( 0.0f, 1.0f ), ImVec2( 1.0f, 0.0f ) );
 
+		DrawViewportMarks( ImGui::GetWindowDrawList(), Vec2( position.x, position.y ), Vec2( size.x, size.y ) );
 		m_Gizmo.UseCurrentWindow();
 		DrawGizmo( Vec2( position.x, position.y ), Vec2( size.x, size.y ) );
 

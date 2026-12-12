@@ -2,6 +2,7 @@
 
 #include <math/transform.h>
 #include <scene/component.h>
+#include <system/eventDispatcher.h>
 #include <system/rtti.h>
 
 #include <string>
@@ -12,7 +13,15 @@
 
 class Level;
 
-class Entity
+// Sent by an entity each time its transform is set
+struct TransformChanged
+{
+	Transform prevTransform;
+	Transform newTransform;
+};
+
+// Note: Its events are sent right away, so only its own components should subscribe
+class Entity : public EventDispatcher
 {
 	RTTI_DECLARE_TYPE( Entity )
 public:
@@ -20,7 +29,7 @@ public:
 	Entity( u64 id, std::string_view entityName, Level* level );
 	~Entity();
 
-	void Update();
+	void Update( UpdateGroup group, float deltaTime );
 
 	Level*           GetLevel() const { return m_Level; }
 	u64              GetId() const { return m_Id; }
@@ -70,8 +79,6 @@ private:
 	bool AddComponentInternal( const shared<Component>& component );
 	bool RemoveComponentInternal( Component* component );
 	void ClearComponents();
-
-	void NotifyTransformChanged();
 
 	u64                            m_Id = 0;
 	std::string                    m_Name;

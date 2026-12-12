@@ -129,10 +129,39 @@ TEST( LevelTests, UpdateReachesEveryEntity )
 	shared<HealthComponent> first  = level.CreateEntity( "First" )->AddComponent<HealthComponent>();
 	shared<HealthComponent> second = level.CreateEntity( "Second" )->AddComponent<HealthComponent>();
 
-	level.Update();
+	level.Update( UpdateGroup::Game, 0.5f );
 
 	EXPECT_EQ( first->updateCount, 1 );
 	EXPECT_EQ( second->updateCount, 1 );
+}
+
+TEST( LevelTests, ASnapshotBringsBackEntitiesWithTheirIds )
+{
+	Level     level;
+	const u64 removedId = level.CreateEntity( "Removed" )->GetId();
+	Entity*   kept      = level.CreateEntity( "Kept" );
+	const u64 keptId    = kept->GetId();
+	kept->SetPosition( Vec3( 0.1f, 2.0f, 3.0f ) );
+	kept->AddComponent<HealthComponent>( 42 );
+	ASSERT_TRUE( level.RemoveEntity( removedId ) );
+
+	LevelSnapshot snapshot;
+	ASSERT_TRUE( level.TakeSnapshot( snapshot ) );
+
+	kept->SetPosition( Vec3::V_Zero );
+	kept->GetComponent<HealthComponent>()->m_Health = 1;
+	const u64 addedId = level.CreateEntity( "Added" )->GetId();
+	ASSERT_TRUE( level.RestoreSnapshot( snapshot ) );
+
+	ASSERT_EQ( level.GetEntities().size(), 1u );
+	kept = level.FindEntity( keptId );
+	ASSERT_NE( kept, nullptr );
+	EXPECT_EQ( kept->GetName(), "Kept" );
+	EXPECT_TRUE( kept->GetPosition() == Vec3( 0.1f, 2.0f, 3.0f ) );
+	EXPECT_EQ( kept->GetComponent<HealthComponent>()->m_Health, 42 );
+	EXPECT_EQ( level.GetComponents<HealthComponent>().size(), 1u );
+	EXPECT_EQ( level.CreateEntity( "Next" )->GetId(), addedId );
+	EXPECT_TRUE( level.IsNew() );
 }
 
 TEST( LevelTests, GetComponentsSpansAllEntities )

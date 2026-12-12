@@ -67,6 +67,10 @@
 **Editor**
 - Docked layout with Hierarchy, Viewport and Inspector panels, built on ImGui
 - Create, clone, rename and delete entities, and add or remove components
+- Icons drawn in code by `EditorIcons`, so there is no font or image to load and they stay sharp at any size. Each button's tooltip names it
+- The lights and cameras without a model show as icons in the Viewport, where a click selects them. They hide while the game plays, and the camera seen through has none
+- Play, Pause and Step buttons over the Viewport. Play runs the game on the open level, Stop puts the level back as it was, and Step advances a paused game by 1/60 s. The camera is the editor's, so it moves in every state and stays where it is. Apps without the Level Editor play from the start
+- Components update as the game advances, with its timestep (`Component::Update( deltaTime )`). One that also has to update while stopped or paused returns `UpdateGroup::Always` from `GetUpdateGroup`
 - Translate, rotate and scale gizmos in the Viewport, along the world's axes or the entity's own. Scale has a square between each two axes to scale both at once, and its center scales all three
 - Debug shapes from anywhere for one frame: `debugDraw::DrawLine`, `DrawTriangle` and `DrawBox` (wire or solid), hidden behind surfaces or drawn on top, blended by their color's alpha
 - `Color` properties, like a light's, get a color picker in the Inspector
@@ -77,6 +81,7 @@
 **Foundations**
 - Math library: vectors, matrices, quaternions and transforms, 3D and 2D bounding boxes, polygon geometry, and a CPU rasterizer that projects points to pixels and tells what a camera sees
 - `Color` (red, green, blue and alpha) for lights, materials and debug shapes, saved as `r`, `g`, `b`, `a`
+- An object that derives from `EventDispatcher`, as entities do, sends typed events to the member functions subscribed to them. Any struct is an event, the function's parameter says which one it takes, and an object that derives from `EventListener`, as components do, unsubscribes when destroyed or removed from its entity. An entity sends `TransformChanged` to the components that call `Subscribe( GetOwner(), &MyComponent::OnTransformChanged )`
 - Logging with a clear policy (see [Logging](#logging))
 - A GoogleTest suite with over 400 tests
 
@@ -149,7 +154,7 @@ A second sample, an editor for one model at a time built on the same `EditorShel
 
 **Help > Shortcuts** lists every key. The keys are few on purpose: `Q`, `W`, `E` and `R` set the gizmo to none, move, turn and scale like Unity, `Delete` deletes, and the rest is in the Viewport's right-click menu. The letters wait while a held mouse button moves the camera, since flying uses them too.
 
-Dropdowns float over the Viewport's top left corner, like Unity's and Blender's toolbars, each showing its current choice: **Gizmo** picks what the gizmo does and which axes it follows, the mode switches between **Object Mode** and **Edit Mode** (`Tab`), **Select** picks what Edit mode selects, **Camera** switches between orbiting the model and flying freely, keeping the view either way, and **View** looks from the front, back, right, left, top or bottom, like Blender's numpad views on `F1`, `F2` and `F3`, `Ctrl` for the opposite side. A view is orthographic, with a grid through the origin in its plane in place of the ground, until it is orbited away; `F4` switches between orthographic and perspective. In perspective, once there is a model, the grid lies on the floor around the origin; the menu bar's **View > Grid** hides it in both. Clicks on the dropdowns stay with them.
+Buttons and dropdowns float over the Viewport's top left corner, like Unity's and Blender's toolbars, with a tooltip each. The first icons pick what the gizmo does, and **World** or **Local** which axes it follows. The cubes pick what a click selects: vertices, edges, faces or sub-meshes, which go to **Edit Mode**, or whole meshes, which is **Object Mode** (`Tab` switches between the two). **Camera** switches between orbiting the model and flying freely, keeping the view either way, and **View** looks from the front, back, right, left, top or bottom, like Blender's numpad views on `F1`, `F2` and `F3`, `Ctrl` for the opposite side. A view is orthographic, with a grid through the origin in its plane in place of the ground, until it is orbited away; `F4` switches between orthographic and perspective. In perspective, once there is a model, the grid lies on the floor around the origin; the menu bar's **View > Grid** hides it in both. Clicks on them stay with them.
 
 Object mode, the start, works with whole meshes and bones like Blender's: a left click in the Viewport selects the clicked mesh, and the gizmo or the Inspector's Transform moves, turns and scales it by its bone, its children along. Edit mode works inside a mesh: a left click selects, pixel-perfect, what the selection mode picks, set on the keys `1` to `4`, which also go to Edit mode, like Blender's edit modes:
 
@@ -221,9 +226,9 @@ Hold the **right mouse button** in the Viewport to control the camera. It keeps 
 | Where | What you can do |
 |---|---|
 | **Level** menu | New, Open, Save, Save As |
-| **Gizmo** menu | Switch between Selection, Translate, Rotate and Scale, and between World and Local axes |
+| **Gizmo** menu, or the icons at the Viewport's top left | Switch between Selection, Translate, Rotate and Scale, and between World and Local axes |
 | **Settings** menu | Draw mode: Lit, Normals (world-space normals as colors), Shadows (white where the sun reaches), Roughness or Metallic (the PBR values in gray), UVs (U as red and V as green over a checker that shows stretching and seams), Emissive (the light the materials give off, black where they give none). An Alpha Test toggle that shows cut-outs as whole faces when off. Sun shadow settings: on or off, map size and the two biases. Frustum culling on or off, with how many renderables each pass drew and culled. The camera linear and angular speed, shared by every camera. None of it is saved in levels |
-| **Viewport**, left click | Selects the entity of what is under the mouse, pixel-perfect and through cut-out holes, or clears the selection on empty space. Gizmo handles take the click first |
+| **Viewport**, left click | Selects the entity of what is under the mouse, pixel-perfect and through cut-out holes, or clears the selection on empty space. Gizmo handles take the click first, then the icons of lights and cameras |
 | **Hierarchy**, right click on an entity | Rename, Clone, Drop to Surface (moves it down onto what is below, with a CPU raycast), Delete |
 | **Hierarchy**, right click on empty space | Create Entity |
 | **Inspector**, right click on empty space | Add Component, grayed out for types already present |
@@ -293,7 +298,7 @@ RTTI_DEFINE_COMP( HealthComponent,
                   RTTI_PROPERTY( m_Health ) )
 ```
 
-Override `DrawInspector` for a dedicated editing experience, as `FreeCameraComponent` does for its yaw and pitch. Its `Inspector::Edit...` widgets write each value's name before it, the values of a section lining up in one column; a widget drawn with ImGui directly does the same with `Inspector::PropertyLabel` and a `##` id, as every editor of gaia3 and its samples does. Override `OnPropertyChanged` or `OnTransformChanged` to react to edits.
+Override `DrawInspector` for a dedicated editing experience, as `FreeCameraComponent` does for its yaw and pitch. Its `Inspector::Edit...` widgets write each value's name before it, the values of a section lining up in one column; a widget drawn with ImGui directly does the same with `Inspector::PropertyLabel` and a `##` id, as every editor of gaia3 and its samples does. Override `OnPropertyChanged` to react to edits, and subscribe to the entity's `TransformChanged` to react when it moves.
 
 ### Materials, shaders and textures
 
@@ -427,7 +432,7 @@ gaia3/
 │   └── src/
 │       ├── components/    Cameras (FreeCameraComponent, OrbitCameraComponent), ModelComponent, AnimationComponent, lights (DirectionalLightComponent, PointLightComponent)
 │       ├── core/          App, Session, logging, type aliases
-│       ├── editor/        EditorShell, LevelEditor, EditorGizmo, Inspector widgets, editor style, debug draw
+│       ├── editor/        EditorShell, LevelEditor, EditorGizmo, EditorIcons, Inspector widgets, editor style, debug draw
 │       ├── gfx/           Framebuffer, Model (the GPU resource), Material, Shader, Texture
 │       │   ├── renderer/  Renderer and what it draws (Renderable, RenderCamera, RenderLight), its shadow map and pick buffer
 │       │   └── model/     The model as an asset: ModelAsset, PolygonMesh and PolygonPrimitives (cube, UV sphere, cylinder), ModelData, Skeleton, animation, and in utils/ the ObjFile, FbxDocument and FbxFile formats
@@ -438,7 +443,7 @@ gaia3/
 │       │   └── topology/  Static classes with a shape's topology, like BoxTopology's edges and triangles
 │       ├── platform/      Window and Input
 │       ├── scene/         Level, Entity, Component
-│       └── system/        RTTI, Resource, ResourceManager, ResourceRef
+│       └── system/        RTTI, EventDispatcher, Resource, ResourceManager, ResourceRef
 ├── gaia3_tests/           GoogleTest suite
 ├── samples/sandbox/       Sample app, and the reference for using the engine
 ├── samples/modelEditor/   Model Editor sample, its own editor built on EditorShell

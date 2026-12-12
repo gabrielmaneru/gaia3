@@ -1,16 +1,21 @@
 #include "levelEditor.h"
 
+#include <components/cameraComponent.h>
+#include <components/lightComponent.h>
 #include <core/app.h>
 #include <core/log.h>
 #include <editor/editorStyle.h>
 #include <editor/inspector.h>
 #include <gfx/renderer/renderer.h>
+#include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
+#include <math/rasterizer.h>
 #include <scene/component.h>
 
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include <algorithm>
 #include <cstring>
 #include <filesystem>
 
@@ -21,6 +26,21 @@ namespace
 constexpr const char* kHierarchyWindow = "Hierarchy";
 constexpr const char* kInspectorWindow = "Inspector";
 
+constexpr float kToolbarMargin  = 8.0f;
+constexpr float kEntityIconSize = 30.0f;
+
+// Note: Around the game while it isn't stopped, as a reminder that Stop undoes every change
+void DrawPlayBorder( ImDrawList* drawList, Vec2 position, Vec2 size, float thickness )
+{
+	const PlayState state = App::GetSession().GetPlayState();
+	if( state == PlayState::Stopped )
+		return;
+
+	// Note: Inset by half, the line is drawn on both sides of the rectangle
+	const float  half  = thickness * 0.5f;
+	const ImVec4 color = state == PlayState::Paused ? kColorOrange : kColorAccentBright;
+	drawList->AddRect( ImVec2( position.x + half, position.y + half ), ImVec2( position.x + size.x - half, position.y + size.y - half ), ImGui::GetColorU32( color ), 0.0f, ImDrawFlags_None, thickness );
+}
 } // namespace
 
 LevelEditor::LevelEditor( const EditorConfig& config )
@@ -49,12 +69,14 @@ void LevelEditor::SelectEntity( const Entity* entity )
 
 void LevelEditor::NewLevel()
 {
+	App::GetSession().Stop();
 	App::GetSession().NewLevel();
 	SelectEntity( nullptr );
 }
 
 bool LevelEditor::OpenLevel( std::string_view levelName )
 {
+	App::GetSession().Stop();
 	if( !App::GetSession().OpenLevel( levelName ) )
 		return false;
 
@@ -134,8 +156,9 @@ void LevelEditor::DrawMenus()
 			ImGui::EndMenu();
 		}
 
-		const Level* level = GetLevel();
-		if( ImGui::MenuItem( "Save", nullptr, false, level != nullptr ) )
+		const Level* level    = GetLevel();
+		const bool   bCanSave = level != nullptr && App::GetSession().GetPlayState() == PlayState::Stopped;
+		if( ImGui::MenuItem( "Save", nullptr, false, bCanSave ) )
 		{
 			if( level->IsNew() )
 			{
@@ -147,7 +170,7 @@ void LevelEditor::DrawMenus()
 			}
 		}
 
-		if( ImGui::MenuItem( "Save As...", nullptr, false, level != nullptr ) )
+		if( ImGui::MenuItem( "Save As...", nullptr, false, bCanSave ) )
 		{
 			m_bSaveAsRequested = true;
 		}
@@ -158,6 +181,11 @@ void LevelEditor::DrawMenus()
 
 void LevelEditor::DrawPanels()
 {
+	if( !DisplaysRenderTarget() )
+	{
+		DrawFloatingPlayBar();
+	}
+
 	DrawHierarchy();
 	DrawInspector();
 
@@ -200,10 +228,172 @@ void LevelEditor::SetGizmoTarget( const Transform& transform )
 
 void LevelEditor::OnViewportPicked( const PickResult& result, Vec2 pixel )
 {
+	// Note: The icons are drawn over everything, so a click takes them first
+	if( const Entity* entity = FindEntityIconAt( pixel, App::GetRenderer().GetRenderTarget().GetSize() ) )
+	{
+		SelectEntity( entity );
+		return;
+	}
+
 	const Component* component = dynamic_cast<const Component*>( result.renderable );
 	SelectEntity( component != nullptr ? component->GetOwner() : nullptr );
 }
 
+bool LevelEditor::DrawViewportOverlay( Vec2 position, Vec2 size )
+{
+	const float margin = kToolbarMargin * GetDisplayScale();
+	DrawPlayBorder( ImGui::GetWindowDrawList(), position, size, 2.0f * GetDisplayScale() );
+
+	PushToolbarStyle( GetDisplayScale() );
+	ImGui::SetCursorScreenPos( ImVec2( position.x + margin, position.y + margin ) );
+	const bool bOverGizmo = GetGizmo().DrawButtons();
+	PopToolbarStyle();
+
+	return DrawPlayButtons( position.x + size.x * 0.5f, position.y + margin ) || bOverGizmo;
+}
+
+void LevelEditor::DrawViewportMarks( ImDrawList* drawList, Vec2 position, Vec2 size )
+{
+	const float   iconSize = kEntityIconSize * GetDisplayScale();
+	const Entity* selected = GetSelectedEntity();
+	for( const EntityIcon& icon : FindEntityIcons( rect{ static_cast<int>( size.x ), static_cast<int>( size.y ) } ) )
+	{
+		// Note: On a dark disc, so it reads over any scene
+		const Vec2   center    = position + icon.pixel;
+		const bool   bSelected = icon.entity == selected;
+		const ImVec2 middle( center.x, center.y );
+		drawList->AddCircleFilled( middle, iconSize * 0.5f, ImGui::GetColorU32( WithAlpha( bSelected ? kColorAccent : kColorStrip, 0.7f ) ) );
+		if( bSelected )
+		{
+			drawList->AddCircle( middle, iconSize * 0.5f, ImGui::GetColorU32( kColorAccentBright ), 0, 1.5f * GetDisplayScale() );
+		}
+		EditorIcons::Draw( drawList, icon.icon, center, iconSize * 0.62f, kColorTextBright );
+	}
+}
+
+std::vector<LevelEditor::EntityIcon> LevelEditor::FindEntityIcons( rect size ) const
+{
+	std::vector<EntityIcon> icons;
+	const Level*            level  = GetLevel();
+	const RenderCamera*     camera = App::GetRenderer().GetCamera();
+	if( level == nullptr || camera == nullptr || size.x <= 0 || size.y <= 0 || App::GetSession().GetPlayState() == PlayState::Playing )
+		return icons;
+
+	const Matrix44         view = camera->GetViewMatrix();
+	const ScreenProjection projection{ camera->GetProjectionMatrix( size ) * view, view, size };
+	std::vector<float>     depths;
+	for( const unique<Entity>& entity : level->GetEntities() )
+	{
+		// Note: The camera seen through is left out, it is always in its own view's way
+		const CameraComponent* cameraComponent = entity->GetComponent<CameraComponent>();
+		EntityIcon             icon;
+		icon.entity = entity.get();
+		if( entity->GetComponent<DirectionalLightComponent>() != nullptr )
+		{
+			icon.icon = EditorIcon::Sun;
+		}
+		else if( entity->GetComponent<LightComponent>() != nullptr )
+		{
+			icon.icon = EditorIcon::PointLight;
+		}
+		else if( cameraComponent != nullptr && cameraComponent != camera )
+		{
+			icon.icon = EditorIcon::Camera;
+		}
+		else
+		{
+			continue;
+		}
+
+		float      depth  = 0.0f;
+		const bool bDrawn = std::any_of( entity->GetComponents().begin(), entity->GetComponents().end(), []( const shared<Component>& component ) { return dynamic_cast<const Renderable*>( component.get() ) != nullptr; } );
+		if( bDrawn || !projection.Project( entity->GetPosition(), icon.pixel, depth ) )
+			continue;
+
+		// Note: Farthest first, so the nearest is drawn over the others
+		const auto behind = std::lower_bound( depths.begin(), depths.end(), depth, []( float a, float b ) { return a > b; } );
+		icons.insert( icons.begin() + ( behind - depths.begin() ), icon );
+		depths.insert( behind, depth );
+	}
+	return icons;
+}
+
+Entity* LevelEditor::FindEntityIconAt( Vec2 pixel, rect size ) const
+{
+	const float                   radius = kEntityIconSize * GetDisplayScale() * 0.5f;
+	const std::vector<EntityIcon> icons  = FindEntityIcons( size );
+	const auto                    found  = std::find_if( icons.rbegin(), icons.rend(), [&]( const EntityIcon& icon ) { return icon.pixel.DistanceSq( pixel ) <= radius * radius; } );
+	return found != icons.rend() ? found->entity : nullptr;
+}
+
+void LevelEditor::DrawFloatingPlayBar()
+{
+	const ImVec2 canvas = ImGui::GetIO().DisplaySize;
+	DrawPlayBorder( ImGui::GetBackgroundDrawList(), Vec2::V_Zero, Vec2( canvas.x, canvas.y ), 2.0f * GetDisplayScale() );
+
+	const float margin = kToolbarMargin * GetDisplayScale();
+	ImGui::SetNextWindowPos( ImVec2( canvas.x * 0.5f, 0.0f ), ImGuiCond_Always, ImVec2( 0.5f, 0.0f ) );
+	ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2( margin, margin ) );
+	constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing;
+	if( ImGui::Begin( "##PlayBar", nullptr, kFlags ) )
+	{
+		DrawPlayButtons( canvas.x * 0.5f, margin );
+	}
+	ImGui::End();
+	ImGui::PopStyleVar();
+}
+
+bool LevelEditor::DrawPlayButtons( float centerX, float top )
+{
+	PushToolbarStyle( GetDisplayScale() );
+
+	constexpr int   kButtonCount = 3;
+	const float     spacing      = 4.0f * GetDisplayScale();
+	const float     width        = ImGui::GetFrameHeight() * kButtonCount + spacing * ( kButtonCount - 1 );
+	Session&        session      = App::GetSession();
+	const PlayState state        = session.GetPlayState();
+	const bool      bStopped     = state == PlayState::Stopped;
+	const bool      bPaused      = state == PlayState::Paused;
+	bool            bOver        = false;
+
+	ImGui::SetCursorScreenPos( ImVec2( centerX - width * 0.5f, top ) );
+	if( EditorIcons::Button( "Play", bStopped ? EditorIcon::Play : EditorIcon::Stop, bStopped ? "Play: run the game" : "Stop: put the level back as it was before Play", !bStopped ) )
+	{
+		if( bStopped )
+		{
+			session.Play();
+		}
+		else
+		{
+			session.Stop();
+		}
+	}
+	bOver |= ImGui::IsItemHovered();
+
+	ImGui::SameLine( 0.0f, spacing );
+	if( EditorIcons::Button( "Pause", EditorIcon::Pause, bPaused ? "Resume: let the game run again" : "Pause: hold the game where it is", bPaused, !bStopped ) )
+	{
+		if( bPaused )
+		{
+			session.Play();
+		}
+		else
+		{
+			session.Pause();
+		}
+	}
+	bOver |= ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled );
+
+	ImGui::SameLine( 0.0f, spacing );
+	if( EditorIcons::Button( "Step", EditorIcon::Step, "Step: advance the paused game by 1/60 s", false, bPaused ) )
+	{
+		session.Step();
+	}
+	bOver |= ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled );
+
+	PopToolbarStyle();
+	return bOver;
+}
 bool LevelEditor::DropToSurface( u64 id )
 {
 	Level*  level  = GetLevel();

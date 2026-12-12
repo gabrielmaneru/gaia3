@@ -1,7 +1,6 @@
 #include "animationComponent.h"
 
 #include <components/modelComponent.h>
-#include <core/time.h>
 #include <editor/inspector.h>
 #include <gfx/model.h>
 #include <scene/entity.h>
@@ -32,7 +31,7 @@ void AnimationComponent::OnPropertyChanged( std::string_view propertyName )
 	}
 }
 
-void AnimationComponent::Update()
+void AnimationComponent::Update( float deltaTime )
 {
 	ModelComponent* modelComponent = FindModelComponent();
 	const Model*    model          = modelComponent != nullptr ? modelComponent->GetModel() : nullptr;
@@ -44,7 +43,7 @@ void AnimationComponent::Update()
 	if( clip != nullptr )
 	{
 		const double length = clip->GetLength();
-		m_AnimationTime += static_cast<double>( Time::GetFrameTime() ) * static_cast<double>( m_AnimationSpeed );
+		m_AnimationTime += static_cast<double>( deltaTime ) * static_cast<double>( m_AnimationSpeed );
 		if( m_bLoopAnimation && length > 0.0 )
 		{
 			m_AnimationTime = std::fmod( m_AnimationTime, length );

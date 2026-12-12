@@ -3,6 +3,8 @@
 #include <math/vector.h>
 #include <scene/componentFactory.h>
 
+struct TransformChanged;
+
 // Moves its entity along the sun's path through the sky, a DirectionalLightComponent on it then shines like the sun
 class SunComponent : public Component
 {
@@ -11,27 +13,27 @@ public:
 	SunComponent() = default;
 
 	void OnAddComponent() override;
-	void Update() override;
 	void OnPropertyChanged( std::string_view propertyName ) override;
 	void DrawInspector() override;
 
 	const Vec3& GetOrigin() const { return m_Origin; }
-	void        SetOrigin( const Vec3& origin ) { m_Origin = origin; }
+	void        SetOrigin( const Vec3& origin );
 	float       GetDistance() const { return m_Distance; }
-	void        SetDistance( float distance ) { m_Distance = distance; }
+	void        SetDistance( float distance );
 	float       GetLatitude() const { return m_Latitude; }
-	void        SetLatitude( float latitude ) { m_Latitude = latitude; }
+	void        SetLatitude( float latitude );
 	float       GetDayOfYear() const { return m_DayOfYear; }
-	void        SetDayOfYear( float dayOfYear ) { m_DayOfYear = dayOfYear; }
+	void        SetDayOfYear( float dayOfYear );
 	float       GetTime() const { return m_Time; }
-	void        SetTime( float time ) { m_Time = time; }
+	void        SetTime( float time );
 	float       GetNorthAngle() const { return m_NorthAngle; }
-	void        SetNorthAngle( float northAngle ) { m_NorthAngle = northAngle; }
+	void        SetNorthAngle( float northAngle );
 
 	// Note: Y up, negative while the sun is below the horizon
 	static Vec3 ComputeSunDirection( float latitude, float dayOfYear, float time, float northAngle );
 
 private:
+	void OnTransformChanged( const TransformChanged& event );
 	void ApplyToOwner();
 
 	Vec3 m_Origin = Vec3::V_Zero;
@@ -49,4 +51,7 @@ private:
 
 	// Note: 0 has north along -Z and east along +X
 	float m_NorthAngle = 0.0f;
+
+	// Note: Moving the entity calls OnTransformChanged again
+	bool m_bApplying = false;
 };

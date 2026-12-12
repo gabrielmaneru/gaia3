@@ -4,6 +4,16 @@
 
 #include <scene/level.h>
 
+namespace
+{
+void ExpectEqual( const Transform& actual, const Transform& expected )
+{
+	EXPECT_TRUE( actual.position == expected.position );
+	EXPECT_TRUE( actual.rotation == expected.rotation );
+	EXPECT_TRUE( actual.scale == expected.scale );
+}
+} // namespace
+
 TEST( EntityTests, AddComponentSetsOwnerAndNotifiesTheComponent )
 {
 	Level   level;
@@ -166,7 +176,7 @@ TEST( EntityTests, RemovingAMissingComponentFails )
 	EXPECT_FALSE( entity->RemoveComponent( &notAttached ) );
 }
 
-TEST( EntityTests, UpdateReachesEveryComponent )
+TEST( EntityTests, UpdateReachesTheComponentsOfTheGroup )
 {
 	Level   level;
 	Entity* entity = level.CreateEntity( "Entity" );
@@ -174,8 +184,12 @@ TEST( EntityTests, UpdateReachesEveryComponent )
 	shared<HealthComponent> health = entity->AddComponent<HealthComponent>();
 	shared<ArmorComponent>  armor  = entity->AddComponent<ArmorComponent>();
 
-	entity->Update();
+	entity->Update( UpdateGroup::Game, 0.5f );
+	EXPECT_EQ( health->updateCount, 1 );
+	EXPECT_FLOAT_EQ( health->updatedTime, 0.5f );
+	EXPECT_EQ( armor->updateCount, 0 );
 
+	entity->Update( UpdateGroup::Always, 0.5f );
 	EXPECT_EQ( health->updateCount, 1 );
 	EXPECT_EQ( armor->updateCount, 1 );
 }
@@ -300,4 +314,62 @@ TEST( EntityTests, DeserializeComponentsReportsBadEntriesButKeepsGoodOnes )
 
 	ASSERT_EQ( entity->GetComponents().size(), 1u );
 	EXPECT_EQ( entity->GetComponent<HealthComponent>()->m_Health, 42 );
+}
+
+TEST( EntityTests, EachTransformSetterSendsThePreviousAndNewTransforms )
+{
+	Level                        level;
+	Entity*                      entity = level.CreateEntity( "Entity" );
+	const shared<ArmorComponent> armor  = entity->AddComponent<ArmorComponent>();
+
+	const Vec3 position( 1.0f, 2.0f, 3.0f );
+	const Quat rotation( 0.0f, 1.0f, 0.0f, 0.0f );
+	const Vec3 scale( 2.0f, 2.0f, 2.0f );
+
+	const std::vector<Transform> expected = {
+		Transform::V_Identity,
+		Transform( position, Quat::V_Identity, Vec3::V_One ),
+		Transform( position, rotation, Vec3::V_One ),
+		Transform( position, rotation, scale ),
+		Transform::V_Identity };
+
+	entity->SetPosition( position );
+	entity->SetRotation( rotation );
+	entity->SetScale( scale );
+	entity->SetTransform( Transform::V_Identity );
+
+	ASSERT_EQ( armor->moves.size(), 4u );
+	for( size_t i = 0; i < armor->moves.size(); ++i )
+	{
+		SCOPED_TRACE( i );
+		ExpectEqual( armor->moves[i].prevTransform, expected[i] );
+		ExpectEqual( armor->moves[i].newTransform, expected[i + 1] );
+	}
+	ExpectEqual( entity->GetTransform(), Transform::V_Identity );
+}
+
+TEST( EntityTests, OnlyComponentsOfTheMovedEntityHearIt )
+{
+	Level                        level;
+	Entity*                      entity  = level.CreateEntity( "Entity" );
+	Entity*                      other   = level.CreateEntity( "Other" );
+	const shared<ArmorComponent> armor   = entity->AddComponent<ArmorComponent>();
+	const shared<ArmorComponent> another = other->AddComponent<ArmorComponent>();
+
+	entity->SetPosition( Vec3::V_One );
+
+	EXPECT_EQ( armor->moves.size(), 1u );
+	EXPECT_TRUE( another->moves.empty() );
+}
+
+TEST( EntityTests, ARemovedComponentStopsHearingTransformChanged )
+{
+	Level                        level;
+	Entity*                      entity = level.CreateEntity( "Entity" );
+	const shared<ArmorComponent> armor  = entity->AddComponent<ArmorComponent>();
+	ASSERT_TRUE( entity->RemoveComponent<ArmorComponent>() );
+
+	entity->SetPosition( Vec3::V_One );
+
+	EXPECT_TRUE( armor->moves.empty() );
 }

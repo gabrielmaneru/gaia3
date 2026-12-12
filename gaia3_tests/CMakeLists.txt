@@ -9,6 +9,7 @@ add_executable(gaia3_tests
     src/core/time_tests.cpp
     src/editor/debugDraw_tests.cpp
     src/editor/editorGizmo_tests.cpp
+    src/editor/editorIcons_tests.cpp
     src/gfx/color_tests.cpp
     src/gfx/material_tests.cpp
     src/gfx/model/animation_tests.cpp
@@ -65,6 +66,7 @@ add_executable(gaia3_tests
     src/scene/entity_tests.cpp
     src/scene/level_tests.cpp
     src/scene/testComponents.cpp
+    src/system/eventDispatcher_tests.cpp
     src/system/resourceManager_tests.cpp
     src/system/resourceRef_tests.cpp
     src/system/resource_tests.cpp

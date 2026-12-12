@@ -1,5 +1,6 @@
 #include "editorGizmo.h"
 
+#include <editor/editorIcons.h>
 #include <editor/editorStyle.h>
 #include <math/mathDefines.h>
 #include <math/mathHelpers.h>
@@ -19,13 +20,15 @@ struct GizmoModeItem
 {
 	const char* label;
 	GizmoMode   mode;
+	EditorIcon  icon;
+	const char* key;
 };
 
 constexpr GizmoModeItem kGizmoModeItems[] = {
-    { "Selection", GizmoMode::Selection },
-    { "Translate", GizmoMode::Translate },
-    { "Rotate", GizmoMode::Rotate },
-    { "Scale", GizmoMode::Scale },
+    { "Selection", GizmoMode::Selection, EditorIcon::Selection, "Q" },
+    { "Translate", GizmoMode::Translate, EditorIcon::Translate, "W" },
+    { "Rotate", GizmoMode::Rotate, EditorIcon::Rotate, "E" },
+    { "Scale", GizmoMode::Scale, EditorIcon::Scale, "R" },
 };
 
 struct GizmoSpaceItem
@@ -273,19 +276,30 @@ void EditorGizmo::DrawMenu()
 	ImGui::EndMenu();
 }
 
-bool EditorGizmo::DrawDropdown()
+bool EditorGizmo::DrawButtons( bool bShowKeys )
 {
-	const std::string preview = std::string( "Gizmo: " ) + GetModeName( m_Mode ) + ", " + GetSpaceName( m_Space );
-	const bool        bOpen   = ImGui::BeginCombo( "##Gizmo", preview.c_str(), ImGuiComboFlags_WidthFitPreview );
-	const bool        bOver   = ImGui::IsItemHovered();
-	if( bOpen )
+	const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
+	bool        bOver   = false;
+	for( const GizmoModeItem& item : kGizmoModeItems )
 	{
-		DrawMenuItems();
-		ImGui::EndCombo();
+		const std::string tooltip = bShowKeys ? std::string( item.label ) + " (" + item.key + ")" : item.label;
+		if( EditorIcons::Button( item.label, item.icon, tooltip.c_str(), m_Mode == item.mode ) )
+		{
+			m_Mode = item.mode;
+		}
+		bOver |= ImGui::IsItemHovered();
+		ImGui::SameLine( 0.0f, spacing );
 	}
+
+	const std::string space = std::string( GetSpaceName( m_Space ) ) + "###Space";
+	if( ImGui::Button( space.c_str() ) )
+	{
+		m_Space = m_Space == GizmoSpace::World ? GizmoSpace::Local : GizmoSpace::World;
+	}
+	bOver |= ImGui::IsItemHovered();
+	ImGui::SetItemTooltip( "Whether the gizmo follows the world's axes or the selection's own" );
 	return bOver;
 }
-
 void EditorGizmo::DrawMenuItems()
 {
 	for( const GizmoModeItem& item : kGizmoModeItems )

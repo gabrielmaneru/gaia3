@@ -11,6 +11,7 @@ add_library(gaia3 STATIC
     src/core/time.cpp
     src/editor/debugDraw.cpp
     src/editor/editorGizmo.cpp
+    src/editor/editorIcons.cpp
     src/editor/editorShell.cpp
     src/editor/editorStyle.cpp
     src/editor/inspector.cpp
@@ -76,6 +77,7 @@ add_library(gaia3 STATIC
     src/scene/componentFactory.cpp
     src/scene/entity.cpp
     src/scene/level.cpp
+    src/system/eventDispatcher.cpp
     src/system/resource.cpp
     src/system/resourceManager.cpp
     src/system/rtti.cpp

@@ -7,8 +7,8 @@
 
 class ModelComponent;
 
-// Plays a clip of the ModelComponent's model on the same entity, posing its skeleton every Update. Without a
-// ModelComponent, or with a model nothing moves, it does nothing
+// Plays a clip of the ModelComponent's model on the same entity, posing its skeleton as the game
+// advances. Without a ModelComponent, or with a model nothing moves, it does nothing
 class AnimationComponent : public Component
 {
 	RTTI_DECLARE_COMP( AnimationComponent, Component )
@@ -18,7 +18,7 @@ public:
 	void OnRemoveComponent() override;
 	void OnPropertyChanged( std::string_view propertyName ) override;
 
-	void Update() override;
+	void Update( float deltaTime ) override;
 
 	void DrawInspector() override;
 
