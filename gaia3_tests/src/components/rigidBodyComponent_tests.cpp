@@ -1,0 +1,225 @@
+#include <components/colliderComponent.h>
+#include <components/rigidBodyComponent.h>
+#include <math/conversions.h>
+#include <math/mathHelpers.h>
+#include <scene/level.h>
+
+#include <gtest/gtest.h>
+
+namespace
+{
+class RigidBodyComponentTests : public testing::Test
+{
+protected:
+	void SetUp() override { m_Entity = m_Level.CreateEntity( "Body" ); }
+
+	void Step() { m_Level.Update( UpdateGroup::Game, m_Level.GetPhysicsWorld().GetStepTime() ); }
+
+	Level   m_Level;
+	Entity* m_Entity = nullptr;
+};
+} // namespace
+
+TEST_F( RigidBodyComponentTests, FallsWithItsEntityWhileTheGameAdvances )
+{
+	m_Entity->SetScale( Vec3( 2.0f, 2.0f, 2.0f ) );
+	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
+	m_Level.Update( UpdateGroup::Always, 1.0f );
+	EXPECT_TRUE( m_Entity->GetPosition() == Vec3::V_Zero );
+
+	Step();
+	Step();
+	EXPECT_LT( m_Entity->GetPosition().y, 0.0f );
+	EXPECT_TRUE( IsClose( m_Entity->GetPosition(), body->GetInterpolatedPose().position, 1e-6f ) );
+	EXPECT_TRUE( m_Entity->GetScale() == Vec3( 2.0f, 2.0f, 2.0f ) );
+}
+
+TEST_F( RigidBodyComponentTests, TheBodyFollowsItsEntityMovedByTheGame )
+{
+	m_Entity->AddComponent<ColliderComponent>()->SetCenter( Vec3( 1.0f, 0.0f, 0.0f ) );
+	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
+	body->SetLinearVelocity( Vec3( 0.0f, 0.0f, 4.0f ) );
+
+	const Quat turned = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) );
+	m_Entity->SetPosition( Vec3( 0.0f, 10.0f, 0.0f ) );
+	m_Entity->SetRotation( turned );
+
+	EXPECT_TRUE( IsClose( body->GetCenter(), Vec3( 0.0f, 11.0f, 0.0f ), 1e-5f ) );
+	EXPECT_NEAR( body->GetOrientation().Dot( turned ), 1.0f, 1e-5f );
+	EXPECT_TRUE( body->GetLinearVelocity() == Vec3( 0.0f, 0.0f, 4.0f ) );
+}
+
+// Note: It turns around the collider's center, so the entity goes around it
+TEST_F( RigidBodyComponentTests, TurnsAroundItsCollidersCenter )
+{
+	m_Entity->AddComponent<ColliderComponent>()->SetCenter( Vec3( 1.0f, 0.0f, 0.0f ) );
+	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
+	body->SetType( BodyType::Kinematic );
+	body->SetAngularVelocity( Vec3( 0.0f, 0.0f, ToRadians( 180.0f ) ) );
+
+	// Note: The entity is drawn one step behind
+	for( int i = 0; i < 61; ++i )
+	{
+		Step();
+	}
+	EXPECT_TRUE( IsClose( body->GetCenter(), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( m_Entity->GetPosition(), Vec3( 2.0f, 0.0f, 0.0f ), 1e-3f ) );
+}
+
+// Note: The entity is a step behind its body, which must not be dragged back to it
+TEST_F( RigidBodyComponentTests, TurningTheEntityEachFrameDoesntSlowItsBody )
+{
+	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
+	body->SetType( BodyType::Kinematic );
+	body->SetLinearVelocity( Vec3::V_Right );
+	for( int i = 0; i < 60; ++i )
+	{
+		m_Entity->SetRotation( GetQuatFromEuler( Vec3( 0.0f, static_cast<float>( i ), 0.0f ) ) );
+		Step();
+	}
+	EXPECT_NEAR( body->GetCenter().x, 1.0f, 1e-3f );
+	EXPECT_NEAR( body->GetOrientation().Dot( GetQuatFromEuler( Vec3( 0.0f, 59.0f, 0.0f ) ) ), 1.0f, 1e-5f );
+}
+
+TEST_F( RigidBodyComponentTests, ItsInertiaFollowsTheColliderWhicheverIsAddedFirst )
+{
+	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
+	body->SetMass( 6.0f );
+	const Vec3 withoutCollider = body->GetInertia();
+
+	shared<ColliderComponent> collider = m_Entity->AddComponent<ColliderComponent>();
+	EXPECT_TRUE( IsClose( body->GetInertia(), Vec3( 1.0f, 1.0f, 1.0f ), 1e-5f ) );
+	collider->SetBox( Vec3( 1.0f, 2.0f, 1.0f ) );
+	EXPECT_TRUE( IsClose( body->GetInertia(), Vec3( 2.5f, 1.0f, 2.5f ), 1e-5f ) );
+
+	Entity* other = m_Level.CreateEntity( "Other" );
+	other->AddComponent<ColliderComponent>()->SetBox( Vec3( 1.0f, 2.0f, 1.0f ) );
+	shared<RigidBodyComponent> otherBody = other->AddComponent<RigidBodyComponent>();
+	otherBody->SetMass( 6.0f );
+	EXPECT_TRUE( otherBody->GetInertia() == body->GetInertia() );
+
+	ASSERT_TRUE( m_Entity->RemoveComponent<ColliderComponent>() );
+	EXPECT_TRUE( body->GetInertia() == withoutCollider );
+}
+
+TEST_F( RigidBodyComponentTests, TheEntitysScaleStretchesTheCollider )
+{
+	shared<ColliderComponent>  collider = m_Entity->AddComponent<ColliderComponent>();
+	shared<RigidBodyComponent> body     = m_Entity->AddComponent<RigidBodyComponent>();
+	body->SetMass( 6.0f );
+	m_Entity->SetScale( Vec3( 1.0f, -2.0f, 1.0f ) );
+	EXPECT_TRUE( IsClose( body->GetInertia(), Vec3( 2.5f, 1.0f, 2.5f ), 1e-5f ) );
+
+	m_Entity->SetScale( Vec3( 2.0f, 3.0f, 1.0f ) );
+	collider->SetCapsule( 0.5f, 2.0f );
+	EXPECT_FLOAT_EQ( collider->GetShape().radius, 1.0f );
+	EXPECT_FLOAT_EQ( collider->GetShape().halfHeight, 2.0f );
+	collider->SetSphere( 0.5f );
+	EXPECT_FLOAT_EQ( collider->GetShape().radius, 1.5f );
+}
+
+TEST_F( RigidBodyComponentTests, NoMassOrSizeStillGivesABodyThatMoves )
+{
+	m_Entity->AddComponent<ColliderComponent>()->SetBox( Vec3::V_Zero );
+	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
+	body->SetMass( 0.0f );
+
+	EXPECT_GT( body->GetMass(), 0.0f );
+	EXPECT_GT( body->GetInertia().x, 0.0f );
+}
+
+TEST_F( RigidBodyComponentTests, LeavesTheWorldWithItsComponentOrEntity )
+{
+	m_Entity->AddComponent<RigidBodyComponent>();
+	Entity* other = m_Level.CreateEntity( "Other" );
+	other->AddComponent<RigidBodyComponent>();
+	other->AddComponent<ColliderComponent>();
+	EXPECT_EQ( m_Level.GetPhysicsWorld().GetBodies().size(), 2u );
+
+	ASSERT_TRUE( m_Entity->RemoveComponent<RigidBodyComponent>() );
+	EXPECT_EQ( m_Level.GetPhysicsWorld().GetBodies().size(), 1u );
+	ASSERT_TRUE( m_Level.RemoveEntity( other->GetId() ) );
+	EXPECT_TRUE( m_Level.GetPhysicsWorld().GetBodies().empty() );
+}
+
+// Note: What Play and Stop do
+TEST_F( RigidBodyComponentTests, ASnapshotBringsTheBodyBackAsItWas )
+{
+	m_Entity->SetPosition( Vec3( 0.0f, 5.0f, 0.0f ) );
+	m_Entity->AddComponent<ColliderComponent>()->SetCapsule( 0.25f, 3.0f );
+	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
+	body->SetMass( 4.0f );
+	body->SetLinearVelocity( Vec3( 1.0f, 2.0f, 3.0f ) );
+	body->SetAngularVelocity( Vec3( 0.5f, 0.0f, 0.0f ) );
+	const Vec3 inertia = body->GetInertia();
+
+	LevelSnapshot snapshot;
+	ASSERT_TRUE( m_Level.TakeSnapshot( snapshot ) );
+	for( int i = 0; i < 30; ++i )
+	{
+		Step();
+	}
+	ASSERT_TRUE( m_Level.RestoreSnapshot( snapshot ) );
+
+	ASSERT_EQ( m_Level.GetPhysicsWorld().GetBodies().size(), 1u );
+	const RigidBody* restored = m_Level.GetPhysicsWorld().GetBodies()[0];
+	EXPECT_EQ( restored->GetType(), BodyType::Dynamic );
+	EXPECT_FLOAT_EQ( restored->GetMass(), 4.0f );
+	EXPECT_TRUE( IsClose( restored->GetInertia(), inertia, 1e-5f ) );
+	EXPECT_TRUE( IsClose( restored->GetCenter(), Vec3( 0.0f, 5.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( restored->GetLinearVelocity(), Vec3( 1.0f, 2.0f, 3.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( restored->GetAngularVelocity(), Vec3( 0.5f, 0.0f, 0.0f ), 1e-5f ) );
+}
+
+TEST_F( RigidBodyComponentTests, TheColliderFollowsItsBodyOrItsEntity )
+{
+	m_Level.GetPhysicsWorld().SetGravity( Vec3::V_Zero );
+	m_Entity->AddComponent<RigidBodyComponent>();
+	m_Entity->AddComponent<ColliderComponent>();
+	Entity*                   wall         = m_Level.CreateEntity( "Wall" );
+	shared<ColliderComponent> wallCollider = wall->AddComponent<ColliderComponent>();
+	auto                      countPairs   = [this]() {
+		Step();
+		return m_Level.GetPhysicsWorld().GetPairs().size();
+	};
+	EXPECT_EQ( countPairs(), 1u );
+
+	wall->SetPosition( Vec3( 5.0f, 0.0f, 0.0f ) );
+	EXPECT_EQ( countPairs(), 0u );
+	m_Entity->SetPosition( Vec3( 4.5f, 0.0f, 0.0f ) );
+	EXPECT_EQ( countPairs(), 1u );
+
+	// Note: A collider's center and its entity's scale move it too
+	wallCollider->SetCenter( Vec3( 2.0f, 0.0f, 0.0f ) );
+	EXPECT_EQ( countPairs(), 0u );
+	wall->SetScale( Vec3( -1.0f, 1.0f, 1.0f ) );
+	m_Entity->SetPosition( Vec3( 3.0f, 0.0f, 0.0f ) );
+	EXPECT_EQ( countPairs(), 1u );
+
+	// Note: Without its body it is static, and nothing can push either
+	ASSERT_TRUE( m_Entity->RemoveComponent<RigidBodyComponent>() );
+	EXPECT_EQ( countPairs(), 0u );
+	wall->AddComponent<RigidBodyComponent>();
+	EXPECT_EQ( countPairs(), 1u );
+	ASSERT_TRUE( m_Entity->RemoveComponent<ColliderComponent>() );
+	EXPECT_TRUE( m_Level.GetPhysicsWorld().GetPairs().empty() );
+}
+
+TEST_F( RigidBodyComponentTests, ASnapshotKeepsTheFlagsAndPairs )
+{
+	m_Entity->AddComponent<ColliderComponent>()->SetTypeFlags( 1u << 4 );
+	m_Entity->AddComponent<RigidBodyComponent>();
+	m_Level.CreateEntity( "Floor" )->AddComponent<ColliderComponent>()->SetIncludeFlags( 1u << 4 );
+
+	LevelSnapshot snapshot;
+	ASSERT_TRUE( m_Level.TakeSnapshot( snapshot ) );
+	Step();
+	EXPECT_EQ( m_Level.GetPhysicsWorld().GetPairs().size(), 1u );
+
+	ASSERT_TRUE( m_Level.RestoreSnapshot( snapshot ) );
+	EXPECT_TRUE( m_Level.GetPhysicsWorld().GetPairs().empty() );
+	Step();
+	ASSERT_EQ( m_Level.GetPhysicsWorld().GetPairs().size(), 1u );
+	const ColliderPair& pair = m_Level.GetPhysicsWorld().GetPairs()[0];
+	EXPECT_EQ( Max( pair.first->GetTypeFlags(), pair.second->GetTypeFlags() ), 1u << 4 );
+}

@@ -83,7 +83,7 @@ std::vector<std::string> PolygonMesh::GetMaterialSlots() const
 
 void PolygonMesh::Transform( const Matrix44& transform )
 {
-	const Matrix33 linear( Vec3( transform.col[0] ), Vec3( transform.col[1] ), Vec3( transform.col[2] ) );
+	const Matrix33 linear( transform );
 	const float    determinant = linear.Determinant();
 
 	for( Vec3& position : positions )

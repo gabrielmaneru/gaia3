@@ -4,6 +4,7 @@
 #include <math/matrix.h>
 #include <math/matrixTransforms.h>
 #include <math/quaternion.h>
+#include <math/rigidTransform.h>
 
 inline float Dot( const Quat& a, const Quat& b )
 {
@@ -24,11 +25,8 @@ inline Quat NormalizeSafe( const Quat& q, const Quat& error = Quat::V_Identity )
 	return q.LengthSq() > eps_12 ? Normalize( q ) : error;
 }
 
-Quat LookAtQuat( const Vec3& forwardDir, const Vec3& upAxis );
+// Note: a at 0 and b at 1, the shorter way around. Turns at an uneven speed when they are far apart
+Quat           Lerp( const Quat& a, const Quat& b, float t );
+RigidTransform Lerp( const RigidTransform& a, const RigidTransform& b, float t );
 
-// Note: Degrees, applied in the order z, then x, then y
-Quat QuatFromEuler( const Vec3& degrees );
-Vec3 EulerFromQuat( const Quat& rotation );
-
-// Note: Degrees turned in that order, as GetEulerDegrees gives them for a matrix
-Vec3 GetEulerDegrees( const Quat& rotation, EulerOrder order );
+Quat MakeLookAtQuat( const Vec3& forwardDir, const Vec3& upAxis );

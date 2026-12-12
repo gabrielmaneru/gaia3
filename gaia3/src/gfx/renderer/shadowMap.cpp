@@ -1,10 +1,11 @@
 #include "shadowMap.h"
 
 #include <core/log.h>
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
-#include <math/transform.h>
+#include <math/scaledTransform.h>
 
 #include <glad/glad.h>
 
@@ -13,11 +14,11 @@ ShadowView FitShadowToBox( const Vec3& lightPosition, const Vec3& lightDirection
 	// Note: A box with no width or depth can't be projected
 	const float halfSize = Max( size, 0.01f ) * 0.5f;
 
-	const Quat     lightRotation = LookAtQuat( lightDirection, Vec3::V_Up );
-	const Matrix44 lightView     = GetMatrix44FromTransform( Inverse( Transform( lightPosition, lightRotation, Vec3::V_One ) ) );
+	const Quat     lightRotation = MakeLookAtQuat( lightDirection, Vec3::V_Up );
+	const Matrix44 lightView     = GetMatrix44FromScaledTransform( Inverse( ScaledTransform( lightPosition, lightRotation, Vec3::V_One ) ) );
 
 	// Note: The view looks down -Z from the light
-	const Matrix44 projection = Orthographic( -halfSize, halfSize, -halfSize, halfSize, 0.0f, Max( depth, 0.01f ) );
+	const Matrix44 projection = MakeOrthographic( -halfSize, halfSize, -halfSize, halfSize, 0.0f, Max( depth, 0.01f ) );
 
 	ShadowView shadowView;
 	shadowView.viewProjection = projection * lightView;

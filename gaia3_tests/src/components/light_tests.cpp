@@ -59,7 +59,7 @@ TEST( LightComponentTests, DirectionalLightShinesAlongItsEntitysForward )
 	Entity* entity = level.CreateEntity( "Sun" );
 
 	const Vec3 direction = Normalize( Vec3( -0.4f, -0.8f, -0.6f ) );
-	entity->SetRotation( LookAtQuat( direction, Vec3::V_Up ) );
+	entity->SetRotation( MakeLookAtQuat( direction, Vec3::V_Up ) );
 
 	shared<DirectionalLightComponent> sun = entity->AddComponent<DirectionalLightComponent>();
 	sun->SetColor( Color( 1.0f, 0.5f, 0.25f ) );

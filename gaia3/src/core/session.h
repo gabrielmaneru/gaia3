@@ -32,7 +32,10 @@ public:
 	void Pause();
 	bool Stop();
 
-	// Note: While paused, the next Update advances the game by kStepTime
+	// Note: Steps per second of every level's physics, whatever the frame rate
+	void SetPhysicsRate( u32 stepsPerSecond );
+
+	// Note: While paused, the next Update advances the game by kStepTime, as many physics steps as fit in it
 	void Step();
 
 	static constexpr float kStepTime = 1.0f / 60.0f;
@@ -51,6 +54,7 @@ private:
 
 	ResourceManager m_ResourceManager;
 	shared<Level>   m_CurrentLevel = nullptr;
+	u32             m_PhysicsRate  = PhysicsWorld::kDefaultStepRate;
 
 	PlayState     m_PlayState      = PlayState::Stopped;
 	bool          m_bStepRequested = false;

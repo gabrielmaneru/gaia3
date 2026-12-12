@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/shapes/frustum.h>
@@ -15,7 +16,7 @@ namespace
 // Note: A right angle across, square, from 1 to 10 along -Z
 Matrix44 MakeProjection()
 {
-	return Perspective( ToRadians( 90.0f ), 1.0f, 1.0f, 10.0f );
+	return MakePerspective( ToRadians( 90.0f ), 1.0f, 1.0f, 10.0f );
 }
 
 bool IsInside( const Frustum& frustum, const Vec3& point )
@@ -100,7 +101,7 @@ TEST( FrustumTests, ThePlanesFaceInward )
 TEST( FrustumTests, MovingTheFrustumMatchesMovingTheCamera )
 {
 	// Note: A camera at z 5 sees through the inverse of its place, so the frustum is the camera's one moved there
-	const Matrix44 place  = MakeTranslation( Vec3( 0.0f, 0.0f, 5.0f ) ) * MakeEulerRotation( Vec3( 0.0f, 30.0f, 0.0f ), EulerOrder::XYZ );
+	const Matrix44 place = MakeTranslation( Vec3( 0.0f, 0.0f, 5.0f ) ) * GetMatrix44FromEuler( Vec3( 0.0f, 30.0f, 0.0f ), EulerOrder::XYZ );
 	const Frustum  seen( MakeProjection() * Inverse( place ) );
 	const Frustum  moved = Frustum( MakeProjection() ).Transformed( place );
 

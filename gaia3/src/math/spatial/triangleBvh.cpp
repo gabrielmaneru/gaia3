@@ -1,7 +1,6 @@
 #include "triangleBvh.h"
 
 #include <math/matrixTransforms.h>
-#include <math/shapes/triangle.h>
 #include <math/vectorTransforms.h>
 
 #include <cfloat>
@@ -19,29 +18,37 @@ void TriangleBvh::Clear()
 	SetMesh( {}, {} );
 }
 
+Triangle TriangleBvh::GetTriangle( u32 triangle ) const
+{
+	return Triangle( m_Positions[m_Indices[triangle * 3]], m_Positions[m_Indices[triangle * 3 + 1]], m_Positions[m_Indices[triangle * 3 + 2]] );
+}
+
+void TriangleBvh::BuildTree() const
+{
+	if( m_bTreeBuilt )
+		return;
+
+	std::vector<BoundingBox> bounds( GetTriangleCount() );
+	for( u32 triangle = 0; triangle < bounds.size(); ++triangle )
+	{
+		for( u32 corner = 0; corner < 3; ++corner )
+		{
+			bounds[triangle].Add( m_Positions[m_Indices[triangle * 3 + corner]] );
+		}
+	}
+	m_Tree.Build( bounds );
+	m_bTreeBuilt = true;
+}
+
 bool TriangleBvh::RaycastLocal( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle, BvhStats* outStats ) const
 {
 	if( IsEmpty() )
 		return false;
 
-	if( !m_bTreeBuilt )
-	{
-		std::vector<BoundingBox> bounds( GetTriangleCount() );
-		for( u32 triangle = 0; triangle < bounds.size(); ++triangle )
-		{
-			for( u32 corner = 0; corner < 3; ++corner )
-			{
-				bounds[triangle].Add( m_Positions[m_Indices[triangle * 3 + corner]] );
-			}
-		}
-		m_Tree.Build( bounds );
-		m_bTreeBuilt = true;
-	}
-
+	BuildTree();
 	auto testTriangleFn = [&]( u32 triangle, float& distance ) {
-		const Triangle shape( m_Positions[m_Indices[triangle * 3]], m_Positions[m_Indices[triangle * 3 + 1]], m_Positions[m_Indices[triangle * 3 + 2]] );
-		RayHit         hit;
-		if( !Raycast( ray, shape, hit ) || hit.distance > distance )
+		RayHit hit;
+		if( !Raycast( ray, GetTriangle( triangle ), hit ) || hit.distance > distance )
 			return false;
 
 		distance    = hit.distance;

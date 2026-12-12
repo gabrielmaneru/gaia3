@@ -2,7 +2,7 @@
 
 #include <math/matrix.h>
 #include <math/quaternion.h>
-#include <math/transform.h>
+#include <math/scaledTransform.h>
 #include <math/vector.h>
 #include <system/rtti.h>
 
@@ -38,7 +38,7 @@ public:
 	double                             precise = 0.0;
 	std::string                        name;
 	RttiTestColor                      color = RttiTestColor::Red;
-	Transform                          transform;
+	ScaledTransform                    transform;
 	RttiTestChild                      child;
 	std::vector<unique<RttiTestChild>> children;
 };

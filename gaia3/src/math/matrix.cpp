@@ -7,7 +7,10 @@
 #include <math.h>
 #include <utility>
 
-const Matrix33 Matrix33::V_Identity = Matrix33();
+Matrix33::Matrix33( const Matrix44& m44 )
+    : Matrix33( Vec3( m44.col[0] ), Vec3( m44.col[1] ), Vec3( m44.col[2] ) )
+{
+}
 
 Matrix33 Matrix33::operator*( const Matrix33& rhs ) const
 {
@@ -131,8 +134,6 @@ void Matrix33::Transpose()
 	std::swap( m02, m20 );
 	std::swap( m12, m21 );
 }
-
-const Matrix44 Matrix44::V_Identity = Matrix44();
 
 Matrix44 Matrix44::operator*( const Matrix44& rhs ) const
 {

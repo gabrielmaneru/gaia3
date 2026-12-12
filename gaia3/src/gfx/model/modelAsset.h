@@ -7,7 +7,7 @@
 #include <gfx/model/polygonMesh.h>
 #include <gfx/model/skeleton.h>
 #include <math/matrix.h>
-#include <math/transform.h>
+#include <math/scaledTransform.h>
 
 #include <string>
 #include <string_view>
@@ -94,7 +94,7 @@ struct ModelAsset
 	// Note: nullptr when it is in a library or nowhere
 	const MaterialData* FindMaterial( std::string_view name ) const;
 
-	u32 AddBone( const std::string& name, u32 parent, const Transform& transform, bool bJoint = false );
+	u32 AddBone( const std::string& name, u32 parent, const ScaledTransform& transform, bool bJoint = false );
 
 	// Note: On a bone of its own under parent, returns the mesh's index
 	u32 AddMesh( const std::string& name, PolygonMesh geometry, u32 parent = kNoIndex );

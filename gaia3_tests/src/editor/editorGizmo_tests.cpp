@@ -1,6 +1,5 @@
 #include <editor/editorGizmo.h>
-#include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
+#include <math/conversions.h>
 
 #include <gtest/gtest.h>
 
@@ -38,9 +37,9 @@ TEST( EditorGizmoTests, ModeAndSpaceCanChange )
 
 TEST( EditorGizmoTests, SelectionModeLeavesTheTransformAlone )
 {
-	EditorGizmo     gizmo;
-	const Transform before( Vec3( 1.0f, 2.0f, 3.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) );
-	Transform       transform = before;
+	EditorGizmo           gizmo;
+	const ScaledTransform before( Vec3( 1.0f, 2.0f, 3.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) );
+	ScaledTransform       transform = before;
 
 	EXPECT_FALSE( gizmo.Manipulate( Vec2( 0.0f, 0.0f ), Vec2( 100.0f, 100.0f ), Matrix44(), Matrix44(), transform ) );
 	EXPECT_EQ( transform.position, before.position );
@@ -49,9 +48,9 @@ TEST( EditorGizmoTests, SelectionModeLeavesTheTransformAlone )
 }
 TEST( GizmoMatrixTests, SelectionChangesNothing )
 {
-	const Transform transform( Vec3( 1.0f, 2.0f, 3.0f ), QuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) ), Vec3( 2.0f, 3.0f, 4.0f ) );
+	const ScaledTransform transform( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) ), Vec3( 2.0f, 3.0f, 4.0f ) );
 
-	const Transform result = ApplyGizmoMatrix( GizmoMode::Selection, transform, GetMatrix44FromTransform( Transform() ) );
+	const ScaledTransform result = ApplyGizmoMatrix( GizmoMode::Selection, transform, GetMatrix44FromScaledTransform( ScaledTransform() ) );
 
 	EXPECT_EQ( result.position, transform.position );
 	EXPECT_EQ( result.scale, transform.scale );
@@ -60,12 +59,12 @@ TEST( GizmoMatrixTests, SelectionChangesNothing )
 
 TEST( GizmoMatrixTests, TranslateOnlyChangesThePosition )
 {
-	const Transform transform( Vec3( 1.0f, 2.0f, 3.0f ), QuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) ), Vec3( 2.0f, 3.0f, 4.0f ) );
+	const ScaledTransform transform( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) ), Vec3( 2.0f, 3.0f, 4.0f ) );
 
-	Transform moved = transform;
-	moved.position  = Vec3( -4.0f, 5.0f, 6.0f );
+	ScaledTransform moved = transform;
+	moved.position        = Vec3( -4.0f, 5.0f, 6.0f );
 
-	const Transform result = ApplyGizmoMatrix( GizmoMode::Translate, transform, GetMatrix44FromTransform( moved ) );
+	const ScaledTransform result = ApplyGizmoMatrix( GizmoMode::Translate, transform, GetMatrix44FromScaledTransform( moved ) );
 
 	EXPECT_EQ( result.position, moved.position );
 	ExpectSameRotation( result.rotation, transform.rotation );
@@ -74,12 +73,12 @@ TEST( GizmoMatrixTests, TranslateOnlyChangesThePosition )
 
 TEST( GizmoMatrixTests, RotateOnlyChangesTheRotation )
 {
-	const Transform transform( Vec3( 1.0f, 2.0f, 3.0f ), Quat(), Vec3( 2.0f, 3.0f, 4.0f ) );
+	const ScaledTransform transform( Vec3( 1.0f, 2.0f, 3.0f ), Quat(), Vec3( 2.0f, 3.0f, 4.0f ) );
 
-	Transform rotated = transform;
-	rotated.rotation  = QuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) );
+	ScaledTransform rotated = transform;
+	rotated.rotation        = GetQuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) );
 
-	const Transform result = ApplyGizmoMatrix( GizmoMode::Rotate, transform, GetMatrix44FromTransform( rotated ) );
+	const ScaledTransform result = ApplyGizmoMatrix( GizmoMode::Rotate, transform, GetMatrix44FromScaledTransform( rotated ) );
 
 	const Vec3 expected = rotated.rotation.Rotate( Vec3::V_Right );
 	const Vec3 actual   = result.rotation.Rotate( Vec3::V_Right );
@@ -92,12 +91,12 @@ TEST( GizmoMatrixTests, RotateOnlyChangesTheRotation )
 
 TEST( GizmoMatrixTests, RotateKeepsAMirroredEntityUsable )
 {
-	const Transform transform( Vec3(), Quat(), Vec3( -2.0f, 1.0f, 1.0f ) );
+	const ScaledTransform transform( Vec3(), Quat(), Vec3( -2.0f, 1.0f, 1.0f ) );
 
-	Transform rotated = transform;
-	rotated.rotation  = QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) );
+	ScaledTransform rotated = transform;
+	rotated.rotation        = GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) );
 
-	const Transform result = ApplyGizmoMatrix( GizmoMode::Rotate, transform, GetMatrix44FromTransform( rotated ) );
+	const ScaledTransform result = ApplyGizmoMatrix( GizmoMode::Rotate, transform, GetMatrix44FromScaledTransform( rotated ) );
 
 	const Vec3 expected = rotated.rotation.Rotate( Vec3::V_Front );
 	const Vec3 actual   = result.rotation.Rotate( Vec3::V_Front );
@@ -108,22 +107,22 @@ TEST( GizmoMatrixTests, RotateKeepsAMirroredEntityUsable )
 
 TEST( GizmoMatrixTests, RotateKeepsTheRotationOfAZeroScale )
 {
-	const Quat      rotation = QuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) );
-	const Transform transform( Vec3(), rotation, Vec3( 0.0f, 1.0f, 1.0f ) );
+	const Quat            rotation = GetQuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) );
+	const ScaledTransform transform( Vec3(), rotation, Vec3( 0.0f, 1.0f, 1.0f ) );
 
-	const Transform result = ApplyGizmoMatrix( GizmoMode::Rotate, transform, GetMatrix44FromTransform( Transform() ) );
+	const ScaledTransform result = ApplyGizmoMatrix( GizmoMode::Rotate, transform, GetMatrix44FromScaledTransform( ScaledTransform() ) );
 
 	ExpectSameRotation( result.rotation, rotation );
 }
 
 TEST( GizmoMatrixTests, ScaleOnlyChangesTheScale )
 {
-	const Transform transform( Vec3( 1.0f, 2.0f, 3.0f ), QuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) ), Vec3( 1.0f, 1.0f, 1.0f ) );
+	const ScaledTransform transform( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) ), Vec3( 1.0f, 1.0f, 1.0f ) );
 
-	Transform scaled = transform;
-	scaled.scale     = Vec3( 2.0f, 3.0f, 4.0f );
+	ScaledTransform scaled = transform;
+	scaled.scale           = Vec3( 2.0f, 3.0f, 4.0f );
 
-	const Transform result = ApplyGizmoMatrix( GizmoMode::Scale, transform, GetMatrix44FromTransform( scaled ) );
+	const ScaledTransform result = ApplyGizmoMatrix( GizmoMode::Scale, transform, GetMatrix44FromScaledTransform( scaled ) );
 
 	EXPECT_NEAR( result.scale.x, 2.0f, 0.001f );
 	EXPECT_NEAR( result.scale.y, 3.0f, 0.001f );
@@ -134,12 +133,12 @@ TEST( GizmoMatrixTests, ScaleOnlyChangesTheScale )
 
 TEST( GizmoMatrixTests, ScaleKeepsAMirroredAxis )
 {
-	const Transform transform( Vec3(), Quat(), Vec3( -1.0f, 1.0f, 1.0f ) );
+	const ScaledTransform transform( Vec3(), Quat(), Vec3( -1.0f, 1.0f, 1.0f ) );
 
-	Transform scaled = transform;
-	scaled.scale     = Vec3( -3.0f, 1.0f, 1.0f );
+	ScaledTransform scaled = transform;
+	scaled.scale           = Vec3( -3.0f, 1.0f, 1.0f );
 
-	const Transform result = ApplyGizmoMatrix( GizmoMode::Scale, transform, GetMatrix44FromTransform( scaled ) );
+	const ScaledTransform result = ApplyGizmoMatrix( GizmoMode::Scale, transform, GetMatrix44FromScaledTransform( scaled ) );
 
 	EXPECT_NEAR( result.scale.x, -3.0f, 0.001f );
 }

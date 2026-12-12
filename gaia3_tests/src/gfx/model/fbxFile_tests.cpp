@@ -4,8 +4,8 @@
 #include <gfx/model/utils/fbxDocument.h>
 #include <gfx/model/utils/fbxFile.h>
 #include <gfx/model/skeleton.h>
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
-#include <math/quaternionTransforms.h>
 #include <math/matrixTransforms.h>
 
 #include <algorithm>
@@ -352,9 +352,9 @@ PolygonMesh MakeTriangle( const std::string& slot )
 ModelAsset MakeArm()
 {
 	ModelAsset asset;
-	const u32  group    = asset.AddBone( "Group", ModelAsset::kNoIndex, Transform( Vec3( 0.0f, 1.0f, 0.0f ), Quat(), Vec3::V_One ) );
-	const u32  shoulder = asset.AddBone( "Shoulder", group, Transform(), true );
-	const u32  elbow    = asset.AddBone( "Elbow", shoulder, Transform( Vec3( 2.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ), true );
+	const u32  group    = asset.AddBone( "Group", ModelAsset::kNoIndex, ScaledTransform( Vec3( 0.0f, 1.0f, 0.0f ), Quat(), Vec3::V_One ) );
+	const u32  shoulder = asset.AddBone( "Shoulder", group, ScaledTransform(), true );
+	const u32  elbow    = asset.AddBone( "Elbow", shoulder, ScaledTransform( Vec3( 2.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ), true );
 	const u32  mesh     = asset.AddMesh( "Skin", MakeTriangle( "Flesh" ), group );
 
 	for( const u32 bone : { shoulder, elbow } )
@@ -449,12 +449,12 @@ TEST( FbxFileImportTests, TransformsFollowTheFbxFormula )
 
 TEST( FbxFileImportTests, PreRotationsAreBakedIntoTheBonesTransform )
 {
-	ScopedTempDir    directory;
-	const ModelAsset asset = ImportDocument( MakeSmallFbx(), directory );
-	const Transform& rest  = asset.skeleton.bones[asset.FindBone( "Square" )].defaultTransform;
+	ScopedTempDir          directory;
+	const ModelAsset       asset = ImportDocument( MakeSmallFbx(), directory );
+	const ScaledTransform& rest  = asset.skeleton.bones[asset.FindBone( "Square" )].defaultTransform;
 
 	EXPECT_TRUE( IsClose( rest.position, Vec3( 1.0f, 0.0f, 0.0f ), 1e-6f ) );
-	EXPECT_TRUE( IsClose( TransformPoint( GetMatrix44FromTransform( rest ), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, -1.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( GetMatrix44FromScaledTransform( rest ), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, -1.0f ), 1e-5f ) );
 }
 
 TEST( FbxFileImportTests, GeometryKeepsItsVerticesNormalsUVsAndMaterials )
@@ -773,7 +773,7 @@ TEST( FbxFileExportTests, TheRootMatrixBecomesAxesAndUnits )
 
 	// Note: A root that turns part way keeps only its axes and size
 	ModelAsset turned         = asset;
-	turned.skeleton.rootMatrix = GetMatrix44FromTransform( Transform( Vec3::V_Zero, QuatFromEuler( Vec3( 0.0f, 30.0f, 0.0f ) ), Vec3::V_One ) );
+	turned.skeleton.rootMatrix = GetMatrix44FromScaledTransform( ScaledTransform( Vec3::V_Zero, GetQuatFromEuler( Vec3( 0.0f, 30.0f, 0.0f ) ), Vec3::V_One ) );
 	LogCapture log;
 	EXPECT_TRUE( WriteAndRead( turned, directory ).skeleton.rootMatrix.IsInvertible() );
 	EXPECT_TRUE( log.Contains( "warning: FbxFile: the root matrix isn't an axis swap and a scale" ) );

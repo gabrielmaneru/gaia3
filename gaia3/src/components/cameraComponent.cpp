@@ -1,6 +1,7 @@
 #include "cameraComponent.h"
 
 #include <editor/inspector.h>
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
@@ -33,14 +34,14 @@ Matrix44 CameraComponent::GetProjectionMatrix( rect canvas ) const
 	// Note: The planes can be typed in the inspector, so they are kept to ones Perspective takes
 	const float nearPlane = Max( GetNearPlane(), kMinNearPlane );
 	const float farPlane  = Max( GetFarPlane(), nearPlane * 2.0f );
-	return Perspective( verticalFovRadians, aspectRatio, nearPlane, farPlane );
+	return MakePerspective( verticalFovRadians, aspectRatio, nearPlane, farPlane );
 }
 
 Matrix44 CameraComponent::GetViewMatrix() const
 {
 	// Note: Without the entity's scale, which doesn't change what a camera sees
 	const Entity* owner = GetOwner();
-	return GetMatrix44FromTransform( Inverse( Transform( owner->GetPosition(), owner->GetRotation(), Vec3::V_One ) ) );
+	return GetMatrix44FromScaledTransform( Inverse( ScaledTransform( owner->GetPosition(), owner->GetRotation(), Vec3::V_One ) ) );
 }
 
 float FreeCameraComponent::m_LinearSpeed  = FreeCameraComponent::kDefaultLinearSpeed;
@@ -146,7 +147,7 @@ void FreeCameraComponent::RecomputeRotation()
 	const Vec3 right = Normalize( Cross( front, Vec3::V_Up ) );
 	const Vec3 up    = Normalize( Cross( right, front ) );
 
-	GetOwner()->SetRotation( LookAtQuat( front, up ) );
+	GetOwner()->SetRotation( MakeLookAtQuat( front, up ) );
 }
 
 void OrbitCameraComponent::OnAddComponent()
@@ -190,7 +191,7 @@ Matrix44 OrbitCameraComponent::GetProjectionMatrix( rect canvas ) const
 	const float halfWidth  = GetViewHalfWidth();
 	const float halfHeight = halfWidth * static_cast<float>( canvas.y ) / static_cast<float>( canvas.x );
 	const float depth      = Max( GetFarPlane(), kMinNearPlane );
-	return Orthographic( -halfWidth, halfWidth, -halfHeight, halfHeight, -depth, depth );
+	return MakeOrthographic( -halfWidth, halfWidth, -halfHeight, halfHeight, -depth, depth );
 }
 
 float OrbitCameraComponent::GetViewHalfWidth() const
@@ -225,7 +226,7 @@ void OrbitCameraComponent::LookFrom( const Vec3& position, const Vec3& direction
 	m_Distance      = Max( distance, 0.001f );
 
 	// Note: The target sits ahead along the clamped direction, so the camera stays exactly at position
-	m_Target = position + GetDirectionFromAngles( m_Yaw, m_Pitch ) * Scalar( m_Distance );
+	m_Target = position + MakeDirection( m_Yaw, m_Pitch ) * Scalar( m_Distance );
 
 	ApplyToOwner();
 }
@@ -247,9 +248,9 @@ void OrbitCameraComponent::ApplyToOwner()
 
 	// Note: Up leans back as the view looks down, so straight down still knows which way up is
 	const float pitch         = ToRadians( m_Pitch );
-	const Vec3  ahead         = GetDirectionFromAngles( m_Yaw, 0.0f );
+	const Vec3  ahead         = MakeDirection( m_Yaw, 0.0f );
 	const Vec3  up            = Vec3::V_Up * Scalar( cosf( pitch ) ) - ahead * Scalar( sinf( pitch ) );
-	const Vec3  lookDirection = GetDirectionFromAngles( m_Yaw, m_Pitch );
+	const Vec3  lookDirection = MakeDirection( m_Yaw, m_Pitch );
 	GetOwner()->SetPosition( m_Target - lookDirection * Scalar( m_Distance ) );
-	GetOwner()->SetRotation( LookAtQuat( lookDirection, up ) );
+	GetOwner()->SetRotation( MakeLookAtQuat( lookDirection, up ) );
 }

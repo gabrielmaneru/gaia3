@@ -17,12 +17,12 @@ constexpr u32   kMapSize       = 2048;
 
 Vec3 AcrossRight()
 {
-	return LookAtQuat( kSunDirection, Vec3::V_Up ).Rotate( Vec3::V_Right );
+	return MakeLookAtQuat( kSunDirection, Vec3::V_Up ).Rotate( Vec3::V_Right );
 }
 
 Vec3 AcrossUp()
 {
-	return LookAtQuat( kSunDirection, Vec3::V_Up ).Rotate( Vec3::V_Up );
+	return MakeLookAtQuat( kSunDirection, Vec3::V_Up ).Rotate( Vec3::V_Up );
 }
 
 Vec3 Project( const ShadowView& shadowView, const Vec3& point )

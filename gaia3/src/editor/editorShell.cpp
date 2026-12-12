@@ -496,7 +496,7 @@ void EditorShell::UpdateContextClick( Vec2 position, Vec2 size )
 
 void EditorShell::DrawGizmo( Vec2 position, Vec2 size )
 {
-	Transform           transform;
+	ScaledTransform     transform;
 	const RenderCamera* camera = App::GetRenderer().GetCamera();
 	if( camera == nullptr || !GetGizmoTarget( transform ) )
 		return;

@@ -31,7 +31,7 @@ TEST( FreeCameraComponentTests, AddingTheComponentKeepsTheEntityRotation )
 	Level   level;
 	Entity* entity = level.CreateEntity( "Camera" );
 
-	const Quat rotation = LookAtQuat( Normalize( Vec3( 0.3f, 0.4f, 0.8f ) ), Vec3::V_Up );
+	const Quat rotation = MakeLookAtQuat( Normalize( Vec3( 0.3f, 0.4f, 0.8f ) ), Vec3::V_Up );
 	entity->SetRotation( rotation );
 
 	entity->AddComponent<FreeCameraComponent>();
@@ -47,7 +47,7 @@ TEST( FreeCameraComponentTests, AnglesAreDerivedFromTheEntityRotation )
 	Level   level;
 	Entity* entity = level.CreateEntity( "Camera" );
 
-	entity->SetRotation( LookAtQuat( FrontFromAngles( 60.0f, -20.0f ), Vec3::V_Up ) );
+	entity->SetRotation( MakeLookAtQuat( FrontFromAngles( 60.0f, -20.0f ), Vec3::V_Up ) );
 
 	shared<FreeCameraComponent> camera = entity->AddComponent<FreeCameraComponent>();
 
@@ -469,7 +469,7 @@ TEST( OrbitCameraComponentTests, AFreeCameraTakesOverTheSameView )
 	Entity* entity = level.CreateEntity( "Camera" );
 
 	entity->AddComponent<OrbitCameraComponent>()->SetOrbit( Vec3( 1.0f, 0.0f, 0.0f ), 6.0f, 40.0f, -30.0f );
-	const Transform orbitView = entity->GetTransform();
+	const ScaledTransform orbitView = entity->GetTransform();
 	ASSERT_TRUE( entity->RemoveComponent<OrbitCameraComponent>() );
 
 	shared<FreeCameraComponent> free = entity->AddComponent<FreeCameraComponent>();
@@ -907,7 +907,7 @@ TEST( FreeCameraComponentTests, EditingTheTransformUpdatesYawAndPitch )
 
 	shared<FreeCameraComponent> camera = entity->AddComponent<FreeCameraComponent>();
 
-	entity->SetRotation( LookAtQuat( FrontFromAngles( 60.0f, -20.0f ), Vec3::V_Up ) );
+	entity->SetRotation( MakeLookAtQuat( FrontFromAngles( 60.0f, -20.0f ), Vec3::V_Up ) );
 
 	EXPECT_NEAR( camera->GetYaw(), 60.0f, 1e-2f );
 	EXPECT_NEAR( camera->GetPitch(), -20.0f, 1e-2f );

@@ -2,9 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
 #include <math/shapes/plane.h>
 
 TEST( PlaneTests, TheNormalIsMadeUnitLengthWithItsDistance )
@@ -55,7 +55,7 @@ TEST( PlaneTests, NoDirectionAsserts )
 
 TEST( PlaneTests, ATransformedPlaneHoldsTheMovedPoints )
 {
-	const Matrix44 matrix = MakeTranslation( Vec3( 1.0f, -2.0f, 3.0f ) ) * MakeRotation( QuatFromEuler( Vec3( 20.0f, 40.0f, 60.0f ) ) ) * MakeScale( Vec3( 3.0f, 0.5f, 2.0f ) );
+	const Matrix44 matrix = MakeTranslation( Vec3( 1.0f, -2.0f, 3.0f ) ) * MakeRotation( GetQuatFromEuler( Vec3( 20.0f, 40.0f, 60.0f ) ) ) * MakeScale( Vec3( 3.0f, 0.5f, 2.0f ) );
 	const Vec3     a( 1.0f, 0.0f, 0.0f );
 	const Vec3     b( 0.0f, 2.0f, 0.0f );
 	const Vec3     c( 0.0f, 0.0f, 3.0f );

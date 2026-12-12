@@ -2,6 +2,7 @@
 add_executable(gaia3_tests
     src/components/components_tests.cpp
     src/components/light_tests.cpp
+    src/components/rigidBodyComponent_tests.cpp
     src/core/logPolicy_tests.cpp
     src/core/log_tests.cpp
     src/core/serializationTypes_tests.cpp
@@ -31,6 +32,7 @@ add_executable(gaia3_tests
     src/gfx/texture_tests.cpp
     src/main.cpp
     src/math/boundingBox_tests.cpp
+    src/math/conversions_tests.cpp
     src/math/geometry/boundingVolume_tests.cpp
     src/math/geometry/closestPoint_tests.cpp
     src/math/geometry/helpers_tests.cpp
@@ -43,6 +45,8 @@ add_executable(gaia3_tests
     src/math/orientedBoundingBox_tests.cpp
     src/math/quaternion_tests.cpp
     src/math/rasterizer_tests.cpp
+    src/math/rigidTransform_tests.cpp
+    src/math/scaledTransform_tests.cpp
     src/math/shapes/axisAlignedBox_tests.cpp
     src/math/shapes/capsule_tests.cpp
     src/math/shapes/frustum_tests.cpp
@@ -58,8 +62,12 @@ add_executable(gaia3_tests
     src/math/spatial/triangleBvh_tests.cpp
     src/math/topology/box_tests.cpp
     src/math/topology/quad_tests.cpp
-    src/math/transform_tests.cpp
     src/math/vector_tests.cpp
+    src/physics/broadPhase_tests.cpp
+    src/physics/colliderShape_tests.cpp
+    src/physics/collisionMesh_tests.cpp
+    src/physics/contacts/contacts_tests.cpp
+    src/physics/physicsWorld_tests.cpp
     src/scene/authoring_tests.cpp
     src/scene/componentFactory_tests.cpp
     src/scene/editor_tests.cpp

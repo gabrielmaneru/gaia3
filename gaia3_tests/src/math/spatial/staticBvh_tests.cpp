@@ -4,6 +4,7 @@
 
 #include <gfx/model/modelData.h>
 #include <gfx/model/polygonPrimitives.h>
+#include <math/conversions.h>
 #include <math/geometry/raycast.h>
 #include <math/spatial/staticBvh.h>
 #include <math/mathHelpers.h>
@@ -208,7 +209,7 @@ TEST( StaticBvhTests, QueriesFindTheItemsTestingEveryItemFinds )
 		const Vec3           center = GetSampleVector( i * 13 ) * Scalar( 5.0f );
 		const AxisAlignedBox box( center, Vec3( 1.0f, 0.5f, 2.0f ) );
 		const Sphere         sphere( center, 1.5f );
-		const Frustum        frustum = Frustum( Perspective( ToRadians( 60.0f ), 1.5f, 0.5f, 6.0f ) ).Transformed( MakeTranslation( center ) * MakeEulerRotation( GetSampleVector( i * 13 + 4 ) * Scalar( 180.0f ), EulerOrder::XYZ ) );
+		const Frustum        frustum = Frustum( MakePerspective( ToRadians( 60.0f ), 1.5f, 0.5f, 6.0f ) ).Transformed( MakeTranslation( center ) * GetMatrix44FromEuler( GetSampleVector( i * 13 + 4 ) * Scalar( 180.0f ), EulerOrder::XYZ ) );
 
 		std::set<u32> inBox;
 		std::set<u32> inSphere;

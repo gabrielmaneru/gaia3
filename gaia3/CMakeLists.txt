@@ -2,8 +2,10 @@
 add_library(gaia3 STATIC
     src/components/animationComponent.cpp
     src/components/cameraComponent.cpp
+    src/components/colliderComponent.cpp
     src/components/lightComponent.cpp
     src/components/modelComponent.cpp
+    src/components/rigidBodyComponent.cpp
     src/core/app.cpp
     src/core/log.cpp
     src/core/serializationTypes.cpp
@@ -40,6 +42,7 @@ add_library(gaia3 STATIC
     src/gfx/texture.cpp
     src/gfx/texture2D.cpp
     src/math/boundingBox.cpp
+    src/math/conversions.cpp
     src/math/geometry/boundingVolume.cpp
     src/math/geometry/closestPoint.cpp
     src/math/geometry/helpers.cpp
@@ -53,6 +56,8 @@ add_library(gaia3 STATIC
     src/math/quaternion.cpp
     src/math/quaternionTransforms.cpp
     src/math/rasterizer.cpp
+    src/math/rigidTransform.cpp
+    src/math/scaledTransform.cpp
     src/math/shapes/axisAlignedBox.cpp
     src/math/shapes/capsule.cpp
     src/math/shapes/frustum.cpp
@@ -68,9 +73,19 @@ add_library(gaia3 STATIC
     src/math/spatial/triangleBvh.cpp
     src/math/topology/box.cpp
     src/math/topology/quad.cpp
-    src/math/transform.cpp
     src/math/vector.cpp
     src/math/vectorTransforms.cpp
+    src/physics/collider.cpp
+    src/physics/colliderShape.cpp
+    src/physics/collisionMesh.cpp
+    src/physics/contacts/contactManifold.cpp
+    src/physics/contacts/contacts.cpp
+    src/physics/contacts/meshContacts.cpp
+    src/physics/contacts/polytope.cpp
+    src/physics/contacts/roundContacts.cpp
+    src/physics/contacts/satContacts.cpp
+    src/physics/physicsWorld.cpp
+    src/physics/rigidBody.cpp
     src/platform/input.cpp
     src/platform/window.cpp
     src/scene/component.cpp

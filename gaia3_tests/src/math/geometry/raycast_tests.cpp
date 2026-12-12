@@ -2,6 +2,7 @@
 
 #include <gfx/model/modelData.h>
 #include <gfx/model/polygonPrimitives.h>
+#include <math/conversions.h>
 #include <math/geometry/closestPoint.h>
 #include <math/geometry/raycast.h>
 #include <math/mathHelpers.h>
@@ -138,7 +139,7 @@ TEST( RaycastTests, ABoxIsHitOnTheFaceTheRayEnters )
 
 TEST( RaycastTests, AnOrientedBoxIsHitLikeTheTurnedRayHitsItsBox )
 {
-	const OrientedBox box( Vec3( 1.0f, 2.0f, 3.0f ), GetMatrix33FromQuat( QuatFromEuler( Vec3( 20.0f, 50.0f, -30.0f ) ) ), Vec3( 1.0f, 0.5f, 0.8f ) );
+	const OrientedBox box( Vec3( 1.0f, 2.0f, 3.0f ), GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 20.0f, 50.0f, -30.0f ) ) ), Vec3( 1.0f, 0.5f, 0.8f ) );
 	const Ray         ray( Vec3( 6.0f, 4.0f, 1.0f ), box.center - Vec3( 6.0f, 4.0f, 1.0f ) );
 
 	// Note: The same ray in the box's space, against the box at the origin
@@ -226,7 +227,7 @@ TEST( RaycastTests, AMeshGivesItsNearestTriangle )
 TEST( RaycastTests, AScreenRayGoesFromTheNearPlaneThroughThePixel )
 {
 	// Note: Looking down -Z, a right angle across, from 1 to 10
-	const Matrix44 projection = Perspective( ToRadians( 90.0f ), 1.0f, 1.0f, 10.0f );
+	const Matrix44 projection = MakePerspective( ToRadians( 90.0f ), 1.0f, 1.0f, 10.0f );
 	Ray            ray;
 	ASSERT_TRUE( MakeScreenRay( projection, Vec2( 50.0f, 50.0f ), Vec2( 100.0f, 100.0f ), ray ) );
 	EXPECT_TRUE( IsClose( ray.origin, Vec3( 0.0f, 0.0f, -1.0f ), 1e-5f ) );

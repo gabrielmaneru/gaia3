@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
 #include <math/shapes/sphere.h>
 #include <math/vectorTransforms.h>
 
@@ -10,7 +10,7 @@
 
 TEST( SphereTests, AnEvenScaleMovesAndSizesItExactly )
 {
-	const Matrix44 matrix = MakeTranslation( Vec3( 0.0f, 5.0f, 0.0f ) ) * MakeRotation( QuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) ) * MakeScale( Vec3( 3.0f, 3.0f, 3.0f ) );
+	const Matrix44 matrix = MakeTranslation( Vec3( 0.0f, 5.0f, 0.0f ) ) * MakeRotation( GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) ) * MakeScale( Vec3( 3.0f, 3.0f, 3.0f ) );
 	const Sphere   sphere( Vec3( 1.0f, 0.0f, 0.0f ), 2.0f );
 	const Sphere   moved = sphere.Transformed( matrix );
 
@@ -21,7 +21,7 @@ TEST( SphereTests, AnEvenScaleMovesAndSizesItExactly )
 
 TEST( SphereTests, AnUnevenScaleGrowsItToTheLargestAxis )
 {
-	const Matrix44 matrix = MakeRotation( QuatFromEuler( Vec3( 30.0f, 0.0f, 45.0f ) ) ) * MakeScale( Vec3( 1.0f, 3.0f, 2.0f ) );
+	const Matrix44 matrix = MakeRotation( GetQuatFromEuler( Vec3( 30.0f, 0.0f, 45.0f ) ) ) * MakeScale( Vec3( 1.0f, 3.0f, 2.0f ) );
 	const Sphere   sphere( Vec3( 1.0f, 2.0f, 3.0f ), 0.5f );
 	const Sphere   moved = sphere.Transformed( matrix );
 	EXPECT_NEAR( moved.radius, 1.5f, 1e-5f );
@@ -31,7 +31,7 @@ TEST( SphereTests, AnUnevenScaleGrowsItToTheLargestAxis )
 	{
 		for( float pitch = -90.0f; pitch <= 90.0f; pitch += 30.0f )
 		{
-			const Vec3 surface = sphere.center + GetDirectionFromAngles( yaw, pitch ) * Scalar( sphere.radius );
+			const Vec3 surface = sphere.center + MakeDirection( yaw, pitch ) * Scalar( sphere.radius );
 			EXPECT_LE( moved.center.Distance( TransformPoint( matrix, surface ) ), moved.radius + 1e-5f );
 		}
 	}

@@ -4,7 +4,7 @@
 
 #include <cmath>
 
-Vec3 GetDirectionFromAngles( float yaw, float pitch )
+Vec3 MakeDirection( float yaw, float pitch )
 {
 	const float yawRadians   = ToRadians( yaw );
 	const float pitchRadians = ToRadians( pitch );

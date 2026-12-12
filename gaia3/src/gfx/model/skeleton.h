@@ -3,7 +3,7 @@
 #include <core/types.h>
 #include <math/matrix.h>
 #include <math/quaternion.h>
-#include <math/transform.h>
+#include <math/scaledTransform.h>
 #include <math/vector.h>
 
 #include <string>
@@ -14,9 +14,9 @@ struct BoneData
 {
 	static constexpr u32 kNoParent = ~0u;
 
-	std::string name;
-	u32         parent = kNoParent;
-	Transform   defaultTransform;
+	std::string     name;
+	u32             parent = kNoParent;
+	ScaledTransform defaultTransform;
 };
 
 // What a skeleton starts from, one per model resource. The root matrix sits above the bones without a parent. It
@@ -50,19 +50,19 @@ public:
 	u64  GetBoneCount() const { return m_Locals.size(); }
 
 	// Note: The setters normalize the rotation, which asserts it isn't zero. Pose afterwards
-	const Transform& GetLocalTransform( u32 bone ) const;
-	void             SetLocalTransform( u32 bone, const Transform& local );
-	const Vec3&      GetLocalPosition( u32 bone ) const;
-	void             SetLocalPosition( u32 bone, const Vec3& position );
-	const Quat&      GetLocalRotation( u32 bone ) const;
-	void             SetLocalRotation( u32 bone, const Quat& rotation );
-	const Vec3&      GetLocalScale( u32 bone ) const;
-	void             SetLocalScale( u32 bone, const Vec3& scale );
+	const ScaledTransform& GetLocalTransform( u32 bone ) const;
+	void                   SetLocalTransform( u32 bone, const ScaledTransform& local );
+	const Vec3&            GetLocalPosition( u32 bone ) const;
+	void                   SetLocalPosition( u32 bone, const Vec3& position );
+	const Quat&            GetLocalRotation( u32 bone ) const;
+	void                   SetLocalRotation( u32 bone, const Quat& rotation );
+	const Vec3&            GetLocalScale( u32 bone ) const;
+	void                   SetLocalScale( u32 bone, const Vec3& scale );
 
 	// Note: The bone's matrix in the model, from the last Pose
 	const Matrix44& GetObjectMatrix( u32 bone ) const;
 
 private:
-	std::vector<Transform> m_Locals;
-	std::vector<Matrix44>  m_Objects;
+	std::vector<ScaledTransform> m_Locals;
+	std::vector<Matrix44>        m_Objects;
 };

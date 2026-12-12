@@ -4,6 +4,7 @@
 
 #include <math.h>
 
+#include <math/conversions.h>
 #include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/matrix.h>
@@ -391,9 +392,9 @@ TEST( MatrixTests, Matrix44InverseProducesIdentityWhenMultiplied )
 	EXPECT_NEAR( right.GetRow( 3 ).w, 1.0f, 1e-5f );
 }
 
-TEST( MatrixTransformsTests, LookAt33BuildsExpectedBasis )
+TEST( MatrixTransformsTests, MakeLookAtMatrix33BuildsExpectedBasis )
 {
-	const Matrix33 lookAt = LookAt33( Vec3::V_Front, Vec3::V_Up );
+	const Matrix33 lookAt = MakeLookAtMatrix33( Vec3::V_Front, Vec3::V_Up );
 
 	EXPECT_FLOAT_EQ( lookAt.m00, 1.0f );
 	EXPECT_FLOAT_EQ( lookAt.m01, 0.0f );
@@ -408,9 +409,9 @@ TEST( MatrixTransformsTests, LookAt33BuildsExpectedBasis )
 	EXPECT_FLOAT_EQ( lookAt.m22, 1.0f );
 }
 
-TEST( MatrixTransformsTests, LookAt33HandlesParallelForwardAndUp )
+TEST( MatrixTransformsTests, MakeLookAtMatrix33HandlesParallelForwardAndUp )
 {
-	const Matrix33 lookAt = LookAt33( Vec3::V_Up, Vec3::V_Up );
+	const Matrix33 lookAt = MakeLookAtMatrix33( Vec3::V_Up, Vec3::V_Up );
 
 	const Vec3 row0( lookAt.m00, lookAt.m01, lookAt.m02 );
 	const Vec3 row1( lookAt.m10, lookAt.m11, lookAt.m12 );
@@ -424,9 +425,9 @@ TEST( MatrixTransformsTests, LookAt33HandlesParallelForwardAndUp )
 	EXPECT_NEAR( Dot( row1, row2 ), 0.0f, 1e-5f );
 }
 
-TEST( MatrixTransformsTests, LookAt33HandlesZeroInputs )
+TEST( MatrixTransformsTests, MakeLookAtMatrix33HandlesZeroInputs )
 {
-	const Matrix33 lookAt = LookAt33( Vec3::V_Zero, Vec3::V_Zero );
+	const Matrix33 lookAt = MakeLookAtMatrix33( Vec3::V_Zero, Vec3::V_Zero );
 
 	const Vec3 row0 = lookAt.GetRow( 0 );
 	const Vec3 row1 = lookAt.GetRow( 1 );
@@ -440,11 +441,11 @@ TEST( MatrixTransformsTests, LookAt33HandlesZeroInputs )
 	EXPECT_NEAR( Dot( row1, row2 ), 0.0f, 1e-5f );
 }
 
-TEST( MatrixTransformsTests, LookAt33MapsTheLocalAxesToWorldDirections )
+TEST( MatrixTransformsTests, MakeLookAtMatrix33MapsTheLocalAxesToWorldDirections )
 {
 	const Vec3 forward = Normalize( Vec3( 0.3f, 0.4f, 0.8f ) );
 
-	const Matrix33 lookAt = LookAt33( forward, Vec3::V_Up );
+	const Matrix33 lookAt = MakeLookAtMatrix33( forward, Vec3::V_Up );
 
 	EXPECT_TRUE( IsClose( lookAt.col[2], -forward, 1e-5f ) );
 	EXPECT_NEAR( lookAt.col[0].y, 0.0f, 1e-5f );
@@ -452,9 +453,9 @@ TEST( MatrixTransformsTests, LookAt33MapsTheLocalAxesToWorldDirections )
 	EXPECT_NEAR( Dot( lookAt.col[1], forward ), 0.0f, 1e-5f );
 }
 
-TEST( MatrixTransformsTests, LookAt33IsARotation )
+TEST( MatrixTransformsTests, MakeLookAtMatrix33IsARotation )
 {
-	const Matrix33 lookAt = LookAt33( Vec3( 0.3f, 0.4f, 0.8f ), Vec3::V_Up );
+	const Matrix33 lookAt = MakeLookAtMatrix33( Vec3( 0.3f, 0.4f, 0.8f ), Vec3::V_Up );
 
 	EXPECT_NEAR( lookAt.Determinant(), 1.0f, 1e-5f );
 }
@@ -466,7 +467,7 @@ TEST( MatrixTransformsTests, PerspectiveProducesExpectedCoefficients )
 	const float nearPlane = 0.1f;
 	const float farPlane  = 100.0f;
 
-	const Matrix44 p = Perspective( fov, aspect, nearPlane, farPlane );
+	const Matrix44 p = MakePerspective( fov, aspect, nearPlane, farPlane );
 
 	const float tanHalfFovY = tanf( fov * 0.5f );
 	const float expectedM00 = 1.0f / ( tanHalfFovY * aspect );
@@ -486,18 +487,18 @@ TEST( MatrixTransformsTests, PerspectiveAssertsOnInvalidInputs )
 {
 	ExpectAsserts expected( 3 );
 	const float   fov = ToRadians( 70.0f );
-	Perspective( fov, 0.0f, 0.1f, 100.0f );
-	Perspective( fov, 1.0f, 0.0f, 100.0f );
-	Perspective( fov, 1.0f, 2.0f, 1.0f );
+	MakePerspective( fov, 0.0f, 0.1f, 100.0f );
+	MakePerspective( fov, 1.0f, 0.0f, 100.0f );
+	MakePerspective( fov, 1.0f, 2.0f, 1.0f );
 }
 
 TEST( MatrixTransformsTests, LookAtHandlesZeroAndParallelDirections )
 {
-	EXPECT_TRUE( IsClose( LookAt33( Vec3::V_Zero, Vec3::V_Up ) * Vec3::V_Front, Vec3::V_Front, 1e-5f ) );
-	EXPECT_TRUE( IsClose( LookAt33( Vec3::V_Front, Vec3::V_Zero ) * Vec3::V_Up, Vec3::V_Up, 1e-5f ) );
+	EXPECT_TRUE( IsClose( MakeLookAtMatrix33( Vec3::V_Zero, Vec3::V_Up ) * Vec3::V_Front, Vec3::V_Front, 1e-5f ) );
+	EXPECT_TRUE( IsClose( MakeLookAtMatrix33( Vec3::V_Front, Vec3::V_Zero ) * Vec3::V_Up, Vec3::V_Up, 1e-5f ) );
 
 	// Note: Looking straight up, the up axis can't give the right
-	const Matrix33 up = LookAt33( Vec3::V_Up, Vec3::V_Up );
+	const Matrix33 up = MakeLookAtMatrix33( Vec3::V_Up, Vec3::V_Up );
 	EXPECT_TRUE( IsClose( up * Vec3::V_Front, Vec3::V_Up, 1e-5f ) );
 	EXPECT_NEAR( Dot( up * Vec3::V_Right, Vec3::V_Up ), 0.0f, 1e-5f );
 }
@@ -540,7 +541,7 @@ TEST( MatrixTests, Matrix44TransformsAVec4 )
 
 TEST( MatrixTransformsTests, OrthographicMapsTheBoxToClipSpace )
 {
-	const Matrix44 p = Orthographic( -2.0f, 6.0f, -1.0f, 3.0f, 1.0f, 11.0f );
+	const Matrix44 p = MakeOrthographic( -2.0f, 6.0f, -1.0f, 3.0f, 1.0f, 11.0f );
 
 	const Vec4 nearVertex = p * Vec4( -2.0f, -1.0f, -1.0f, 1.0f );
 	const Vec4 farVertex  = p * Vec4( 6.0f, 3.0f, -11.0f, 1.0f );
@@ -650,7 +651,7 @@ TEST( MatrixTests, TransposeSwapsRowsAndColumns )
 
 TEST( MatrixTests, ARotationsTransposeIsItsInverse )
 {
-	const Matrix44 rotation = MakeEulerRotation( Vec3( 10.0f, 20.0f, 30.0f ), EulerOrder::XYZ );
+	const Matrix44 rotation = GetMatrix44FromEuler( Vec3( 10.0f, 20.0f, 30.0f ), EulerOrder::XYZ );
 	EXPECT_TRUE( IsClose( Transpose( rotation ), Inverse( rotation ), 1e-5f ) );
 
 	// Note: Not for a scale that stretches, where the normal matrix needs the inverse too
@@ -674,4 +675,21 @@ TEST( MatrixTests, IndexingGivesAColumnThenARow )
 
 	const Matrix44& constant = m44;
 	EXPECT_FLOAT_EQ( constant[0][0], 1.0f );
+}
+
+// Note: The identities are built through the named entries, and the columns share their memory
+TEST( MatrixTests, TheIdentityReadsTheSameByColumns )
+{
+	for( int column = 0; column < 4; ++column )
+	{
+		for( int row = 0; row < 4; ++row )
+		{
+			const float expected = column == row ? 1.0f : 0.0f;
+			EXPECT_EQ( Matrix44::V_Identity[column][row], expected );
+			if( column < 3 && row < 3 )
+			{
+				EXPECT_EQ( Matrix33::V_Identity[column][row], expected );
+			}
+		}
+	}
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/types.h>
+#include <physics/physicsWorld.h>
 #include <scene/componentFactory.h>
 #include <scene/entity.h>
 #include <system/resource.h>
@@ -24,6 +25,7 @@ public:
 	explicit Level( std::string_view path, ResourceState state = ResourceState::NotLoaded );
 	~Level();
 
+	// Note: Physics steps with the game, once its components have updated
 	void Update( UpdateGroup group, float deltaTime );
 
 	bool LoadInternal() override;
@@ -48,6 +50,9 @@ public:
 	ComponentFactory&       GetComponentFactory() { return m_ComponentFactory; }
 	const ComponentFactory& GetComponentFactory() const { return m_ComponentFactory; }
 
+	PhysicsWorld&       GetPhysicsWorld() { return m_PhysicsWorld; }
+	const PhysicsWorld& GetPhysicsWorld() const { return m_PhysicsWorld; }
+
 	template <typename T>
 	std::vector<shared<T>> GetComponents()
 	{
@@ -59,6 +64,9 @@ private:
 	bool WriteJson( Json::Value& outJson ) const;
 
 	std::string MakeCloneName( std::string_view sourceName ) const;
+
+	// Note: Not saved, the components add their bodies
+	PhysicsWorld m_PhysicsWorld;
 
 	ComponentFactory            m_ComponentFactory;
 	u64                         m_NextEntityId = 1;

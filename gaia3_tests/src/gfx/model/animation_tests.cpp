@@ -1,6 +1,7 @@
 #include "testHelpers.h"
 
 #include <gfx/model/animation.h>
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 
@@ -214,7 +215,7 @@ AnimationClip::Channel MakeChannel( u32 bone, AnimationClip::Target target, cons
 SlidingModel MakeSlidingModel()
 {
 	SlidingModel model;
-	model.skeletonData.bones = { BoneData{ "Root", SkeletonData::kNoParent, Transform( Vec3( 10.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) }, BoneData{ "Child", 0, Transform( Vec3( 0.0f, 1.0f, 0.0f ), Quat(), Vec3::V_One ) } };
+	model.skeletonData.bones = { BoneData{ "Root", SkeletonData::kNoParent, ScaledTransform( Vec3( 10.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) }, BoneData{ "Child", 0, ScaledTransform( Vec3( 0.0f, 1.0f, 0.0f ), Quat(), Vec3::V_One ) } };
 
 	AnimationClip::Channel channel = MakeChannel( 1, AnimationClip::Target::Position, Vec3( 0.0f, 1.0f, 0.0f ) );
 	channel.curves[0]              = MakeCurve( { AnimationClip::Key{ 0, 0.0f, AnimationClip::Key::kLinear }, AnimationClip::Key{ kSecond, 4.0f, AnimationClip::Key::kLinear } } );
@@ -252,7 +253,7 @@ TEST( AnimationLibraryTests, RotationsAreEulerAnglesTurnedInTheirChannelsOrder )
 
 	Skeleton skeleton;
 	model.animationLib.Sample( &model.animationLib.clips[0], 0.0, model.skeletonData, skeleton );
-	const Vec3 expected = TransformPoint( MakeEulerRotation( Vec3( 90.0f, 90.0f, 0.0f ), EulerOrder::ZYX ), Vec3( 0.0f, 1.0f, 0.0f ) );
+	const Vec3 expected = TransformPoint( GetMatrix44FromEuler( Vec3( 90.0f, 90.0f, 0.0f ), EulerOrder::ZYX ), Vec3( 0.0f, 1.0f, 0.0f ) );
 	EXPECT_TRUE( IsClose( skeleton.GetLocalRotation( 0 ).Rotate( Vec3( 0.0f, 1.0f, 0.0f ) ), expected, 1e-5f ) );
 	EXPECT_TRUE( IsClose( skeleton.GetLocalScale( 0 ), Vec3( 2.0f, 3.0f, 4.0f ), 1e-6f ) );
 	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 0 ), Vec3( 10.0f, 0.0f, 0.0f ), 1e-6f ) );

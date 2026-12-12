@@ -12,7 +12,7 @@ RTTI_DEFINE_TYPE( Entity,
                   RTTI_PROPERTY( m_Transform ) )
 
 Entity::Entity( u64 id, std::string_view entityName, Level* level )
-    : m_Id( id ), m_Name( entityName ), m_Transform( Transform::V_Identity )
+    : m_Id( id ), m_Name( entityName ), m_Transform( ScaledTransform::V_Identity )
 {
 	AttachToLevel( level );
 }
@@ -33,7 +33,7 @@ void Entity::Update( UpdateGroup group, float deltaTime )
 	}
 }
 
-void Entity::SetTransform( const Transform& newTransform )
+void Entity::SetTransform( const ScaledTransform& newTransform )
 {
 	const TransformChanged event{ m_Transform, newTransform };
 	m_Transform = newTransform;
@@ -42,17 +42,17 @@ void Entity::SetTransform( const Transform& newTransform )
 
 void Entity::SetPosition( const Vec3& newPosition )
 {
-	SetTransform( Transform( newPosition, m_Transform.rotation, m_Transform.scale ) );
+	SetTransform( ScaledTransform( newPosition, m_Transform.rotation, m_Transform.scale ) );
 }
 
 void Entity::SetRotation( const Quat& newRotation )
 {
-	SetTransform( Transform( m_Transform.position, newRotation, m_Transform.scale ) );
+	SetTransform( ScaledTransform( m_Transform.position, newRotation, m_Transform.scale ) );
 }
 
 void Entity::SetScale( const Vec3& newScale )
 {
-	SetTransform( Transform( m_Transform.position, m_Transform.rotation, newScale ) );
+	SetTransform( ScaledTransform( m_Transform.position, m_Transform.rotation, newScale ) );
 }
 
 Component* Entity::AddComponentByName( std::string_view typeName )

@@ -23,6 +23,9 @@ struct AppConfig
 	// Note: Empty builds the LevelEditor
 	std::function<unique<EditorShell>( const EditorConfig& )> createEditorFn;
 
+	// Note: Physics steps per second, whatever the frame rate
+	u32 physicsRate = PhysicsWorld::kDefaultStepRate;
+
 	// Note: Zero runs until the window closes
 	u64 maxFrames = 0;
 };

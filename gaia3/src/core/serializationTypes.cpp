@@ -3,7 +3,7 @@
 #include <gfx/color.h>
 #include <math/matrix.h>
 #include <math/quaternion.h>
-#include <math/transform.h>
+#include <math/scaledTransform.h>
 #include <math/vector.h>
 #include <system/rtti.h>
 
@@ -198,7 +198,7 @@ bool ValueFromJson( const Json::Value& inValue, Matrix44& outValue )
 	return true;
 }
 
-bool ValueToJson( const Transform& value, Json::Value& outValue )
+bool ValueToJson( const ScaledTransform& value, Json::Value& outValue )
 {
 	outValue = Json::Value( Json::objectValue );
 
@@ -218,7 +218,7 @@ bool ValueToJson( const Transform& value, Json::Value& outValue )
 	return true;
 }
 
-bool ValueFromJson( const Json::Value& inValue, Transform& outValue )
+bool ValueFromJson( const Json::Value& inValue, ScaledTransform& outValue )
 {
 	if( !inValue.isObject() )
 		return false;

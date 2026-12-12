@@ -28,6 +28,7 @@ bool Session::Init( std::string_view startLevel, std::string_view commonPath, st
 		GAIA_WARN( "Session: start level {} is not available, using a new level", startLevel );
 		m_CurrentLevel = new_shared<Level>();
 	}
+	m_CurrentLevel->GetPhysicsWorld().SetStepRate( m_PhysicsRate );
 
 	return true;
 }
@@ -80,6 +81,15 @@ bool Session::Stop()
 	return m_CurrentLevel->RestoreSnapshot( m_PlayedSnapshot );
 }
 
+void Session::SetPhysicsRate( u32 stepsPerSecond )
+{
+	m_PhysicsRate = stepsPerSecond;
+	if( m_CurrentLevel != nullptr )
+	{
+		m_CurrentLevel->GetPhysicsWorld().SetStepRate( m_PhysicsRate );
+	}
+}
+
 void Session::Step()
 {
 	m_bStepRequested = m_PlayState == PlayState::Paused;
@@ -106,6 +116,7 @@ void Session::KeepCameras( LevelSnapshot& snapshot )
 void Session::SetCurrentLevel( const shared<Level>& level )
 {
 	m_CurrentLevel = level;
+	m_CurrentLevel->GetPhysicsWorld().SetStepRate( m_PhysicsRate );
 	if( m_PlayState != PlayState::Stopped && !m_CurrentLevel->TakeSnapshot( m_PlayedSnapshot ) )
 	{
 		GAIA_ERROR( "Session: failed to keep level {}, stopping the game", m_CurrentLevel->GetName() );

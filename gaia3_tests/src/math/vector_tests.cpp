@@ -441,10 +441,10 @@ TEST( VectorTests, AVectorTooShortToHaveADirectionCanNormalizeToAFallback )
 
 TEST( VectorTransformsTests, AnglesTurnTheLookFromMinusZ )
 {
-	EXPECT_TRUE( IsClose( GetDirectionFromAngles( 0.0f, 0.0f ), Vec3( 0.0f, 0.0f, -1.0f ), 1e-6f ) );
-	EXPECT_TRUE( IsClose( GetDirectionFromAngles( 90.0f, 0.0f ), Vec3( -1.0f, 0.0f, 0.0f ), 1e-6f ) );
-	EXPECT_TRUE( IsClose( GetDirectionFromAngles( 0.0f, 90.0f ), Vec3( 0.0f, 1.0f, 0.0f ), 1e-6f ) );
-	EXPECT_NEAR( GetDirectionFromAngles( 30.0f, -40.0f ).LengthSq(), 1.0f, 1e-5f );
+	EXPECT_TRUE( IsClose( MakeDirection( 0.0f, 0.0f ), Vec3( 0.0f, 0.0f, -1.0f ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( MakeDirection( 90.0f, 0.0f ), Vec3( -1.0f, 0.0f, 0.0f ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( MakeDirection( 0.0f, 90.0f ), Vec3( 0.0f, 1.0f, 0.0f ), 1e-6f ) );
+	EXPECT_NEAR( MakeDirection( 30.0f, -40.0f ).LengthSq(), 1.0f, 1e-5f );
 }
 
 TEST( VectorTransformsTests, PerpendicularAxesMakeARightHandedBasis )

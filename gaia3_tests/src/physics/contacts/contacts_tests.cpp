@@ -1,0 +1,640 @@
+#include <math/conversions.h>
+#include <math/geometry/closestPoint.h>
+#include <math/geometry/intersection.h>
+#include <math/mathHelpers.h>
+#include <math/matrixTransforms.h>
+#include <math/quaternionTransforms.h>
+#include <math/vectorTransforms.h>
+#include <physics/colliderShape.h>
+#include <physics/collisionMesh.h>
+#include <physics/contacts/contacts.h>
+#include <physics/contacts/meshContacts.h>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <math.h>
+#include <random>
+#include <set>
+#include <vector>
+
+namespace
+{
+constexpr float kTolerance = 2e-4f;
+
+void ExpectNear( const Vec3& value, const Vec3& expected, float tolerance = kTolerance )
+{
+	EXPECT_NEAR( value.x, expected.x, tolerance );
+	EXPECT_NEAR( value.y, expected.y, tolerance );
+	EXPECT_NEAR( value.z, expected.z, tolerance );
+}
+
+// Note: In any order
+void ExpectPoints( const ContactManifold& manifold, const std::vector<Vec3>& positions, float depth )
+{
+	ASSERT_EQ( manifold.pointCount, positions.size() );
+	for( const Vec3& position : positions )
+	{
+		const bool bFound = std::any_of( manifold.points, manifold.points + manifold.pointCount, [&]( const ContactPoint& point ) { return IsClose( point.position, position, kTolerance ); } );
+		EXPECT_TRUE( bFound ) << position.x << " " << position.y << " " << position.z;
+	}
+	for( u32 i = 0; i < manifold.pointCount; ++i )
+	{
+		EXPECT_NEAR( manifold.points[i].depth, depth, kTolerance );
+	}
+}
+
+OrientedBox MakeBox( const Vec3& center, const Vec3& halfSize, const Vec3& degrees = Vec3::V_Zero )
+{
+	return OrientedBox( center, GetMatrix33FromQuat( GetQuatFromEuler( degrees ) ), halfSize );
+}
+
+Capsule MakeCapsule( const Vec3& center, const Vec3& halfSegment, float radius )
+{
+	return Capsule( Segment( center - halfSegment, center + halfSegment ), radius );
+}
+
+// Note: Random shapes near the origin, so most touch and some don't
+class RandomShapes
+{
+public:
+	Vec3 MakePosition() { return Vec3( m_Unit( m_Random ), m_Unit( m_Random ), m_Unit( m_Random ) ) * Scalar( 1.2f ); }
+
+	float MakeSize() { return 0.45f + 0.35f * m_Unit( m_Random ); }
+
+	Quat MakeRotation() { return GetQuatFromEuler( Vec3( m_Unit( m_Random ), m_Unit( m_Random ), m_Unit( m_Random ) ) * Scalar( 180.0f ) ); }
+
+	Sphere  MakeSphere() { return Sphere( MakePosition(), MakeSize() ); }
+	Capsule MakeCapsule()
+	{
+		const float halfHeight = MakeSize();
+		return ::MakeCapsule( MakePosition(), MakeRotation().Rotate( Vec3( 0.0f, halfHeight, 0.0f ) ), MakeSize() * 0.6f );
+	}
+	OrientedBox MakeBox()
+	{
+		const Vec3 halfSize( MakeSize(), MakeSize(), MakeSize() );
+		return OrientedBox( MakePosition(), GetMatrix33FromQuat( MakeRotation() ), halfSize );
+	}
+
+private:
+	std::mt19937                          m_Random = std::mt19937( 11 );
+	std::uniform_real_distribution<float> m_Unit   = std::uniform_real_distribution<float>( -1.0f, 1.0f );
+};
+
+Sphere Move( const Sphere& sphere, const Vec3& offset )
+{
+	return Sphere( sphere.center + offset, sphere.radius );
+}
+
+Capsule Move( const Capsule& capsule, const Vec3& offset )
+{
+	return Capsule( Segment( capsule.segment.a + offset, capsule.segment.b + offset ), capsule.radius );
+}
+
+OrientedBox Move( const OrientedBox& box, const Vec3& offset )
+{
+	return OrientedBox( box.center + offset, box.axes, box.halfSize );
+}
+
+bool HoldsPoint( const Sphere& shape, const Vec3& point, float tolerance )
+{
+	return point.Distance( GetClosestPoint( shape, point ) ) < tolerance;
+}
+
+bool HoldsPoint( const Capsule& shape, const Vec3& point, float tolerance )
+{
+	return point.Distance( GetClosestPoint( shape, point ) ) < tolerance;
+}
+
+bool HoldsPoint( const OrientedBox& shape, const Vec3& point, float tolerance )
+{
+	return point.Distance( GetClosestPoint( shape, point ) ) < tolerance;
+}
+
+// Note: A contact is found exactly when they intersect, its points are inside both, and the normal parts them
+template <typename MakeFirstFn, typename MakeSecondFn>
+void TestRandomPairs( MakeFirstFn&& makeFirstFn, MakeSecondFn&& makeSecondFn )
+{
+	u32 touching = 0;
+	u32 apart    = 0;
+	for( u32 i = 0; i < 2000; ++i )
+	{
+		const auto first  = makeFirstFn();
+		const auto second = makeSecondFn();
+
+		ContactManifold manifold;
+		const bool      bTouching = GetContact( first, second, manifold );
+		ASSERT_EQ( bTouching, Intersects( first, second ) ) << "pair " << i;
+		if( !bTouching )
+		{
+			++apart;
+			continue;
+		}
+
+		++touching;
+		ASSERT_GE( manifold.pointCount, 1u ) << "pair " << i;
+		ASSERT_LE( manifold.pointCount, ContactManifold::kMaxPoints );
+		ASSERT_NEAR( manifold.normal.Length(), 1.0f, 1e-3f ) << "pair " << i;
+
+		std::set<u64> features;
+		for( u32 j = 0; j < manifold.pointCount; ++j )
+		{
+			const ContactPoint& point = manifold.points[j];
+			features.insert( point.feature );
+			EXPECT_GE( point.depth, -1e-3f ) << "pair " << i;
+
+			// Note: Half way through the overlap, so it can only be out of a shape by that much
+			EXPECT_TRUE( HoldsPoint( first, point.position, point.depth * 0.5f + 1e-2f ) ) << "pair " << i;
+			EXPECT_TRUE( HoldsPoint( second, point.position, point.depth * 0.5f + 1e-2f ) ) << "pair " << i;
+		}
+		EXPECT_EQ( features.size(), manifold.pointCount ) << "pair " << i;
+
+		// Note: Clipped points can be shallower than the whole overlap, so it can take more than one push
+		auto moved = second;
+		for( u32 push = 0; push < 50; ++push )
+		{
+			ContactManifold left;
+			if( !GetContact( first, moved, left ) )
+				break;
+			moved = Move( moved, left.normal * Scalar( left.GetDepth() + 1e-3f ) );
+		}
+		EXPECT_FALSE( Intersects( first, moved ) ) << "pair " << i;
+	}
+	EXPECT_GT( touching, 200u );
+	EXPECT_GT( apart, 200u );
+}
+
+// Note: In the xz plane facing up, size units across in squares of one, two triangles each
+CollisionMesh MakeFloor( int size )
+{
+	std::vector<Vec3> positions;
+	std::vector<u32>  indices;
+	const float       half = 0.5f * static_cast<float>( size );
+	for( int z = 0; z < size; ++z )
+	{
+		for( int x = 0; x < size; ++x )
+		{
+			const u32   first = static_cast<u32>( positions.size() );
+			const float left  = static_cast<float>( x ) - half;
+			const float back  = static_cast<float>( z ) - half;
+			positions.insert( positions.end(), { Vec3( left, 0.0f, back ), Vec3( left, 0.0f, back + 1.0f ), Vec3( left + 1.0f, 0.0f, back + 1.0f ), Vec3( left + 1.0f, 0.0f, back ) } );
+			indices.insert( indices.end(), { first, first + 1, first + 2, first, first + 2, first + 3 } );
+		}
+	}
+	return CollisionMesh( positions, indices );
+}
+
+// Note: Two squares of size 4 that share the edge at x 0, the second one turned up from flat by degrees
+CollisionMesh MakeFold( float degrees )
+{
+	const float             x         = 4.0f * cosf( ToRadians( degrees ) );
+	const float             y         = 4.0f * sinf( ToRadians( degrees ) );
+	const std::vector<Vec3> positions = { Vec3( -4.0f, 0.0f, -2.0f ), Vec3( -4.0f, 0.0f, 2.0f ), Vec3( 0.0f, 0.0f, 2.0f ), Vec3( 0.0f, 0.0f, -2.0f ), Vec3( x, y, 2.0f ), Vec3( x, y, -2.0f ) };
+	return CollisionMesh( positions, { 0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5 } );
+}
+} // namespace
+
+TEST( ContactsTests, SpheresTouchBetweenTheirCenters )
+{
+	ContactManifold manifold;
+	ASSERT_TRUE( GetContact( Sphere( Vec3::V_Zero, 1.0f ), Sphere( Vec3( 1.5f, 0.0f, 0.0f ), 1.0f ), manifold ) );
+	ExpectNear( manifold.normal, Vec3::V_Right );
+	ExpectPoints( manifold, { Vec3( 0.75f, 0.0f, 0.0f ) }, 0.5f );
+
+	EXPECT_FALSE( GetContact( Sphere( Vec3::V_Zero, 1.0f ), Sphere( Vec3( 2.1f, 0.0f, 0.0f ), 1.0f ), manifold ) );
+	EXPECT_EQ( manifold.pointCount, 0u );
+}
+
+TEST( ContactsTests, SpheresWithTheSameCenterStillHaveANormal )
+{
+	ContactManifold manifold;
+	ASSERT_TRUE( GetContact( Sphere( Vec3::V_One, 1.0f ), Sphere( Vec3::V_One, 0.5f ), manifold ) );
+	EXPECT_NEAR( manifold.normal.Length(), 1.0f, kTolerance );
+	EXPECT_NEAR( manifold.GetDepth(), 1.5f, kTolerance );
+}
+
+TEST( ContactsTests, ASphereTouchesABoxFaceEdgeAndCorner )
+{
+	const OrientedBox box = MakeBox( Vec3::V_Zero, Vec3::V_One );
+	ContactManifold   manifold;
+
+	ASSERT_TRUE( GetContact( Sphere( Vec3( 0.3f, 1.4f, 0.2f ), 0.5f ), box, manifold ) );
+	ExpectNear( manifold.normal, -Vec3::V_Up );
+	ExpectPoints( manifold, { Vec3( 0.3f, 0.95f, 0.2f ) }, 0.1f );
+
+	// Note: 3, 4, 5, so the center is 0.5 from the edge
+	ASSERT_TRUE( GetContact( Sphere( Vec3( 1.3f, 1.4f, 0.0f ), 0.6f ), box, manifold ) );
+	ExpectNear( manifold.normal, Vec3( -0.6f, -0.8f, 0.0f ) );
+	EXPECT_NEAR( manifold.GetDepth(), 0.1f, kTolerance );
+
+	ASSERT_TRUE( GetContact( Sphere( Vec3( 1.1f, 1.1f, 1.1f ), 0.2f ), box, manifold ) );
+	ExpectNear( manifold.normal, Normalize( -Vec3::V_One ) );
+	EXPECT_NEAR( manifold.GetDepth(), 0.2f - 0.1f * sqrtf( 3.0f ), kTolerance );
+
+	// Note: Near the corner its box overlaps, but not the sphere
+	EXPECT_FALSE( GetContact( Sphere( Vec3( 1.15f, 1.15f, 1.15f ), 0.2f ), box, manifold ) );
+}
+
+TEST( ContactsTests, ASphereInsideABoxLeavesByTheNearestFace )
+{
+	ContactManifold manifold;
+	ASSERT_TRUE( GetContact( Sphere( Vec3( 0.8f, 0.1f, 0.0f ), 0.5f ), MakeBox( Vec3::V_Zero, Vec3::V_One ), manifold ) );
+	ExpectNear( manifold.normal, -Vec3::V_Right );
+	ExpectPoints( manifold, { Vec3( 0.65f, 0.1f, 0.0f ) }, 0.7f );
+
+	// Note: Its center just on the surface
+	ASSERT_TRUE( GetContact( Sphere( Vec3( 0.2f, 1.0f, 0.0f ), 0.5f ), MakeBox( Vec3::V_Zero, Vec3::V_One ), manifold ) );
+	ExpectNear( manifold.normal, -Vec3::V_Up );
+	EXPECT_NEAR( manifold.GetDepth(), 0.5f, kTolerance );
+}
+
+TEST( ContactsTests, ASphereTouchesACapsulesSideAndEnd )
+{
+	const Capsule   capsule = MakeCapsule( Vec3::V_Zero, Vec3::V_Up, 0.5f );
+	ContactManifold manifold;
+	ASSERT_TRUE( GetContact( Sphere( Vec3( 0.9f, 0.4f, 0.0f ), 0.5f ), capsule, manifold ) );
+	ExpectNear( manifold.normal, -Vec3::V_Right );
+	ExpectPoints( manifold, { Vec3( 0.45f, 0.4f, 0.0f ) }, 0.1f );
+
+	ASSERT_TRUE( GetContact( Sphere( Vec3( 0.0f, 1.9f, 0.0f ), 0.5f ), capsule, manifold ) );
+	ExpectNear( manifold.normal, -Vec3::V_Up );
+	ExpectPoints( manifold, { Vec3( 0.0f, 1.45f, 0.0f ) }, 0.1f );
+
+	// Note: On its axis it leaves by the side
+	ASSERT_TRUE( GetContact( Sphere( Vec3( 0.0f, 0.2f, 0.0f ), 0.5f ), capsule, manifold ) );
+	EXPECT_NEAR( manifold.normal.y, 0.0f, kTolerance );
+	EXPECT_NEAR( manifold.GetDepth(), 1.0f, kTolerance );
+}
+
+TEST( ContactsTests, CrossedCapsulesTouchAtOnePoint )
+{
+	ContactManifold manifold;
+	ASSERT_TRUE( GetContact( MakeCapsule( Vec3::V_Zero, Vec3::V_Right, 0.5f ), MakeCapsule( Vec3( 0.2f, 0.8f, 0.0f ), Vec3::V_Back, 0.5f ), manifold ) );
+	ExpectNear( manifold.normal, Vec3::V_Up );
+	ExpectPoints( manifold, { Vec3( 0.2f, 0.4f, 0.0f ) }, 0.2f );
+
+	ASSERT_TRUE( GetContact( MakeCapsule( Vec3::V_Zero, Vec3::V_Right, 0.5f ), MakeCapsule( Vec3::V_Zero, Vec3::V_Back, 0.5f ), manifold ) );
+	EXPECT_NEAR( fabsf( manifold.normal.y ), 1.0f, kTolerance );
+	EXPECT_NEAR( manifold.GetDepth(), 1.0f, kTolerance );
+}
+
+TEST( ContactsTests, CapsulesSideBySideTouchAtBothEndsOfWhatTheyShare )
+{
+	ContactManifold manifold;
+	ASSERT_TRUE( GetContact( MakeCapsule( Vec3::V_Zero, Vec3::V_Right, 0.5f ), MakeCapsule( Vec3( 0.5f, 0.9f, 0.0f ), Vec3::V_Right, 0.5f ), manifold ) );
+	ExpectNear( manifold.normal, Vec3::V_Up );
+	ExpectPoints( manifold, { Vec3( -0.5f, 0.45f, 0.0f ), Vec3( 1.0f, 0.45f, 0.0f ) }, 0.1f );
+
+	// Note: End to end they share no length
+	ASSERT_TRUE( GetContact( MakeCapsule( Vec3::V_Zero, Vec3::V_Right, 0.5f ), MakeCapsule( Vec3( 2.9f, 0.0f, 0.0f ), Vec3::V_Right, 0.5f ), manifold ) );
+	ExpectNear( manifold.normal, Vec3::V_Right );
+	ExpectPoints( manifold, { Vec3( 1.45f, 0.0f, 0.0f ) }, 0.1f );
+}
+
+TEST( ContactsTests, ACapsuleLyingOnABoxTouchesAtBothEnds )
+{
+	const OrientedBox box = MakeBox( Vec3::V_Zero, Vec3( 2.0f, 1.0f, 2.0f ) );
+	ContactManifold   manifold;
+	ASSERT_TRUE( GetContact( MakeCapsule( Vec3( 0.0f, 1.4f, 0.0f ), Vec3::V_Right, 0.5f ), box, manifold ) );
+	ExpectNear( manifold.normal, -Vec3::V_Up );
+	ExpectPoints( manifold, { Vec3( -1.0f, 0.95f, 0.0f ), Vec3( 1.0f, 0.95f, 0.0f ) }, 0.1f );
+	EXPECT_NE( manifold.points[0].feature, manifold.points[1].feature );
+
+	// Note: Past the edge only the part over the box counts
+	ASSERT_TRUE( GetContact( MakeCapsule( Vec3( 1.5f, 1.4f, 0.0f ), Vec3::V_Right, 0.5f ), box, manifold ) );
+	ExpectPoints( manifold, { Vec3( 0.5f, 0.95f, 0.0f ), Vec3( 2.0f, 0.95f, 0.0f ) }, 0.1f );
+}
+
+TEST( ContactsTests, ACapsuleStandingOnABoxTouchesAtOnePoint )
+{
+	const OrientedBox box = MakeBox( Vec3::V_Zero, Vec3( 2.0f, 1.0f, 2.0f ) );
+	ContactManifold   manifold;
+	ASSERT_TRUE( GetContact( MakeCapsule( Vec3( 0.3f, 2.4f, 0.0f ), Vec3::V_Up, 0.5f ), box, manifold ) );
+	ExpectNear( manifold.normal, -Vec3::V_Up );
+	ExpectPoints( manifold, { Vec3( 0.3f, 0.95f, 0.0f ) }, 0.1f );
+
+	// Note: Deep enough for its middle to go in
+	ASSERT_TRUE( GetContact( MakeCapsule( Vec3( 0.3f, 1.9f, 0.0f ), Vec3::V_Up, 0.5f ), box, manifold ) );
+	ExpectNear( manifold.normal, -Vec3::V_Up );
+	EXPECT_NEAR( manifold.GetDepth(), 0.6f, kTolerance );
+}
+
+TEST( ContactsTests, ABoxOnABoxTouchesAtItsFourCorners )
+{
+	ContactManifold manifold;
+	ASSERT_TRUE( GetContact( MakeBox( Vec3::V_Zero, Vec3( 2.0f, 1.0f, 2.0f ) ), MakeBox( Vec3( 0.3f, 1.9f, 0.2f ), Vec3::V_One ), manifold ) );
+	ExpectNear( manifold.normal, Vec3::V_Up );
+	ExpectPoints( manifold, { Vec3( -0.7f, 0.95f, -0.8f ), Vec3( 1.3f, 0.95f, -0.8f ), Vec3( 1.3f, 0.95f, 1.2f ), Vec3( -0.7f, 0.95f, 1.2f ) }, 0.1f );
+}
+
+TEST( ContactsTests, ABoxOverAnEdgeIsCutThere )
+{
+	ContactManifold manifold;
+	ASSERT_TRUE( GetContact( MakeBox( Vec3::V_Zero, Vec3( 2.0f, 1.0f, 2.0f ) ), MakeBox( Vec3( 1.8f, 1.9f, 0.0f ), Vec3::V_One ), manifold ) );
+	ExpectNear( manifold.normal, Vec3::V_Up );
+	ExpectPoints( manifold, { Vec3( 0.8f, 0.95f, -1.0f ), Vec3( 2.0f, 0.95f, -1.0f ), Vec3( 2.0f, 0.95f, 1.0f ), Vec3( 0.8f, 0.95f, 1.0f ) }, 0.1f );
+}
+
+TEST( ContactsTests, ABoxTurnedAnEighthKeepsFourOfItsEightPoints )
+{
+	// Note: The two squares overlap in an octagon
+	ContactManifold manifold;
+	ASSERT_TRUE( GetContact( MakeBox( Vec3::V_Zero, Vec3::V_One ), MakeBox( Vec3( 0.0f, 1.9f, 0.0f ), Vec3::V_One, Vec3( 0.0f, 45.0f, 0.0f ) ), manifold ) );
+	ASSERT_EQ( manifold.pointCount, 4u );
+
+	Vec3 middle = Vec3::V_Zero;
+	for( const ContactPoint& point : manifold.points )
+	{
+		EXPECT_NEAR( point.position.y, 0.95f, kTolerance );
+		EXPECT_NEAR( point.depth, 0.1f, kTolerance );
+		EXPECT_NEAR( Max( fabsf( point.position.x ), fabsf( point.position.z ) ), 1.0f, 1e-3f );
+		middle += point.position * Scalar( 0.25f );
+	}
+
+	// Note: Spread around the center, so the box can rest on them
+	EXPECT_LT( Vec2( middle.x, middle.z ).Length(), 0.3f );
+}
+
+TEST( ContactsTests, ABoxStandingOnItsCornerOrEdge )
+{
+	// Note: Its lowest corner is sqrt( 3 ) under its center
+	const float     tilt     = ToDegrees( atanf( sqrtf( 0.5f ) ) );
+	const Quat      rotation = GetQuatFromEuler( Vec3( tilt, 0.0f, 0.0f ) ) * GetQuatFromEuler( Vec3( 0.0f, 0.0f, 45.0f ) );
+	ContactManifold manifold;
+	const Vec3      center( 0.0f, 1.0f + sqrtf( 3.0f ) - 0.1f, 0.0f );
+	ASSERT_TRUE( GetContact( MakeBox( Vec3::V_Zero, Vec3( 3.0f, 1.0f, 3.0f ) ), OrientedBox( center, GetMatrix33FromQuat( rotation ), Vec3::V_One ), manifold ) );
+	ExpectNear( manifold.normal, Vec3::V_Up );
+	EXPECT_NEAR( manifold.GetDepth(), 0.1f, 1e-3f );
+	for( u32 i = 0; i < manifold.pointCount; ++i )
+	{
+		EXPECT_LT( Vec2( manifold.points[i].position.x, manifold.points[i].position.z ).Length(), 0.2f );
+	}
+
+	ASSERT_TRUE( GetContact( MakeBox( Vec3::V_Zero, Vec3( 3.0f, 1.0f, 3.0f ) ), MakeBox( Vec3( 0.0f, 0.9f + sqrtf( 2.0f ), 0.0f ), Vec3::V_One, Vec3( 0.0f, 0.0f, 45.0f ) ), manifold ) );
+	ExpectNear( manifold.normal, Vec3::V_Up );
+	EXPECT_NEAR( manifold.GetDepth(), 0.1f, 1e-3f );
+	EXPECT_GE( manifold.pointCount, 2u );
+}
+
+TEST( ContactsTests, CrossedBoxEdgesTouchWhereTheyCross )
+{
+	// Note: One edge along z on top of the first, one along x under the second
+	const float     reach = sqrtf( 2.0f );
+	ContactManifold manifold;
+	ASSERT_TRUE( GetContact( MakeBox( Vec3::V_Zero, Vec3::V_One, Vec3( 0.0f, 0.0f, 45.0f ) ), MakeBox( Vec3( 0.3f, 2.0f * reach - 0.1f, 0.2f ), Vec3::V_One, Vec3( 45.0f, 0.0f, 0.0f ) ), manifold ) );
+	ExpectNear( manifold.normal, Vec3::V_Up );
+	ExpectPoints( manifold, { Vec3( 0.0f, reach - 0.05f, 0.2f ) }, 0.1f );
+}
+
+TEST( ContactsTests, RandomPairsAgreeWithIntersects )
+{
+	RandomShapes shapes;
+	auto         makeSphere  = [&]() { return shapes.MakeSphere(); };
+	auto         makeCapsule = [&]() { return shapes.MakeCapsule(); };
+	auto         makeBox     = [&]() { return shapes.MakeBox(); };
+	{
+		SCOPED_TRACE( "sphere and sphere" );
+		TestRandomPairs( makeSphere, makeSphere );
+	}
+	{
+		SCOPED_TRACE( "sphere and capsule" );
+		TestRandomPairs( makeSphere, makeCapsule );
+	}
+	{
+		SCOPED_TRACE( "sphere and box" );
+		TestRandomPairs( makeSphere, makeBox );
+	}
+	{
+		SCOPED_TRACE( "capsule and capsule" );
+		TestRandomPairs( makeCapsule, makeCapsule );
+	}
+	{
+		SCOPED_TRACE( "capsule and box" );
+		TestRandomPairs( makeCapsule, makeBox );
+	}
+	{
+		SCOPED_TRACE( "box and capsule" );
+		TestRandomPairs( makeBox, makeCapsule );
+	}
+	{
+		SCOPED_TRACE( "box and box" );
+		TestRandomPairs( makeBox, makeBox );
+	}
+}
+
+TEST( ContactsTests, FeaturesStayWhileShapesSlide )
+{
+	const OrientedBox floor       = MakeBox( Vec3::V_Zero, Vec3( 3.0f, 1.0f, 3.0f ) );
+	auto              getFeatures = [&]( const Vec3& center ) {
+		ContactManifold manifold;
+		EXPECT_TRUE( GetContact( floor, MakeBox( center, Vec3::V_One, Vec3( 0.0f, 20.0f, 0.0f ) ), manifold ) );
+		std::set<u64> features;
+		for( u32 i = 0; i < manifold.pointCount; ++i )
+		{
+			features.insert( manifold.points[i].feature );
+		}
+		return features;
+	};
+	const std::set<u64> features = getFeatures( Vec3( 0.0f, 1.95f, 0.0f ) );
+	EXPECT_EQ( features.size(), 4u );
+	EXPECT_EQ( getFeatures( Vec3( 0.2f, 1.93f, -0.1f ) ), features );
+}
+
+TEST( ContactsTests, AFlatFloorOfTrianglesActsAsOneFace )
+{
+	const CollisionMesh          floor = MakeFloor( 6 );
+	std::vector<ContactManifold> manifolds;
+
+	// Note: Over many triangles and their edges
+	AddMeshContacts( MakeBox( Vec3( 0.2f, 0.9f, 0.1f ), Vec3::V_One ), floor, manifolds );
+	ASSERT_EQ( manifolds.size(), 1u );
+	ExpectNear( manifolds[0].normal, -Vec3::V_Up );
+	ExpectPoints( manifolds[0], { Vec3( -0.8f, -0.05f, -0.9f ), Vec3( 1.2f, -0.05f, -0.9f ), Vec3( 1.2f, -0.05f, 1.1f ), Vec3( -0.8f, -0.05f, 1.1f ) }, 0.1f );
+
+	manifolds.clear();
+	AddMeshContacts( MakeCapsule( Vec3( 0.2f, 0.4f, 0.1f ), Vec3::V_Right, 0.5f ), floor, manifolds );
+	ASSERT_EQ( manifolds.size(), 1u );
+	ExpectNear( manifolds[0].normal, -Vec3::V_Up );
+	EXPECT_NEAR( manifolds[0].GetDepth(), 0.1f, kTolerance );
+	float from = 10.0f;
+	float to   = -10.0f;
+	for( u32 i = 0; i < manifolds[0].pointCount; ++i )
+	{
+		from = Min( from, manifolds[0].points[i].position.x );
+		to   = Max( to, manifolds[0].points[i].position.x );
+	}
+	EXPECT_NEAR( from, -0.8f, kTolerance );
+	EXPECT_NEAR( to, 1.2f, kTolerance );
+}
+
+TEST( ContactsTests, NothingCatchesOnTheEdgesInsideAFloor )
+{
+	const CollisionMesh                   floor = MakeFloor( 6 );
+	std::mt19937                          random( 4 );
+	std::uniform_real_distribution<float> place( -1.5f, 1.5f );
+	std::uniform_real_distribution<float> depth( 0.0f, 0.3f );
+	std::uniform_real_distribution<float> angle( -180.0f, 180.0f );
+	for( u32 i = 0; i < 2000; ++i )
+	{
+		SCOPED_TRACE( i );
+		const Vec3 at( place( random ), 0.0f, place( random ) );
+
+		std::vector<ContactManifold> manifolds;
+		AddMeshContacts( Sphere( at + Vec3( 0.0f, 0.5f - depth( random ), 0.0f ), 0.5f ), floor, manifolds );
+		ASSERT_EQ( manifolds.size(), 1u );
+		ExpectNear( manifolds[0].normal, -Vec3::V_Up, 1e-3f );
+
+		// Note: Any way round, pushed into the floor by its lowest corner
+		OrientedBox box = MakeBox( at, Vec3( 0.5f, 0.3f, 0.4f ), Vec3( angle( random ), angle( random ), angle( random ) ) );
+		box.center.y    = box.GetReach( Vec3::V_Up ) - depth( random ) * 0.5f;
+		manifolds.clear();
+		AddMeshContacts( box, floor, manifolds );
+		for( const ContactManifold& manifold : manifolds )
+		{
+			EXPECT_LT( manifold.normal.y, -0.99f );
+		}
+
+		Capsule     capsule = MakeCapsule( at, GetQuatFromEuler( Vec3( angle( random ), 0.0f, angle( random ) ) ).Rotate( Vec3( 0.0f, 0.6f, 0.0f ) ), 0.3f );
+		const float low     = Min( capsule.segment.a.y, capsule.segment.b.y ) - 0.3f;
+		capsule             = Move( capsule, Vec3( 0.0f, -low - depth( random ) * 0.9f - 0.01f, 0.0f ) );
+		manifolds.clear();
+		AddMeshContacts( capsule, floor, manifolds );
+		ASSERT_EQ( manifolds.size(), 1u );
+		ExpectNear( manifolds[0].normal, -Vec3::V_Up, 1e-3f );
+	}
+}
+
+TEST( ContactsTests, ABoxPushedIntoAFloorTouchesItsDepth )
+{
+	const CollisionMesh                   floor = MakeFloor( 6 );
+	std::mt19937                          random( 9 );
+	std::uniform_real_distribution<float> place( -1.5f, 1.5f );
+	std::uniform_real_distribution<float> angle( -180.0f, 180.0f );
+	for( u32 i = 0; i < 500; ++i )
+	{
+		SCOPED_TRACE( i );
+		OrientedBox box = MakeBox( Vec3( place( random ), 0.0f, place( random ) ), Vec3( 0.5f, 0.3f, 0.4f ), Vec3( angle( random ), angle( random ), angle( random ) ) );
+		box.center.y    = box.GetReach( Vec3::V_Up ) - 0.05f;
+
+		std::vector<ContactManifold> manifolds;
+		AddMeshContacts( box, floor, manifolds );
+		ASSERT_FALSE( manifolds.empty() );
+		float deepest = 0.0f;
+		for( const ContactManifold& manifold : manifolds )
+		{
+			deepest = Max( deepest, manifold.GetDepth() );
+		}
+		EXPECT_NEAR( deepest, 0.05f, 2e-3f );
+	}
+}
+
+TEST( ContactsTests, AMeshIsOnlySolidFromItsFront )
+{
+	const CollisionMesh          floor = MakeFloor( 4 );
+	std::vector<ContactManifold> manifolds;
+	AddMeshContacts( Sphere( Vec3( 0.2f, -0.1f, 0.1f ), 0.5f ), floor, manifolds );
+	AddMeshContacts( MakeBox( Vec3( 0.2f, -0.1f, 0.1f ), Vec3::V_One ), floor, manifolds );
+	AddMeshContacts( MakeCapsule( Vec3( 0.2f, -0.1f, 0.1f ), Vec3::V_Up, 0.5f ), floor, manifolds );
+	EXPECT_TRUE( manifolds.empty() );
+}
+
+TEST( ContactsTests, AFloorsOuterEdgePushesSideways )
+{
+	const CollisionMesh          floor = MakeFloor( 2 );
+	std::vector<ContactManifold> manifolds;
+	AddMeshContacts( Sphere( Vec3( 1.3f, 0.4f, 0.2f ), 0.6f ), floor, manifolds );
+	ASSERT_EQ( manifolds.size(), 1u );
+	ExpectNear( manifolds[0].normal, Vec3( -0.6f, -0.8f, 0.0f ) );
+	EXPECT_NEAR( manifolds[0].GetDepth(), 0.1f, kTolerance );
+}
+
+TEST( ContactsTests, ACornerTouchesFromBothSides )
+{
+	const CollisionMesh wall = MakeFold( 90.0f );
+
+	std::vector<ContactManifold> manifolds;
+	AddMeshContacts( Sphere( Vec3( -0.4f, 0.45f, 0.1f ), 0.5f ), wall, manifolds );
+	ASSERT_EQ( manifolds.size(), 2u );
+	ExpectNear( manifolds[0].normal, -Vec3::V_Up );
+	EXPECT_NEAR( manifolds[0].GetDepth(), 0.05f, kTolerance );
+	ExpectNear( manifolds[1].normal, Vec3::V_Right );
+	EXPECT_NEAR( manifolds[1].GetDepth(), 0.1f, kTolerance );
+
+	manifolds.clear();
+	AddMeshContacts( MakeBox( Vec3( -0.9f, 0.95f, 0.1f ), Vec3::V_One ), wall, manifolds );
+	ASSERT_EQ( manifolds.size(), 2u );
+	ExpectNear( manifolds[0].normal, -Vec3::V_Up );
+	EXPECT_NEAR( manifolds[0].GetDepth(), 0.05f, kTolerance );
+	EXPECT_EQ( manifolds[0].pointCount, 4u );
+	ExpectNear( manifolds[1].normal, Vec3::V_Right );
+	EXPECT_NEAR( manifolds[1].GetDepth(), 0.1f, kTolerance );
+	EXPECT_EQ( manifolds[1].pointCount, 4u );
+}
+
+TEST( ContactsTests, ARidgePushesUpFromItsEdge )
+{
+	// Note: A roof, its ridge along z at x 0
+	const CollisionMesh          roof = CollisionMesh( { Vec3( -2.0f, -2.0f, -2.0f ), Vec3( -2.0f, -2.0f, 2.0f ), Vec3( 0.0f, 0.0f, 2.0f ), Vec3( 0.0f, 0.0f, -2.0f ), Vec3( 2.0f, -2.0f, 2.0f ), Vec3( 2.0f, -2.0f, -2.0f ) },
+	                                                   { 0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5 } );
+	std::vector<ContactManifold> manifolds;
+	AddMeshContacts( Sphere( Vec3( 0.0f, 0.4f, 0.1f ), 0.5f ), roof, manifolds );
+	ASSERT_EQ( manifolds.size(), 1u );
+	ExpectNear( manifolds[0].normal, -Vec3::V_Up );
+	EXPECT_NEAR( manifolds[0].GetDepth(), 0.1f, kTolerance );
+	EXPECT_EQ( manifolds[0].pointCount, 1u );
+
+	manifolds.clear();
+	AddMeshContacts( MakeBox( Vec3( 0.0f, 0.9f, 0.1f ), Vec3::V_One ), roof, manifolds );
+	ASSERT_EQ( manifolds.size(), 1u );
+	ExpectNear( manifolds[0].normal, -Vec3::V_Up );
+	EXPECT_NEAR( manifolds[0].GetDepth(), 0.1f, kTolerance );
+}
+
+TEST( ContactsTests, ShapesMeetInAnyOrderAndPose )
+{
+	const RigidTransform firstPose( Vec3( 0.3f, 0.75f, -0.2f ), GetQuatFromEuler( Vec3( 10.0f, 30.0f, 20.0f ) ) );
+	const RigidTransform secondPose( Vec3( 0.5f, 0.35f, 0.1f ), GetQuatFromEuler( Vec3( -5.0f, 60.0f, 8.0f ) ) );
+
+	const shared<const CollisionMesh> mesh     = new_shared<CollisionMesh>( MakeFloor( 6 ) );
+	constexpr ColliderType            kTypes[] = { ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule, ColliderType::Mesh };
+	for( const ColliderType firstType : kTypes )
+	{
+		for( const ColliderType secondType : kTypes )
+		{
+			SCOPED_TRACE( static_cast<int>( firstType ) * 10 + static_cast<int>( secondType ) );
+			ColliderShape first;
+			ColliderShape second;
+			first.type  = firstType;
+			second.type = secondType;
+			first.mesh  = mesh;
+			second.mesh = mesh;
+
+			// Note: Where both poses move together so do the contacts
+			const RigidTransform         turn( Vec3( 3.0f, -2.0f, 1.0f ), GetQuatFromEuler( Vec3( 40.0f, -70.0f, 25.0f ) ) );
+			std::vector<ContactManifold> contacts;
+			std::vector<ContactManifold> flipped;
+			std::vector<ContactManifold> turned;
+			AddContacts( first, firstPose, second, secondPose, contacts );
+			AddContacts( second, secondPose, first, firstPose, flipped );
+			AddContacts( first, turn * firstPose, second, turn * secondPose, turned );
+			if( firstType == ColliderType::Mesh && secondType == ColliderType::Mesh )
+			{
+				EXPECT_TRUE( contacts.empty() );
+				continue;
+			}
+
+			// Note: The first above the mesh's front, and behind it when it is the mesh
+			EXPECT_EQ( contacts.empty(), firstType == ColliderType::Mesh );
+			ASSERT_EQ( flipped.size(), contacts.size() );
+			ASSERT_EQ( turned.size(), contacts.size() );
+			for( u64 i = 0; i < contacts.size(); ++i )
+			{
+				ExpectNear( flipped[i].normal, -contacts[i].normal, 1e-3f );
+				EXPECT_NEAR( flipped[i].GetDepth(), contacts[i].GetDepth(), 1e-3f );
+				ExpectNear( turned[i].normal, TransformDirection( turn, contacts[i].normal ), 1e-3f );
+				EXPECT_NEAR( turned[i].GetDepth(), contacts[i].GetDepth(), 1e-3f );
+				ExpectNear( turned[i].points[0].position, TransformPoint( turn, contacts[i].points[0].position ), 1e-3f );
+			}
+		}
+	}
+}

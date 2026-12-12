@@ -1,0 +1,282 @@
+#include "testAsserts.h"
+
+#include <physics/physicsWorld.h>
+
+#include <math/conversions.h>
+#include <math/mathHelpers.h>
+#include <physics/rigidBody.h>
+
+#include <gtest/gtest.h>
+
+#include <math.h>
+
+namespace
+{
+class CountingBody : public RigidBody
+{
+public:
+	int changedCount = 0;
+
+private:
+	void OnInterpolatedPoseChanged() override { ++changedCount; }
+};
+
+class PhysicsWorldTests : public testing::Test
+{
+protected:
+	void SetUp() override { m_World.AddBody( &m_Body ); }
+
+	void RunFrames( int count, float frameTime )
+	{
+		for( int i = 0; i < count; ++i )
+		{
+			m_World.Update( frameTime );
+		}
+	}
+
+	static constexpr float kStep = 1.0f / PhysicsWorld::kDefaultStepRate;
+
+	PhysicsWorld m_World;
+	CountingBody m_Body;
+};
+
+Vec3 GetAngularMomentum( const RigidBody& body )
+{
+	const Quat orientation = body.GetOrientation();
+	return orientation.Rotate( orientation.Inverse().Rotate( body.GetAngularVelocity() ) * body.GetInertia() );
+}
+} // namespace
+
+TEST_F( PhysicsWorldTests, FallsAsGravitySays )
+{
+	constexpr int kSteps = 60;
+	m_Body.SetLinearVelocity( Vec3( 2.0f, 0.0f, 0.0f ) );
+	RunFrames( kSteps, kStep );
+
+	// Note: The exact fall after a time, plus what moving at each step's end velocity adds
+	const float gravity = m_World.GetGravity().y;
+	const float time    = kSteps * kStep;
+	EXPECT_NEAR( m_Body.GetCenter().x, 2.0f * time, 1e-3f );
+	EXPECT_NEAR( m_Body.GetCenter().y, gravity * time * time * 0.5f + gravity * time * kStep * 0.5f, 1e-3f );
+	EXPECT_NEAR( m_Body.GetLinearVelocity().y, gravity * time, 1e-3f );
+}
+
+TEST_F( PhysicsWorldTests, AKinematicBodyMovesAtItsVelocityOnly )
+{
+	m_Body.SetType( BodyType::Kinematic );
+	m_Body.SetLinearVelocity( Vec3( 0.0f, 0.0f, 3.0f ) );
+	m_Body.SetAngularVelocity( Vec3( 0.0f, ToRadians( 90.0f ), 0.0f ) );
+	m_Body.SetMassAndInertia( 1.0f, Vec3( 1.0f, 2.0f, 3.0f ) );
+	for( int i = 0; i < 60; ++i )
+	{
+		m_Body.AddForce( Vec3( 100.0f, 0.0f, 0.0f ) );
+		m_Body.AddTorque( Vec3( 100.0f, 0.0f, 0.0f ) );
+		m_Body.ApplyImpulseAt( Vec3( 100.0f, 0.0f, 0.0f ), Vec3::V_Up );
+		m_World.Update( kStep );
+	}
+
+	EXPECT_TRUE( IsClose( m_Body.GetCenter(), Vec3( 0.0f, 0.0f, 3.0f ), 1e-3f ) );
+	EXPECT_TRUE( IsClose( m_Body.GetOrientation().Rotate( Vec3::V_Right ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ).Rotate( Vec3::V_Right ), 1e-3f ) );
+}
+
+TEST_F( PhysicsWorldTests, AStaticBodyStays )
+{
+	m_Body.SetType( BodyType::Static );
+	m_Body.SetLinearVelocity( Vec3::V_One );
+	m_Body.AddForce( Vec3::V_One );
+	RunFrames( 10, kStep );
+
+	EXPECT_TRUE( m_Body.GetCenter() == Vec3::V_Zero );
+	EXPECT_EQ( m_Body.changedCount, 0 );
+}
+
+TEST_F( PhysicsWorldTests, StepsTheSameWhateverTheFrames )
+{
+	CountingBody other;
+	PhysicsWorld otherWorld;
+	otherWorld.AddBody( &other );
+
+	// Note: The same second in short and long frames, half a step over so rounding can't drop the last one
+	RunFrames( 240, 1.0f / 240.0f );
+	m_World.Update( kStep * 0.5f );
+	for( int i = 0; i < 20; ++i )
+	{
+		otherWorld.Update( 0.05f );
+	}
+	otherWorld.Update( kStep * 0.5f );
+
+	EXPECT_TRUE( m_Body.GetCenter() == other.GetCenter() );
+	EXPECT_TRUE( m_Body.GetLinearVelocity() == other.GetLinearVelocity() );
+}
+
+TEST_F( PhysicsWorldTests, TellsABodyItMovedOnceAFrame )
+{
+	m_World.Update( kStep * 0.5f );
+	EXPECT_EQ( m_Body.changedCount, 0 );
+
+	m_World.Update( kStep * 4.0f );
+	EXPECT_EQ( m_Body.changedCount, 1 );
+
+	m_World.RemoveBody( &m_Body );
+	m_World.Update( kStep );
+	EXPECT_EQ( m_Body.changedCount, 1 );
+}
+
+// Note: A force that cancels gravity, added once a frame, has to hold the body at any frame rate
+TEST_F( PhysicsWorldTests, AForceAddedEachFramePushesTheSameAtAnyFrameRate )
+{
+	m_Body.SetMassAndInertia( 2.0f, Vec3::V_One );
+	for( const float frameTime : { 1.0f / 240.0f, 1.0f / 144.0f, kStep, 1.0f / 30.0f, 0.1f } )
+	{
+		m_World.RemoveBody( &m_Body );
+		m_World.Reset();
+		m_World.AddBody( &m_Body );
+		m_Body.Place( RigidTransform( Vec3::V_Zero, Quat::V_Identity ) );
+		m_Body.SetLinearVelocity( Vec3::V_Zero );
+		for( float time = 0.0f; time < 2.0f; time += frameTime )
+		{
+			m_Body.AddForce( -m_World.GetGravity() * Scalar( m_Body.GetMass() ) );
+			m_World.Update( frameTime );
+		}
+
+		EXPECT_TRUE( IsClose( m_Body.GetCenter(), Vec3::V_Zero, 1e-3f ) ) << frameTime;
+	}
+}
+
+TEST_F( PhysicsWorldTests, FallsTheSameAtAnyStepRate )
+{
+	for( const u32 rate : { 60u, 144u, 240u } )
+	{
+		PhysicsWorld world;
+		CountingBody body;
+		world.AddBody( &body );
+		world.SetStepRate( rate );
+		EXPECT_FLOAT_EQ( world.GetStepTime(), 1.0f / static_cast<float>( rate ) );
+
+		// Note: Half a step over so rounding can't drop the last one
+		for( int i = 0; i < 60; ++i )
+		{
+			world.Update( 1.0f / 60.0f );
+		}
+		world.Update( world.GetStepTime() * 0.5f );
+
+		const float gravity = world.GetGravity().y;
+		EXPECT_NEAR( body.GetLinearVelocity().y, gravity, 1e-3f ) << rate;
+		EXPECT_NEAR( body.GetCenter().y, gravity * 0.5f * ( 1.0f + world.GetStepTime() ), 1e-3f ) << rate;
+	}
+}
+
+TEST_F( PhysicsWorldTests, ALongFrameSlowsBodiesDown )
+{
+	m_Body.SetType( BodyType::Kinematic );
+	m_Body.SetLinearVelocity( Vec3::V_Right );
+	m_World.SetStepRate( 240 );
+	m_World.Update( 1.0f );
+	EXPECT_NEAR( m_Body.GetCenter().x, 0.05f, 1.0f / 240.0f );
+}
+
+TEST_F( PhysicsWorldTests, IsDrawnMovingEvenlyWithUnevenFrames )
+{
+	m_Body.SetType( BodyType::Kinematic );
+	m_Body.SetLinearVelocity( Vec3::V_Right );
+	m_Body.SetAngularVelocity( Vec3::V_Up );
+
+	// Note: Always one step behind the time passed
+	float time = 0.0f;
+	for( const float frameTime : { 0.018f, 0.004f, 0.021f, 0.016f, 0.007f, 0.007f, 0.033f, 0.001f, 0.016f } )
+	{
+		m_World.Update( frameTime );
+		time += frameTime;
+
+		const RigidTransform& drawn = m_Body.GetInterpolatedPose();
+		EXPECT_NEAR( drawn.position.x, time - kStep, 1e-5f ) << time;
+		EXPECT_NEAR( drawn.rotation.Dot( GetQuatFromRotationVector( Vec3( 0.0f, time - kStep, 0.0f ) ) ), 1.0f, 1e-6f ) << time;
+	}
+
+	// Note: Once stopped it is drawn where it ended
+	m_Body.SetLinearVelocity( Vec3::V_Zero );
+	m_Body.SetAngularVelocity( Vec3::V_Zero );
+	m_World.Update( kStep );
+	EXPECT_TRUE( m_Body.GetInterpolatedPose().position == m_Body.GetCenter() );
+	const int changedCount = m_Body.changedCount;
+	m_World.Update( kStep );
+	EXPECT_EQ( m_Body.changedCount, changedCount );
+}
+
+TEST_F( PhysicsWorldTests, PlacingABodyKeepsItAsFarAhead )
+{
+	m_Body.SetType( BodyType::Kinematic );
+	m_Body.SetLinearVelocity( Vec3::V_Right );
+	m_World.Update( kStep * 1.25f );
+	const Vec3 ahead = m_Body.GetCenter() - m_Body.GetInterpolatedPose().position;
+	EXPECT_NEAR( ahead.x, kStep * 0.75f, 1e-6f );
+
+	const Vec3 place( 0.0f, 10.0f, 0.0f );
+	m_Body.Place( RigidTransform( place, GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) );
+	EXPECT_TRUE( m_Body.GetInterpolatedPose().position == place );
+	EXPECT_TRUE( IsClose( m_Body.GetCenter(), place + ahead, 1e-6f ) );
+
+	m_World.Update( kStep * 0.5f );
+	EXPECT_TRUE( IsClose( m_Body.GetInterpolatedPose().position, place + Vec3( kStep * 0.5f, 0.0f, 0.0f ), 1e-5f ) );
+}
+
+TEST_F( PhysicsWorldTests, ResettingForgetsTheTimeLeft )
+{
+	m_World.Update( kStep * 0.75f );
+	m_World.RemoveBody( &m_Body );
+	m_World.Reset();
+	m_World.AddBody( &m_Body );
+	m_World.Update( kStep * 0.75f );
+	EXPECT_EQ( m_Body.changedCount, 0 );
+}
+
+TEST_F( PhysicsWorldTests, ResettingAssertsForABodyLeftBehind )
+{
+	ExpectAsserts expected( 1 );
+	m_World.Reset();
+}
+
+TEST_F( PhysicsWorldTests, AForceOffCenterAlsoTurns )
+{
+	m_World.SetGravity( Vec3::V_Zero );
+	m_Body.SetMassAndInertia( 2.0f, Vec3( 1.0f, 1.0f, 4.0f ) );
+	m_Body.AddForceAt( Vec3( 0.0f, 6.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ) );
+	m_World.Update( kStep );
+
+	EXPECT_TRUE( IsClose( m_Body.GetLinearVelocity(), Vec3( 0.0f, 3.0f * kStep, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( m_Body.GetAngularVelocity(), Vec3( 0.0f, 0.0f, 3.0f * kStep ), 1e-5f ) );
+}
+
+TEST_F( PhysicsWorldTests, AnImpulseOffCenterMovesThePointItHits )
+{
+	m_Body.Place( RigidTransform( Vec3( 5.0f, 0.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) );
+	m_Body.SetMassAndInertia( 2.0f, Vec3( 4.0f, 1.0f, 1.0f ) );
+	const Vec3 point( 7.0f, 0.0f, 0.0f );
+	m_Body.ApplyImpulseAt( Vec3( 0.0f, 4.0f, 0.0f ), point );
+
+	// Note: Turned a quarter, the world's Z is the body's X, the hardest to turn around
+	EXPECT_TRUE( IsClose( m_Body.GetLinearVelocity(), Vec3( 0.0f, 2.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( m_Body.GetAngularVelocity(), Vec3( 0.0f, 0.0f, 2.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( m_Body.GetVelocityAt( point ), Vec3( 0.0f, 6.0f, 0.0f ), 1e-5f ) );
+}
+
+// Note: Spun around its middle axis, which tips over again and again
+TEST_F( PhysicsWorldTests, TumblingKeepsTheAngularMomentumAndEnergy )
+{
+	m_World.SetGravity( Vec3::V_Zero );
+	m_Body.SetMassAndInertia( 1.0f, Vec3( 1.0f, 2.0f, 3.0f ) );
+	m_Body.SetAngularVelocity( Vec3( 0.01f, 5.0f, 0.0f ) );
+	const Vec3  momentum = GetAngularMomentum( m_Body );
+	const float energy   = momentum.Dot( m_Body.GetAngularVelocity() );
+
+	float lowestUp = 1.0f;
+	for( int i = 0; i < 600; ++i )
+	{
+		m_World.Update( kStep );
+		lowestUp = fminf( lowestUp, m_Body.GetOrientation().Rotate( Vec3::V_Up ).y );
+	}
+
+	EXPECT_LT( lowestUp, -0.9f );
+	EXPECT_TRUE( IsClose( GetAngularMomentum( m_Body ), momentum, 0.01f ) );
+	EXPECT_NEAR( momentum.Dot( m_Body.GetAngularVelocity() ), energy, energy * 0.01f );
+}

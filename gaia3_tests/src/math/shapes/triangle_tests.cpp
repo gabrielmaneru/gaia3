@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
 #include <math/shapes/triangle.h>
 
 TEST( TriangleTests, TheNormalFacesTheSideItsCornersTurnCounterclockwiseFrom )
@@ -26,7 +26,7 @@ TEST( TriangleTests, ATriangleWithNoAreaHasNoNormal )
 
 TEST( TriangleTests, EveryCornerMovesWithTheMatrix )
 {
-	const Matrix44 matrix = MakeTranslation( Vec3( 4.0f, 0.0f, -1.0f ) ) * MakeRotation( QuatFromEuler( Vec3( 15.0f, 25.0f, 35.0f ) ) ) * MakeScale( Vec3( 2.0f, 1.0f, 3.0f ) );
+	const Matrix44 matrix = MakeTranslation( Vec3( 4.0f, 0.0f, -1.0f ) ) * MakeRotation( GetQuatFromEuler( Vec3( 15.0f, 25.0f, 35.0f ) ) ) * MakeScale( Vec3( 2.0f, 1.0f, 3.0f ) );
 	const Triangle triangle( Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ), Vec3( 0.0f, 0.0f, 1.0f ) );
 	const Triangle moved = triangle.Transformed( matrix );
 	EXPECT_TRUE( IsClose( moved.a, TransformPoint( matrix, triangle.a ), 1e-5f ) );

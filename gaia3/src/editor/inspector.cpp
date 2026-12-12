@@ -318,6 +318,48 @@ bool Inspector::EditChoice( const char* label, std::string& value, const std::ve
 	return bChanged;
 }
 
+bool Inspector::EditOption( const char* label, int& index, const std::vector<const char*>& names )
+{
+	PropertyLabel( label );
+	return ImGui::Combo( HiddenLabel( label ).c_str(), &index, names.data(), static_cast<int>( names.size() ) );
+}
+
+bool Inspector::EditFlags( const char* label, u32& flags, const std::vector<std::string>& names )
+{
+	u32 all   = 0;
+	int count = 0;
+	for( u64 i = 0; i < names.size(); ++i )
+	{
+		const u32 flag = 1u << i;
+		all |= flag;
+		count += ( flags & flag ) != 0 ? 1 : 0;
+	}
+	const std::string preview = ( flags & all ) == all ? "All" : count == 0 ? "None" : std::to_string( count ) + " of " + std::to_string( names.size() );
+
+	PropertyLabel( label );
+	if( !ImGui::BeginCombo( HiddenLabel( label ).c_str(), preview.c_str() ) )
+		return false;
+
+	bool bChanged = false;
+	if( ImGui::Button( "All" ) )
+	{
+		flags |= all;
+		bChanged = true;
+	}
+	ImGui::SameLine();
+	if( ImGui::Button( "None" ) )
+	{
+		flags &= ~all;
+		bChanged = true;
+	}
+	for( u64 i = 0; i < names.size(); ++i )
+	{
+		bChanged |= ImGui::CheckboxFlags( names[i].c_str(), &flags, 1u << i );
+	}
+	ImGui::EndCombo();
+	return bChanged;
+}
+
 bool Inspector::EditString( const char* label, std::string& value )
 {
 	char buffer[256] = {};

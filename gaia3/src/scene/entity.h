@@ -1,6 +1,6 @@
 #pragma once
 
-#include <math/transform.h>
+#include <math/scaledTransform.h>
 #include <scene/component.h>
 #include <system/eventDispatcher.h>
 #include <system/rtti.h>
@@ -16,8 +16,8 @@ class Level;
 // Sent by an entity each time its transform is set
 struct TransformChanged
 {
-	Transform prevTransform;
-	Transform newTransform;
+	ScaledTransform prevTransform;
+	ScaledTransform newTransform;
 };
 
 // Note: Its events are sent right away, so only its own components should subscribe
@@ -36,8 +36,8 @@ public:
 	std::string_view GetName() const { return m_Name; }
 	void             SetName( std::string_view name ) { m_Name = name; }
 
-	Transform GetTransform() const { return m_Transform; }
-	void      SetTransform( const Transform& newTransform );
+	ScaledTransform GetTransform() const { return m_Transform; }
+	void            SetTransform( const ScaledTransform& newTransform );
 
 	Vec3 GetPosition() const { return m_Transform.position; }
 	void SetPosition( const Vec3& newPosition );
@@ -82,7 +82,7 @@ private:
 
 	u64                            m_Id = 0;
 	std::string                    m_Name;
-	Transform                      m_Transform;
+	ScaledTransform                m_Transform;
 	Level*                         m_Level = nullptr;
 	std::vector<shared<Component>> m_Components;
 };

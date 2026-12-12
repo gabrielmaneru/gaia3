@@ -2,6 +2,7 @@
 
 #include <editor/editorIcons.h>
 #include <editor/editorStyle.h>
+#include <math/conversions.h>
 #include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
@@ -89,14 +90,14 @@ float Cross2D( const Vec2& a, const Vec2& b )
 }
 } // namespace
 
-Transform ApplyGizmoMatrix( GizmoMode mode, const Transform& transform, const Matrix44& gizmoMatrix )
+ScaledTransform ApplyGizmoMatrix( GizmoMode mode, const ScaledTransform& transform, const Matrix44& gizmoMatrix )
 {
 	const Vec3 axisX = GetMatrixAxis( gizmoMatrix, 0 );
 	const Vec3 axisY = GetMatrixAxis( gizmoMatrix, 1 );
 	const Vec3 axisZ = GetMatrixAxis( gizmoMatrix, 2 );
 	const Vec3 scale = transform.scale;
 
-	Transform result = transform;
+	ScaledTransform result = transform;
 	switch( mode )
 	{
 	case GizmoMode::Selection:
@@ -155,7 +156,7 @@ void EditorGizmo::UseCurrentWindow()
 	m_bUsesWindow = true;
 }
 
-bool EditorGizmo::Manipulate( Vec2 position, Vec2 size, const Matrix44& view, const Matrix44& projection, Transform& transform )
+bool EditorGizmo::Manipulate( Vec2 position, Vec2 size, const Matrix44& view, const Matrix44& projection, ScaledTransform& transform )
 {
 	if( m_Mode == GizmoMode::Selection )
 		return false;
@@ -164,7 +165,7 @@ bool EditorGizmo::Manipulate( Vec2 position, Vec2 size, const Matrix44& view, co
 	if( m_Mode == GizmoMode::Scale && m_ScalePlane >= 0 )
 		return ManipulateScalePlanes( position, size, view, projection, transform );
 
-	Matrix44 matrix = GetMatrix44FromTransform( transform );
+	Matrix44 matrix = GetMatrix44FromScaledTransform( transform );
 
 	ImGuizmo::SetOrthographic( IsOrthographic( projection ) );
 	ImGuizmo::SetRect( position.x, position.y, size.x, size.y );
@@ -183,12 +184,12 @@ bool EditorGizmo::Manipulate( Vec2 position, Vec2 size, const Matrix44& view, co
 	return bMoved;
 }
 
-bool EditorGizmo::ManipulateScalePlanes( Vec2 position, Vec2 size, const Matrix44& view, const Matrix44& projection, Transform& transform )
+bool EditorGizmo::ManipulateScalePlanes( Vec2 position, Vec2 size, const Matrix44& view, const Matrix44& projection, ScaledTransform& transform )
 {
 	// Note: Each square sits between two of the gizmo's own axes, a little out from its center, in the color of the axis
 	// it leaves alone like ImGuizmo's translation planes. One along the view is hidden
 	const Matrix44 viewProjection = projection * view;
-	const Matrix44 axes           = GetMatrix44FromTransform( ::Transform( transform.position, transform.rotation, Vec3::V_One ) );
+	const Matrix44 axes           = GetMatrix44FromScaledTransform( ScaledTransform( transform.position, transform.rotation, Vec3::V_One ) );
 	const Vec3     eye            = GetMatrixAxis( Inverse( view ), 3 );
 	const float    reach          = Max( eye.Distance( transform.position ) * 0.05f, eps_6 );
 	Vec2           center;

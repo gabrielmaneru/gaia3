@@ -43,6 +43,7 @@ public:
 
 	// Note: In model space, as built
 	const BoundingBox& GetBounds() const { return m_Bounds; }
+	const TriangleBvh& GetTriangles() const { return m_Triangles; }
 
 	// Note: A pose that doesn't fit the palette gives the bounds as built, as the draws use the model as built then
 	BoundingBox GetPosedBounds( const SkeletonPose* pose ) const;

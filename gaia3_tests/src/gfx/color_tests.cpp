@@ -36,6 +36,7 @@ TEST( ColorTests, FromHexRGBAReadsAlphaLast )
 
 // Note: Worked out while compiling, so the named colors are ready before any other static uses them
 static_assert( Color::FromHexRGB( 0xFF8000 ).g == 128.0f / 255.0f );
+static_assert( Color::V_White.b == 1.0f && Color::V_Red.g == 0.0f );
 
 TEST( ColorTests, NamedColorsAreOpaqueAndDistinct )
 {

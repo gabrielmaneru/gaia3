@@ -14,4 +14,4 @@ vcpkg_installed/
 
 samples/sandbox/assets/
 
-samples/modelEditor/assets/
+tools/modelEditor/assets/

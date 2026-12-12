@@ -1,10 +1,11 @@
 #include <core/app.h>
 #include <editor/debugDraw.h>
+#include <math/conversions.h>
 #include <math/geometry/polygon.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
-#include <math/transform.h>
+#include <math/scaledTransform.h>
 #include <math/vectorTransforms.h>
 
 #include <gtest/gtest.h>
@@ -108,7 +109,7 @@ TEST( EditorDebugDrawTests, BoxesFollowTheirTransform )
 	box.Add( Vec3( 1.0f, 1.0f, 1.0f ) );
 
 	EditorDebugDraw editorDebugDraw;
-	editorDebugDraw.AddBox( box, GetMatrix44FromTransform( Transform( Vec3( 10.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ) ), Color::V_White );
+	editorDebugDraw.AddBox( box, GetMatrix44FromScaledTransform( ScaledTransform( Vec3( 10.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ) ), Color::V_White );
 
 	BoundingBox drawn;
 	for( const EditorDebugDraw::Line& line : editorDebugDraw.GetLines( true ) )
@@ -160,7 +161,7 @@ TEST( EditorDebugDrawTests, AnAxisAlignedBoxIsTheEdgesBetweenItsCorners )
 
 TEST( EditorDebugDrawTests, AnOrientedBoxIsTheEdgesBetweenItsCorners )
 {
-	const OrientedBox box( Vec3( 1.0f, 2.0f, 3.0f ), GetMatrix33FromQuat( QuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) ) ), Vec3( 1.0f, 2.0f, 3.0f ) );
+	const OrientedBox box( Vec3( 1.0f, 2.0f, 3.0f ), GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) ) ), Vec3( 1.0f, 2.0f, 3.0f ) );
 	Vec3              corners[OrientedBox::kCornerCount];
 	box.GetCorners( corners );
 	auto isCorner = [&]( const Vec3& point ) {
@@ -224,7 +225,7 @@ TEST( EditorDebugDrawTests, ACapsuleIsDrawnOnItsSurface )
 
 TEST( EditorDebugDrawTests, AFrustumIsTheEdgesBetweenItsCorners )
 {
-	const Frustum   frustum( Perspective( 1.0f, 1.5f, 0.5f, 20.0f ) );
+	const Frustum   frustum( MakePerspective( 1.0f, 1.5f, 0.5f, 20.0f ) );
 	EditorDebugDraw editorDebugDraw;
 	editorDebugDraw.AddFrustum( frustum, Color::V_White );
 

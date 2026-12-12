@@ -5,7 +5,7 @@
 #include <editor/inspector.h>
 #include <gfx/material.h>
 #include <gfx/model.h>
-#include <math/matrixTransforms.h>
+#include <math/conversions.h>
 #include <scene/entity.h>
 
 RTTI_DEFINE_COMP( ModelComponent,
@@ -142,7 +142,7 @@ void ModelComponent::ResolveResources()
 
 Matrix44 ModelComponent::GetModelMatrix() const
 {
-	return GetMatrix44FromTransform( GetOwner()->GetTransform() );
+	return GetMatrix44FromScaledTransform( GetOwner()->GetTransform() );
 }
 
 BoundingBox ModelComponent::GetWorldBoundingBox() const

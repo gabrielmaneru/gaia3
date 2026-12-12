@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
 #include <math/orientedBoundingBox.h>
 #include <math/quaternionTransforms.h>
 #include <math/vectorTransforms.h>
@@ -12,7 +12,7 @@ namespace
 {
 Matrix33 MakeTurn()
 {
-	return GetMatrix33FromQuat( QuatFromEuler( Vec3( 25.0f, 40.0f, -15.0f ) ) );
+	return GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 25.0f, 40.0f, -15.0f ) ) );
 }
 
 // Note: Directions match when they are the same or opposite

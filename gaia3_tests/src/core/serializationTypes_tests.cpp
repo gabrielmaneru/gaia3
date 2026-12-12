@@ -2,7 +2,7 @@
 
 #include <math/matrix.h>
 #include <math/quaternion.h>
-#include <math/transform.h>
+#include <math/scaledTransform.h>
 #include <math/vector.h>
 #include <system/rtti.h>
 
@@ -135,8 +135,8 @@ TEST( SerializationTypesTests, Matrix44RoundTripKeepsRowOrder )
 
 TEST( SerializationTypesTests, TransformRoundTrip )
 {
-	const Transform value( Vec3( 1.0f, 2.0f, 3.0f ), Quat( 0.0f, 0.6f, 0.0f, 0.8f ), Vec3( 2.0f, 3.0f, 4.0f ) );
-	const Transform result = RoundTrip( value );
+	const ScaledTransform value( Vec3( 1.0f, 2.0f, 3.0f ), Quat( 0.0f, 0.6f, 0.0f, 0.8f ), Vec3( 2.0f, 3.0f, 4.0f ) );
+	const ScaledTransform result = RoundTrip( value );
 
 	EXPECT_TRUE( result.position == value.position );
 	EXPECT_EQ( result.rotation.y, value.rotation.y );
@@ -145,5 +145,5 @@ TEST( SerializationTypesTests, TransformRoundTrip )
 	ExpectRejectsMissingMember( value, "position" );
 	ExpectRejectsMissingMember( value, "rotation" );
 	ExpectRejectsMissingMember( value, "scale" );
-	ExpectRejectsNonObject<Transform>();
+	ExpectRejectsNonObject<ScaledTransform>();
 }

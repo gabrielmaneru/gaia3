@@ -28,6 +28,12 @@ bool EditBool( const char* label, bool& value );
 // Note: None is an empty value
 bool EditChoice( const char* label, std::string& value, const std::vector<std::string>& choices );
 
+// Note: One of names by its index, like an enum's value
+bool EditOption( const char* label, int& index, const std::vector<const char*>& names );
+
+// Note: Any of names, one bit each, the first one the lowest
+bool EditFlags( const char* label, u32& flags, const std::vector<std::string>& names );
+
 // Note: Names isDisabledFn returns true for are grayed out
 bool EditResource( const char* label, u64 resourceTypeId, std::string& resourceName, const std::function<bool( std::string_view )>& isDisabledFn = nullptr );
 

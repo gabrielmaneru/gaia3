@@ -2,9 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
 #include <math/shapes/ray.h>
 
 TEST( RayTests, TheDirectionIsMadeUnitLength )
@@ -28,7 +28,7 @@ TEST( RayTests, AZeroDirectionAsserts )
 
 TEST( RayTests, ATransformedRayGoesThroughTheMovedPoints )
 {
-	const Matrix44 matrix = MakeTranslation( Vec3( 1.0f, 2.0f, 3.0f ) ) * MakeRotation( QuatFromEuler( Vec3( 10.0f, 50.0f, -20.0f ) ) ) * MakeScale( Vec3( 2.0f, 2.0f, 2.0f ) );
+	const Matrix44 matrix = MakeTranslation( Vec3( 1.0f, 2.0f, 3.0f ) ) * MakeRotation( GetQuatFromEuler( Vec3( 10.0f, 50.0f, -20.0f ) ) ) * MakeScale( Vec3( 2.0f, 2.0f, 2.0f ) );
 	const Ray      ray( Vec3( 0.5f, -1.0f, 0.0f ), Vec3( 1.0f, 1.0f, 0.0f ) );
 	const Ray      moved = ray.Transformed( matrix );
 

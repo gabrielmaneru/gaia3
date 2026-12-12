@@ -7,8 +7,7 @@
 #include <editor/editorStyle.h>
 #include <editor/inspector.h>
 #include <gfx/renderer/renderer.h>
-#include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
+#include <math/conversions.h>
 #include <math/rasterizer.h>
 #include <scene/component.h>
 
@@ -208,7 +207,7 @@ void LevelEditor::BuildDockLayout( u32& viewportNode )
 	viewportNode = centerNode;
 }
 
-bool LevelEditor::GetGizmoTarget( Transform& outTransform ) const
+bool LevelEditor::GetGizmoTarget( ScaledTransform& outTransform ) const
 {
 	const Entity* entity = GetSelectedEntity();
 	if( entity == nullptr )
@@ -218,7 +217,7 @@ bool LevelEditor::GetGizmoTarget( Transform& outTransform ) const
 	return true;
 }
 
-void LevelEditor::SetGizmoTarget( const Transform& transform )
+void LevelEditor::SetGizmoTarget( const ScaledTransform& transform )
 {
 	if( Entity* entity = GetSelectedEntity() )
 	{
@@ -656,20 +655,20 @@ void LevelEditor::DrawEntityProperties( Entity& entity )
 
 	ImGui::Separator();
 
-	Transform transform = entity.GetTransform();
+	ScaledTransform transform = entity.GetTransform();
 
 	if( entity.GetId() != m_EulerEntityId || !( transform.rotation == m_EulerSource ) )
 	{
 		m_EulerEntityId = entity.GetId();
 		m_EulerSource   = transform.rotation;
-		m_EulerAngles   = EulerFromQuat( transform.rotation );
+		m_EulerAngles   = GetEulerFromQuat( transform.rotation );
 	}
 
 	bool bTransformChanged = Inspector::EditVec3( "Position", transform.position );
 
 	if( Inspector::EditVec3( "Rotation", m_EulerAngles, 0.5f ) )
 	{
-		transform.rotation = QuatFromEuler( m_EulerAngles );
+		transform.rotation = GetQuatFromEuler( m_EulerAngles );
 		m_EulerSource      = transform.rotation;
 		bTransformChanged  = true;
 	}

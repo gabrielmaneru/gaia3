@@ -81,6 +81,7 @@
 **Foundations**
 - Math library: vectors, matrices, quaternions and transforms, 3D and 2D bounding boxes, polygon geometry, and a CPU rasterizer that projects points to pixels and tells what a camera sees
 - `Color` (red, green, blue and alpha) for lights, materials and debug shapes, saved as `r`, `g`, `b`, `a`
+- Rigid bodies: a `RigidBodyComponent` moves its entity as a static, kinematic or dynamic body, with gravity, forces and impulses, turning as hard as the shape of its `ColliderComponent` (sphere, box or capsule) says. A collider can also be a model's triangles, for floors and walls that never move. The level's `PhysicsWorld` moves them in steps of the same length, 60 a second or as many as `AppConfig::physicsRate` says, whatever the frame rate. Entities are drawn between the last two steps, so they move evenly, and moving an entity moves its body. Each step finds the pairs of colliders near enough to touch, by their boxes and their Type and Include flags, then where those touch: up to four points, each with its depth, along one normal. Nothing pushes them apart yet
 - An object that derives from `EventDispatcher`, as entities do, sends typed events to the member functions subscribed to them. Any struct is an event, the function's parameter says which one it takes, and an object that derives from `EventListener`, as components do, unsubscribes when destroyed or removed from its entity. An entity sends `TransformChanged` to the components that call `Subscribe( GetOwner(), &MyComponent::OnTransformChanged )`
 - Logging with a clear policy (see [Logging](#logging))
 - A GoogleTest suite with over 400 tests
@@ -109,7 +110,7 @@ cmake -S . -B out/build/x64-Debug -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Debug 
 cmake --build out/build/x64-Debug
 ```
 
-Tests and samples can be switched off with `-DGAIA3_BUILD_TESTS=OFF` and `-DGAIA3_BUILD_SAMPLES=OFF`. `-DGAIA3_USE_PCH=OFF` builds the engine without its precompiled header, which checks that every file includes what it uses. CMake adds the precompiled header to engine files itself, so they don't include it.
+Tests can be switched off with `-DGAIA3_BUILD_TESTS=OFF`, and samples, labs and tools with `-DGAIA3_BUILD_SAMPLES=OFF`. `-DGAIA3_USE_PCH=OFF` builds the engine without its precompiled header, which checks that every file includes what it uses. CMake adds the precompiled header to engine files itself, so they don't include it.
 
 ### Run the sandbox
 
@@ -126,27 +127,35 @@ Tests and samples can be switched off with `-DGAIA3_BUILD_TESTS=OFF` and `-DGAIA
 
 ### Run the Geometry Lab
 
-A third sample, a floating editor over the whole window that shows the geometry library one scene at a time, from its shapes and their transforms to closest points, overlaps, raycasts, bounding volumes, bounding volume hierarchies and frustum culling. Pick a scene in **Scenes** or with the left and right arrows, **Reload** puts the current one back as it started, click a shape or near its cross to move it with the gizmo, and read the results in **Scene**. Right drag orbits, middle drag pans and the wheel zooms. The Raycast, Bounding volumes and Bounding volume hierarchy scenes also work on the samples' shared models in `samples/assets/models`: a teapot, Suzanne and the Stanford bunny and dragon, the dragon's 200 thousand triangles slow in a Debug build.
+A lab is a floating editor over the whole window that shows part of the engine one scene at a time. This one shows the geometry library, from its shapes and their transforms to closest points, overlaps, raycasts, bounding volumes, bounding volume hierarchies and frustum culling. Pick a scene in **Scenes** or with the left and right arrows, **Reload** puts the current one back as it started, click a shape or near its cross to move it with the gizmo, and read the results in **Scene**. Right drag orbits, middle drag pans and the wheel zooms. The Raycast, Bounding volumes and Bounding volume hierarchy scenes also work on the labs' shared models in `labs/_common/assets/models`: a teapot, Suzanne and the Stanford bunny and dragon, the dragon's 200 thousand triangles slow in a Debug build.
 
 ```bash
-./out/build/x64-Debug/samples/geometryLab/geometryLab.exe
+./out/build/x64-Debug/labs/geometryLab/geometryLab.exe
 ```
 
 | Argument | Effect |
 |---|---|
 | `-frames N` | Closes after `N` frames |
 
-### Run the Model Editor
+### Run the Physics Lab
 
-A second sample, an editor for one model at a time built on the same `EditorShell`. It works on a project's assets, its own `samples/modelEditor/assets` by default, whose `models` folder is made on the first save. To edit the sandbox's models, point it there:
+Another lab, with the same windows and keys as the Geometry Lab, that shows the physics. For now it shows contacts: between two shapes, how the separating axis theorem (SAT) finds them for two boxes, between a shape and a mesh, and between many bodies drifting in a `PhysicsWorld`. Each contact point shows how deep the shapes overlap in red and the normal in yellow. It takes `-frames N` too.
 
 ```bash
-./out/build/x64-Debug/samples/modelEditor/modelEditor.exe -project samples/sandbox/assets -model sponza
+./out/build/x64-Debug/labs/physicsLab/physicsLab.exe
+```
+
+### Run the Model Editor
+
+A tool to edit one model at a time, built on the same `EditorShell`. It works on a project's assets, its own `tools/modelEditor/assets` by default, whose `models` folder is made on the first save. To edit the sandbox's models, point it there:
+
+```bash
+./out/build/x64-Debug/tools/modelEditor/modelEditor.exe -project samples/sandbox/assets -model sponza
 ```
 
 | Argument | Effect |
 |---|---|
-| `-project path` | Uses that assets folder as the project instead of the editor's own, `samples/modelEditor/assets` |
+| `-project path` | Uses that assets folder as the project instead of the editor's own, `tools/modelEditor/assets` |
 | `-model name` | Opens that model of the project at startup, its `.gmodel` when it has one |
 | `-frames N` | Closes after `N` frames |
 
@@ -206,7 +215,7 @@ Merged faces are always convex, since faces are still cut into a fan of triangle
 ctest --test-dir out/build/x64-Debug
 ```
 
-This also opens the sandbox for a few frames in each editor mode, the Model Editor and the Geometry Lab, so it needs a GPU.
+This also opens the sandbox for a few frames in each editor mode, the Model Editor, the Geometry Lab and the Physics Lab, so it needs a GPU.
 
 ## Using the editor
 
@@ -266,7 +275,7 @@ int main()
 
 	Entity* camera = level->CreateEntity( "Camera" );
 	camera->SetPosition( Vec3( 1.0f, 1.0f, -4.12f ) );
-	camera->SetRotation( LookAtQuat( Vec3( 0.0f, 0.0f, 1.0f ), Vec3::V_Up ) );
+	camera->SetRotation( MakeLookAtQuat( Vec3( 0.0f, 0.0f, 1.0f ), Vec3::V_Up ) );
 	camera->AddComponent<FreeCameraComponent>();
 
 	// Components are added empty, then each property is set
@@ -392,10 +401,15 @@ graph TD
     CameraComponent --> OrbitCameraComponent
     Component --> ModelComponent
     Component --> AnimationComponent
+    Component --> RigidBodyComponent
+    Component --> ColliderComponent
 
     CameraComponent -. registers with .-> Renderer
     ModelComponent -. registers with .-> Renderer
     AnimationComponent -. poses the skeleton of .-> ModelComponent
+    RigidBodyComponent -. adds its body to .-> PhysicsWorld
+    ColliderComponent -. shapes the body of .-> RigidBodyComponent
+    ColliderComponent -. adds its shape to .-> PhysicsWorld
     ModelComponent -. references .-> Model
     ModelComponent -. material override .-> Material
     Model -. mtllib .-> Material
@@ -430,25 +444,29 @@ gaia3/
 ├── gaia3/                 Engine static library
 │   ├── assets/            Common assets: models, materials, shaders, textures and the editor font
 │   └── src/
-│       ├── components/    Cameras (FreeCameraComponent, OrbitCameraComponent), ModelComponent, AnimationComponent, lights (DirectionalLightComponent, PointLightComponent)
+│       ├── components/    Cameras (FreeCameraComponent, OrbitCameraComponent), ModelComponent, AnimationComponent, RigidBodyComponent, ColliderComponent, lights (DirectionalLightComponent, PointLightComponent)
 │       ├── core/          App, Session, logging, type aliases
 │       ├── editor/        EditorShell, LevelEditor, EditorGizmo, EditorIcons, Inspector widgets, editor style, debug draw
 │       ├── gfx/           Framebuffer, Model (the GPU resource), Material, Shader, Texture
 │       │   ├── renderer/  Renderer and what it draws (Renderable, RenderCamera, RenderLight), its shadow map and pick buffer
 │       │   └── model/     The model as an asset: ModelAsset, PolygonMesh and PolygonPrimitives (cube, UV sphere, cylinder), ModelData, Skeleton, animation, and in utils/ the ObjFile, FbxDocument and FbxFile formats
-│       ├── math/          Vectors, matrices, quaternions, transforms, BoundingBox, BoundingBox2D and OrientedBoundingBox, rasterizer (ScreenProjection, DepthMap)
+│       ├── math/          Vectors, matrices, quaternions, transforms, conversions between them, BoundingBox, BoundingBox2D and OrientedBoundingBox, rasterizer (ScreenProjection, DepthMap)
 │       │   ├── geometry/  Polygon helpers (segment distance, barycentric weights, normals, convexity), closest points between shapes, overlap tests, which side of a plane or frustum a shape is on, raycasts, and bounding spheres and boxes around points
 │       │   ├── shapes/    AxisAlignedBox, Ray, Segment, Plane, Sphere, OrientedBox, Capsule, Triangle, Frustum
 │       │   ├── spatial/   Structures that find what is near what: StaticBvh and DynamicBvh, bounding volume hierarchies, and TriangleBvh, a mesh's triangles in a StaticBvh
 │       │   └── topology/  Static classes with a shape's topology, like BoxTopology's edges and triangles
+│       ├── physics/       PhysicsWorld, RigidBody, Collider, ColliderShape, CollisionMesh
+│       │   └── contacts/  Where two shapes touch: ContactManifold, Polytope, and the functions for round shapes, flat ones (SAT) and meshes
 │       ├── platform/      Window and Input
 │       ├── scene/         Level, Entity, Component
 │       └── system/        RTTI, EventDispatcher, Resource, ResourceManager, ResourceRef
 ├── gaia3_tests/           GoogleTest suite
+├── labs/                  Apps that each show a part of the engine, one scene at a time
+│   ├── _common/           What every lab shares: its windows, handles and shapes, and models with their sources in assets/models/README.md
+│   ├── geometryLab/       The geometry library
+│   └── physicsLab/        Contacts
 ├── samples/sandbox/       Sample app, and the reference for using the engine
-├── samples/modelEditor/   Model Editor sample, its own editor built on EditorShell
-├── samples/geometryLab/   Geometry Lab sample, scenes showing the geometry library
-├── samples/assets/        Models shared by the samples, with their sources in models/README.md
+├── tools/modelEditor/     Model Editor, its own editor built on EditorShell
 ├── vcpkg.json             Dependency manifest
 └── CMakeSettings.json     Visual Studio configurations
 ```
@@ -459,6 +477,7 @@ gaia3/
 - **Materials:** only the lines listed in [Materials, shaders and textures](#materials-shaders-and-textures) are read from `.mtl` files.
 - **Model formats:** OBJ and binary FBX, read and written. glTF and text FBX are planned. The Model Editor doesn't yet warn about unsaved changes when opening another model.
 - **Animation:** clips play one at a time, without blending between them, and a clip's layers replace each other rather than blend. Only bones' positions, rotations and scales are animated. Bounding volumes and picking use the model at rest. Keys go into a clip's first layer; new clips and layers aren't made yet, and weighted slopes are read and edited as plain ones
+- **Physics:** contacts are found, but bodies still pass through each other until the solver pushes them apart, which is next.
 - **Cameras:** the renderer uses one camera, and extra ones are ignored. Choosing a render target per camera is planned.
 - **Undo:** the level editor has no undo or redo yet, and no warning about unsaved changes. Both are planned.
 - **Selection:** one entity at a time, without hover highlighting or box select.

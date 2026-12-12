@@ -3,8 +3,8 @@
 #include <gfx/model/matrixPalette.h>
 #include <gfx/model/poseBuffer.h>
 #include <gfx/model/skeleton.h>
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
-#include <math/quaternionTransforms.h>
 #include <math/matrixTransforms.h>
 
 #include <string>
@@ -18,12 +18,12 @@ Vec3 GetOrigin( const Matrix44& matrix )
 	return Vec3( matrix * Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
 }
 
-Transform MakeOffset( const Vec3& position )
+ScaledTransform MakeOffset( const Vec3& position )
 {
-	return Transform( position, Quat(), Vec3::V_One );
+	return ScaledTransform( position, Quat(), Vec3::V_One );
 }
 
-SkeletonData MakeSkeleton( std::vector<std::pair<u32, Transform>> bones )
+SkeletonData MakeSkeleton( std::vector<std::pair<u32, ScaledTransform>> bones )
 {
 	SkeletonData data;
 	for( u64 i = 0; i < bones.size(); ++i )
@@ -43,7 +43,7 @@ SkeletonData MakeTwoBones()
 TEST( SkeletonTests, BonesAtTheirDefaultSitInsideTheirParentsUnderTheRoot )
 {
 	SkeletonData data = MakeTwoBones();
-	data.rootMatrix   = GetMatrix44FromTransform( Transform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ) );
+	data.rootMatrix   = GetMatrix44FromScaledTransform( ScaledTransform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ) );
 
 	Skeleton skeleton;
 	skeleton.Reset( data );
@@ -77,7 +77,7 @@ TEST( SkeletonTests, EachPartOfALocalCanBeSetOnItsOwn )
 	Skeleton skeleton;
 	skeleton.Reset( data );
 	skeleton.SetLocalPosition( 1, Vec3( 3.0f, 0.0f, 0.0f ) );
-	skeleton.SetLocalRotation( 1, QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) );
+	skeleton.SetLocalRotation( 1, GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) );
 	skeleton.SetLocalScale( 1, Vec3( 2.0f, 2.0f, 2.0f ) );
 
 	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 1 ), Vec3( 3.0f, 0.0f, 0.0f ), 1e-6f ) );
@@ -96,7 +96,7 @@ TEST( SkeletonTests, SettingARotationNormalizesIt )
 	skeleton.SetLocalRotation( 0, Quat( 0.0f, 0.0f, 0.0f, 3.0f ) );
 	EXPECT_NEAR( skeleton.GetLocalRotation( 0 ).LengthSq(), 1.0f, 1e-6f );
 
-	skeleton.SetLocalTransform( 1, Transform( Vec3::V_Zero, Quat( 0.0f, 2.0f, 0.0f, 2.0f ), Vec3::V_One ) );
+	skeleton.SetLocalTransform( 1, ScaledTransform( Vec3::V_Zero, Quat( 0.0f, 2.0f, 0.0f, 2.0f ), Vec3::V_One ) );
 	EXPECT_NEAR( skeleton.GetLocalRotation( 1 ).LengthSq(), 1.0f, 1e-6f );
 
 	ExpectAsserts expected( 1 );
@@ -105,12 +105,12 @@ TEST( SkeletonTests, SettingARotationNormalizesIt )
 
 TEST( SkeletonTests, ObjectMatricesKeepTheShearOfAScaledParent )
 {
-	// Note: A child turned inside a parent stretched along X can't be one Transform in the object space
-	const SkeletonData data = MakeSkeleton( { { SkeletonData::kNoParent, Transform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 1.0f, 1.0f ) ) }, { 0, Transform( Vec3::V_Zero, QuatFromEuler( Vec3( 0.0f, 0.0f, 45.0f ) ), Vec3::V_One ) } } );
+	// Note: A child turned inside a parent stretched along X can't be one ScaledTransform in the object space
+	const SkeletonData data = MakeSkeleton( { { SkeletonData::kNoParent, ScaledTransform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 1.0f, 1.0f ) ) }, { 0, ScaledTransform( Vec3::V_Zero, GetQuatFromEuler( Vec3( 0.0f, 0.0f, 45.0f ) ), Vec3::V_One ) } } );
 
 	Skeleton skeleton;
 	skeleton.Reset( data );
-	EXPECT_TRUE( IsClose( skeleton.GetObjectMatrix( 1 ), GetMatrix44FromTransform( data.bones[0].defaultTransform ) * GetMatrix44FromTransform( data.bones[1].defaultTransform ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( skeleton.GetObjectMatrix( 1 ), GetMatrix44FromScaledTransform( data.bones[0].defaultTransform ) * GetMatrix44FromScaledTransform( data.bones[1].defaultTransform ), 1e-6f ) );
 }
 
 TEST( SkeletonTests, ParentsArePosedBeforeChildrenWhateverTheirOrder )
@@ -124,7 +124,7 @@ TEST( SkeletonTests, ParentsArePosedBeforeChildrenWhateverTheirOrder )
 
 TEST( SkeletonTests, AParentLoopStillPoses )
 {
-	const SkeletonData data = MakeSkeleton( { { 1, Transform() }, { 0, Transform() } } );
+	const SkeletonData data = MakeSkeleton( { { 1, ScaledTransform() }, { 0, ScaledTransform() } } );
 
 	Skeleton skeleton;
 	skeleton.Reset( data );
@@ -147,7 +147,7 @@ TEST( SkeletonTests, PosingNewDataStartsItAtItsDefault )
 TEST( SkeletonTests, AParentOutOfRangeSitsUnderTheRoot )
 {
 	SkeletonData data = MakeSkeleton( { { 7, MakeOffset( Vec3( 0.0f, 2.0f, 0.0f ) ) } } );
-	data.rootMatrix   = GetMatrix44FromTransform( MakeOffset( Vec3( 1.0f, 0.0f, 0.0f ) ) );
+	data.rootMatrix   = GetMatrix44FromScaledTransform( MakeOffset( Vec3( 1.0f, 0.0f, 0.0f ) ) );
 
 	Skeleton skeleton;
 	skeleton.Reset( data );
@@ -161,7 +161,7 @@ TEST( SkeletonPoseTests, PosedBoundsHoldEveryBlendOfTheMatrices )
 	bounds.Add( Vec3::V_One );
 
 	SkeletonPose pose;
-	pose.matrices = std::vector<Matrix44>{ MakeTranslation( Vec3::V_Right * Scalar( 4.0f ) ), MakeEulerRotation( Vec3( 0.0f, 0.0f, 45.0f ), EulerOrder::XYZ ) * MakeScale( Vec3( 2.0f, 1.0f, 1.0f ) ) };
+	pose.matrices = std::vector<Matrix44>{ MakeTranslation( Vec3::V_Right * Scalar( 4.0f ) ), GetMatrix44FromEuler( Vec3( 0.0f, 0.0f, 45.0f ), EulerOrder::XYZ ) * MakeScale( Vec3( 2.0f, 1.0f, 1.0f ) ) };
 
 	const BoundingBox posed     = pose.GetPosedBounds( bounds );
 	const Vec3        corners[] = { Vec3( -1.0f, -1.0f, -1.0f ), Vec3( 1.0f, -1.0f, 1.0f ), Vec3( -1.0f, 1.0f, 1.0f ), Vec3( 1.0f, 1.0f, -1.0f ), Vec3( 0.3f, -0.7f, 0.2f ) };

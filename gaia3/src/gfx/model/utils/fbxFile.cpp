@@ -3,9 +3,9 @@
 #include <core/log.h>
 #include <gfx/model/utils/fbxDocument.h>
 #include <gfx/model/utils/fbxTransformParts.h>
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
 
 #include <algorithm>
 #include <array>
@@ -139,7 +139,7 @@ TransformParts ReadTransformParts( const PropertyReader& properties )
 
 Matrix44 GetGeometricMatrix( const PropertyReader& properties )
 {
-	return MakeTranslation( properties.GetVec3( "GeometricTranslation", Vec3::V_Zero ) ) * MakeEulerRotation( properties.GetVec3( "GeometricRotation", Vec3::V_Zero ), EulerOrder::XYZ ) * MakeScale( properties.GetVec3( "GeometricScaling", Vec3::V_One ) );
+	return MakeTranslation( properties.GetVec3( "GeometricTranslation", Vec3::V_Zero ) ) * GetMatrix44FromEuler( properties.GetVec3( "GeometricRotation", Vec3::V_Zero ), EulerOrder::XYZ ) * MakeScale( properties.GetVec3( "GeometricScaling", Vec3::V_One ) );
 }
 
 // Note: The frame rate of each of FBX's TimeMode values, 14 is a custom rate
@@ -182,9 +182,9 @@ Matrix44 GetFileToModel( const FbxDocument& document )
 	if( upAxis >= 0 && upAxis <= 2 && frontAxis >= 0 && frontAxis <= 2 && coordAxis >= 0 && coordAxis <= 2 )
 	{
 		// Note: Row by row, the engine's X takes the file's coordinate axis, Y its up axis and Z its front axis
-		matrix.col[0] = Vec4( 0.0f, 0.0f, 0.0f, 0.0f );
-		matrix.col[1] = Vec4( 0.0f, 0.0f, 0.0f, 0.0f );
-		matrix.col[2] = Vec4( 0.0f, 0.0f, 0.0f, 0.0f );
+		matrix.col[0] = Vec4::V_Zero;
+		matrix.col[1] = Vec4::V_Zero;
+		matrix.col[2] = Vec4::V_Zero;
 		matrix.Set( coordAxis, 0, coordSign * meters );
 		matrix.Set( upAxis, 1, upSign * meters );
 		matrix.Set( frontAxis, 2, frontSign * meters );
@@ -655,11 +655,11 @@ void BakeBone( u32 bone, const TransformParts& parts, const std::vector<const Fb
 			posed.SetPart( channel->property, channel->curves.Sample( time ) );
 		}
 
-		const Transform transform = GetTransformFromMatrix44( posed.ToMatrix44() );
-		Vec3            degrees   = GetEulerDegrees( transform.rotation, EulerOrder::XYZ );
-		degrees                   = bFirst ? degrees : GetNearestTurn( degrees, previousDegrees );
-		previousDegrees           = degrees;
-		bFirst                    = false;
+		const ScaledTransform transform = GetScaledTransformFromMatrix44( posed.ToMatrix44() );
+		Vec3                  degrees   = GetEulerFromQuat( transform.rotation, EulerOrder::XYZ );
+		degrees                         = bFirst ? degrees : GetNearestTurn( degrees, previousDegrees );
+		previousDegrees                 = degrees;
+		bFirst                          = false;
 
 		const Vec3 values[3] = { transform.position, degrees, transform.scale };
 		for( int i = 0; i < 3; ++i )
@@ -834,7 +834,7 @@ bool FbxFile::FromDocument( const FbxDocument& document, ModelAsset& outAsset, s
 		const PropertyReader properties( object, modelTemplate );
 		const TransformParts parts  = ReadTransformParts( properties );
 		const bool           bJoint = object.properties.size() > 2 && object.properties[2].bytes == "LimbNode";
-		const u32            bone   = asset.AddBone( GetObjectName( object ), ModelAsset::kNoIndex, GetTransformFromMatrix44( parts.ToMatrix44() ), bJoint );
+		const u32            bone   = asset.AddBone( GetObjectName( object ), ModelAsset::kNoIndex, GetScaledTransformFromMatrix44( parts.ToMatrix44() ), bJoint );
 		boneOfModel[GetObjectId( object )] = bone;
 		boneParts.push_back( parts );
 		geometricMatrices.push_back( GetGeometricMatrix( properties ) );
@@ -1150,7 +1150,7 @@ std::vector<i64> WriteModels( const ModelAsset& asset, const std::vector<EulerOr
 			properties.push_back( MakeP( "DefaultAttributeIndex", "int", "Integer", "", { FbxProperty::MakeInt32( 0 ) } ) );
 		}
 		properties.push_back( MakeVec3P( "Lcl Translation", "Lcl Translation", "", "A", data.defaultTransform.position ) );
-		properties.push_back( MakeVec3P( "Lcl Rotation", "Lcl Rotation", "", "A", GetEulerDegrees( data.defaultTransform.rotation, order ) ) );
+		properties.push_back( MakeVec3P( "Lcl Rotation", "Lcl Rotation", "", "A", GetEulerFromQuat( data.defaultTransform.rotation, order ) ) );
 		properties.push_back( MakeVec3P( "Lcl Scaling", "Lcl Scaling", "", "A", data.defaultTransform.scale ) );
 
 		const char* subClass = bJoint ? "LimbNode" : ( bMesh ? "Mesh" : "Null" );
@@ -1437,7 +1437,7 @@ void WriteBindPose( const ModelAsset& asset, const std::vector<i64>& modelIds, F
 // Note: Sampled once a frame into the order the bone's rotation is written in, as linear keys
 AnimationClip::Channel TurnRotation( const AnimationClip::Channel& channel, EulerOrder order, i64 start, i64 stop, double frameRate )
 {
-	auto turn = [&]( const Vec3& degrees ) { return GetEulerDegrees( MakeEulerRotation( degrees, channel.rotationOrder ), order ); };
+	auto turn = [&]( const Vec3& degrees ) { return GetEulerFromMatrix44( GetMatrix44FromEuler( degrees, channel.rotationOrder ), order ); };
 
 	AnimationClip::Channel turned = channel;
 	turned.rotationOrder          = order;

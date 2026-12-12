@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <math/boundingBox.h>
+#include <math/conversions.h>
 #include <math/matrixTransforms.h>
 
 #include <math.h>
@@ -81,7 +82,7 @@ TEST( BoundingBoxTests, ATransformedBoxHoldsEveryMovedCorner )
 	box.Add( Vec3( 2.0f, 1.0f, 1.0f ) );
 
 	// Note: A quarter turn about Y takes +X to -Z
-	const BoundingBox moved = box.Transformed( MakeTranslation( Vec3( 10.0f, 0.0f, 0.0f ) ) * MakeEulerRotation( Vec3( 0.0f, 90.0f, 0.0f ), EulerOrder::XYZ ) );
+	const BoundingBox moved = box.Transformed( MakeTranslation( Vec3( 10.0f, 0.0f, 0.0f ) ) * GetMatrix44FromEuler( Vec3( 0.0f, 90.0f, 0.0f ), EulerOrder::XYZ ) );
 	EXPECT_NEAR( moved.min.x, 10.0f, 1e-5f );
 	EXPECT_NEAR( moved.max.x, 11.0f, 1e-5f );
 	EXPECT_NEAR( moved.min.z, -2.0f, 1e-5f );

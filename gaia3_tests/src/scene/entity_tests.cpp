@@ -6,7 +6,7 @@
 
 namespace
 {
-void ExpectEqual( const Transform& actual, const Transform& expected )
+void ExpectEqual( const ScaledTransform& actual, const ScaledTransform& expected )
 {
 	EXPECT_TRUE( actual.position == expected.position );
 	EXPECT_TRUE( actual.rotation == expected.rotation );
@@ -326,17 +326,17 @@ TEST( EntityTests, EachTransformSetterSendsThePreviousAndNewTransforms )
 	const Quat rotation( 0.0f, 1.0f, 0.0f, 0.0f );
 	const Vec3 scale( 2.0f, 2.0f, 2.0f );
 
-	const std::vector<Transform> expected = {
-		Transform::V_Identity,
-		Transform( position, Quat::V_Identity, Vec3::V_One ),
-		Transform( position, rotation, Vec3::V_One ),
-		Transform( position, rotation, scale ),
-		Transform::V_Identity };
+	const std::vector<ScaledTransform> expected = {
+		ScaledTransform::V_Identity,
+		ScaledTransform( position, Quat::V_Identity, Vec3::V_One ),
+		ScaledTransform( position, rotation, Vec3::V_One ),
+		ScaledTransform( position, rotation, scale ),
+		ScaledTransform::V_Identity };
 
 	entity->SetPosition( position );
 	entity->SetRotation( rotation );
 	entity->SetScale( scale );
-	entity->SetTransform( Transform::V_Identity );
+	entity->SetTransform( ScaledTransform::V_Identity );
 
 	ASSERT_EQ( armor->moves.size(), 4u );
 	for( size_t i = 0; i < armor->moves.size(); ++i )
@@ -345,7 +345,7 @@ TEST( EntityTests, EachTransformSetterSendsThePreviousAndNewTransforms )
 		ExpectEqual( armor->moves[i].prevTransform, expected[i] );
 		ExpectEqual( armor->moves[i].newTransform, expected[i + 1] );
 	}
-	ExpectEqual( entity->GetTransform(), Transform::V_Identity );
+	ExpectEqual( entity->GetTransform(), ScaledTransform::V_Identity );
 }
 
 TEST( EntityTests, OnlyComponentsOfTheMovedEntityHearIt )

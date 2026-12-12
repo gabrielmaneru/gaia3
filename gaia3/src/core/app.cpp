@@ -24,6 +24,7 @@ bool App::Init( const AppConfig& config )
 	if( !m_Renderer.Init( m_Window.GetProcAddressLoader(), m_Window.GetCanvas() ) )
 		return false;
 
+	m_Session.SetPhysicsRate( config.physicsRate );
 	if( !m_Session.Init( config.startLevel, config.commonPath, config.appPath ) )
 		return false;
 

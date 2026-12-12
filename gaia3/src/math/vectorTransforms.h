@@ -13,6 +13,9 @@ inline float Dot( const Vec2& a, const Vec2& b ) { return a.Dot( b ); }
 inline float Dot( const Vec3& a, const Vec3& b ) { return a.Dot( b ); }
 inline float Dot( const Vec4& a, const Vec4& b ) { return a.Dot( b ); }
 
+// Note: a at 0 and b at 1
+inline Vec3 Lerp( const Vec3& a, const Vec3& b, float t ) { return a + ( b - a ) * Scalar( t ); }
+
 // Note: Asserts the length isn't 0
 inline Vec2 Normalize( const Vec2& v )
 {
@@ -52,7 +55,7 @@ inline Vec4 NormalizeSafe( const Vec4& v, const Vec4& error = Vec4::V_Zero )
 }
 
 // Note: Degrees, 0 yaw and pitch look along -Z, positive yaw turns to -X and positive pitch looks up
-Vec3 GetDirectionFromAngles( float yaw, float pitch );
+Vec3 MakeDirection( float yaw, float pitch );
 
 // Note: Two unit axes at right angles to axis and to each other, so x, axis and z make a right-handed basis
 void GetPerpendicularAxes( const Vec3& axis, Vec3& outX, Vec3& outZ );

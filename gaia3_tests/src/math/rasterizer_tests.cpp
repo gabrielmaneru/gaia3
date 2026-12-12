@@ -1,11 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
 #include <math/rasterizer.h>
 #include <math/topology/box.h>
-#include <math/transform.h>
+#include <math/scaledTransform.h>
 #include <math/vectorTransforms.h>
 
 namespace
@@ -21,13 +22,13 @@ ScreenProjection MakeFlatProjection()
 // Note: Six away, from above and to the right, so three faces of a two unit cube show and corner 0 is hidden
 ScreenProjection MakeCubeProjection( bool bOrthographic )
 {
-	const Vec3      look = Normalize( Vec3( -0.5f, -0.4f, -0.77f ) );
-	const Transform camera( look * Scalar( -6.0f ), LookAtQuat( look, Vec3::V_Up ), Vec3::V_One );
+	const Vec3            look = Normalize( Vec3( -0.5f, -0.4f, -0.77f ) );
+	const ScaledTransform camera( look * Scalar( -6.0f ), MakeLookAtQuat( look, Vec3::V_Up ), Vec3::V_One );
 
 	ScreenProjection projection;
 	projection.size                = rect{ 100, 100 };
-	projection.modelView           = GetMatrix44FromTransform( Inverse( camera ) );
-	const Matrix44 lens            = bOrthographic ? Orthographic( -3.0f, 3.0f, -3.0f, 3.0f, 0.1f, 100.0f ) : Perspective( ToRadians( 60.0f ), 1.0f, 0.1f, 100.0f );
+	projection.modelView           = GetMatrix44FromScaledTransform( Inverse( camera ) );
+	const Matrix44 lens            = bOrthographic ? MakeOrthographic( -3.0f, 3.0f, -3.0f, 3.0f, 0.1f, 100.0f ) : MakePerspective( ToRadians( 60.0f ), 1.0f, 0.1f, 100.0f );
 	projection.modelViewProjection = lens * projection.modelView;
 	return projection;
 }

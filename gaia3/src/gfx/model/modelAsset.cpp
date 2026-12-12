@@ -1,5 +1,8 @@
 #include "modelAsset.h"
 
+#include <math/conversions.h>
+#include <math/matrixTransforms.h>
+
 #include <algorithm>
 #include <array>
 
@@ -20,7 +23,7 @@ Matrix44 ModelAsset::GetBoneMatrix( u32 bone ) const
 	u64      steps = 0;
 	while( bone < GetBoneCount() && steps++ <= GetBoneCount() )
 	{
-		matrix = GetMatrix44FromTransform( skeleton.bones[bone].defaultTransform ) * matrix;
+		matrix = GetMatrix44FromScaledTransform( skeleton.bones[bone].defaultTransform ) * matrix;
 		bone   = skeleton.bones[bone].parent;
 	}
 	return skeleton.rootMatrix * matrix;
@@ -51,7 +54,7 @@ const MaterialData* ModelAsset::FindMaterial( std::string_view name ) const
 	return nullptr;
 }
 
-u32 ModelAsset::AddBone( const std::string& name, u32 parent, const Transform& transform, bool bJoint )
+u32 ModelAsset::AddBone( const std::string& name, u32 parent, const ScaledTransform& transform, bool bJoint )
 {
 	skeleton.bones.push_back( BoneData{ name, parent, transform } );
 
@@ -65,7 +68,7 @@ u32 ModelAsset::AddMesh( const std::string& name, PolygonMesh geometry, u32 pare
 {
 	Mesh mesh;
 	mesh.name     = name;
-	mesh.bone     = AddBone( name, parent, Transform() );
+	mesh.bone     = AddBone( name, parent, ScaledTransform() );
 	mesh.geometry = std::move( geometry );
 	meshes.push_back( std::move( mesh ) );
 	return static_cast<u32>( meshes.size() - 1 );

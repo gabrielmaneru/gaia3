@@ -144,6 +144,6 @@ void SunComponent::ApplyToOwner()
 	const Vec3 toSun = ComputeSunDirection( m_Latitude, m_DayOfYear, m_Time, m_NorthAngle );
 
 	GetOwner()->SetPosition( m_Origin + toSun * Scalar( m_Distance ) );
-	GetOwner()->SetRotation( LookAtQuat( -toSun, Vec3::V_Up ) );
+	GetOwner()->SetRotation( MakeLookAtQuat( -toSun, Vec3::V_Up ) );
 	m_bApplying = false;
 }

@@ -1,15 +1,17 @@
 #include "fbxTransformParts.h"
 
+#include <math/matrixTransforms.h>
+
 Matrix44 TransformParts::ToMatrix44() const
 {
-	return MakeTranslation( translation ) * MakeTranslation( rotationOffset ) * MakeTranslation( rotationPivot ) * MakeEulerRotation( preRotation, EulerOrder::XYZ ) * MakeEulerRotation( rotation, rotationOrder ) * Inverse( MakeEulerRotation( postRotation, EulerOrder::XYZ ) ) * MakeTranslation( -rotationPivot ) * MakeTranslation( scalingOffset ) * MakeTranslation( scalingPivot ) * MakeScale( scaling ) * MakeTranslation( -scalingPivot );
+	return MakeTranslation( translation ) * MakeTranslation( rotationOffset ) * MakeTranslation( rotationPivot ) * GetMatrix44FromEuler( preRotation, EulerOrder::XYZ ) * GetMatrix44FromEuler( rotation, rotationOrder ) * Inverse( GetMatrix44FromEuler( postRotation, EulerOrder::XYZ ) ) * MakeTranslation( -rotationPivot ) * MakeTranslation( scalingOffset ) * MakeTranslation( scalingPivot ) * MakeScale( scaling ) * MakeTranslation( -scalingPivot );
 }
 
-void TransformParts::SetFromTransform( const Transform& transform )
+void TransformParts::SetFromTransform( const ScaledTransform& transform )
 {
 	// Note: Pre * R * Post^-1 = the transform's rotation
-	const Matrix44 rotationMatrix = GetMatrix44FromTransform( Transform( Vec3::V_Zero, transform.rotation, Vec3::V_One ) );
-	rotation                      = GetEulerDegrees( Inverse( MakeEulerRotation( preRotation, EulerOrder::XYZ ) ) * rotationMatrix * MakeEulerRotation( postRotation, EulerOrder::XYZ ), rotationOrder );
+	const Matrix44 rotationMatrix = GetMatrix44FromScaledTransform( ScaledTransform( Vec3::V_Zero, transform.rotation, Vec3::V_One ) );
+	rotation                      = GetEulerFromMatrix44( Inverse( GetMatrix44FromEuler( preRotation, EulerOrder::XYZ ) ) * rotationMatrix * GetMatrix44FromEuler( postRotation, EulerOrder::XYZ ), rotationOrder );
 	scaling                       = transform.scale;
 
 	// Note: Translation is added last, so it is whatever is left

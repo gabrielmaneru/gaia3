@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Option flags for selective builds
 option(GAIA3_BUILD_TESTS "Build gaia3 test suite" ON)
-option(GAIA3_BUILD_SAMPLES "Build gaia3 sample projects" ON)
+option(GAIA3_BUILD_SAMPLES "Build gaia3 samples, labs and tools" ON)
 option(GAIA3_USE_PCH "Build the engine with its precompiled header, off checks every file includes what it uses" ON)
 
 # Compile option flags
@@ -21,9 +21,10 @@ if(GAIA3_BUILD_TESTS)
     add_subdirectory(gaia3_tests)
 endif()
 
-# 3. Sample Projects
+# 3. Samples, labs and tools
 if(GAIA3_BUILD_SAMPLES)
+    add_subdirectory(labs/geometryLab)
+    add_subdirectory(labs/physicsLab)
     add_subdirectory(samples/sandbox)
-    add_subdirectory(samples/geometryLab)
-    add_subdirectory(samples/modelEditor)
+    add_subdirectory(tools/modelEditor)
 endif()

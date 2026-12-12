@@ -56,3 +56,28 @@ struct Color
 	float b = 0.0f;
 	float a = 1.0f;
 };
+
+// Note: Known when compiling, so globals in any file can use them
+inline constexpr Color Color::V_White      = FromHexRGB( 0xFFFFFF );
+inline constexpr Color Color::V_Black      = FromHexRGB( 0x000000 );
+inline constexpr Color Color::V_Charcoal   = FromHexRGB( 0x1A1A1A );
+inline constexpr Color Color::V_Gray       = FromHexRGB( 0x808080 );
+inline constexpr Color Color::V_LightGray  = FromHexRGB( 0xD3D3D3 );
+inline constexpr Color Color::V_DarkGray   = FromHexRGB( 0x404040 );
+inline constexpr Color Color::V_Red        = FromHexRGB( 0xFF0000 );
+inline constexpr Color Color::V_Green      = FromHexRGB( 0x00FF00 );
+inline constexpr Color Color::V_Blue       = FromHexRGB( 0x0000FF );
+inline constexpr Color Color::V_Yellow     = FromHexRGB( 0xFFFF00 );
+inline constexpr Color Color::V_Cyan       = FromHexRGB( 0x00FFFF );
+inline constexpr Color Color::V_Magenta    = FromHexRGB( 0xFF00FF );
+inline constexpr Color Color::V_Orange     = FromHexRGB( 0xFFA500 );
+inline constexpr Color Color::V_Pink       = FromHexRGB( 0xFFC0CB );
+inline constexpr Color Color::V_Purple     = FromHexRGB( 0x800080 );
+inline constexpr Color Color::V_Brown      = FromHexRGB( 0x8B4513 );
+inline constexpr Color Color::V_Gold       = FromHexRGB( 0xFFD700 );
+inline constexpr Color Color::V_Teal       = FromHexRGB( 0x008080 );
+inline constexpr Color Color::V_Navy       = FromHexRGB( 0x000080 );
+inline constexpr Color Color::V_LightBlue  = FromHexRGB( 0xADD8E6 );
+inline constexpr Color Color::V_SkyBlue    = FromHexRGB( 0x87CEEB );
+inline constexpr Color Color::V_LightGreen = FromHexRGB( 0x90EE90 );
+inline constexpr Color Color::V_DarkGreen  = FromHexRGB( 0x006400 );

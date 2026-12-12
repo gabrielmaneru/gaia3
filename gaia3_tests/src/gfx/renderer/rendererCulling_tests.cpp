@@ -47,7 +47,7 @@ BoundingBox MakeBox( const Vec3& center, float halfSize )
 // Note: Looking down -z from the origin, seeing up to 10 away
 Frustum MakeView()
 {
-	return Frustum( Perspective( ToRadians( 60.0f ), 1.0f, 0.5f, 10.0f ) );
+	return Frustum( MakePerspective( ToRadians( 60.0f ), 1.0f, 0.5f, 10.0f ) );
 }
 
 std::vector<const Renderable*> GetVisible( const Frustum& frustum )

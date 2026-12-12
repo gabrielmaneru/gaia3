@@ -1,8 +1,8 @@
 #pragma once
 
+#include <math/conversions.h>
 #include <math/matrix.h>
-#include <math/matrixTransforms.h>
-#include <math/transform.h>
+#include <math/scaledTransform.h>
 #include <math/vector.h>
 
 #include <string_view>
@@ -28,7 +28,7 @@ struct TransformParts
 	Matrix44 ToMatrix44() const;
 
 	// Note: Keeps the pivots, offsets, pre and post rotations and rotation order
-	void SetFromTransform( const Transform& transform );
+	void SetFromTransform( const ScaledTransform& transform );
 
 	// Note: The part an FBX property like "Lcl Rotation" names, others are ignored
 	void SetPart( std::string_view property, const Vec3& value );

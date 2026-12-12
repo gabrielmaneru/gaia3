@@ -1,9 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <math/conversions.h>
 #include <math/geometry/closestPoint.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
 
 #include <cfloat>
 #include <math.h>
@@ -84,8 +84,8 @@ TEST( ClosestPointTests, AnAxisAlignedBoxClampsEachAxis )
 TEST( ClosestPointTests, AnOrientedBoxClampsAlongItsOwnAxes )
 {
 	// Note: The same as the axis aligned box once both are turned into the box's space
-	const Matrix33    turn = GetMatrix33FromQuat( QuatFromEuler( Vec3( 30.0f, 45.0f, 10.0f ) ) );
-	const OrientedBox box( Vec3( 1.0f, 2.0f, 3.0f ), turn, Vec3( 1.0f, 0.5f, 2.0f ) );
+	const Matrix33       turn = GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 30.0f, 45.0f, 10.0f ) ) );
+	const OrientedBox    box( Vec3( 1.0f, 2.0f, 3.0f ), turn, Vec3( 1.0f, 0.5f, 2.0f ) );
 	const AxisAlignedBox local( Vec3::V_Zero, box.halfSize );
 	for( int i = 0; i < 20; ++i )
 	{
@@ -280,7 +280,7 @@ TEST( ClosestPointTests, NoSampleOfASegmentIsNearerToATriangleThanTheirClosestPa
 
 TEST( ClosestPointTests, ASegmentAndABoxMatchSamplingAlongTheSegment )
 {
-	const OrientedBox box( Vec3( 0.5f, -0.2f, 0.1f ), GetMatrix33FromQuat( QuatFromEuler( Vec3( 25.0f, -40.0f, 60.0f ) ) ), Vec3( 1.0f, 0.5f, 0.8f ) );
+	const OrientedBox box( Vec3( 0.5f, -0.2f, 0.1f ), GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 25.0f, -40.0f, 60.0f ) ) ), Vec3( 1.0f, 0.5f, 0.8f ) );
 	for( int i = 0; i < 40; ++i )
 	{
 		const Segment segment( GetSamplePoint( i ), GetSamplePoint( i + 100 ) );

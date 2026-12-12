@@ -6,9 +6,6 @@
 
 #include <math.h>
 
-const Quat Quat::V_Identity = Quat();
-const Quat Quat::V_Zero( 0.0f, 0.0f, 0.0f, 0.0f );
-
 Quat Quat::operator-() const
 {
 	return Quat( -x, -y, -z, -w );

@@ -3,7 +3,7 @@
 #include <core/types.h>
 #include <editor/debugDraw.h>
 #include <editor/editorGizmo.h>
-#include <math/transform.h>
+#include <math/scaledTransform.h>
 #include <math/vector.h>
 
 #include <string_view>
@@ -68,8 +68,8 @@ protected:
 	virtual void BuildDockLayout( u32& viewportNode ) {}
 
 	// The transform the gizmo moves, false when there is nothing to move
-	virtual bool GetGizmoTarget( Transform& outTransform ) const { return false; }
-	virtual void SetGizmoTarget( const Transform& transform ) {}
+	virtual bool GetGizmoTarget( ScaledTransform& outTransform ) const { return false; }
+	virtual void SetGizmoTarget( const ScaledTransform& transform ) {}
 
 	// A left click in the Viewport, away from the gizmo's handles, landed on result, which holds no renderable
 	// for empty space. pixel is where, in the render target's pixels from its top left

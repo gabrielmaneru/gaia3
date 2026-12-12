@@ -6,7 +6,7 @@
 struct Quat
 {
 	Quat() = default;
-	explicit Quat( float _x, float _y, float _z, float _w )
+	constexpr explicit Quat( float _x, float _y, float _z, float _w )
 	    : x( _x ), y( _y ), z( _z ), w( _w )
 	{
 	}
@@ -38,3 +38,6 @@ struct Quat
 	Vec3 Rotate( const Vec3& v ) const;
 	Vec4 Rotate( const Vec4& v ) const;
 };
+
+inline constexpr Quat Quat::V_Identity = Quat();
+inline constexpr Quat Quat::V_Zero( 0.0f, 0.0f, 0.0f, 0.0f );

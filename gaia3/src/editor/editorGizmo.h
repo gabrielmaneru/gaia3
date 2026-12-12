@@ -1,7 +1,7 @@
 #pragma once
 
 #include <math/matrix.h>
-#include <math/transform.h>
+#include <math/scaledTransform.h>
 #include <math/vector.h>
 
 // Note: Selection shows no handles
@@ -21,7 +21,7 @@ enum class GizmoSpace
 };
 
 // Note: Only the part the mode edits is taken from gizmoMatrix
-Transform ApplyGizmoMatrix( GizmoMode mode, const Transform& transform, const Matrix44& gizmoMatrix );
+ScaledTransform ApplyGizmoMatrix( GizmoMode mode, const ScaledTransform& transform, const Matrix44& gizmoMatrix );
 
 // The translate, rotate and scale handles over the Viewport, the only part of the editor that knows ImGuizmo
 class EditorGizmo
@@ -48,7 +48,7 @@ public:
 	void UseCurrentWindow();
 
 	// Note: True when the handles moved transform. Nothing is drawn in Selection mode
-	bool Manipulate( Vec2 position, Vec2 size, const Matrix44& view, const Matrix44& projection, Transform& transform );
+	bool Manipulate( Vec2 position, Vec2 size, const Matrix44& view, const Matrix44& projection, ScaledTransform& transform );
 
 	void DrawMenu();
 
@@ -64,7 +64,7 @@ public:
 
 private:
 	// Note: ImGuizmo scales one axis or all three, these squares between two axes scale both
-	bool ManipulateScalePlanes( Vec2 position, Vec2 size, const Matrix44& view, const Matrix44& projection, Transform& transform );
+	bool ManipulateScalePlanes( Vec2 position, Vec2 size, const Matrix44& view, const Matrix44& projection, ScaledTransform& transform );
 
 	GizmoMode  m_Mode   = GizmoMode::Selection;
 	GizmoSpace m_Space  = GizmoSpace::World;

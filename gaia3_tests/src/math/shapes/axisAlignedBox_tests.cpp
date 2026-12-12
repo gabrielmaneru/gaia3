@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
 #include <math/shapes/axisAlignedBox.h>
 #include <math/topology/box.h>
 
@@ -78,7 +78,7 @@ TEST( AxisAlignedBoxTests, MovingAndScalingKeepTheBoxExactly )
 
 TEST( AxisAlignedBoxTests, ATurnedBoxIsHeldByTheSmallestBoxAroundIt )
 {
-	const Matrix44       matrix = MakeTranslation( Vec3( 1.0f, 2.0f, 3.0f ) ) * MakeRotation( QuatFromEuler( Vec3( 20.0f, 45.0f, 60.0f ) ) ) * MakeScale( Vec3( 1.0f, 2.0f, 3.0f ) );
+	const Matrix44       matrix = MakeTranslation( Vec3( 1.0f, 2.0f, 3.0f ) ) * MakeRotation( GetQuatFromEuler( Vec3( 20.0f, 45.0f, 60.0f ) ) ) * MakeScale( Vec3( 1.0f, 2.0f, 3.0f ) );
 	const AxisAlignedBox box( Vec3( 0.5f, -1.0f, 0.0f ), Vec3( 1.0f, 0.5f, 2.0f ) );
 	const AxisAlignedBox moved = box.Transformed( matrix );
 

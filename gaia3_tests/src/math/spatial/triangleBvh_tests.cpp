@@ -2,11 +2,14 @@
 
 #include <gfx/model/modelData.h>
 #include <gfx/model/polygonPrimitives.h>
+#include <math/conversions.h>
+#include <math/geometry/intersection.h>
 #include <math/geometry/raycast.h>
 #include <math/matrixTransforms.h>
 #include <math/spatial/triangleBvh.h>
 #include <math/vectorTransforms.h>
 
+#include <algorithm>
 #include <cfloat>
 #include <random>
 
@@ -43,6 +46,34 @@ TEST( TriangleBvhTests, AnEmptyMeshIsNeverHit )
 	u32               triangle = 0;
 	EXPECT_TRUE( mesh.IsEmpty() );
 	EXPECT_FALSE( mesh.RaycastLocal( Ray( Vec3::V_Zero, Vec3::V_Front ), FLT_MAX, hit, triangle ) );
+}
+
+TEST( TriangleBvhTests, FindsTheTrianglesInABoxBeforeAnyRaycast )
+{
+	const ModelData data = MakeSphereMesh();
+	TriangleBvh     mesh;
+	mesh.SetMesh( data.positions, data.indices );
+
+	const BoundingBox query{ Vec3( 0.2f, 0.1f, -1.5f ), Vec3( 1.5f, 0.6f, 0.3f ) };
+	std::vector<u32>  found;
+	mesh.Query( AxisAlignedBox( query ), [&found]( u32 triangle ) { found.push_back( triangle ); } );
+	std::sort( found.begin(), found.end() );
+
+	std::vector<u32> expected;
+	for( u32 i = 0; i < mesh.GetTriangleCount(); ++i )
+	{
+		const Triangle triangle = mesh.GetTriangle( i );
+		BoundingBox    bounds;
+		bounds.Add( triangle.a );
+		bounds.Add( triangle.b );
+		bounds.Add( triangle.c );
+		if( Intersects( AxisAlignedBox( bounds ), AxisAlignedBox( query ) ) )
+		{
+			expected.push_back( i );
+		}
+	}
+	EXPECT_FALSE( expected.empty() );
+	EXPECT_EQ( found, expected );
 }
 
 TEST( TriangleBvhTests, FindsTheSameTriangleAsTestingEveryOne )
@@ -88,7 +119,7 @@ TEST( TriangleBvhTests, RaycastWorldPlacesTheMeshByItsMatrix )
 	TriangleBvh     mesh;
 	mesh.SetMesh( data.positions, data.indices );
 
-	const Matrix44    matrix = MakeTranslation( Vec3( 2.0f, -1.0f, 4.0f ) ) * MakeEulerRotation( Vec3( 20.0f, 35.0f, -10.0f ), EulerOrder::XYZ ) * MakeScale( Vec3( 2.0f, 0.5f, 1.5f ) );
+	const Matrix44    matrix = MakeTranslation( Vec3( 2.0f, -1.0f, 4.0f ) ) * GetMatrix44FromEuler( Vec3( 20.0f, 35.0f, -10.0f ), EulerOrder::XYZ ) * MakeScale( Vec3( 2.0f, 0.5f, 1.5f ) );
 	std::vector<Vec3> worldPositions;
 	for( const Vec3& position : data.positions )
 	{

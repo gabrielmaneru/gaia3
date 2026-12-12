@@ -53,8 +53,8 @@ protected:
 	void DrawMenus() override;
 	void DrawPanels() override;
 	void BuildDockLayout( u32& viewportNode ) override;
-	bool GetGizmoTarget( Transform& outTransform ) const override;
-	void SetGizmoTarget( const Transform& transform ) override;
+	bool GetGizmoTarget( ScaledTransform& outTransform ) const override;
+	void SetGizmoTarget( const ScaledTransform& transform ) override;
 
 	void OnViewportPicked( const PickResult& result, Vec2 pixel ) override;
 	bool DrawViewportOverlay( Vec2 position, Vec2 size ) override;

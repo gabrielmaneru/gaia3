@@ -1,7 +1,7 @@
 #include "skeleton.h"
 
 #include <core/log.h>
-#include <math/matrixTransforms.h>
+#include <math/conversions.h>
 #include <math/quaternionTransforms.h>
 
 void Skeleton::Reset( const SkeletonData& data )
@@ -47,7 +47,7 @@ void Skeleton::Pose( const SkeletonData& data )
 			if( bDone[*it] )
 				continue;
 
-			m_Objects[*it] = parent * GetMatrix44FromTransform( m_Locals[*it] );
+			m_Objects[*it] = parent * GetMatrix44FromScaledTransform( m_Locals[*it] );
 			bDone[*it]     = true;
 			parent         = m_Objects[*it];
 		}
@@ -60,13 +60,13 @@ void Skeleton::Clear()
 	m_Objects.clear();
 }
 
-const Transform& Skeleton::GetLocalTransform( u32 bone ) const
+const ScaledTransform& Skeleton::GetLocalTransform( u32 bone ) const
 {
 	GAIA_ASSERT( bone < m_Locals.size() );
 	return m_Locals[bone];
 }
 
-void Skeleton::SetLocalTransform( u32 bone, const Transform& local )
+void Skeleton::SetLocalTransform( u32 bone, const ScaledTransform& local )
 {
 	GAIA_ASSERT( bone < m_Locals.size() );
 	m_Locals[bone]          = local;

@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
 #include <math/shapes/segment.h>
 
 TEST( SegmentTests, PointsGoFromAToB )
@@ -28,7 +28,7 @@ TEST( SegmentTests, ASegmentWithItsEndsTogetherHasNoLength )
 
 TEST( SegmentTests, BothEndsMoveWithTheMatrix )
 {
-	const Matrix44 matrix = MakeTranslation( Vec3( 0.0f, 1.0f, 0.0f ) ) * MakeRotation( QuatFromEuler( Vec3( 0.0f, 30.0f, 0.0f ) ) ) * MakeScale( Vec3( 3.0f, 1.0f, 2.0f ) );
+	const Matrix44 matrix = MakeTranslation( Vec3( 0.0f, 1.0f, 0.0f ) ) * MakeRotation( GetQuatFromEuler( Vec3( 0.0f, 30.0f, 0.0f ) ) ) * MakeScale( Vec3( 3.0f, 1.0f, 2.0f ) );
 	const Segment  segment( Vec3( 1.0f, 2.0f, 3.0f ), Vec3( -1.0f, 0.0f, 2.0f ) );
 	const Segment  moved = segment.Transformed( matrix );
 	EXPECT_TRUE( IsClose( moved.a, TransformPoint( matrix, segment.a ), 1e-5f ) );

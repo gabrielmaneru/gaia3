@@ -2,9 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
 #include <math/shapes/orientedBox.h>
 #include <math/topology/box.h>
 
@@ -14,7 +14,7 @@ namespace
 {
 OrientedBox MakeTurnedBox()
 {
-	return OrientedBox( Vec3( 1.0f, 2.0f, 3.0f ), GetMatrix33FromQuat( QuatFromEuler( Vec3( 30.0f, 45.0f, 10.0f ) ) ), Vec3( 1.0f, 2.0f, 0.5f ) );
+	return OrientedBox( Vec3( 1.0f, 2.0f, 3.0f ), GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 30.0f, 45.0f, 10.0f ) ) ), Vec3( 1.0f, 2.0f, 0.5f ) );
 }
 } // namespace
 
@@ -46,7 +46,7 @@ TEST( OrientedBoxTests, ABoundingBoxKeepsTheWorldsAxes )
 
 TEST( OrientedBoxTests, ItsReachIsHowFarItsFarthestCornerGoesAlongADirection )
 {
-	const OrientedBox box( Vec3( 5.0f, -2.0f, 1.0f ), GetMatrix33FromQuat( QuatFromEuler( Vec3( 30.0f, -20.0f, 70.0f ) ) ), Vec3( 1.0f, 2.0f, 3.0f ) );
+	const OrientedBox box( Vec3( 5.0f, -2.0f, 1.0f ), GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 30.0f, -20.0f, 70.0f ) ) ), Vec3( 1.0f, 2.0f, 3.0f ) );
 	EXPECT_NEAR( box.GetReach( box.axes[0] ), 1.0f, 1e-5f );
 	EXPECT_NEAR( box.GetReach( -box.axes[2] ), 3.0f, 1e-5f );
 
@@ -88,7 +88,7 @@ TEST( OrientedBoxTests, ItsMatrixTakesTheUnitBoxToItsCorners )
 
 TEST( OrientedBoxTests, MovingTurningAndAnEvenScaleKeepTheCornersExactly )
 {
-	const Matrix44    matrix = MakeTranslation( Vec3( -3.0f, 1.0f, 0.0f ) ) * MakeRotation( QuatFromEuler( Vec3( 0.0f, 60.0f, 20.0f ) ) ) * MakeScale( Vec3( 2.0f, 2.0f, 2.0f ) );
+	const Matrix44    matrix = MakeTranslation( Vec3( -3.0f, 1.0f, 0.0f ) ) * MakeRotation( GetQuatFromEuler( Vec3( 0.0f, 60.0f, 20.0f ) ) ) * MakeScale( Vec3( 2.0f, 2.0f, 2.0f ) );
 	const OrientedBox box    = MakeTurnedBox();
 	const OrientedBox moved  = box.Transformed( matrix );
 	EXPECT_TRUE( IsClose( moved.halfSize, box.halfSize * Scalar( 2.0f ), 1e-5f ) );

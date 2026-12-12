@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <math/conversions.h>
 #include <math/geometry/closestPoint.h>
 #include <math/geometry/intersection.h>
 #include <math/mathHelpers.h>
@@ -24,7 +25,7 @@ OrientedBox MakeSampleBox( int i )
 	const Vec3 center( GetSample( i ) * 2.0f, GetSample( i + 1 ) * 2.0f, GetSample( i + 2 ) * 2.0f );
 	const Vec3 degrees( GetSample( i + 3 ) * 180.0f, GetSample( i + 4 ) * 180.0f, GetSample( i + 5 ) * 180.0f );
 	const Vec3 halfSize( 0.3f + fabsf( GetSample( i + 6 ) ), 0.3f + fabsf( GetSample( i + 7 ) ), 0.1f + fabsf( GetSample( i + 8 ) ) );
-	return OrientedBox( center, GetMatrix33FromQuat( QuatFromEuler( degrees ) ), halfSize );
+	return OrientedBox( center, GetMatrix33FromQuat( GetQuatFromEuler( degrees ) ), halfSize );
 }
 
 void GetEdges( const OrientedBox& box, Segment outEdges[BoxTopology::kEdgeCount] )
@@ -84,7 +85,7 @@ float GetDistanceByEdges( const Triangle& triangle, const OrientedBox& box )
 // Note: A right angle across, square, from 1 to 10 along -Z
 Frustum MakeFrustum()
 {
-	return Frustum( Perspective( ToRadians( 90.0f ), 1.0f, 1.0f, 10.0f ) );
+	return Frustum( MakePerspective( ToRadians( 90.0f ), 1.0f, 1.0f, 10.0f ) );
 }
 } // namespace
 
@@ -112,7 +113,7 @@ TEST( IntersectionTests, ATurnedBoxReachesFartherAlongItsDiagonal )
 {
 	// Note: Turned 45 degrees round Z, its edge reaches sqrt 2 along X
 	const OrientedBox box( Vec3::V_Zero, Matrix33(), Vec3::V_One );
-	const Matrix33    turn = GetMatrix33FromQuat( QuatFromEuler( Vec3( 0.0f, 0.0f, 45.0f ) ) );
+	const Matrix33    turn = GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 0.0f, 0.0f, 45.0f ) ) );
 	EXPECT_TRUE( Intersects( box, OrientedBox( Vec3( 1.0f + sqrtf( 2.0f ) - 0.01f, 0.0f, 0.0f ), turn, Vec3::V_One ) ) );
 	EXPECT_FALSE( Intersects( box, OrientedBox( Vec3( 1.0f + sqrtf( 2.0f ) + 0.01f, 0.0f, 0.0f ), turn, Vec3::V_One ) ) );
 	EXPECT_TRUE( Intersects( box, OrientedBox( Vec3( 2.0f, 0.0f, 0.0f ), Matrix33(), Vec3::V_One ) ) );
@@ -150,7 +151,7 @@ TEST( IntersectionTests, CapsulesMeetWithinBothRadiiOfTheirSegments )
 TEST( IntersectionTests, ASphereMeetsABoxNearItsClosestPoint )
 {
 	const AxisAlignedBox box( Vec3::V_Zero, Vec3::V_One );
-	const OrientedBox    turned( Vec3::V_Zero, GetMatrix33FromQuat( QuatFromEuler( Vec3( 0.0f, 45.0f, 0.0f ) ) ), Vec3::V_One );
+	const OrientedBox    turned( Vec3::V_Zero, GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 0.0f, 45.0f, 0.0f ) ) ), Vec3::V_One );
 	EXPECT_TRUE( Intersects( Sphere( Vec3( 2.0f, 0.0f, 0.0f ), 1.0f ), box ) );
 	EXPECT_FALSE( Intersects( box, Sphere( Vec3( 2.0f, 2.0f, 0.0f ), 1.0f ) ) );
 	EXPECT_TRUE( Intersects( Sphere( Vec3::V_Zero, 0.1f ), box ) );
@@ -179,7 +180,7 @@ TEST( IntersectionTests, ACapsuleMeetsABoxNearItsSegment )
 	// Note: Through the box, with no radius
 	EXPECT_TRUE( Intersects( Capsule( Segment( Vec3( -3.0f, 0.0f, 0.0f ), Vec3( 3.0f, 0.0f, 0.0f ) ), 0.0f ), box ) );
 
-	const OrientedBox turned( Vec3::V_Zero, GetMatrix33FromQuat( QuatFromEuler( Vec3( 0.0f, 0.0f, 45.0f ) ) ), Vec3::V_One );
+	const OrientedBox turned( Vec3::V_Zero, GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 0.0f, 0.0f, 45.0f ) ) ), Vec3::V_One );
 	const Capsule     upright( Segment( Vec3( 2.0f, -1.0f, 0.0f ), Vec3( 2.0f, 1.0f, 0.0f ) ), 0.6f );
 	EXPECT_TRUE( Intersects( upright, turned ) );
 	EXPECT_FALSE( Intersects( turned, Capsule( upright.segment, 0.5f ) ) );
@@ -248,7 +249,7 @@ TEST( IntersectionTests, AShapeIsInFrontBehindOrCrossingAPlane )
 	EXPECT_EQ( GetPlaneSide( plane, AxisAlignedBox( Vec3( 0.0f, 2.0f, 0.0f ), Vec3::V_One ) ), PlaneSide::Crossing );
 
 	// Note: Turned 45 degrees round Z, its edge reaches sqrt 2 down
-	const Matrix33 turn = GetMatrix33FromQuat( QuatFromEuler( Vec3( 0.0f, 0.0f, 45.0f ) ) );
+	const Matrix33 turn = GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 0.0f, 0.0f, 45.0f ) ) );
 	EXPECT_EQ( GetPlaneSide( plane, OrientedBox( Vec3( 0.0f, 2.5f, 0.0f ), turn, Vec3::V_One ) ), PlaneSide::Front );
 	EXPECT_EQ( GetPlaneSide( plane, OrientedBox( Vec3( 0.0f, 2.3f, 0.0f ), turn, Vec3::V_One ) ), PlaneSide::Crossing );
 }
@@ -268,7 +269,7 @@ TEST( IntersectionTests, AShapeIsInsideOutsideOrCrossingAFrustum )
 	EXPECT_EQ( GetFrustumSide( frustum, AxisAlignedBox( Vec3( 5.0f, 0.0f, -5.0f ), Vec3::V_One ) ), FrustumSide::Crossing );
 	EXPECT_EQ( GetFrustumSide( frustum, AxisAlignedBox( Vec3( 0.0f, 0.0f, 3.0f ), Vec3::V_One ) ), FrustumSide::Outside );
 
-	const OrientedBox turned( Vec3( 0.0f, 0.0f, -5.0f ), GetMatrix33FromQuat( QuatFromEuler( Vec3( 30.0f, 20.0f, 10.0f ) ) ), Vec3::V_One );
+	const OrientedBox turned( Vec3( 0.0f, 0.0f, -5.0f ), GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 30.0f, 20.0f, 10.0f ) ) ), Vec3::V_One );
 	EXPECT_EQ( GetFrustumSide( frustum, turned ), FrustumSide::Inside );
 	EXPECT_EQ( GetFrustumSide( frustum, OrientedBox( Vec3( 0.0f, 0.0f, -10.0f ), turned.axes, Vec3::V_One ) ), FrustumSide::Crossing );
 }

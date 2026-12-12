@@ -54,15 +54,15 @@ class ToolEditor : public EditorShell
 public:
 	using EditorShell::EditorShell;
 
-	bool GetGizmoTarget( Transform& outTransform ) const override
+	bool GetGizmoTarget( ScaledTransform& outTransform ) const override
 	{
 		outTransform = m_Target;
 		return true;
 	}
 
-	void SetGizmoTarget( const Transform& transform ) override { m_Target = transform; }
+	void SetGizmoTarget( const ScaledTransform& transform ) override { m_Target = transform; }
 
-	Transform m_Target;
+	ScaledTransform m_Target;
 };
 } // namespace
 

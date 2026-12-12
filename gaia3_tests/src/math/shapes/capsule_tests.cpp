@@ -1,9 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <math/conversions.h>
 #include <math/geometry/polygon.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
 #include <math/shapes/capsule.h>
 #include <math/vectorTransforms.h>
 
@@ -11,7 +11,7 @@
 
 TEST( CapsuleTests, TheSegmentMovesAndTheRadiusGrowsToTheLargestAxis )
 {
-	const Matrix44 matrix = MakeTranslation( Vec3( 0.0f, 1.0f, 0.0f ) ) * MakeRotation( QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) * MakeScale( Vec3( 2.0f, 4.0f, 1.0f ) );
+	const Matrix44 matrix = MakeTranslation( Vec3( 0.0f, 1.0f, 0.0f ) ) * MakeRotation( GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) * MakeScale( Vec3( 2.0f, 4.0f, 1.0f ) );
 	const Capsule  capsule( Segment( Vec3( 0.0f, -1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) ), 0.5f );
 	const Capsule  moved = capsule.Transformed( matrix );
 
@@ -26,7 +26,7 @@ TEST( CapsuleTests, TheSegmentMovesAndTheRadiusGrowsToTheLargestAxis )
 		{
 			for( float t = 0.0f; t <= 1.0f; t += 0.25f )
 			{
-				const Vec3 surface = capsule.segment.GetPoint( t ) + GetDirectionFromAngles( yaw, pitch ) * Scalar( capsule.radius );
+				const Vec3 surface = capsule.segment.GetPoint( t ) + MakeDirection( yaw, pitch ) * Scalar( capsule.radius );
 				EXPECT_LE( sqrtf( GetDistanceToSegmentSq( TransformPoint( matrix, surface ), moved.segment.a, moved.segment.b ) ), moved.radius + 1e-5f );
 			}
 		}

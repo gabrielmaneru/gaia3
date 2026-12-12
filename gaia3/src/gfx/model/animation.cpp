@@ -1,8 +1,7 @@
 #include "animation.h"
 
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
 
 #include <algorithm>
 #include <cmath>
@@ -255,8 +254,8 @@ void AnimationLibrary::Sample( const AnimationClip* clip, double seconds, const 
 				break;
 			case AnimationClip::Target::Rotation:
 			{
-				const Matrix44 rotation = MakeEulerRotation( value, channel.rotationOrder );
-				skeleton.SetLocalRotation( channel.bone, GetQuatFromMatrix33( Matrix33( Vec3( rotation.col[0] ), Vec3( rotation.col[1] ), Vec3( rotation.col[2] ) ) ) );
+				const Matrix44 rotation = GetMatrix44FromEuler( value, channel.rotationOrder );
+				skeleton.SetLocalRotation( channel.bone, GetQuatFromMatrix33( Matrix33( rotation ) ) );
 				break;
 			}
 			case AnimationClip::Target::Scale:

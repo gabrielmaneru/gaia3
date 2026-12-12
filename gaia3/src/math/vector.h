@@ -9,7 +9,7 @@ struct Vec4;
 struct Vec2
 {
 	Vec2() = default;
-	explicit Vec2( float _x, float _y )
+	constexpr explicit Vec2( float _x, float _y )
 	    : x( _x ), y( _y )
 	{
 	}
@@ -67,10 +67,18 @@ struct Vec2
 	bool IsZero() const;
 };
 
+// Note: Known when compiling, so globals in any file can use them
+inline constexpr Vec2 Vec2::V_Zero = Vec2();
+inline constexpr Vec2 Vec2::V_One( 1.0f, 1.0f );
+inline constexpr Vec2 Vec2::V_Right( 1.0f, 0.0f );
+inline constexpr Vec2 Vec2::V_Left( -1.0f, 0.0f );
+inline constexpr Vec2 Vec2::V_Up( 0.0f, 1.0f );
+inline constexpr Vec2 Vec2::V_Down( 0.0f, -1.0f );
+
 struct Vec3
 {
 	Vec3() = default;
-	explicit Vec3( float _x, float _y, float _z )
+	constexpr explicit Vec3( float _x, float _y, float _z )
 	    : x( _x ), y( _y ), z( _z )
 	{
 	}
@@ -131,10 +139,19 @@ struct Vec3
 	bool IsZero() const;
 };
 
+inline constexpr Vec3 Vec3::V_Zero = Vec3();
+inline constexpr Vec3 Vec3::V_One( 1.0f, 1.0f, 1.0f );
+inline constexpr Vec3 Vec3::V_Right( 1.0f, 0.0f, 0.0f );
+inline constexpr Vec3 Vec3::V_Left( -1.0f, 0.0f, 0.0f );
+inline constexpr Vec3 Vec3::V_Up( 0.0f, 1.0f, 0.0f );
+inline constexpr Vec3 Vec3::V_Down( 0.0f, -1.0f, 0.0f );
+inline constexpr Vec3 Vec3::V_Front( 0.0f, 0.0f, -1.0f );
+inline constexpr Vec3 Vec3::V_Back( 0.0f, 0.0f, 1.0f );
+
 struct Vec4
 {
 	Vec4() = default;
-	explicit Vec4( float _x, float _y, float _z, float _w )
+	constexpr explicit Vec4( float _x, float _y, float _z, float _w )
 	    : x( _x ), y( _y ), z( _z ), w( _w )
 	{
 	}
@@ -191,3 +208,6 @@ struct Vec4
 	// Note: Exactly, every component 0
 	bool IsZero() const;
 };
+
+inline constexpr Vec4 Vec4::V_Zero = Vec4();
+inline constexpr Vec4 Vec4::V_One( 1.0f, 1.0f, 1.0f, 1.0f );

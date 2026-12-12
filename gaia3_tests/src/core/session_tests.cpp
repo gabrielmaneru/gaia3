@@ -3,6 +3,7 @@
 #include "../scene/testComponents.h"
 
 #include <components/cameraComponent.h>
+#include <components/rigidBodyComponent.h>
 #include <core/session.h>
 #include <core/time.h>
 #include <gfx/material.h>
@@ -419,6 +420,38 @@ TEST_F( PlayTests, StepAdvancesAPausedGameOnce )
 	EXPECT_FLOAT_EQ( GetHealth().updatedTime, Session::kStepTime );
 	EXPECT_EQ( GetArmor().updateCount, 3 );
 	EXPECT_EQ( m_Session.GetPlayState(), PlayState::Paused );
+}
+
+TEST_F( PlayTests, StepAdvancesTheSameTimeAtAnyPhysicsRate )
+{
+	shared<RigidBodyComponent> body = GetPlayer().AddComponent<RigidBodyComponent>();
+	body->SetType( BodyType::Kinematic );
+	body->SetLinearVelocity( Vec3::V_Right );
+	ASSERT_TRUE( m_Session.Play() );
+	m_Session.Pause();
+	for( const u32 rate : { 60u, 240u } )
+	{
+		m_Session.SetPhysicsRate( rate );
+		const float start = body->GetCenter().x;
+		m_Session.Step();
+		RunFrame( 0.05f );
+		EXPECT_FLOAT_EQ( body->GetCenter().x - start, Session::kStepTime ) << rate;
+	}
+}
+
+TEST_F( PlayTests, EveryLevelGetsThePhysicsRate )
+{
+	SaveLevelWithEntity( m_Directory.PathTo( "levels/next.lvl" ), "Next" );
+	m_Session.SetPhysicsRate( 240 );
+	EXPECT_FLOAT_EQ( GetLevel().GetPhysicsWorld().GetStepTime(), 1.0f / 240.0f );
+	m_Session.NewLevel();
+	EXPECT_FLOAT_EQ( GetLevel().GetPhysicsWorld().GetStepTime(), 1.0f / 240.0f );
+
+	ASSERT_TRUE( m_Session.Init( "next", "", m_Directory.GetPath() ) );
+	EXPECT_FLOAT_EQ( GetLevel().GetPhysicsWorld().GetStepTime(), 1.0f / 240.0f );
+	m_Session.NewLevel();
+	ASSERT_TRUE( m_Session.OpenLevel( "next" ) );
+	EXPECT_FLOAT_EQ( GetLevel().GetPhysicsWorld().GetStepTime(), 1.0f / 240.0f );
 }
 
 TEST_F( PlayTests, PauseAndStepNeedARunningGame )

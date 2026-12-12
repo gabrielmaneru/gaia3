@@ -3,10 +3,12 @@
 #include <math/vector.h>
 #include <math/scalar.h>
 
+struct Matrix44;
+
 struct Matrix33
 {
 	// clang-format off
-	Matrix33()
+	constexpr Matrix33()
 		: m00(1.0f), m01(0.0f), m02(0.0f)
 		, m10(0.0f), m11(1.0f), m12(0.0f)
 		, m20(0.0f), m21(0.0f), m22(1.0f)
@@ -19,6 +21,9 @@ struct Matrix33
 		col[1] = _col1;
 		col[2] = _col2;
 	}
+
+	// Note: Without the translation
+	explicit Matrix33( const Matrix44& m44 );
 
 	Matrix33  operator*( const Matrix33& rhs ) const;
 	Matrix33& operator*=( const Matrix33& rhs );
@@ -64,10 +69,12 @@ struct Matrix33
 	void Transpose();
 };
 
+inline constexpr Matrix33 Matrix33::V_Identity = Matrix33();
+
 struct Matrix44
 {
 	// clang-format off
-	Matrix44()
+	constexpr Matrix44()
 		: m00(1.0f), m01(0.0f), m02(0.0f), m03(0.0f)
 		, m10(0.0f), m11(1.0f), m12(0.0f), m13(0.0f)
 		, m20(0.0f), m21(0.0f), m22(1.0f), m23(0.0f)
@@ -151,3 +158,5 @@ struct Matrix44
 
 	void Transpose();
 };
+
+inline constexpr Matrix44 Matrix44::V_Identity = Matrix44();

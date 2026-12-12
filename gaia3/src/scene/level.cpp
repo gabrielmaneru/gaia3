@@ -52,6 +52,11 @@ void Level::Update( UpdateGroup group, float deltaTime )
 	{
 		pEntity->Update( group, deltaTime );
 	}
+
+	if( group == UpdateGroup::Game )
+	{
+		m_PhysicsWorld.Update( deltaTime );
+	}
 }
 
 bool Level::LoadInternal()
@@ -304,6 +309,7 @@ void Level::ClearEntities()
 {
 	m_Entities.clear();
 	m_ComponentFactory.Clear();
+	m_PhysicsWorld.Reset();
 	m_NextEntityId = 1;
 }
 

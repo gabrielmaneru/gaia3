@@ -490,10 +490,10 @@ TEST( ObjFileExportTests, MeshesAreWrittenWhereTheirBonesPlaceThem )
 {
 	// Note: OBJ has no hierarchy, a mesh under a moved bone comes back on a root bone at the same place
 	ModelAsset asset       = MakeSingleMesh( "child", { PolygonVertex{ 0 }, PolygonVertex{ 1 }, PolygonVertex{ 2 } }, { Polygon{ 0, 3, "" } } );
-	const u32  group       = asset.AddBone( "group", ModelAsset::kNoIndex, Transform( Vec3( 10.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
+	const u32  group       = asset.AddBone( "group", ModelAsset::kNoIndex, ScaledTransform( Vec3( 10.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
 	BoneData&  child       = asset.skeleton.bones[asset.meshes[0].bone];
 	child.parent           = group;
-	child.defaultTransform = Transform( Vec3( 0.0f, 2.0f, 0.0f ), Quat(), Vec3::V_One );
+	child.defaultTransform = ScaledTransform( Vec3( 0.0f, 2.0f, 0.0f ), Quat(), Vec3::V_One );
 
 	ScopedTempDir    directory;
 	const ModelAsset loaded = RoundTrip( asset, directory );

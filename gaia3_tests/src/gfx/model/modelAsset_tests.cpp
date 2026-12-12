@@ -3,8 +3,8 @@
 
 #include <gfx/model/modelAsset.h>
 #include <gfx/model/skeleton.h>
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
-#include <math/quaternionTransforms.h>
 #include <math/matrixTransforms.h>
 
 #include <array>
@@ -44,8 +44,8 @@ ModelAsset MakeSkinnedTriangle()
 	ModelAsset asset;
 	asset.skeleton.rootMatrix                     = Matrix44( Vec4( 0.5f, 0.0f, 0.0f, 0.0f ), Vec4( 0.0f, 0.5f, 0.0f, 0.0f ), Vec4( 0.0f, 0.0f, 0.5f, 0.0f ), Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
 	const u32 mesh                                = asset.AddMesh( "root", MakeTriangle() );
-	asset.skeleton.bones[0].defaultTransform      = Transform( Vec3( 1.0f, 2.0f, 3.0f ), QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ), Vec3::V_One );
-	const u32 bone                                = asset.AddBone( "bone", ModelAsset::kNoIndex, Transform( Vec3( 0.0f, 5.0f, 0.0f ), Quat(), Vec3::V_One ), true );
+	asset.skeleton.bones[0].defaultTransform      = ScaledTransform( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ), Vec3::V_One );
+	const u32 bone                                = asset.AddBone( "bone", ModelAsset::kNoIndex, ScaledTransform( Vec3( 0.0f, 5.0f, 0.0f ), Quat(), Vec3::V_One ), true );
 
 	const Matrix44 modelToFile = Inverse( asset.skeleton.rootMatrix );
 	const Matrix44 boneBind    = modelToFile * asset.GetBoneMatrix( bone );
@@ -86,7 +86,7 @@ TEST( ModelAssetTests, ANewAssetIsEmpty )
 	ModelAsset asset;
 	EXPECT_TRUE( asset.IsEmpty() );
 
-	asset.AddBone( "group", ModelAsset::kNoIndex, Transform() );
+	asset.AddBone( "group", ModelAsset::kNoIndex, ScaledTransform() );
 	EXPECT_TRUE( asset.IsEmpty() );
 
 	asset.AddMesh( "triangle", MakeTriangle() );
@@ -98,7 +98,7 @@ TEST( ModelAssetTests, ANewAssetIsEmpty )
 TEST( ModelAssetTests, AddingAMeshPutsItOnABoneOfItsOwn )
 {
 	ModelAsset asset;
-	const u32  group = asset.AddBone( "group", ModelAsset::kNoIndex, Transform(), false );
+	const u32  group = asset.AddBone( "group", ModelAsset::kNoIndex, ScaledTransform(), false );
 	const u32  mesh  = asset.AddMesh( "triangle", MakeTriangle(), group );
 
 	EXPECT_EQ( mesh, 0u );
@@ -115,9 +115,9 @@ TEST( ModelAssetTests, AddingAMeshPutsItOnABoneOfItsOwn )
 TEST( ModelAssetTests, AChildSitsInsideItsParentUnderTheRoot )
 {
 	ModelAsset asset;
-	asset.skeleton.rootMatrix = GetMatrix44FromTransform( Transform( Vec3( 0.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ) );
-	const u32 parent          = asset.AddBone( "parent", ModelAsset::kNoIndex, Transform( Vec3( 10.0f, 0.0f, 0.0f ), QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ), Vec3::V_One ) );
-	const u32 child           = asset.AddBone( "child", parent, Transform( Vec3( 1.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
+	asset.skeleton.rootMatrix = GetMatrix44FromScaledTransform( ScaledTransform( Vec3( 0.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ) );
+	const u32 parent          = asset.AddBone( "parent", ModelAsset::kNoIndex, ScaledTransform( Vec3( 10.0f, 0.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ), Vec3::V_One ) );
+	const u32 child           = asset.AddBone( "child", parent, ScaledTransform( Vec3( 1.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
 
 	EXPECT_TRUE( IsClose( TransformPoint( asset.GetBoneMatrix( child ), Vec3::V_Zero ), Vec3( 20.0f, 0.0f, -2.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( TransformPoint( asset.GetBoneMatrix( 99 ), Vec3( 1.0f, 2.0f, 3.0f ) ), Vec3( 2.0f, 4.0f, 6.0f ), 1e-6f ) );
@@ -128,7 +128,7 @@ TEST( ModelAssetTests, EveryMeshDrawsAsOneMeshWhereItsBoneIs )
 {
 	ModelAsset asset;
 	asset.AddMesh( "triangle", MakeTriangle( "stone" ) );
-	const u32 group = asset.AddBone( "group", ModelAsset::kNoIndex, Transform( Vec3( 0.0f, 5.0f, 0.0f ), Quat(), Vec3::V_One ) );
+	const u32 group = asset.AddBone( "group", ModelAsset::kNoIndex, ScaledTransform( Vec3( 0.0f, 5.0f, 0.0f ), Quat(), Vec3::V_One ) );
 	asset.AddMesh( "moved", MakeTriangle( "wood" ), group );
 	asset.materialLibraries = { "things.mtl" };
 
@@ -152,7 +152,7 @@ TEST( ModelAssetTests, NormalsTurnWithTheirBone )
 {
 	ModelAsset asset;
 	asset.AddMesh( "turned", MakeTriangle() );
-	asset.skeleton.bones[0].defaultTransform.rotation = QuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) );
+	asset.skeleton.bones[0].defaultTransform.rotation = GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) );
 
 	ModelData data;
 	asset.BuildModelData( data );
@@ -241,7 +241,7 @@ TEST( ModelAssetTests, VerticesFollowTheirFourStrongestBonesWeighedToOne )
 	ModelAsset asset = MakeSkinnedTriangle();
 	for( int i = 0; i < 4; ++i )
 	{
-		asset.meshes[0].skin.bones.push_back( ModelAsset::SkinBone{ asset.AddBone( "extra", ModelAsset::kNoIndex, Transform(), true ) } );
+		asset.meshes[0].skin.bones.push_back( ModelAsset::SkinBone{ asset.AddBone( "extra", ModelAsset::kNoIndex, ScaledTransform(), true ) } );
 	}
 
 	asset.meshes[0].geometry.weights = { { VertexWeight{ 0, 0.1f }, VertexWeight{ 1, 0.2f }, VertexWeight{ 2, 0.3f }, VertexWeight{ 3, 0.4f }, VertexWeight{ 4, 0.5f } }, {}, { VertexWeight{ 2, 0.5f } } };
