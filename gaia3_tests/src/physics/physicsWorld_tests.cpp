@@ -53,11 +53,12 @@ TEST_F( PhysicsWorldTests, FallsAsGravitySays )
 	m_Body.SetLinearVelocity( Vec3( 2.0f, 0.0f, 0.0f ) );
 	RunFrames( kSteps, kStep );
 
-	// Note: The exact fall after a time, plus what moving at each step's end velocity adds
+	// Note: The exact fall after a time, plus what moving at each substep's end velocity adds
 	const float gravity = m_World.GetGravity().y;
 	const float time    = kSteps * kStep;
+	const float substep = kStep / static_cast<float>( m_World.GetSolverSettings().substeps );
 	EXPECT_NEAR( m_Body.GetCenter().x, 2.0f * time, 1e-3f );
-	EXPECT_NEAR( m_Body.GetCenter().y, gravity * time * time * 0.5f + gravity * time * kStep * 0.5f, 1e-3f );
+	EXPECT_NEAR( m_Body.GetCenter().y, gravity * time * time * 0.5f + gravity * time * substep * 0.5f, 1e-3f );
 	EXPECT_NEAR( m_Body.GetLinearVelocity().y, gravity * time, 1e-3f );
 }
 
@@ -161,8 +162,9 @@ TEST_F( PhysicsWorldTests, FallsTheSameAtAnyStepRate )
 		world.Update( world.GetStepTime() * 0.5f );
 
 		const float gravity = world.GetGravity().y;
+		const float substep = world.GetStepTime() / static_cast<float>( world.GetSolverSettings().substeps );
 		EXPECT_NEAR( body.GetLinearVelocity().y, gravity, 1e-3f ) << rate;
-		EXPECT_NEAR( body.GetCenter().y, gravity * 0.5f * ( 1.0f + world.GetStepTime() ), 1e-3f ) << rate;
+		EXPECT_NEAR( body.GetCenter().y, gravity * 0.5f * ( 1.0f + substep ), 1e-3f ) << rate;
 	}
 }
 

@@ -1,0 +1,70 @@
+#pragma once
+
+#include "labScene.h"
+
+#include <core/types.h>
+#include <physics/collider.h>
+#include <physics/physicsWorld.h>
+#include <physics/rigidBody.h>
+
+#include <vector>
+
+// Bodies that fall, stack, slide and bounce in a PhysicsWorld of their own
+class SolverScene : public LabScene
+{
+public:
+	SolverScene();
+	~SolverScene() override;
+
+	const char* GetName() const override { return "Solver"; }
+	const char* GetDescription() const override;
+
+	void Update() override;
+	void DrawWindow() override;
+
+private:
+	enum class Setup : u8
+	{
+		Stack,
+		Towers,
+		Pile,
+		Bounce,
+		Slope,
+		Mesh,
+		Count
+	};
+
+	struct Object
+	{
+		RigidBody body;
+		Collider  collider;
+	};
+
+	void    Build();
+	void    Clear();
+	void    AddTower( float x, int count, float speed );
+	void    AddWalls();
+	void    BuildMesh();
+	void    AddShapes( int count, float height );
+	Object& AddObject( const ColliderShape& shape, const RigidTransform& pose, BodyType type = BodyType::Dynamic );
+	void    ThrowBall();
+
+	Setup          m_Setup          = Setup::Stack;
+	int            m_StackHeight    = 10;
+	float          m_TowerSpeed     = 10.0f;
+	int            m_PileCount      = 100;
+	float          m_Friction       = 0.5f;
+	float          m_Restitution    = 0.0f;
+	bool           m_bPaused        = false;
+	bool           m_bShowContacts  = false;
+	SolverSettings m_SolverSettings = {};
+
+	PhysicsWorld                m_World;
+	std::vector<unique<Object>> m_Objects;
+
+	// Note: Of the mesh, in world space. Empty in the other setups
+	std::vector<Vec3> m_MeshPoints;
+
+	// Note: Of the last step, in milliseconds
+	float m_StepTime = 0.0f;
+};

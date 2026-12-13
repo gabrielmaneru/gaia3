@@ -1,0 +1,51 @@
+#include "solver.h"
+
+#include <core/log.h>
+#include <physics/rigidBody.h>
+
+void Solver::SetSettings( const SolverSettings& settings )
+{
+	GAIA_ASSERT( settings.substeps > 0 );
+	m_Settings = settings;
+}
+
+void Solver::Step( const std::vector<RigidBody*>& bodies, std::vector<Contact>& contacts, const Vec3& gravity, float stepTime )
+{
+	// Note: Before the step's forces, as a bounce goes by the speed of the hit
+	const float substepTime = stepTime / static_cast<float>( m_Settings.substeps );
+	m_ContactSolver.Prepare( contacts, substepTime );
+	for( u32 i = 0; i < m_Settings.substeps; ++i )
+	{
+		Substep( bodies, gravity, substepTime );
+	}
+	m_ContactSolver.Bounce();
+}
+
+// Note: Semi-implicit Euler, bodies move at their new velocity, which keeps energy from growing
+void Solver::Substep( const std::vector<RigidBody*>& bodies, const Vec3& gravity, float substepTime )
+{
+	for( RigidBody* body : bodies )
+	{
+		body->UpdateVelocity( gravity, substepTime );
+	}
+
+	if( m_Settings.bWarmStart )
+	{
+		m_ContactSolver.WarmStart();
+	}
+	else
+	{
+		m_ContactSolver.ClearImpulses();
+	}
+	m_ContactSolver.Solve( true );
+
+	for( RigidBody* body : bodies )
+	{
+		body->UpdatePose( substepTime );
+	}
+
+	// Note: Takes back the speed that pushing out gave them, or it would throw them. A single pass leaves a twentieth of it,
+	// enough for bodies to drift apart
+	m_ContactSolver.Solve( false );
+	m_ContactSolver.Solve( false );
+}

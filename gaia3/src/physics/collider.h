@@ -34,9 +34,19 @@ public:
 	void SetIncludeFlags( u32 flags ) { m_IncludeFlags = flags; }
 	bool CanTouch( const Collider& other ) const;
 
+	// Note: 0 slides like ice and 1 holds on a slope of up to 45 degrees, with another the same
+	float GetFriction() const { return m_Friction; }
+	void  SetFriction( float friction ) { m_Friction = friction; }
+
+	// Note: The share of the speed of a hit it bounces back with. Of two colliders the bouncier counts
+	float GetRestitution() const { return m_Restitution; }
+	void  SetRestitution( float restitution ) { m_Restitution = restitution; }
+
 protected:
-	u32 m_TypeFlags    = 1;
-	u32 m_IncludeFlags = kAllFlags;
+	u32   m_TypeFlags    = 1;
+	u32   m_IncludeFlags = kAllFlags;
+	float m_Friction     = 0.5f;
+	float m_Restitution  = 0.0f;
 
 private:
 	friend class PhysicsWorld;

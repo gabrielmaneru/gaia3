@@ -4,6 +4,7 @@
 #include <gfx/color.h>
 #include <math/boundingBox.h>
 #include <math/matrix.h>
+#include <math/quaternion.h>
 #include <math/shapes/axisAlignedBox.h>
 #include <math/shapes/capsule.h>
 #include <math/shapes/frustum.h>
@@ -45,11 +46,14 @@ public:
 	void AddAxisAlignedBox( const AxisAlignedBox& box, const Color& color, bool bDepthTest = true, bool bSolid = false );
 	void AddOrientedBox( const OrientedBox& box, const Color& color, bool bDepthTest = true, bool bSolid = false );
 
-	// Note: A circle round each axis
-	void AddSphere( const Sphere& sphere, const Color& color, bool bDepthTest = true );
+	// Note: Its outline from the camera and, fainter, a circle round each of its axes, which show it turning
+	void AddSphere( const Sphere& sphere, const Quat& rotation, const Color& color, bool bDepthTest = true );
+	void AddSphere( const Sphere& sphere, const Color& color, bool bDepthTest = true ) { AddSphere( sphere, Quat::V_Identity, color, bDepthTest ); }
 
-	// Note: A circle at each end, the four lines between them and the half circles over each end
-	void AddCapsule( const Capsule& capsule, const Color& color, bool bDepthTest = true );
+	// Note: Its outline from the camera and, fainter, a circle at each end, the four lines between them and the half circles
+	// over each end. The rotation only turns them round its segment
+	void AddCapsule( const Capsule& capsule, const Quat& rotation, const Color& color, bool bDepthTest = true );
+	void AddCapsule( const Capsule& capsule, const Color& color, bool bDepthTest = true ) { AddCapsule( capsule, Quat::V_Identity, color, bDepthTest ); }
 
 	// Note: The twelve edges between its corners
 	void AddFrustum( const Frustum& frustum, const Color& color, bool bDepthTest = true );
@@ -64,12 +68,23 @@ public:
 	const std::vector<Triangle>& GetTriangles( bool bDepthTest ) const { return bDepthTest ? m_DepthTestedTriangles : m_OverlayTriangles; }
 	void                         Clear();
 
+	// Note: The lines of the outlines that wait for the camera. Render does it
+	void AddOutlines( const Matrix44& viewProjection );
+
 	// Note: Needs the OpenGL context, the bound framebuffer holds the scene's depth
 	void Render( const Matrix44& viewProjection );
 
 	void Destroy();
 
 private:
+	// What is seen edge-on from the camera. A sphere is a capsule with its ends together
+	struct Outline
+	{
+		Capsule capsule;
+		Color   color;
+		bool    bDepthTest;
+	};
+
 	void DrawLines( const std::vector<Line>& lines ) const;
 	void DrawTriangles( const std::vector<Triangle>& triangles ) const;
 
@@ -77,6 +92,7 @@ private:
 	std::vector<Line>     m_OverlayLines;
 	std::vector<Triangle> m_DepthTestedTriangles;
 	std::vector<Triangle> m_OverlayTriangles;
+	std::vector<Outline>  m_Outlines;
 
 	shared<Shader> m_Shader;
 	bool           m_bReportedShader = false;
@@ -94,7 +110,9 @@ void DrawBox( const BoundingBox& box, const Matrix44& transform, const Color& co
 void DrawAxisAlignedBox( const AxisAlignedBox& box, const Color& color, bool bDepthTest = true, bool bSolid = false );
 void DrawOrientedBox( const OrientedBox& box, const Color& color, bool bDepthTest = true, bool bSolid = false );
 void DrawSphere( const Sphere& sphere, const Color& color, bool bDepthTest = true );
+void DrawSphere( const Sphere& sphere, const Quat& rotation, const Color& color, bool bDepthTest = true );
 void DrawCapsule( const Capsule& capsule, const Color& color, bool bDepthTest = true );
+void DrawCapsule( const Capsule& capsule, const Quat& rotation, const Color& color, bool bDepthTest = true );
 void DrawFrustum( const Frustum& frustum, const Color& color, bool bDepthTest = true );
 void DrawRay( const Ray& ray, float length, const Color& color, bool bDepthTest = true );
 void DrawPlane( const Plane& plane, const Vec3& center, float size, const Color& color, bool bDepthTest = true );

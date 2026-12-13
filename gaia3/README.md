@@ -46,7 +46,7 @@ An entity has one component of each type.
 | `FreeCameraComponent`, `OrbitCameraComponent` | The camera, flying or around a target |
 | `DirectionalLightComponent`, `PointLightComponent` | Lights. A directional one can cast shadows |
 | `RigidBodyComponent` | Moves the entity as a static, kinematic or dynamic body |
-| `ColliderComponent` | Its shape for physics: sphere, box, capsule, or a model's triangles for what never moves |
+| `ColliderComponent` | Its shape for physics: sphere, box, capsule, or a model's triangles for what never moves. Also its friction and restitution |
 
 To write one, override what it needs:
 
@@ -159,7 +159,8 @@ src/
 │   ├── spatial/       Bounding volume hierarchies
 │   └── topology/      The edges and faces of shapes
 ├── physics/           PhysicsWorld, RigidBody, Collider
-│   └── contacts/      Where two shapes touch
+│   ├── contacts/      Where two shapes touch
+│   └── solver/        Moves the bodies and keeps them apart
 ├── platform/          Window and input
 ├── scene/             Level, Entity, Component
 └── system/            Reflection, events, resources

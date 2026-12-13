@@ -8,6 +8,8 @@
 #include <physics/rigidBody.h>
 
 #include <algorithm>
+#include <map>
+#include <tuple>
 
 namespace
 {
@@ -161,22 +163,15 @@ void PhysicsWorld::PhysicsTime::Reset()
 	gatheredTime = 0.0f;
 }
 
-// Note: Semi-implicit Euler, bodies move at their new velocity, which keeps energy from growing
 void PhysicsWorld::Step()
 {
 	FindPairs();
 	FindContacts();
-
 	for( RigidBody* body : m_Bodies )
 	{
 		body->StartStep();
-		body->UpdateVelocity( m_Gravity, m_Time.stepTime );
 	}
-
-	for( RigidBody* body : m_Bodies )
-	{
-		body->UpdatePose( m_Time.stepTime );
-	}
+	m_Solver.Step( m_Bodies, m_Contacts, m_Gravity, m_Time.stepTime );
 }
 
 void PhysicsWorld::FindPairs()
@@ -209,6 +204,16 @@ void PhysicsWorld::FindPairs()
 
 void PhysicsWorld::FindContacts()
 {
+	using PointKey = std::tuple<u32, u32, u64>;
+	std::map<PointKey, ContactImpulse> lastImpulses;
+	for( const Contact& contact : m_Contacts )
+	{
+		for( u32 i = 0; i < contact.manifold.pointCount; ++i )
+		{
+			lastImpulses[PointKey( contact.first->m_Handle, contact.second->m_Handle, contact.manifold.points[i].feature )] = contact.impulses[i];
+		}
+	}
+
 	m_Contacts.clear();
 	std::vector<ContactManifold> manifolds;
 	for( const ColliderPair& pair : m_Pairs )
@@ -217,7 +222,15 @@ void PhysicsWorld::FindContacts()
 		AddContacts( pair.first->GetShape(), pair.first->GetPose(), pair.second->GetShape(), pair.second->GetPose(), manifolds );
 		for( const ContactManifold& manifold : manifolds )
 		{
-			m_Contacts.push_back( { pair.first, pair.second, manifold } );
+			Contact& contact = m_Contacts.emplace_back( Contact{ pair.first, pair.second, manifold } );
+			for( u32 i = 0; i < manifold.pointCount; ++i )
+			{
+				const auto last = lastImpulses.find( PointKey( pair.first->m_Handle, pair.second->m_Handle, manifold.points[i].feature ) );
+				if( last != lastImpulses.end() )
+				{
+					contact.impulses[i] = last->second;
+				}
+			}
 		}
 	}
 }

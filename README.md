@@ -2,7 +2,7 @@
 
 # gaia3
 
-**A C++20 game engine with an OpenGL PBR renderer, a level editor, a model editor and a physics module in progress.**
+**A C++20 game engine with an OpenGL PBR renderer, a level editor, a model editor and rigid body physics.**
 
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus&logoColor=white)
 ![OpenGL 4.6](https://img.shields.io/badge/OpenGL-4.6%20core-5586A4?logo=opengl&logoColor=white)
@@ -13,7 +13,7 @@
 </div>
 
 > [!NOTE]
-> gaia3 is in early development. Physics finds where bodies touch but doesn't push them apart yet. See [Current limits](#current-limits).
+> gaia3 is in early development. See [Current limits](#current-limits).
 
 ## Contents
 
@@ -49,6 +49,7 @@
 - Static, kinematic and dynamic rigid bodies, stepped at a fixed rate and drawn smoothly at any frame rate
 - Sphere, box, capsule and triangle mesh colliders, with flags for what touches what
 - Contacts with up to four points, by the separating axis theorem and closest points
+- A sequential impulse solver with friction and bounces, which keeps stacks standing
 
 **Geometry and math**
 - Vectors, matrices, quaternions and transforms
@@ -68,7 +69,7 @@ The details are in the [engine guide](gaia3/README.md).
 |---|---|
 | **Sandbox**, in `samples/` | The level editor on a small level. The reference for using the engine |
 | **Geometry Lab**, in `labs/` | The geometry library: shapes, closest points, overlaps, raycasts, bounding volumes, hierarchies and culling |
-| **Physics Lab**, in `labs/` | How contacts are found: two shapes, the separating axis theorem step by step, a shape on a mesh, and many bodies |
+| **Physics Lab**, in `labs/` | How contacts are found: two shapes, the separating axis theorem step by step, a shape on a mesh, and many bodies. Then the solver, with stacks, piles and a slope |
 | **Model Editor**, in `tools/` | Builds and edits models: polygons, materials, bones, weights and animation. See its [guide](tools/modelEditor/README.md) |
 
 A **lab** shows one part of the engine, one interactive scene at a time. Click a shape to move it with the gizmo, and read the results in the **Scene** window. The left and right arrows change the scene.
@@ -216,7 +217,7 @@ The engine's own folders are in its [guide](gaia3/README.md#folders).
 
 ## Current limits
 
-- **Physics:** nothing pushes bodies apart until the solver, which is next
+- **Physics:** no joints, triggers or queries yet, very fast bodies can pass through thin ones, and stacks of about 20 boxes fall over
 - **Lighting:** up to 8 lights, shadows from one directional light, and no image-based lighting
 - **Animation:** one clip at a time, without blending
 - **Scene:** entities have no parents, and only one camera is used

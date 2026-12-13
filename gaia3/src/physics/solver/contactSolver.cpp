@@ -1,0 +1,189 @@
+#include "contactSolver.h"
+
+#include <math/mathHelpers.h>
+#include <math/vectorTransforms.h>
+#include <physics/collider.h>
+
+#include <math.h>
+
+RigidBody* ContactSolver::GetMovingBody( const Collider& collider )
+{
+	// Note: A Static body can have a velocity, for when it changes type
+	RigidBody* body = collider.GetBody();
+	return body != nullptr && body->GetType() != BodyType::Static ? body : &m_Ground;
+}
+
+void ContactSolver::Prepare( std::vector<Contact>& contacts, float substepTime )
+{
+	m_SubstepTime = substepTime;
+	m_Ground.SetType( BodyType::Static );
+	m_Constraints.clear();
+	for( Contact& contact : contacts )
+	{
+		ContactConstraint& constraint = m_Constraints.emplace_back();
+		constraint.contact            = &contact;
+		constraint.first              = GetMovingBody( *contact.first );
+		constraint.second             = GetMovingBody( *contact.second );
+		constraint.friction           = sqrtf( contact.first->GetFriction() * contact.second->GetFriction() );
+		constraint.restitution        = Max( contact.first->GetRestitution(), contact.second->GetRestitution() );
+
+		const RigidBody& first  = *constraint.first;
+		const RigidBody& second = *constraint.second;
+		const Vec3       normal = contact.manifold.normal;
+		Vec3             tangents[2];
+		GetPerpendicularAxes( normal, tangents[0], tangents[1] );
+
+		for( u32 i = 0; i < contact.manifold.pointCount; ++i )
+		{
+			const Vec3       position = contact.manifold.points[i].position;
+			PointConstraint& point    = constraint.points[i];
+			point.normal              = ConstraintAxis( first, second, position, normal );
+			point.tangents[0]         = ConstraintAxis( first, second, position, tangents[0] );
+			point.tangents[1]         = ConstraintAxis( first, second, position, tangents[1] );
+			point.onFirst             = first.GetOrientation().Inverse().Rotate( position - first.GetCenter() );
+			point.onSecond            = second.GetOrientation().Inverse().Rotate( position - second.GetCenter() );
+			point.hitSpeed            = -point.normal.GetSpeed( first, second );
+		}
+	}
+}
+
+void ContactSolver::WarmStart()
+{
+	for( ContactConstraint& constraint : m_Constraints )
+	{
+		const Vec3 normal = constraint.contact->manifold.normal;
+		for( u32 i = 0; i < constraint.contact->manifold.pointCount; ++i )
+		{
+			const PointConstraint& point   = constraint.points[i];
+			ContactImpulse&        impulse = constraint.contact->impulses[i];
+
+			// Note: The normal can have turned since the last step
+			impulse.friction -= normal * Scalar( impulse.friction.Dot( normal ) );
+
+			point.normal.Push( *constraint.first, *constraint.second, impulse.normal );
+			for( const ConstraintAxis& tangent : point.tangents )
+			{
+				tangent.Push( *constraint.first, *constraint.second, impulse.friction.Dot( tangent.direction ) );
+			}
+		}
+	}
+}
+
+void ContactSolver::ClearImpulses()
+{
+	for( ContactConstraint& constraint : m_Constraints )
+	{
+		for( ContactImpulse& impulse : constraint.contact->impulses )
+		{
+			impulse = ContactImpulse();
+		}
+	}
+}
+
+void ContactSolver::Solve( bool bPushOut )
+{
+	// Note: The normals last, as bodies going into each other is worse than sliding
+	for( ContactConstraint& constraint : m_Constraints )
+	{
+		for( u32 i = 0; i < constraint.contact->manifold.pointCount; ++i )
+		{
+			SolveFriction( constraint, i );
+		}
+		for( u32 i = 0; i < constraint.contact->manifold.pointCount; ++i )
+		{
+			SolveNormal( constraint, i, bPushOut );
+		}
+	}
+}
+
+void ContactSolver::Bounce()
+{
+	// Note: Slower hits don't bounce, or a body at rest never would be
+	constexpr float kMinHitSpeed = 0.5f;
+
+	for( ContactConstraint& constraint : m_Constraints )
+	{
+		for( u32 i = 0; i < constraint.contact->manifold.pointCount; ++i )
+		{
+			const PointConstraint& point = constraint.points[i];
+			if( constraint.restitution == 0.0f || point.hitSpeed < kMinHitSpeed || !point.bPushed )
+				continue;
+
+			ConstraintSpring bounce;
+			bounce.speed = point.hitSpeed * constraint.restitution;
+			PushApart( constraint, i, bounce );
+		}
+	}
+}
+
+void ContactSolver::SolveFriction( ContactConstraint& constraint, u32 pointIndex )
+{
+	const PointConstraint& point   = constraint.points[pointIndex];
+	ContactImpulse&        impulse = constraint.contact->impulses[pointIndex];
+
+	// Note: As much as it takes to stop the sliding, up to a share of how hard they press
+	Vec3 friction = impulse.friction;
+	for( const ConstraintAxis& tangent : point.tangents )
+	{
+		friction -= tangent.direction * Scalar( tangent.GetSpeed( *constraint.first, *constraint.second ) * tangent.mass );
+	}
+
+	const float maxFriction = constraint.friction * impulse.normal;
+	const float length      = friction.Length();
+	if( length > maxFriction )
+	{
+		friction *= Scalar( maxFriction / length );
+	}
+
+	const Vec3 change = friction - impulse.friction;
+	impulse.friction  = friction;
+	for( const ConstraintAxis& tangent : point.tangents )
+	{
+		tangent.Push( *constraint.first, *constraint.second, change.Dot( tangent.direction ) );
+	}
+}
+
+void ContactSolver::SolveNormal( ContactConstraint& constraint, u32 pointIndex, bool bPushOut ) const
+{
+	// Note: A little overlap is left, so bodies at rest keep touching
+	constexpr float kOverlapLeft = 0.005f;
+
+	const float      depth = GetDepth( constraint, pointIndex );
+	ConstraintSpring spring;
+	if( depth < 0.0f )
+	{
+		// Note: Apart, they can still get closer by the gap between them
+		spring.speed = depth / m_SubstepTime;
+	}
+	else if( bPushOut && depth > kOverlapLeft )
+	{
+		// Note: Damped so much it only creeps out, as a stiff push shakes tall stacks
+		constexpr float kMaxFrequency = 190.0f;
+		constexpr float kDamping      = 10.0f;
+		constexpr float kMaxSpeed     = 3.0f;
+		spring                        = ConstraintSpring( depth - kOverlapLeft, Min( kMaxFrequency, 1.5f / m_SubstepTime ), kDamping, m_SubstepTime );
+		spring.speed                  = Min( spring.speed, kMaxSpeed );
+	}
+	PushApart( constraint, pointIndex, spring );
+}
+
+void ContactSolver::PushApart( ContactConstraint& constraint, u32 pointIndex, const ConstraintSpring& spring )
+{
+	PointConstraint& point   = constraint.points[pointIndex];
+	ContactImpulse&  impulse = constraint.contact->impulses[pointIndex];
+
+	// Note: One pass can take back what another pushed too much, but all of them together never pull
+	const float speed  = point.normal.GetSpeed( *constraint.first, *constraint.second );
+	const float pushed = Max( impulse.normal + ( spring.speed - speed ) * point.normal.mass * spring.stiffness - impulse.normal * spring.give, 0.0f );
+	point.normal.Push( *constraint.first, *constraint.second, pushed - impulse.normal );
+	impulse.normal = pushed;
+	point.bPushed  = point.bPushed || pushed > 0.0f;
+}
+
+float ContactSolver::GetDepth( const ContactConstraint& constraint, u32 pointIndex )
+{
+	const PointConstraint& point    = constraint.points[pointIndex];
+	const Vec3             onFirst  = constraint.first->GetCenter() + constraint.first->GetOrientation().Rotate( point.onFirst );
+	const Vec3             onSecond = constraint.second->GetCenter() + constraint.second->GetOrientation().Rotate( point.onSecond );
+	return constraint.contact->manifold.points[pointIndex].depth - ( onSecond - onFirst ).Dot( point.normal.direction );
+}

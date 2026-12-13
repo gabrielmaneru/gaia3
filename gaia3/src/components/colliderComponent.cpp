@@ -34,6 +34,8 @@ RTTI_DEFINE_COMP( ColliderComponent,
                   RTTI_PROPERTY( m_Radius ),
                   RTTI_PROPERTY( m_Height ),
                   RTTI_PROPERTY( m_Model ),
+                  RTTI_PROPERTY( m_Friction ),
+                  RTTI_PROPERTY( m_Restitution ),
                   RTTI_PROPERTY( m_TypeFlags ),
                   RTTI_PROPERTY( m_IncludeFlags ) )
 
@@ -91,6 +93,9 @@ void ColliderComponent::DrawInspector()
 	{
 		UpdateShape();
 	}
+
+	Inspector::EditSlider( "Friction", m_Friction, 0.0f, 1.0f );
+	Inspector::EditSlider( "Restitution", m_Restitution, 0.0f, 1.0f );
 
 	static const std::vector<std::string> flagNames = MakeFlagNames();
 	Inspector::EditFlags( "TypeFlags", m_TypeFlags, flagNames );

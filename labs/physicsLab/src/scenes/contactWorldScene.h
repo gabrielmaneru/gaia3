@@ -32,7 +32,7 @@ private:
 	void Build();
 	void Clear();
 
-	// Note: Contacts don't push yet, so the bodies drift, and turn around when they leave the room
+	// Note: The room has no walls, so the bodies turn around when they leave it
 	void KeepInside();
 
 	int  m_Count      = 60;

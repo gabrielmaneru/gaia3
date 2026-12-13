@@ -273,6 +273,100 @@ TEST( EditorDebugDrawTests, APlaneIsASquareOnItWithItsNormal )
 	EXPECT_TRUE( IsClose( Normalize( center - normal.from ), plane.normal, 1e-5f ) );
 	EXPECT_TRUE( IsClose( Normalize( normal.to - normal.from ), plane.normal, 1e-5f ) );
 }
+
+TEST( EditorDebugDrawTests, LinesInsideARoundShapeTurnWithIt )
+{
+	const Sphere  sphere( Vec3( 1.0f, 2.0f, 3.0f ), 0.5f );
+	const Capsule capsule( Segment( Vec3::V_Zero, Vec3( 0.0f, 2.0f, 0.0f ) ), 0.5f );
+	const Quat    turn = GetQuatFromEuler( Vec3( 0.0f, 45.0f, 0.0f ) );
+
+	EditorDebugDraw still;
+	EditorDebugDraw turned;
+	still.AddSphere( sphere, Color::V_White );
+	still.AddCapsule( capsule, Color::V_White );
+	turned.AddSphere( sphere, turn, Color::V_White );
+	turned.AddCapsule( capsule, turn, Color::V_White );
+
+	const std::vector<EditorDebugDraw::Line>& stillLines  = still.GetLines( true );
+	const std::vector<EditorDebugDraw::Line>& turnedLines = turned.GetLines( true );
+	ASSERT_EQ( stillLines.size(), turnedLines.size() );
+	for( size_t i = 0; i < stillLines.size(); ++i )
+	{
+		const Vec3 center = i < 3u * 32u ? sphere.center : Vec3::V_Zero;
+		EXPECT_TRUE( IsClose( turnedLines[i].from, center + turn.Rotate( stillLines[i].from - center ), 1e-5f ) ) << i;
+		EXPECT_TRUE( IsClose( turnedLines[i].to, center + turn.Rotate( stillLines[i].to - center ), 1e-5f ) ) << i;
+	}
+}
+
+// Note: Edge-on is where the line from the eye only grazes the surface, at a right angle to its normal
+TEST( EditorDebugDrawTests, OutlinesAreWhereAShapeIsSeenEdgeOn )
+{
+	const Sphere   sphere( Vec3( 1.0f, -0.5f, 0.0f ), 0.7f );
+	const Capsule  capsule( Segment( Vec3( -1.0f, 0.0f, 0.5f ), Vec3( -0.5f, 1.0f, -0.5f ) ), 0.4f );
+	const Matrix44 perspective  = MakePerspective( 1.0f, 1.5f, 0.1f, 100.0f );
+	const Matrix44 orthographic = MakeOrthographic( -3.0f, 3.0f, -3.0f, 3.0f, 0.1f, 100.0f );
+	for( const Matrix44& projection : { perspective, orthographic } )
+	{
+		for( const Vec3& euler : { Vec3::V_Zero, Vec3( -30.0f, 50.0f, 0.0f ), Vec3( 60.0f, 200.0f, 10.0f ) } )
+		{
+			const ScaledTransform camera( GetQuatFromEuler( euler ).Rotate( Vec3( 0.0f, 0.0f, 4.0f ) ), GetQuatFromEuler( euler ), Vec3::V_One );
+			const Matrix44        viewProjection = projection * Inverse( GetMatrix44FromScaledTransform( camera ) );
+			const Vec3            viewDirection  = GetQuatFromEuler( euler ).Rotate( Vec3( 0.0f, 0.0f, -1.0f ) );
+			auto                  checkPoint     = [&]( const Vec3& point, const Vec3& nearest, float radius ) {
+				const Vec3 look = IsOrthographic( projection ) ? viewDirection : Normalize( point - camera.position );
+				EXPECT_NEAR( point.Distance( nearest ), radius, 1e-3f );
+				EXPECT_NEAR( look.Dot( Normalize( point - nearest ) ), 0.0f, 2e-3f );
+			};
+
+			EditorDebugDraw sphereDraw;
+			sphereDraw.AddSphere( sphere, Color::V_White );
+			const u64 sphereInside = sphereDraw.GetLines( true ).size();
+			sphereDraw.AddOutlines( viewProjection );
+			ASSERT_EQ( sphereDraw.GetLines( true ).size(), sphereInside + 32u );
+			for( u64 i = sphereInside; i < sphereDraw.GetLines( true ).size(); ++i )
+			{
+				checkPoint( sphereDraw.GetLines( true )[i].from, sphere.center, sphere.radius );
+			}
+
+			EditorDebugDraw capsuleDraw;
+			capsuleDraw.AddCapsule( capsule, Color::V_White );
+			const u64 capsuleInside = capsuleDraw.GetLines( true ).size();
+			capsuleDraw.AddOutlines( viewProjection );
+			ASSERT_GT( capsuleDraw.GetLines( true ).size(), capsuleInside + 2u );
+			const Vec3 axis = capsule.segment.b - capsule.segment.a;
+			for( u64 i = capsuleInside; i < capsuleDraw.GetLines( true ).size(); ++i )
+			{
+				for( const Vec3& point : { capsuleDraw.GetLines( true )[i].from, capsuleDraw.GetLines( true )[i].to } )
+				{
+					const float along = Clamp( ( point - capsule.segment.a ).Dot( axis ) / axis.LengthSq(), 0.0f, 1.0f );
+					checkPoint( point, capsule.segment.a + axis * Scalar( along ), capsule.radius );
+				}
+			}
+		}
+	}
+}
+
+// Note: Looking along a capsule only its near end is seen, as a circle
+TEST( EditorDebugDrawTests, OutlinesAlsoWorkAlongACapsuleAndInsideASphere )
+{
+	const Matrix44  projection = MakePerspective( 1.0f, 1.5f, 0.1f, 100.0f );
+	EditorDebugDraw along;
+	along.AddCapsule( Capsule( Segment( Vec3( 0.0f, 0.0f, -6.0f ), Vec3( 0.0f, 0.0f, -4.0f ) ), 0.5f ), Color::V_White );
+	const u64 inside = along.GetLines( true ).size();
+	along.AddOutlines( projection );
+	ASSERT_EQ( along.GetLines( true ).size(), inside + 32u );
+	EXPECT_GT( along.GetLines( true ).back().to.z, -4.0f );
+
+	EditorDebugDraw around;
+	around.AddSphere( Sphere( Vec3( 0.0f, 0.0f, -1.0f ), 2.0f ), Color::V_White );
+	around.AddOutlines( projection );
+	EXPECT_EQ( around.GetLines( true ).size(), 3u * 32u );
+
+	// Note: Each is drawn once
+	around.AddOutlines( projection );
+	EXPECT_EQ( around.GetLines( true ).size(), 3u * 32u );
+}
+
 TEST( DebugDrawTests, DrawingWithoutAnEditorDoesNothing )
 {
 	ASSERT_EQ( App::GetEditor(), nullptr );

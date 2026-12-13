@@ -223,3 +223,45 @@ TEST_F( RigidBodyComponentTests, ASnapshotKeepsTheFlagsAndPairs )
 	const ColliderPair& pair = m_Level.GetPhysicsWorld().GetPairs()[0];
 	EXPECT_EQ( Max( pair.first->GetTypeFlags(), pair.second->GetTypeFlags() ), 1u << 4 );
 }
+
+// Note: A collider without a body is the floor. The second box bounces as it is the only one with restitution
+TEST_F( RigidBodyComponentTests, EntitiesLandOnOthersAlsoAfterASnapshot )
+{
+	Entity* floor = m_Level.CreateEntity( "Floor" );
+	floor->SetPosition( Vec3( 0.0f, -0.5f, 0.0f ) );
+	floor->AddComponent<ColliderComponent>()->SetBox( Vec3( 20.0f, 1.0f, 20.0f ) );
+
+	Entity* bouncy = m_Level.CreateEntity( "Bouncy" );
+	bouncy->SetPosition( Vec3( 5.0f, 2.0f, 0.0f ) );
+	m_Entity->SetPosition( Vec3( 0.0f, 2.0f, 0.0f ) );
+	for( Entity* entity : { m_Entity, bouncy } )
+	{
+		entity->AddComponent<ColliderComponent>()->SetBox( Vec3::V_One );
+		entity->AddComponent<RigidBodyComponent>();
+	}
+	bouncy->GetComponent<ColliderComponent>()->SetFriction( 0.25f );
+	bouncy->GetComponent<ColliderComponent>()->SetRestitution( 1.0f );
+
+	LevelSnapshot snapshot;
+	ASSERT_TRUE( m_Level.TakeSnapshot( snapshot ) );
+	for( int run = 0; run < 2; ++run )
+	{
+		ASSERT_TRUE( m_Level.RestoreSnapshot( snapshot ) );
+		const Entity* dropped = nullptr;
+		const Entity* bounced = nullptr;
+		for( const unique<Entity>& entity : m_Level.GetEntities() )
+		{
+			dropped = entity->GetName() == "Body" ? entity.get() : dropped;
+			bounced = entity->GetName() == "Bouncy" ? entity.get() : bounced;
+		}
+		EXPECT_EQ( bounced->GetComponent<ColliderComponent>()->GetFriction(), 0.25f );
+
+		// Note: Down in 33 steps, and up again in as many
+		for( int i = 0; i < 66; ++i )
+		{
+			Step();
+		}
+		EXPECT_NEAR( dropped->GetPosition().y, 0.5f, 0.02f );
+		EXPECT_GT( bounced->GetPosition().y, 1.7f );
+	}
+}

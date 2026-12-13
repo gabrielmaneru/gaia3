@@ -68,6 +68,7 @@ add_executable(gaia3_tests
     src/physics/collisionMesh_tests.cpp
     src/physics/contacts/contacts_tests.cpp
     src/physics/physicsWorld_tests.cpp
+    src/physics/solver/contactSolver_tests.cpp
     src/scene/authoring_tests.cpp
     src/scene/componentFactory_tests.cpp
     src/scene/editor_tests.cpp

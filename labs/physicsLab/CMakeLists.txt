@@ -8,6 +8,7 @@ add_lab(physicsLab
     src/scenes/contactWorldScene.cpp
     src/scenes/meshContactScene.cpp
     src/scenes/satScene.cpp
+    src/scenes/solverScene.cpp
 )
 
 # Note: Opens a real window for a few frames, so it needs a GPU

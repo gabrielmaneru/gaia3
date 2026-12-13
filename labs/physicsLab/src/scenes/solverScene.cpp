@@ -1,0 +1,319 @@
+#include "solverScene.h"
+
+#include "labColliders.h"
+#include "labModels.h"
+
+#include <editor/debugDraw.h>
+#include <math/conversions.h>
+#include <math/matrixTransforms.h>
+#include <math/vectorTransforms.h>
+#include <physics/collisionMesh.h>
+
+#include <imgui.h>
+
+#include <chrono>
+#include <random>
+
+namespace
+{
+constexpr float kFloorHeight = -3.0f;
+
+// Note: From the bottom of each ball to the floor
+constexpr float kBounceDrop = 4.0f;
+
+ColliderShape MakeBox( const Vec3& size )
+{
+	ColliderShape shape;
+	shape.type     = ColliderType::Box;
+	shape.halfSize = size * Scalar( 0.5f );
+	return shape;
+}
+} // namespace
+
+SolverScene::SolverScene()
+{
+	Build();
+}
+
+SolverScene::~SolverScene()
+{
+	Clear();
+}
+
+const char* SolverScene::GetDescription() const
+{
+	return "The solver pushes at each contact point just enough to stop the bodies from getting closer, one point after "
+	       "another, over a few substeps that each start from the impulses of the last.";
+}
+
+void SolverScene::Build()
+{
+	Clear();
+	AddObject( MakeBox( Vec3( 20.0f, 1.0f, 20.0f ) ), RigidTransform( Vec3( 0.0f, kFloorHeight - 0.5f, 0.0f ), Quat::V_Identity ), BodyType::Static );
+	switch( m_Setup )
+	{
+	case Setup::Stack:
+		AddTower( 0.0f, m_StackHeight, 0.0f );
+		break;
+	case Setup::Towers:
+		AddTower( -4.0f, 4, m_TowerSpeed );
+		AddTower( 0.0f, 4, 0.0f );
+		AddTower( 0.8f, 4, 0.0f );
+		break;
+	case Setup::Pile:
+		AddWalls();
+		AddShapes( m_PileCount, kFloorHeight + 1.0f );
+		break;
+	case Setup::Bounce:
+		// Note: The bouncier of two counts, so the floor doesn't bounce
+		m_Objects[0]->collider.SetRestitution( 0.0f );
+		for( int i = 0; i <= 5; ++i )
+		{
+			const ColliderShape shape = MakeLabCollider( ColliderType::Sphere, Vec3::V_One * Scalar( 0.7f ) );
+			const Vec3          place( ( static_cast<float>( i ) - 2.5f ) * 1.5f, kFloorHeight + kBounceDrop + shape.radius, 0.0f );
+			AddObject( shape, RigidTransform( place, Quat::V_Identity ) ).collider.SetRestitution( static_cast<float>( i ) * 0.2f );
+		}
+		break;
+	case Setup::Slope: {
+		constexpr int kCount   = 5;
+		const Quat    rotation = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 25.0f ) );
+		Object&       slope    = AddObject( MakeBox( Vec3( 12.0f, 0.4f, 8.0f ) ), RigidTransform( Vec3::V_Zero, rotation ), BodyType::Static );
+		slope.collider.SetFriction( 1.0f );
+
+		// Note: Two colliders use the square root of both frictions multiplied, so against the slope it is just friction
+		for( int i = 0; i < kCount; ++i )
+		{
+			const Vec3  place( 4.0f, 0.5f, ( static_cast<float>( i ) - 2.0f ) * 1.5f );
+			Object&     box      = AddObject( MakeBox( Vec3( 1.0f, 0.6f, 1.0f ) ), RigidTransform( rotation.Rotate( place ), rotation ) );
+			const float friction = static_cast<float>( i ) * 0.2f;
+			box.collider.SetFriction( friction * friction );
+		}
+		break;
+	}
+	case Setup::Mesh:
+		BuildMesh();
+		AddShapes( m_PileCount, 2.5f );
+		break;
+	case Setup::Count:
+		break;
+	}
+}
+
+void SolverScene::AddTower( float x, int count, float speed )
+{
+	constexpr float kSize = 0.8f;
+	for( int i = 0; i < count; ++i )
+	{
+		const Vec3 place( x, kFloorHeight + ( static_cast<float>( i ) + 0.5f ) * kSize, 0.0f );
+		AddObject( MakeBox( Vec3( kSize, kSize, kSize ) ), RigidTransform( place, Quat::V_Identity ) ).body.SetLinearVelocity( Vec3( speed, 0.0f, 0.0f ) );
+	}
+}
+
+void SolverScene::AddWalls()
+{
+	constexpr float kDistance = 5.0f;
+	constexpr float kHeight   = 1.2f;
+	constexpr float kWidth    = 0.4f;
+	constexpr float kLength   = 2.0f * kDistance + kWidth;
+	constexpr float kMiddle   = kFloorHeight + kHeight * 0.5f;
+	for( const float side : { -kDistance, kDistance } )
+	{
+		AddObject( MakeBox( Vec3( kWidth, kHeight, kLength ) ), RigidTransform( Vec3( side, kMiddle, 0.0f ), Quat::V_Identity ), BodyType::Static );
+		AddObject( MakeBox( Vec3( kLength, kHeight, kWidth ) ), RigidTransform( Vec3( 0.0f, kMiddle, side ), Quat::V_Identity ), BodyType::Static );
+	}
+}
+
+void SolverScene::BuildMesh()
+{
+	const ModelData& model = GetLabModel( LabModel::Suzanne );
+	m_MeshPoints           = GetLabModelPoints( model, MakeTranslation( Vec3( 0.0f, -1.0f, 0.0f ) ) * MakeScale( Vec3( 2.5f, 2.5f, 2.5f ) ) );
+
+	ColliderShape shape;
+	shape.type = ColliderType::Mesh;
+	shape.mesh = new_shared<CollisionMesh>( m_MeshPoints, model.indices );
+	AddObject( shape, RigidTransform(), BodyType::Static );
+}
+
+void SolverScene::AddShapes( int count, float height )
+{
+	constexpr int   kAcross  = 4;
+	constexpr float kSpacing = 1.1f;
+
+	std::mt19937                          random( 1 );
+	std::uniform_real_distribution<float> unit( -1.0f, 1.0f );
+	for( int i = 0; i < count; ++i )
+	{
+		const Vec3 place( static_cast<float>( i % kAcross ) - 1.5f, static_cast<float>( i / ( kAcross * kAcross ) ), static_cast<float>( i / kAcross % kAcross ) - 1.5f );
+		const Vec3 euler = Vec3( unit( random ), unit( random ), unit( random ) ) * Scalar( 180.0f );
+		AddObject( MakeLabCollider( static_cast<ColliderType>( i % 3 ), Vec3::V_One * Scalar( 0.6f ) ), RigidTransform( Vec3( 0.0f, height, 0.0f ) + place * Scalar( kSpacing ), GetQuatFromEuler( euler ) ) );
+	}
+}
+
+SolverScene::Object& SolverScene::AddObject( const ColliderShape& shape, const RigidTransform& pose, BodyType type )
+{
+	Object& object = *m_Objects.emplace_back( new_unique<Object>() );
+	object.collider.SetShape( shape );
+	object.collider.SetFriction( m_Friction );
+	object.collider.SetRestitution( m_Restitution );
+	object.collider.SetBody( &object.body );
+	object.body.SetType( type );
+	object.body.Place( pose );
+	if( type == BodyType::Dynamic )
+	{
+		object.body.SetMassAndInertia( 1.0f, shape.GetInertia( 1.0f ) );
+	}
+	m_World.AddBody( &object.body );
+	m_World.AddCollider( &object.collider );
+	return object;
+}
+
+void SolverScene::ThrowBall()
+{
+	constexpr float kMass = 5.0f;
+
+	const ColliderShape shape = MakeLabCollider( ColliderType::Sphere );
+	Object&             ball  = AddObject( shape, RigidTransform( Vec3( -8.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
+	ball.body.SetMassAndInertia( kMass, shape.GetInertia( kMass ) );
+	ball.body.SetLinearVelocity( Vec3( 15.0f, 2.0f, 0.0f ) );
+}
+
+void SolverScene::Clear()
+{
+	for( const unique<Object>& object : m_Objects )
+	{
+		m_World.RemoveCollider( &object->collider );
+		m_World.RemoveBody( &object->body );
+	}
+	m_Objects.clear();
+	m_MeshPoints.clear();
+	m_World.Reset();
+}
+
+void SolverScene::Update()
+{
+	if( !m_bPaused )
+	{
+		const auto start = std::chrono::steady_clock::now();
+		m_World.SetSolverSettings( m_SolverSettings );
+		m_World.Update( m_World.GetStepTime() );
+		m_StepTime = std::chrono::duration<float, std::milli>( std::chrono::steady_clock::now() - start ).count();
+	}
+
+	if( !m_MeshPoints.empty() )
+	{
+		DrawLabModel( GetLabModel( LabModel::Suzanne ), m_MeshPoints, Color::V_Gray );
+	}
+	for( const unique<Object>& object : m_Objects )
+	{
+		DrawLabCollider( object->collider.GetShape(), object->collider.GetPose(), object->body.GetType() == BodyType::Static ? Color::V_Gray : Color::V_LightBlue );
+	}
+	if( m_Setup == Setup::Bounce )
+	{
+		// Note: Where the bottom of each ball should reach after its first bounce
+		for( const unique<Object>& object : m_Objects )
+		{
+			if( object->body.GetType() == BodyType::Static )
+				continue;
+
+			const float restitution = object->collider.GetRestitution();
+			const Vec3  middle( object->body.GetCenter().x, kFloorHeight + kBounceDrop * restitution * restitution, 0.0f );
+			debugDraw::DrawLine( middle - Vec3( 0.5f, 0.0f, 0.0f ), middle + Vec3( 0.5f, 0.0f, 0.0f ), Color::V_Yellow );
+		}
+	}
+	if( m_bShowContacts )
+	{
+		for( const Contact& contact : m_World.GetContacts() )
+		{
+			DrawLabContacts( contact.manifold );
+		}
+	}
+}
+
+void SolverScene::DrawWindow()
+{
+	static const char* const kSetupNames[]    = { "Stack", "Tower hit", "Pile", "Bounces", "Friction on a slope", "Shapes over a mesh" };
+	static const char* const kSetupComments[] = {
+	    "Each box carries all the ones above it. Up to about 15 stay still, and 20 sway until they fall. Without starting "
+	    "from the last impulses even 10 fall.",
+	    "A tower thrown at two others. The push goes through the near one to the far one. Without restitution they move on "
+	    "together, and with more the far one takes most of the speed.",
+	    "Many contacts at once, inside four walls. Boxes come to rest, while spheres and capsules roll until something stops them, as nothing "
+	    "slows their rolling yet.",
+	    "Six balls with a restitution from 0 to 1. Each should come back up to its restitution squared times the drop, the "
+	    "yellow lines. They end a bit under, as a hit is found once the ball is already inside the floor.",
+	    "Five boxes whose friction against the slope goes from 0 to 0.8. It holds a box from the tangent of its angle, 0.47 "
+	    "for these 25 degrees, so the first three slide, the one with the least the fastest, and the last two stay.",
+	    "Shapes falling over a mesh that never moves. They touch its triangles, with a contact for each direction they are "
+	    "touched from.",
+	};
+
+	int setup = static_cast<int>( m_Setup );
+	if( ImGui::Combo( "Setup", &setup, kSetupNames, static_cast<int>( Setup::Count ) ) )
+	{
+		m_Setup = static_cast<Setup>( setup );
+		Build();
+	}
+	ImGui::TextWrapped( "%s", kSetupComments[static_cast<int>( m_Setup )] );
+
+	// Note: Once the slider is let go, as starting again on every change while dragging never lets it run
+	bool bStartAgain = false;
+	if( m_Setup == Setup::Stack )
+	{
+		ImGui::SliderInt( "Boxes", &m_StackHeight, 1, 20 );
+		bStartAgain = ImGui::IsItemDeactivatedAfterEdit();
+	}
+	else if( m_Setup == Setup::Towers )
+	{
+		ImGui::SliderFloat( "Speed", &m_TowerSpeed, 0.0f, 20.0f, "%.1f" );
+		bStartAgain = ImGui::IsItemDeactivatedAfterEdit();
+	}
+	else if( m_Setup == Setup::Pile || m_Setup == Setup::Mesh )
+	{
+		ImGui::SliderInt( "Bodies", &m_PileCount, 1, 400 );
+		bStartAgain = ImGui::IsItemDeactivatedAfterEdit();
+	}
+
+	// Note: These change the bodies as they are. The slope and the bounces set their own
+	if( m_Setup != Setup::Slope && m_Setup != Setup::Bounce && ImGui::SliderFloat( "Friction", &m_Friction, 0.0f, 1.0f, "%.2f" ) )
+	{
+		for( const unique<Object>& object : m_Objects )
+		{
+			object->collider.SetFriction( m_Friction );
+		}
+	}
+	if( m_Setup != Setup::Bounce && ImGui::SliderFloat( "Restitution", &m_Restitution, 0.0f, 1.0f, "%.2f" ) )
+	{
+		for( const unique<Object>& object : m_Objects )
+		{
+			object->collider.SetRestitution( m_Restitution );
+		}
+	}
+
+	if( ImGui::Button( "Start again" ) || bStartAgain )
+	{
+		Build();
+	}
+	if( m_Setup == Setup::Stack || m_Setup == Setup::Pile )
+	{
+		ImGui::SameLine();
+		if( ImGui::Button( "Throw a ball" ) )
+		{
+			ThrowBall();
+		}
+	}
+
+	ImGui::SeparatorText( "Solver" );
+	int substeps = static_cast<int>( m_SolverSettings.substeps );
+	if( ImGui::SliderInt( "Substeps", &substeps, 1, 16, "%d", ImGuiSliderFlags_AlwaysClamp ) )
+	{
+		m_SolverSettings.substeps = static_cast<u32>( substeps );
+	}
+	ImGui::Checkbox( "Start from the last impulses", &m_SolverSettings.bWarmStart );
+
+	ImGui::Separator();
+	ImGui::Checkbox( "Paused", &m_bPaused );
+	ImGui::SameLine();
+	ImGui::Checkbox( "Show contacts", &m_bShowContacts );
+	ImGui::Text( "%llu contacts", m_World.GetContacts().size() );
+	ImGui::Text( "Step %.3f ms", m_StepTime );
+}

@@ -86,6 +86,10 @@ add_library(gaia3 STATIC
     src/physics/contacts/satContacts.cpp
     src/physics/physicsWorld.cpp
     src/physics/rigidBody.cpp
+    src/physics/solver/constraintAxis.cpp
+    src/physics/solver/constraintSpring.cpp
+    src/physics/solver/contactSolver.cpp
+    src/physics/solver/solver.cpp
     src/platform/input.cpp
     src/platform/window.cpp
     src/scene/component.cpp

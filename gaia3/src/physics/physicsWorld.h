@@ -3,7 +3,8 @@
 #include <core/types.h>
 #include <math/spatial/dynamicBvh.h>
 #include <math/vector.h>
-#include <physics/contacts/contactManifold.h>
+#include <physics/contacts/contact.h>
+#include <physics/solver/solver.h>
 
 #include <vector>
 
@@ -15,14 +16,6 @@ struct ColliderPair
 {
 	Collider* first  = nullptr;
 	Collider* second = nullptr;
-};
-
-// Two colliders touching. One and a mesh have a contact for each direction they touch from
-struct Contact
-{
-	Collider*       first  = nullptr;
-	Collider*       second = nullptr;
-	ContactManifold manifold;
 };
 
 // Moves its bodies in steps of the same length, however long each frame is, so the same frames give the same result
@@ -49,11 +42,14 @@ public:
 	// Dynamic, as nothing pushes the others
 	const std::vector<ColliderPair>& GetPairs() const { return m_Pairs; }
 
-	// Note: Where those pairs touch, also as the last step started. Nothing pushes them apart yet
+	// Note: Where those pairs touch, also as the last step started, and what that step pushed them apart with
 	const std::vector<Contact>& GetContacts() const { return m_Contacts; }
 
 	Vec3 GetGravity() const { return m_Gravity; }
 	void SetGravity( const Vec3& gravity ) { m_Gravity = gravity; }
+
+	const SolverSettings& GetSolverSettings() const { return m_Solver.GetSettings(); }
+	void                  SetSolverSettings( const SolverSettings& settings ) { m_Solver.SetSettings( settings ); }
 
 	void  SetStepRate( u32 stepsPerSecond );
 	float GetStepTime() const { return m_Time.stepTime; }
@@ -85,6 +81,8 @@ private:
 	void TakeSteps();
 	void Step();
 	void FindPairs();
+
+	// Note: Those that already touched in the last step keep what they pushed with
 	void FindContacts();
 
 	DynamicBvh& GetTree( bool bMoving ) { return bMoving ? m_MovingTree : m_StaticTree; }
@@ -102,5 +100,6 @@ private:
 	DynamicBvh m_StaticTree;
 
 	Vec3        m_Gravity = Vec3( 0.0f, -9.81f, 0.0f );
+	Solver      m_Solver;
 	PhysicsTime m_Time;
 };

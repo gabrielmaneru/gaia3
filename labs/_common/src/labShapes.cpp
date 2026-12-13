@@ -1,6 +1,7 @@
 #include "labShapes.h"
 
 #include <editor/debugDraw.h>
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 
@@ -99,7 +100,7 @@ void DrawLabShape( LabShape shape, const Matrix44& matrix, const Color& color )
 		debugDraw::DrawPlane( MakeLabPlane( matrix ), Vec3( matrix.col[3] ), kPlaneSize, color );
 		break;
 	case LabShape::Sphere:
-		debugDraw::DrawSphere( MakeLabSphere( matrix ), color );
+		debugDraw::DrawSphere( MakeLabSphere( matrix ), GetScaledTransformFromMatrix44( matrix ).rotation, color );
 		break;
 	case LabShape::AxisAlignedBox:
 		debugDraw::DrawAxisAlignedBox( MakeLabAxisAlignedBox( matrix ), color );
@@ -108,7 +109,7 @@ void DrawLabShape( LabShape shape, const Matrix44& matrix, const Color& color )
 		debugDraw::DrawOrientedBox( MakeLabOrientedBox( matrix ), color );
 		break;
 	case LabShape::Capsule:
-		debugDraw::DrawCapsule( MakeLabCapsule( matrix ), color );
+		debugDraw::DrawCapsule( MakeLabCapsule( matrix ), GetScaledTransformFromMatrix44( matrix ).rotation, color );
 		break;
 	case LabShape::Triangle: {
 		const Triangle triangle = MakeLabTriangle( matrix );

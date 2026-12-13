@@ -35,8 +35,8 @@ ContactWorldScene::~ContactWorldScene()
 const char* ContactWorldScene::GetDescription() const
 {
 	return "Bodies drifting around a static mesh. Every step the world finds the pairs whose boxes overlap through its "
-	       "trees, then the contacts of those that really touch, drawn in orange. Contacts don't push anything yet, so "
-	       "they pass through each other.";
+	       "trees, then the contacts of those that really touch, drawn in orange. They "
+	       "bounce without losing speed, so they keep drifting.";
 }
 
 void ContactWorldScene::Build()
@@ -64,6 +64,8 @@ void ContactWorldScene::Build()
 
 		const float size = 0.8f + 0.3f * unit( random );
 		object.collider.SetShape( MakeLabCollider( static_cast<ColliderType>( i % 3 ), Vec3( size, size, size ) ) );
+		object.collider.SetFriction( 0.0f );
+		object.collider.SetRestitution( 1.0f );
 		object.collider.SetBody( &object.body );
 		m_World.AddBody( &object.body );
 		m_World.AddCollider( &object.collider );

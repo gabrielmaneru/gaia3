@@ -29,13 +29,13 @@ void DrawLabCollider( const ColliderShape& shape, const RigidTransform& pose, co
 	switch( shape.type )
 	{
 	case ColliderType::Sphere:
-		debugDraw::DrawSphere( shape.GetSphere( pose ), color );
+		debugDraw::DrawSphere( shape.GetSphere( pose ), pose.rotation, color );
 		break;
 	case ColliderType::Box:
 		debugDraw::DrawOrientedBox( shape.GetBox( pose ), color );
 		break;
 	case ColliderType::Capsule:
-		debugDraw::DrawCapsule( shape.GetCapsule( pose ), color );
+		debugDraw::DrawCapsule( shape.GetCapsule( pose ), pose.rotation, color );
 		break;
 	case ColliderType::Mesh:
 		break;

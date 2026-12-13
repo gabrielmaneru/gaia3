@@ -1,0 +1,37 @@
+#pragma once
+
+#include <core/types.h>
+#include <math/vector.h>
+#include <physics/solver/contactSolver.h>
+
+#include <vector>
+
+class RigidBody;
+
+struct SolverSettings
+{
+	// Note: More hold taller stacks and heavier weights, and cost more
+	u32 substeps = 4;
+
+	// Note: Starts from the last impulses, so a stack at rest is nearly solved already
+	bool bWarmStart = true;
+};
+
+// Moves bodies while keeping what limits them, by sequential impulses. Each limit is solved alone, pushing just enough to
+// hold it. A step moves the bodies in several substeps, and solving each one from the impulses of the last settles all the
+// limits together
+class Solver
+{
+public:
+	const SolverSettings& GetSettings() const { return m_Settings; }
+	void                  SetSettings( const SolverSettings& settings );
+
+	// Note: The contacts are those of where the bodies are now, and are left with what the last substep pushed with
+	void Step( const std::vector<RigidBody*>& bodies, std::vector<Contact>& contacts, const Vec3& gravity, float stepTime );
+
+private:
+	void Substep( const std::vector<RigidBody*>& bodies, const Vec3& gravity, float substepTime );
+
+	SolverSettings m_Settings;
+	ContactSolver  m_ContactSolver;
+};

@@ -67,6 +67,7 @@ protected:
 
 private:
 	friend class PhysicsWorld;
+	friend class Solver;
 
 	void GatherForces( float deltaTime );
 	void AverageForces( float gatheredTime );
