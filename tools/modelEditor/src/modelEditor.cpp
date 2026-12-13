@@ -1812,6 +1812,10 @@ void ModelEditor::DrawMenus()
 
 		ImGui::EndMenu();
 	}
+
+	// Note: The gizmo's choices are buttons over the Viewport
+	DrawSettingsMenu();
+	DrawHelpMenu();
 }
 
 bool ModelEditor::DrawViewportOverlay( Vec2 position, Vec2 size )

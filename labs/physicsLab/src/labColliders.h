@@ -15,7 +15,7 @@ ColliderShape MakeLabCollider( ColliderType type, const Vec3& scale = Vec3::V_On
 void DrawLabCollider( const ColliderShape& shape, const RigidTransform& pose, const Color& color );
 bool RaycastLabCollider( const ColliderShape& shape, const RigidTransform& pose, const Ray& ray, RayHit& outHit );
 
-// Note: At each point, the overlap in red from one surface to the other, and an arrow along the normal
+// Note: See DrawContacts in editor/physicsDraw.h
 void DrawLabContacts( const ContactManifold& manifold );
 
 // Note: Each manifold's normal, and the depth and feature of its points

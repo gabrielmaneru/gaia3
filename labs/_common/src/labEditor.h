@@ -11,13 +11,14 @@
 using LabSceneMakerFn = std::function<unique<LabScene>()>;
 
 // A floating editor over the whole window that shows a lab one scene at a time. The Scenes window
-// picks the scene, the Scene window shows its settings and results, the Help window the keys
+// picks the scene, the Scene window shows its settings and results, the Help menu the keys
 class LabEditor : public EditorShell
 {
 public:
 	explicit LabEditor( const EditorConfig& config, const std::vector<LabSceneMakerFn>& sceneMakerFns );
 
 protected:
+	void DrawMenus() override;
 	void DrawPanels() override;
 
 	bool GetGizmoTarget( ScaledTransform& outTransform ) const override;
@@ -28,7 +29,6 @@ protected:
 private:
 	void DrawScenesWindow();
 	void DrawSceneWindow();
-	void DrawHelpWindow();
 
 	// Note: A cross at each handle, the selected one highlighted
 	void DrawHandles();

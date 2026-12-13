@@ -6,6 +6,7 @@
 #include <scene/entity.h>
 #include <system/resource.h>
 
+#include <functional>
 #include <string_view>
 #include <vector>
 
@@ -25,7 +26,7 @@ public:
 	explicit Level( std::string_view path, ResourceState state = ResourceState::NotLoaded );
 	~Level();
 
-	// Note: Physics steps with the game, once its components have updated
+	// Note: Physics steps with the game, once its components have updated. Then the queued events are sent
 	void Update( UpdateGroup group, float deltaTime );
 
 	bool LoadInternal() override;
@@ -45,6 +46,9 @@ public:
 
 	const std::vector<unique<Entity>>& GetEntities() const { return m_Entities; }
 
+	// Note: See Entity::QueueEvent
+	void QueueEvent( u64 entityId, std::function<void( Entity& )> sendFn );
+
 	void                    RegisterComponent( const shared<Component>& component ) { m_ComponentFactory.RegisterComponent( component ); }
 	void                    UnregisterComponent( const shared<Component>& component ) { m_ComponentFactory.UnregisterComponent( component ); }
 	ComponentFactory&       GetComponentFactory() { return m_ComponentFactory; }
@@ -63,6 +67,16 @@ private:
 	bool ReadJson( const Json::Value& levelJson );
 	bool WriteJson( Json::Value& outJson ) const;
 
+	struct QueuedEvent
+	{
+		u64                            entityId = 0;
+		std::function<void( Entity& )> sendFn;
+	};
+
+	// Note: By entity id, and those of an entity in the order they were queued. One queued meanwhile waits for the next
+	// time, and those of a removed entity are dropped
+	void SendQueuedEvents();
+
 	std::string MakeCloneName( std::string_view sourceName ) const;
 
 	// Note: Not saved, the components add their bodies
@@ -71,4 +85,5 @@ private:
 	ComponentFactory            m_ComponentFactory;
 	u64                         m_NextEntityId = 1;
 	std::vector<unique<Entity>> m_Entities;
+	std::vector<QueuedEvent>    m_QueuedEvents;
 };

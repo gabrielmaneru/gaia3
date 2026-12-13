@@ -15,15 +15,15 @@ struct EditorConfig
 {
 	bool enabled = false;
 
-	// Note: Floating shows the game in the whole window, with the editor's windows over it and no menu bar
+	// Note: Floating shows the game in the whole window, with the menu bar and the editor's windows over it
 	bool docked = false;
 
 	GizmoMode  gizmoMode  = GizmoMode::Selection;
 	GizmoSpace gizmoSpace = GizmoSpace::World;
 };
 
-// What every editor shares: ImGui with the editor style, the dock space, the Viewport showing the render target,
-// the gizmo and the Gizmo and Settings menus. Editors derive from it and fill in the virtual hooks below
+// What every editor shares: ImGui with the editor style, the menu bar, the dock space, the Viewport showing the render
+// target, the gizmo and the Settings menu. Editors derive from it and fill in the virtual hooks below
 class EditorShell
 {
 public:
@@ -54,11 +54,10 @@ public:
 	EditorDebugDraw& GetDebugDraw() { return m_DebugDraw; }
 
 protected:
-	// Menus of the main menu bar shown before the Gizmo and Settings menus, and anything they open, like popups
-	virtual void DrawMenus() {}
-
-	// A Help menu, last in the menu bar after Settings
-	virtual void DrawHelpMenu() {}
+	// The menus of the menu bar, in order. An editor that overrides it draws the ones it wants, these two included
+	virtual void DrawMenus();
+	void         DrawGizmoMenu() { m_Gizmo.DrawMenu(); }
+	void         DrawSettingsMenu();
 
 	// The editor's own windows, drawn after the Viewport. Debug shapes logged here are drawn this frame
 	virtual void DrawPanels() {}
@@ -94,10 +93,10 @@ protected:
 	// window without a Viewport
 	virtual void DrawViewportMarks( ImDrawList* drawList, Vec2 position, Vec2 size ) {}
 
-	// False for editors that show the gizmo's choices elsewhere, like buttons over the Viewport
-	virtual bool ShowsGizmoMenu() const { return true; }
-
 	float GetDisplayScale() const { return m_DisplayScale; }
+
+	// Note: Where floating windows start, below the menu bar
+	float GetMenuBarHeight() const { return m_MenuBarHeight; }
 
 	// Note: True once the name is confirmed
 	static bool DrawNamePrompt( const char* confirmLabel, char* name, u64 nameSize );
@@ -135,5 +134,6 @@ private:
 	bool            m_bContextPressed    = false;
 	Vec2            m_ContextStart;
 	float           m_DisplayScale       = 1.0f;
+	float           m_MenuBarHeight      = 0.0f;
 	rect            m_ViewportSize       = { 1, 1 };
 };

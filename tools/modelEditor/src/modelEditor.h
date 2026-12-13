@@ -109,10 +109,8 @@ protected:
 	bool AllowsBoxSelect() const override { return true; }
 	void OnViewportBoxSelected( Vec2 from, Vec2 to ) override;
 	void OnViewportContextClicked( Vec2 pixel, Vec2 screen ) override;
-	void DrawHelpMenu() override;
 
 	bool DrawViewportOverlay( Vec2 position, Vec2 size ) override;
-	bool ShowsGizmoMenu() const override { return false; }
 
 public:
 	SelectionMode GetSelectionMode() const { return m_SelectionMode; }
@@ -283,6 +281,7 @@ private:
 	// Note: In the shown model's space, empty without one
 	std::vector<Vec3> GetContextFaceCorners() const;
 	void              DrawContextFace( const Matrix44& transform );
+	void DrawHelpMenu();
 	void DrawShortcuts();
 
 	// Note: On the plane through the origin facing the view most, like the grid in an orthographic view, in the shown

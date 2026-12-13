@@ -2,6 +2,7 @@
 
 #include <editor/editorIcons.h>
 #include <editor/editorShell.h>
+#include <editor/physicsDraw.h>
 #include <math/quaternion.h>
 
 #include <string_view>
@@ -64,6 +65,10 @@ private:
 	// Note: Centered at centerX on screen. True while the mouse is over the buttons
 	bool DrawPlayButtons( float centerX, float top );
 	void DrawFloatingPlayBar();
+	void DrawPhysicsMenu();
+
+	// Note: What the Physics menu shows, and the selected entity's collider unless the game plays, to fit it by eye
+	void DrawPhysics();
 	void DrawSaveAsPopup();
 	void DrawRenamePopup();
 	void DrawHierarchy();
@@ -76,6 +81,8 @@ private:
 	char m_RenameName[128]  = {};
 	u64  m_SelectedEntityId = 0;
 	u64  m_RenameEntityId   = 0;
+
+	PhysicsDrawSettings m_PhysicsDraw;
 
 	// Note: Euler angles are kept between frames, reading them back from the rotation makes them jump while dragging
 	u64  m_EulerEntityId = 0;

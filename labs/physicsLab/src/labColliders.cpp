@@ -1,8 +1,8 @@
 #include "labColliders.h"
 
-#include "labShapes.h"
-
-#include <editor/debugDraw.h>
+#include <core/app.h>
+#include <editor/editorShell.h>
+#include <editor/physicsDraw.h>
 #include <math/mathHelpers.h>
 #include <math/shapes/capsule.h>
 #include <math/shapes/orientedBox.h>
@@ -26,19 +26,9 @@ ColliderShape MakeLabCollider( ColliderType type, const Vec3& scale )
 
 void DrawLabCollider( const ColliderShape& shape, const RigidTransform& pose, const Color& color )
 {
-	switch( shape.type )
+	if( shape.type != ColliderType::Mesh )
 	{
-	case ColliderType::Sphere:
-		debugDraw::DrawSphere( shape.GetSphere( pose ), pose.rotation, color );
-		break;
-	case ColliderType::Box:
-		debugDraw::DrawOrientedBox( shape.GetBox( pose ), color );
-		break;
-	case ColliderType::Capsule:
-		debugDraw::DrawCapsule( shape.GetCapsule( pose ), pose.rotation, color );
-		break;
-	case ColliderType::Mesh:
-		break;
+		DrawColliderShape( App::GetEditor()->GetDebugDraw(), shape, pose, color );
 	}
 }
 
@@ -60,15 +50,7 @@ bool RaycastLabCollider( const ColliderShape& shape, const RigidTransform& pose,
 
 void DrawLabContacts( const ContactManifold& manifold )
 {
-	constexpr float kArrowLength = 0.5f;
-	for( u32 i = 0; i < manifold.pointCount; ++i )
-	{
-		const ContactPoint& point     = manifold.points[i];
-		const Vec3          halfDepth = manifold.normal * Scalar( point.depth * 0.5f );
-		debugDraw::DrawRay( Ray( point.position + halfDepth, manifold.normal ), kArrowLength, Color::V_Yellow, false );
-		debugDraw::DrawLine( point.position - halfDepth, point.position + halfDepth, Color::V_Red, false );
-		DrawLabPoint( point.position, Color::V_Yellow );
-	}
+	DrawContacts( App::GetEditor()->GetDebugDraw(), manifold );
 }
 
 void DrawLabContactsText( const std::vector<ContactManifold>& manifolds )

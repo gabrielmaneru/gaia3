@@ -2,6 +2,7 @@
 #include "scenes/contactPairScene.h"
 #include "scenes/contactWorldScene.h"
 #include "scenes/meshContactScene.h"
+#include "scenes/queryScene.h"
 #include "scenes/satScene.h"
 #include "scenes/solverScene.h"
 
@@ -13,6 +14,7 @@ int main( int argc, char** argv )
 	    []() { return new_unique<MeshContactScene>(); },
 	    []() { return new_unique<ContactWorldScene>(); },
 	    []() { return new_unique<SolverScene>(); },
+	    []() { return new_unique<QueryScene>(); },
 	};
 	return RunLab( "Physics Lab", sceneMakerFns, argc, argv );
 }

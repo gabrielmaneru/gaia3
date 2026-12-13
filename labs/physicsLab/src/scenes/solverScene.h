@@ -3,6 +3,7 @@
 #include "labScene.h"
 
 #include <core/types.h>
+#include <editor/physicsDraw.h>
 #include <physics/collider.h>
 #include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
@@ -21,6 +22,9 @@ public:
 
 	void Update() override;
 	void DrawWindow() override;
+
+	// Note: Pushes the body under it
+	void OnClicked( const Ray& ray ) override;
 
 private:
 	enum class Setup : u8
@@ -56,8 +60,11 @@ private:
 	float          m_Friction       = 0.5f;
 	float          m_Restitution    = 0.0f;
 	bool           m_bPaused        = false;
-	bool           m_bShowContacts  = false;
+	float          m_Push           = 5.0f;
 	SolverSettings m_SolverSettings = {};
+
+	// Note: The scene draws the colliders itself
+	PhysicsDrawSettings m_DrawSettings;
 
 	PhysicsWorld                m_World;
 	std::vector<unique<Object>> m_Objects;

@@ -87,9 +87,9 @@ void EditorShell::Draw()
 		ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouse;
 	}
 
+	DrawMenuBar();
 	if( m_Config.docked )
 	{
-		DrawMenuBar();
 		DrawDockSpace();
 		DrawViewport();
 	}
@@ -198,23 +198,26 @@ void EditorShell::DrawMenuBar()
 {
 	if( ImGui::BeginMainMenuBar() )
 	{
+		m_MenuBarHeight = ImGui::GetWindowHeight();
 		DrawMenus();
-
-		if( ShowsGizmoMenu() )
-		{
-			m_Gizmo.DrawMenu();
-		}
-
-		if( ImGui::BeginMenu( "Settings" ) )
-		{
-			DrawRenderSettings();
-			DrawShadowSettings();
-			DrawCameraSettings();
-			ImGui::EndMenu();
-		}
-
-		DrawHelpMenu();
 		ImGui::EndMainMenuBar();
+	}
+}
+
+void EditorShell::DrawMenus()
+{
+	DrawGizmoMenu();
+	DrawSettingsMenu();
+}
+
+void EditorShell::DrawSettingsMenu()
+{
+	if( ImGui::BeginMenu( "Settings" ) )
+	{
+		DrawRenderSettings();
+		DrawShadowSettings();
+		DrawCameraSettings();
+		ImGui::EndMenu();
 	}
 }
 

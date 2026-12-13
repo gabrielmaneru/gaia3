@@ -54,6 +54,22 @@ LabEditor::LabEditor( const EditorConfig& config, const std::vector<LabSceneMake
 		m_Scenes.push_back( makeScene() );
 	}
 }
+
+void LabEditor::DrawMenus()
+{
+	DrawGizmoMenu();
+	if( ImGui::BeginMenu( "Help" ) )
+	{
+		ImGui::TextUnformatted( "Left click a shape or near a cross: select it" );
+		ImGui::TextUnformatted( "Gizmo: move the selected shape" );
+		ImGui::TextUnformatted( "Right drag: orbit" );
+		ImGui::TextUnformatted( "Middle drag: pan" );
+		ImGui::TextUnformatted( "Wheel: zoom" );
+		ImGui::TextUnformatted( "Left and right arrows: previous and next scene" );
+		ImGui::EndMenu();
+	}
+}
+
 void LabEditor::DrawPanels()
 {
 	if( !ImGui::GetIO().WantCaptureKeyboard )
@@ -70,7 +86,6 @@ void LabEditor::DrawPanels()
 
 	DrawScenesWindow();
 	DrawSceneWindow();
-	DrawHelpWindow();
 
 	GetScene().Update();
 	DrawHandles();
@@ -125,6 +140,7 @@ void LabEditor::OnViewportPicked( const PickResult& result, Vec2 pixel )
 			GetScene().SetSelected( picked );
 			return;
 		}
+		GetScene().OnClicked( ray );
 	}
 
 	// Note: Otherwise the handle nearest the click on screen, within a radius, for handles without a shape
@@ -151,7 +167,7 @@ void LabEditor::OnViewportPicked( const PickResult& result, Vec2 pixel )
 void LabEditor::DrawScenesWindow()
 {
 	const float scale = GetDisplayScale();
-	ImGui::SetNextWindowPos( ImVec2( 10.0f * scale, 10.0f * scale ), ImGuiCond_FirstUseEver );
+	ImGui::SetNextWindowPos( ImVec2( 10.0f * scale, GetMenuBarHeight() + 10.0f * scale ), ImGuiCond_FirstUseEver );
 	ImGui::SetNextWindowSize( ImVec2( 260.0f * scale, 0.0f ), ImGuiCond_FirstUseEver );
 	if( ImGui::Begin( "Scenes" ) )
 	{
@@ -182,9 +198,6 @@ void LabEditor::DrawScenesWindow()
 		{
 			ReloadScene();
 		}
-
-		ImGui::SeparatorText( "Gizmo" );
-		GetGizmo().DrawMenuItems();
 	}
 	ImGui::End();
 }
@@ -192,7 +205,7 @@ void LabEditor::DrawScenesWindow()
 void LabEditor::DrawSceneWindow()
 {
 	const float scale = GetDisplayScale();
-	ImGui::SetNextWindowPos( ImVec2( 10.0f * scale, 330.0f * scale ), ImGuiCond_FirstUseEver );
+	ImGui::SetNextWindowPos( ImVec2( 10.0f * scale, GetMenuBarHeight() + 220.0f * scale ), ImGuiCond_FirstUseEver );
 	// Note: A fixed width the description wraps to, and as tall as the current scene needs
 	ImGui::SetNextWindowSizeConstraints( ImVec2( 360.0f * scale, 0.0f ), ImVec2( 360.0f * scale, FLT_MAX ) );
 	if( ImGui::Begin( "Scene", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
@@ -206,23 +219,6 @@ void LabEditor::DrawSceneWindow()
 
 		ImGui::Separator();
 		scene.DrawWindow();
-	}
-	ImGui::End();
-}
-
-void LabEditor::DrawHelpWindow()
-{
-	const float  scale  = GetDisplayScale();
-	const ImVec2 canvas = ImGui::GetIO().DisplaySize;
-	ImGui::SetNextWindowPos( ImVec2( canvas.x - 10.0f * scale, 10.0f * scale ), ImGuiCond_FirstUseEver, ImVec2( 1.0f, 0.0f ) );
-	if( ImGui::Begin( "Help", nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
-	{
-		ImGui::TextUnformatted( "Left click a shape or near a cross: select it" );
-		ImGui::TextUnformatted( "Gizmo: move the selected shape" );
-		ImGui::TextUnformatted( "Right drag: orbit" );
-		ImGui::TextUnformatted( "Middle drag: pan" );
-		ImGui::TextUnformatted( "Wheel: zoom" );
-		ImGui::TextUnformatted( "Left and right arrows: previous and next scene" );
 	}
 	ImGui::End();
 }

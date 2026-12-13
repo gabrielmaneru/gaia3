@@ -125,4 +125,11 @@ void RigidBodyComponent::PlaceAtEntity()
 	pose.rotation = NormalizeSafe( pose.rotation );
 	pose.position = TransformPoint( pose, m_LocalCenter );
 	Place( pose );
+
+	// Note: It moves with the body, unless it is being removed
+	ColliderComponent* collider = GetOwner()->GetComponent<ColliderComponent>();
+	if( collider != nullptr && collider->GetBody() == this )
+	{
+		GetOwner()->GetLevel()->GetPhysicsWorld().UpdateCollider( collider );
+	}
 }

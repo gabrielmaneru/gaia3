@@ -6,6 +6,7 @@
 #include <scene/level.h>
 
 #include <algorithm>
+#include <utility>
 
 RTTI_DEFINE_TYPE( Entity,
                   RTTI_PROPERTY( m_Name ),
@@ -162,6 +163,11 @@ void Entity::AttachToLevel( Level* level )
 	GAIA_ASSERT( level != nullptr );
 	GAIA_ASSERT( m_Level == nullptr );
 	m_Level = level;
+}
+
+void Entity::QueueEventInternal( std::function<void( Entity& )> sendFn )
+{
+	m_Level->QueueEvent( m_Id, std::move( sendFn ) );
 }
 
 bool Entity::AddComponentInternal( const shared<Component>& component )

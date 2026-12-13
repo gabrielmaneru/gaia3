@@ -50,10 +50,8 @@ public:
 	// Note: True when the handles moved transform. Nothing is drawn in Selection mode
 	bool Manipulate( Vec2 position, Vec2 size, const Matrix44& view, const Matrix44& projection, ScaledTransform& transform );
 
+	// Note: The mode and space choices
 	void DrawMenu();
-
-	// Note: The mode and space choices without a menu around them, like inside a window
-	void DrawMenuItems();
 
 	// Note: A button for each mode, then one that switches the space. True while hovered, so a click there doesn't reach
 	// what is behind. bShowKeys adds Q, W, E and R to the tooltips, for editors that have those keys

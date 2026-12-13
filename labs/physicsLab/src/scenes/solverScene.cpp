@@ -3,7 +3,9 @@
 #include "labColliders.h"
 #include "labModels.h"
 
+#include <core/app.h>
 #include <editor/debugDraw.h>
+#include <editor/editorShell.h>
 #include <math/conversions.h>
 #include <math/matrixTransforms.h>
 #include <math/vectorTransforms.h>
@@ -177,6 +179,17 @@ void SolverScene::ThrowBall()
 	ball.body.SetLinearVelocity( Vec3( 15.0f, 2.0f, 0.0f ) );
 }
 
+void SolverScene::OnClicked( const Ray& ray )
+{
+	constexpr float kReach = 1000.0f;
+
+	QueryHit hit;
+	if( m_World.Raycast( ray, kReach, hit ) )
+	{
+		hit.collider->GetBody()->ApplyImpulseAt( ray.direction * Scalar( m_Push ), hit.point );
+	}
+}
+
 void SolverScene::Clear()
 {
 	for( const unique<Object>& object : m_Objects )
@@ -191,6 +204,11 @@ void SolverScene::Clear()
 
 void SolverScene::Update()
 {
+	if( !ImGui::GetIO().WantCaptureKeyboard && ImGui::IsKeyPressed( ImGuiKey_R, false ) )
+	{
+		Build();
+	}
+
 	if( !m_bPaused )
 	{
 		const auto start = std::chrono::steady_clock::now();
@@ -220,13 +238,7 @@ void SolverScene::Update()
 			debugDraw::DrawLine( middle - Vec3( 0.5f, 0.0f, 0.0f ), middle + Vec3( 0.5f, 0.0f, 0.0f ), Color::V_Yellow );
 		}
 	}
-	if( m_bShowContacts )
-	{
-		for( const Contact& contact : m_World.GetContacts() )
-		{
-			DrawLabContacts( contact.manifold );
-		}
-	}
+	DrawPhysicsWorld( App::GetEditor()->GetDebugDraw(), m_World, m_DrawSettings );
 }
 
 void SolverScene::DrawWindow()
@@ -289,7 +301,7 @@ void SolverScene::DrawWindow()
 		}
 	}
 
-	if( ImGui::Button( "Start again" ) || bStartAgain )
+	if( ImGui::Button( "Start again (R)" ) || bStartAgain )
 	{
 		Build();
 	}
@@ -302,6 +314,9 @@ void SolverScene::DrawWindow()
 		}
 	}
 
+	ImGui::SliderFloat( "Push", &m_Push, 0.0f, 20.0f, "%.1f kg m/s" );
+	ImGui::TextWrapped( "Click a body to push it that hard where the click lands." );
+
 	ImGui::SeparatorText( "Solver" );
 	int substeps = static_cast<int>( m_SolverSettings.substeps );
 	if( ImGui::SliderInt( "Substeps", &substeps, 1, 16, "%d", ImGuiSliderFlags_AlwaysClamp ) )
@@ -313,7 +328,9 @@ void SolverScene::DrawWindow()
 	ImGui::Separator();
 	ImGui::Checkbox( "Paused", &m_bPaused );
 	ImGui::SameLine();
-	ImGui::Checkbox( "Show contacts", &m_bShowContacts );
+	ImGui::Checkbox( "Show contacts", &m_DrawSettings.bContacts );
+	ImGui::SameLine();
+	ImGui::Checkbox( "Show trees", &m_DrawSettings.bTrees );
 	ImGui::Text( "%llu contacts", m_World.GetContacts().size() );
 	ImGui::Text( "Step %.3f ms", m_StepTime );
 }

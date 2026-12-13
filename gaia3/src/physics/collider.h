@@ -4,6 +4,7 @@
 #include <math/boundingBox.h>
 #include <math/rigidTransform.h>
 #include <physics/colliderShape.h>
+#include <physics/collisionFlags.h>
 
 class RigidBody;
 
@@ -11,9 +12,6 @@ class RigidBody;
 class Collider
 {
 public:
-	static constexpr u32 kFlagCount = 32;
-	static constexpr u32 kAllFlags  = ~0u;
-
 	virtual ~Collider() = default;
 
 	const ColliderShape& GetShape() const { return m_Shape; }
@@ -27,12 +25,8 @@ public:
 	void SetPose( const RigidTransform& pose ) { m_Pose = pose; }
 	void SetBody( RigidBody* body ) { m_Body = body; }
 
-	// Note: What it is, and what it touches. Two colliders touch when each one includes a type of the other
-	u32  GetTypeFlags() const { return m_TypeFlags; }
-	u32  GetIncludeFlags() const { return m_IncludeFlags; }
-	void SetTypeFlags( u32 flags ) { m_TypeFlags = flags; }
-	void SetIncludeFlags( u32 flags ) { m_IncludeFlags = flags; }
-	bool CanTouch( const Collider& other ) const;
+	const CollisionFlags& GetCollisionFlags() const { return m_CollisionFlags; }
+	CollisionFlags&       GetCollisionFlags() { return m_CollisionFlags; }
 
 	// Note: 0 slides like ice and 1 holds on a slope of up to 45 degrees, with another the same
 	float GetFriction() const { return m_Friction; }
@@ -43,10 +37,14 @@ public:
 	void  SetRestitution( float restitution ) { m_Restitution = restitution; }
 
 protected:
-	u32   m_TypeFlags    = 1;
-	u32   m_IncludeFlags = kAllFlags;
-	float m_Friction     = 0.5f;
-	float m_Restitution  = 0.0f;
+	// Note: For each other one they detect, also when that one is removed. The PhysicsWorld calls them in the middle of a
+	// step, so they can't change anything in it
+	virtual void OnCollisionStarted( Collider& other ) {}
+	virtual void OnCollisionEnded( Collider& other ) {}
+
+	CollisionFlags m_CollisionFlags;
+	float          m_Friction    = 0.5f;
+	float          m_Restitution = 0.0f;
 
 private:
 	friend class PhysicsWorld;

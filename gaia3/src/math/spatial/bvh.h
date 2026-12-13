@@ -50,16 +50,29 @@ public:
 
 	// Note: The longest way down to a leaf, 0 for a leaf
 	u32 GetHeight( u32 node ) const { return static_cast<u32>( m_Nodes[node].height ); }
+
 	// Note: The nearest item along the ray. testItemFn( handle, distance ) tests the item, and when it is hit nearer
 	// than distance lowers distance to the hit and returns true. Nodes are visited nearest first, and skipped when
 	// entered past the nearest hit so far. maxDistance is the farthest hit wanted
 	template <typename TestItemFn>
 	bool Raycast( const Ray& ray, float maxDistance, TestItemFn&& testItemFn, BvhStats* outStats = nullptr ) const
 	{
-		const u32  root    = m_Root;
-		const Vec3 inverse = GetInverseDirection( ray.direction );
-		float      entry   = 0.0f;
-		if( root == kNoNode || !RaycastBounds( ray.origin, inverse, GetNodeBounds( root ), maxDistance, entry ) )
+		return BoxCast( ray, Vec3::V_Zero, maxDistance, testItemFn, outStats );
+	}
+
+	// Note: Raycast for a box around the ray's origin that moves along it, for anything that fits in it
+	template <typename TestItemFn>
+	bool BoxCast( const Ray& ray, const Vec3& halfSize, float maxDistance, TestItemFn&& testItemFn, BvhStats* outStats = nullptr ) const
+	{
+		// Note: The same as a ray against boxes that much larger
+		auto enterNode = [this, &ray, &halfSize, inverse = GetInverseDirection( ray.direction )]( u32 node, float farthest, float& outEntry ) {
+			const BoundingBox& bounds = GetNodeBounds( node );
+			return RaycastBounds( ray.origin, inverse, BoundingBox{ bounds.min - halfSize, bounds.max + halfSize }, farthest, outEntry );
+		};
+
+		const u32 root  = m_Root;
+		float     entry = 0.0f;
+		if( root == kNoNode || !enterNode( root, maxDistance, entry ) )
 			return false;
 
 		bool                               bHit    = false;
@@ -83,8 +96,8 @@ public:
 			const u32  second      = GetChild( node, 1 );
 			float      firstEntry  = 0.0f;
 			float      secondEntry = 0.0f;
-			const bool bFirst      = RaycastBounds( ray.origin, inverse, GetNodeBounds( first ), nearest, firstEntry );
-			const bool bSecond     = RaycastBounds( ray.origin, inverse, GetNodeBounds( second ), nearest, secondEntry );
+			const bool bFirst      = enterNode( first, nearest, firstEntry );
+			const bool bSecond     = enterNode( second, nearest, secondEntry );
 
 			// Note: The farther one goes on the stack first, so the nearer one is visited first
 			if( bFirst && bSecond && firstEntry < secondEntry )

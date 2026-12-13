@@ -19,7 +19,7 @@ namespace
 std::vector<std::string> MakeFlagNames()
 {
 	std::vector<std::string> names;
-	for( u32 flag = 0; flag < Collider::kFlagCount; ++flag )
+	for( u32 flag = 0; flag < CollisionFlags::kCount; ++flag )
 	{
 		names.push_back( std::to_string( flag ) );
 	}
@@ -36,8 +36,7 @@ RTTI_DEFINE_COMP( ColliderComponent,
                   RTTI_PROPERTY( m_Model ),
                   RTTI_PROPERTY( m_Friction ),
                   RTTI_PROPERTY( m_Restitution ),
-                  RTTI_PROPERTY( m_TypeFlags ),
-                  RTTI_PROPERTY( m_IncludeFlags ) )
+                  RTTI_PROPERTY( m_CollisionFlags ) )
 
 void ColliderComponent::OnAddComponent()
 {
@@ -94,12 +93,23 @@ void ColliderComponent::DrawInspector()
 		UpdateShape();
 	}
 
-	Inspector::EditSlider( "Friction", m_Friction, 0.0f, 1.0f );
-	Inspector::EditSlider( "Restitution", m_Restitution, 0.0f, 1.0f );
+	if( m_CollisionFlags.resolve != 0 )
+	{
+		Inspector::EditSlider( "Friction", m_Friction, 0.0f, 1.0f );
+		Inspector::EditSlider( "Restitution", m_Restitution, 0.0f, 1.0f );
+	}
 
+	// Note: A type moves from one response to the other, and is ignored in neither
 	static const std::vector<std::string> flagNames = MakeFlagNames();
-	Inspector::EditFlags( "TypeFlags", m_TypeFlags, flagNames );
-	Inspector::EditFlags( "IncludeFlags", m_IncludeFlags, flagNames );
+	Inspector::EditFlags( "Types", m_CollisionFlags.types, flagNames );
+	if( Inspector::EditFlags( "Resolve", m_CollisionFlags.resolve, flagNames ) )
+	{
+		m_CollisionFlags.detect &= ~m_CollisionFlags.resolve;
+	}
+	if( Inspector::EditFlags( "Detect", m_CollisionFlags.detect, flagNames ) )
+	{
+		m_CollisionFlags.resolve &= ~m_CollisionFlags.detect;
+	}
 }
 
 void ColliderComponent::SetSphere( float radius )
@@ -177,6 +187,28 @@ void ColliderComponent::AttachBody( RigidBody* body )
 	if( HasOwner() )
 	{
 		PlaceAtEntity();
+	}
+}
+
+Entity* ColliderComponent::GetEntity( const Collider* collider )
+{
+	const ColliderComponent* component = dynamic_cast<const ColliderComponent*>( collider );
+	return component != nullptr ? component->GetOwner() : nullptr;
+}
+
+void ColliderComponent::OnCollisionStarted( Collider& other )
+{
+	if( const Entity* entity = GetEntity( &other ) )
+	{
+		GetOwner()->QueueEvent( CollisionStarted{ entity->GetId() } );
+	}
+}
+
+void ColliderComponent::OnCollisionEnded( Collider& other )
+{
+	if( const Entity* entity = GetEntity( &other ) )
+	{
+		GetOwner()->QueueEvent( CollisionEnded{ entity->GetId() } );
 	}
 }
 

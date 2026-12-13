@@ -1,6 +1,7 @@
 #include "levelEditor.h"
 
 #include <components/cameraComponent.h>
+#include <components/colliderComponent.h>
 #include <components/lightComponent.h>
 #include <core/app.h>
 #include <core/log.h>
@@ -176,6 +177,50 @@ void LevelEditor::DrawMenus()
 
 		ImGui::EndMenu();
 	}
+
+	DrawPhysicsMenu();
+	DrawGizmoMenu();
+	DrawSettingsMenu();
+}
+
+void LevelEditor::DrawPhysicsMenu()
+{
+	if( ImGui::BeginMenu( "Physics" ) )
+	{
+		ImGui::SeparatorText( "Show" );
+		ImGui::MenuItem( "Colliders", nullptr, &m_PhysicsDraw.bColliders );
+		ImGui::SetItemTooltip( "Static in blue, kinematic in pink and dynamic in green.\nOrange for those that only detect or ignore" );
+		ImGui::MenuItem( "Contacts", nullptr, &m_PhysicsDraw.bContacts );
+		ImGui::SetItemTooltip( "Where the last step pushed, with an arrow along each push" );
+		ImGui::MenuItem( "Trees", nullptr, &m_PhysicsDraw.bTrees );
+		ImGui::SetItemTooltip( "The boxes the broad phase finds near colliders with.\nGray for what never moves, cyan for the rest" );
+
+		if( const Level* level = GetLevel() )
+		{
+			const PhysicsWorld& world = level->GetPhysicsWorld();
+			ImGui::SeparatorText( "Last step" );
+			ImGui::TextDisabled( "Bodies %llu, colliders %llu", world.GetBodies().size(), world.GetColliders().size() );
+			ImGui::TextDisabled( "Pairs %llu, contacts %llu, detected %llu", world.GetPairs().size(), world.GetContacts().size(), world.GetDetectedPairs().size() );
+		}
+
+		ImGui::EndMenu();
+	}
+}
+
+void LevelEditor::DrawPhysics()
+{
+	const Level* level = GetLevel();
+	if( level == nullptr )
+		return;
+
+	DrawPhysicsWorld( GetDebugDraw(), level->GetPhysicsWorld(), m_PhysicsDraw );
+
+	const Entity*            entity   = GetSelectedEntity();
+	const ColliderComponent* collider = entity != nullptr ? entity->GetComponent<ColliderComponent>() : nullptr;
+	if( collider != nullptr && !m_PhysicsDraw.bColliders && App::GetSession().GetPlayState() != PlayState::Playing )
+	{
+		DrawCollider( GetDebugDraw(), *collider );
+	}
 }
 
 void LevelEditor::DrawPanels()
@@ -187,6 +232,7 @@ void LevelEditor::DrawPanels()
 
 	DrawHierarchy();
 	DrawInspector();
+	DrawPhysics();
 
 	// Note: Drawn here rather than inside the menu bar, so the popup works in both layouts
 	DrawSaveAsPopup();
@@ -328,15 +374,16 @@ Entity* LevelEditor::FindEntityIconAt( Vec2 pixel, rect size ) const
 void LevelEditor::DrawFloatingPlayBar()
 {
 	const ImVec2 canvas = ImGui::GetIO().DisplaySize;
-	DrawPlayBorder( ImGui::GetBackgroundDrawList(), Vec2::V_Zero, Vec2( canvas.x, canvas.y ), 2.0f * GetDisplayScale() );
+	const float  top    = GetMenuBarHeight();
+	DrawPlayBorder( ImGui::GetBackgroundDrawList(), Vec2( 0.0f, top ), Vec2( canvas.x, canvas.y - top ), 2.0f * GetDisplayScale() );
 
 	const float margin = kToolbarMargin * GetDisplayScale();
-	ImGui::SetNextWindowPos( ImVec2( canvas.x * 0.5f, 0.0f ), ImGuiCond_Always, ImVec2( 0.5f, 0.0f ) );
+	ImGui::SetNextWindowPos( ImVec2( canvas.x * 0.5f, top ), ImGuiCond_Always, ImVec2( 0.5f, 0.0f ) );
 	ImGui::PushStyleVar( ImGuiStyleVar_WindowPadding, ImVec2( margin, margin ) );
 	constexpr ImGuiWindowFlags kFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoFocusOnAppearing;
 	if( ImGui::Begin( "##PlayBar", nullptr, kFlags ) )
 	{
-		DrawPlayButtons( canvas.x * 0.5f, margin );
+		DrawPlayButtons( canvas.x * 0.5f, top + margin );
 	}
 	ImGui::End();
 	ImGui::PopStyleVar();
@@ -476,7 +523,7 @@ void LevelEditor::DrawRenamePopup()
 void LevelEditor::DrawHierarchy()
 {
 	const float displayScale = GetDisplayScale();
-	ImGui::SetNextWindowPos( ImVec2( 10.0f * displayScale, 10.0f * displayScale ), ImGuiCond_FirstUseEver );
+	ImGui::SetNextWindowPos( ImVec2( 10.0f * displayScale, GetMenuBarHeight() + 10.0f * displayScale ), ImGuiCond_FirstUseEver );
 	ImGui::SetNextWindowSize( ImVec2( 260.0f * displayScale, 300.0f * displayScale ), ImGuiCond_FirstUseEver );
 
 	if( ImGui::Begin( kHierarchyWindow ) )
@@ -571,7 +618,7 @@ void LevelEditor::DrawHierarchy()
 void LevelEditor::DrawInspector()
 {
 	const float displayScale = GetDisplayScale();
-	ImGui::SetNextWindowPos( ImVec2( 10.0f * displayScale, 320.0f * displayScale ), ImGuiCond_FirstUseEver );
+	ImGui::SetNextWindowPos( ImVec2( 10.0f * displayScale, GetMenuBarHeight() + 320.0f * displayScale ), ImGuiCond_FirstUseEver );
 	ImGui::SetNextWindowSize( ImVec2( 260.0f * displayScale, 500.0f * displayScale ), ImGuiCond_FirstUseEver );
 
 	if( ImGui::Begin( kInspectorWindow ) )

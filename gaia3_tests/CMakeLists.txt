@@ -11,6 +11,7 @@ add_executable(gaia3_tests
     src/editor/debugDraw_tests.cpp
     src/editor/editorGizmo_tests.cpp
     src/editor/editorIcons_tests.cpp
+    src/editor/physicsDraw_tests.cpp
     src/gfx/color_tests.cpp
     src/gfx/material_tests.cpp
     src/gfx/model/animation_tests.cpp
@@ -65,10 +66,13 @@ add_executable(gaia3_tests
     src/math/vector_tests.cpp
     src/physics/broadPhase_tests.cpp
     src/physics/colliderShape_tests.cpp
+    src/physics/collisionFlags_tests.cpp
     src/physics/collisionMesh_tests.cpp
     src/physics/contacts/contacts_tests.cpp
     src/physics/physicsWorld_tests.cpp
+    src/physics/queries/shapeQueries_tests.cpp
     src/physics/solver/contactSolver_tests.cpp
+    src/physics/worldQueries_tests.cpp
     src/scene/authoring_tests.cpp
     src/scene/componentFactory_tests.cpp
     src/scene/editor_tests.cpp

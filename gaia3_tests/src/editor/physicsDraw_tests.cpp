@@ -1,0 +1,183 @@
+#include "testAsserts.h"
+
+#include <editor/debugDraw.h>
+#include <editor/physicsDraw.h>
+#include <math/conversions.h>
+#include <math/matrixTransforms.h>
+#include <physics/collider.h>
+#include <physics/collisionMesh.h>
+#include <physics/physicsWorld.h>
+#include <physics/rigidBody.h>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+
+namespace
+{
+constexpr u64 kBoxLines = 12;
+
+// A box falling onto another that never moves
+class PhysicsDrawTests : public testing::Test
+{
+protected:
+	void SetUp() override
+	{
+		m_Floor.SetPose( RigidTransform( Vec3( 0.0f, -1.0f, 0.0f ), Quat::V_Identity ) );
+		m_Box.SetBody( &m_Body );
+		m_World.AddBody( &m_Body );
+		m_World.AddCollider( &m_Floor );
+		m_World.AddCollider( &m_Box );
+	}
+
+	// Note: Those drawn over everything, as colliders and contacts are
+	BoundingBox GetOverlayBounds() const
+	{
+		BoundingBox bounds;
+		for( const EditorDebugDraw::Line& line : m_Draw.GetLines( false ) )
+		{
+			bounds.Add( line.from );
+			bounds.Add( line.to );
+		}
+		return bounds;
+	}
+
+	Color GetColor()
+	{
+		m_Draw.Clear();
+		DrawCollider( m_Draw, m_Box );
+		return m_Draw.GetLines( false ).front().color;
+	}
+
+	// Note: Before the world, which must not outlive what it points to
+	RigidBody       m_Body;
+	Collider        m_Floor;
+	Collider        m_Box;
+	PhysicsWorld    m_World;
+	EditorDebugDraw m_Draw;
+};
+
+// Note: side * side squares of two triangles each
+shared<CollisionMesh> MakeGrid( u32 side )
+{
+	std::vector<Vec3> positions;
+	std::vector<u32>  indices;
+	for( u32 z = 0; z < side; ++z )
+	{
+		for( u32 x = 0; x < side; ++x )
+		{
+			const Vec3 corner( static_cast<float>( x ), 0.0f, static_cast<float>( z ) );
+			const u32  first = static_cast<u32>( positions.size() );
+			positions.insert( positions.end(), { corner, corner + Vec3( 0.0f, 0.0f, 1.0f ), corner + Vec3( 1.0f, 0.0f, 1.0f ), corner + Vec3( 1.0f, 0.0f, 0.0f ) } );
+			indices.insert( indices.end(), { first, first + 1, first + 2, first, first + 2, first + 3 } );
+		}
+	}
+	return new_shared<CollisionMesh>( positions, indices );
+}
+} // namespace
+
+TEST_F( PhysicsDrawTests, ShowsOnlyWhatIsAskedFor )
+{
+	m_World.Update( m_World.GetStepTime() );
+	DrawPhysicsWorld( m_Draw, m_World, {} );
+	EXPECT_TRUE( m_Draw.GetLines( true ).empty() && m_Draw.GetLines( false ).empty() );
+
+	DrawPhysicsWorld( m_Draw, m_World, { .bColliders = true } );
+	EXPECT_EQ( m_Draw.GetLines( false ).size(), 2 * kBoxLines );
+	EXPECT_TRUE( m_Draw.GetLines( true ).empty() );
+
+	m_Draw.Clear();
+	m_World.RemoveCollider( &m_Floor );
+	DrawPhysicsWorld( m_Draw, m_World, { .bColliders = true } );
+	EXPECT_EQ( m_Draw.GetLines( false ).size(), kBoxLines );
+}
+
+TEST_F( PhysicsDrawTests, AColliderIsWhereItsEntityIsDrawn )
+{
+	m_World.RemoveCollider( &m_Floor );
+	m_Body.SetLinearVelocity( Vec3( 60.0f, 0.0f, 0.0f ) );
+	m_World.Update( m_World.GetStepTime() * 1.5f );
+	DrawCollider( m_Draw, m_Box );
+
+	const float drawn = m_Body.GetInterpolatedPose().position.x;
+	EXPECT_LT( drawn, m_Body.GetCenter().x - 0.1f );
+	EXPECT_NEAR( GetOverlayBounds().GetCenter().x, drawn, 1e-4f );
+}
+
+TEST_F( PhysicsDrawTests, TheColorSaysHowItMoves )
+{
+	const Color dynamic = GetColor();
+	m_Body.SetType( BodyType::Kinematic );
+	const Color kinematic = GetColor();
+	m_Body.SetType( BodyType::Static );
+	const Color isStatic = GetColor();
+	EXPECT_TRUE( dynamic != kinematic && dynamic != isStatic && kinematic != isStatic );
+
+	m_Box.SetBody( nullptr );
+	EXPECT_TRUE( GetColor() == isStatic );
+	m_Box.GetCollisionFlags().SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
+	const Color detector = GetColor();
+	EXPECT_TRUE( detector != dynamic && detector != kinematic && detector != isStatic );
+}
+
+TEST_F( PhysicsDrawTests, AMeshIsItsTrianglesUnlessThereAreTooMany )
+{
+	const RigidTransform pose( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) );
+	ColliderShape        shape;
+	shape.type = ColliderType::Mesh;
+	DrawColliderShape( m_Draw, shape, pose, Color::V_White );
+	EXPECT_TRUE( m_Draw.GetLines( true ).empty() );
+
+	shape.mesh = MakeGrid( 1 );
+	DrawColliderShape( m_Draw, shape, pose, Color::V_White );
+	ASSERT_EQ( m_Draw.GetLines( true ).size(), 6u );
+	for( const EditorDebugDraw::Line& line : m_Draw.GetLines( true ) )
+	{
+		const Vec3 local = TransformPoint( Inverse( pose ), line.from );
+		EXPECT_NEAR( local.y, 0.0f, 1e-5f );
+		EXPECT_TRUE( local.x > -1e-5f && local.x < 1.0f + 1e-5f && local.z > -1e-5f && local.z < 1.0f + 1e-5f );
+	}
+
+	m_Draw.Clear();
+	shape.mesh = MakeGrid( 110 );
+	DrawColliderShape( m_Draw, shape, pose, Color::V_White );
+	EXPECT_EQ( m_Draw.GetLines( true ).size(), kBoxLines );
+}
+
+TEST_F( PhysicsDrawTests, AContactHasAnArrowAlongItsNormal )
+{
+	m_Body.Place( RigidTransform( Vec3( 0.0f, -0.01f, 0.0f ), Quat::V_Identity ) );
+	m_World.Update( m_World.GetStepTime() );
+	ASSERT_EQ( m_World.GetContacts().size(), 1u );
+	DrawPhysicsWorld( m_Draw, m_World, { .bContacts = true } );
+
+	// Note: From between the two boxes, up towards the second one
+	const BoundingBox bounds = GetOverlayBounds();
+	EXPECT_NEAR( bounds.max.y, 0.0f, 0.02f );
+	EXPECT_GT( bounds.min.y, -0.6f );
+	EXPECT_TRUE( m_Draw.GetLines( true ).empty() );
+}
+
+TEST_F( PhysicsDrawTests, ATreeIsTheBoxOfEachNodeWithParentsFainter )
+{
+	Collider others[3];
+	for( int i = 0; i < 3; ++i )
+	{
+		others[i].SetPose( RigidTransform( Vec3( static_cast<float>( i ) * 3.0f, 5.0f, 0.0f ), Quat::V_Identity ) );
+		m_World.AddCollider( &others[i] );
+	}
+	DrawPhysicsWorld( m_Draw, m_World, { .bTrees = true } );
+
+	// Note: Four static ones with three parents, and the one that moves
+	const std::vector<EditorDebugDraw::Line>& lines = m_Draw.GetLines( true );
+	EXPECT_EQ( lines.size(), 8 * kBoxLines );
+	EXPECT_EQ( std::count_if( lines.begin(), lines.end(), []( const EditorDebugDraw::Line& line ) { return line.color.a < 1.0f; } ), 3 * static_cast<int>( kBoxLines ) );
+	for( Collider& other : others )
+	{
+		m_World.RemoveCollider( &other );
+	}
+
+	m_Draw.Clear();
+	DrawTree( m_Draw, PhysicsWorld().GetMovingTree(), Color::V_White );
+	EXPECT_TRUE( m_Draw.GetLines( true ).empty() );
+}

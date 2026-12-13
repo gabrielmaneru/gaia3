@@ -18,6 +18,7 @@ add_library(gaia3 STATIC
     src/editor/editorStyle.cpp
     src/editor/inspector.cpp
     src/editor/levelEditor.cpp
+    src/editor/physicsDraw.cpp
     src/gfx/color.cpp
     src/gfx/framebuffer.cpp
     src/gfx/material.cpp
@@ -77,6 +78,7 @@ add_library(gaia3 STATIC
     src/math/vectorTransforms.cpp
     src/physics/collider.cpp
     src/physics/colliderShape.cpp
+    src/physics/collisionFlags.cpp
     src/physics/collisionMesh.cpp
     src/physics/contacts/contactManifold.cpp
     src/physics/contacts/contacts.cpp
@@ -85,6 +87,7 @@ add_library(gaia3 STATIC
     src/physics/contacts/roundContacts.cpp
     src/physics/contacts/satContacts.cpp
     src/physics/physicsWorld.cpp
+    src/physics/queries/shapeQueries.cpp
     src/physics/rigidBody.cpp
     src/physics/solver/constraintAxis.cpp
     src/physics/solver/constraintSpring.cpp

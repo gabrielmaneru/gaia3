@@ -32,6 +32,14 @@ public:
 		m_Tree.Query( box, visitFn );
 	}
 
+	// Note: Bvh::BoxCast over the triangles, for tests of the caller's own. testTriangleFn( triangle, distance )
+	template <typename TestTriangleFn>
+	bool BoxCast( const Ray& ray, const Vec3& halfSize, float maxDistance, TestTriangleFn&& testTriangleFn ) const
+	{
+		BuildTree();
+		return m_Tree.BoxCast( ray, halfSize, maxDistance, testTriangleFn );
+	}
+
 	// Note: The nearest triangle within maxDistance, in the mesh's own space. outTriangle is its number, its indices
 	// start at 3 times it
 	bool RaycastLocal( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle, BvhStats* outStats = nullptr ) const;

@@ -50,6 +50,7 @@
 - Sphere, box, capsule and triangle mesh colliders, with flags for what touches what
 - Contacts with up to four points, by the separating axis theorem and closest points
 - A sequential impulse solver with friction and bounces, which keeps stacks standing
+- Raycasts, shape casts and overlaps, and what each collider resolves, detects or ignores by type
 
 **Geometry and math**
 - Vectors, matrices, quaternions and transforms
@@ -58,7 +59,7 @@
 
 **Level editor**
 - Docked or floating layout with Hierarchy, Viewport and Inspector
-- Gizmos, pixel-perfect picking and debug drawing
+- Gizmos, pixel-perfect picking and debug drawing, also of the physics
 - Play, Pause and Step, where Stop puts the level back as it was
 
 The details are in the [engine guide](gaia3/README.md).
@@ -69,10 +70,10 @@ The details are in the [engine guide](gaia3/README.md).
 |---|---|
 | **Sandbox**, in `samples/` | The level editor on a small level. The reference for using the engine |
 | **Geometry Lab**, in `labs/` | The geometry library: shapes, closest points, overlaps, raycasts, bounding volumes, hierarchies and culling |
-| **Physics Lab**, in `labs/` | How contacts are found: two shapes, the separating axis theorem step by step, a shape on a mesh, and many bodies. Then the solver, with stacks, piles and a slope |
+| **Physics Lab**, in `labs/` | How contacts are found: two shapes, the separating axis theorem step by step, a shape on a mesh, and many bodies. Then the solver, with stacks, piles and a slope, where a click pushes a body, and queries and detection |
 | **Model Editor**, in `tools/` | Builds and edits models: polygons, materials, bones, weights and animation. See its [guide](tools/modelEditor/README.md) |
 
-A **lab** shows one part of the engine, one interactive scene at a time. Click a shape to move it with the gizmo, and read the results in the **Scene** window. The left and right arrows change the scene.
+A **lab** shows one part of the engine, one interactive scene at a time. Click a shape to move it with the gizmo, and read the results in the **Scene** window. The left and right arrows change the scene, and the **Help** menu has the rest.
 
 ## Getting started
 
@@ -146,6 +147,7 @@ Hold the **right mouse button** in the Viewport to look around, with `W` `A` `S`
 | **Hierarchy**, right click | Create, rename, clone or delete entities, or drop one to the surface below |
 | **Inspector** | Edit the selected entity. Right click to add or remove components |
 | **Level** menu | New, Open, Save and Save As |
+| **Physics** menu | Show colliders, where they touch and the broad phase's trees. The selected entity's collider always shows while the game isn't playing |
 | **Settings** menu | Draw modes, shadows, culling and camera speed |
 
 ## Writing an app
@@ -217,7 +219,7 @@ The engine's own folders are in its [guide](gaia3/README.md#folders).
 
 ## Current limits
 
-- **Physics:** no joints, triggers or queries yet, very fast bodies can pass through thin ones, and stacks of about 20 boxes fall over
+- **Physics:** no joints yet, very fast bodies can pass through thin ones, and stacks of about 20 boxes fall over
 - **Lighting:** up to 8 lights, shadows from one directional light, and no image-based lighting
 - **Animation:** one clip at a time, without blending
 - **Scene:** entities have no parents, and only one camera is used

@@ -97,7 +97,7 @@ protected:
 				const BoundingBox secondBounds = second.GetShape().GetBounds( second.GetPose() );
 				const Vec3        low          = Max( firstBounds.min, secondBounds.min );
 				const Vec3        gap          = Max( low - firstBounds.max, low - secondBounds.max );
-				if( m_Objects[i]->bAdded && m_Objects[j]->bAdded && first.CanTouch( second ) && ( isDynamic( first ) || isDynamic( second ) )
+				if( m_Objects[i]->bAdded && m_Objects[j]->bAdded && first.GetCollisionFlags().GetResponse( second.GetCollisionFlags() ) == CollisionResponse::Resolve && ( isDynamic( first ) || isDynamic( second ) )
 				    && gap.x <= 0.0f && gap.y <= 0.0f && gap.z <= 0.0f )
 				{
 					pairs.push_back( std::minmax( &first, &second ) );
@@ -130,8 +130,9 @@ TEST_F( BroadPhaseTests, MatchesTestingEveryPairWhileEverythingChanges )
 		shape.radius     = size( random );
 		shape.halfHeight = size( random );
 		object.collider.SetShape( shape );
-		object.collider.SetTypeFlags( 1u << ( i % 5 ) );
-		object.collider.SetIncludeFlags( i % 7 == 0 ? 0b01101 : Collider::kAllFlags );
+		CollisionFlags& flags = object.collider.GetCollisionFlags();
+		flags.types           = 1u << ( i % 5 );
+		flags.SetResponse( i % 7 == 0 ? 0b10010 : 0, i % 2 == 0 ? CollisionResponse::Ignore : CollisionResponse::Detect );
 		object.body.SetType( static_cast<BodyType>( i % 11 % 3 ) );
 		object.body.SetLinearVelocity( makeVector() );
 		object.body.SetAngularVelocity( makeVector() );
@@ -196,33 +197,6 @@ TEST_F( BroadPhaseTests, OnlyPairsWithADynamicBody )
 
 	RemoveFromWorld( ground );
 	EXPECT_EQ( m_World.GetPairs().size(), 1u );
-}
-
-TEST_F( BroadPhaseTests, EachNeedsToIncludeATypeOfTheOther )
-{
-	Collider& first  = Add( Vec3::V_Zero ).collider;
-	Collider& second = Add( Vec3( 0.5f, 0.0f, 0.0f ) ).collider;
-	first.SetTypeFlags( 1u << 31 );
-	second.SetTypeFlags( 1u << 2 );
-	Step();
-	EXPECT_EQ( m_World.GetPairs().size(), 1u );
-
-	first.SetIncludeFlags( 1u << 3 );
-	Step();
-	EXPECT_TRUE( m_World.GetPairs().empty() );
-
-	first.SetIncludeFlags( 1u << 2 );
-	second.SetIncludeFlags( ~( 1u << 31 ) );
-	Step();
-	EXPECT_TRUE( m_World.GetPairs().empty() );
-
-	// Note: One of several types is enough, and no type touches nothing
-	first.SetTypeFlags( 1u << 31 | 1u << 5 );
-	Step();
-	EXPECT_EQ( m_World.GetPairs().size(), 1u );
-	first.SetTypeFlags( 0 );
-	Step();
-	EXPECT_TRUE( m_World.GetPairs().empty() );
 }
 
 TEST_F( BroadPhaseTests, ContactsAreThePairsThatReallyTouch )

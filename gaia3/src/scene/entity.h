@@ -5,6 +5,7 @@
 #include <system/eventDispatcher.h>
 #include <system/rtti.h>
 
+#include <functional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -20,7 +21,7 @@ struct TransformChanged
 	ScaledTransform newTransform;
 };
 
-// Note: Its events are sent right away, so only its own components should subscribe
+// Note: Trigger sends its events right away, so only its own components should subscribe
 class Entity : public EventDispatcher
 {
 	RTTI_DECLARE_TYPE( Entity )
@@ -47,6 +48,11 @@ public:
 
 	Vec3 GetScale() const { return m_Transform.scale; }
 	void SetScale( const Vec3& newScale );
+
+	// Note: Trigger, but once the frame's physics is done. For anything another entity causes, which can have been removed
+	// by then, so the event should have its id instead of a pointer
+	template <typename TEvent>
+	void QueueEvent( const TEvent& event );
 
 	template <typename T, typename... Args>
 	shared<T> AddComponent( Args&&... args );
@@ -75,6 +81,7 @@ private:
 	friend class Level;
 
 	void AttachToLevel( Level* level );
+	void QueueEventInternal( std::function<void( Entity& )> sendFn );
 
 	bool AddComponentInternal( const shared<Component>& component );
 	bool RemoveComponentInternal( Component* component );
@@ -86,6 +93,12 @@ private:
 	Level*                         m_Level = nullptr;
 	std::vector<shared<Component>> m_Components;
 };
+
+template <typename TEvent>
+void Entity::QueueEvent( const TEvent& event )
+{
+	QueueEventInternal( [event]( Entity& entity ) { entity.Trigger( event ); } );
+}
 
 template <typename T, typename... Args>
 shared<T> Entity::AddComponent( Args&&... args )

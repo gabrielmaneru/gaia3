@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <utility>
 
 RTTI_DEFINE_RESOURCE( Level,
                       RTTI_RESOURCE_FOLDER( "levels" ),
@@ -56,6 +57,25 @@ void Level::Update( UpdateGroup group, float deltaTime )
 	if( group == UpdateGroup::Game )
 	{
 		m_PhysicsWorld.Update( deltaTime );
+		SendQueuedEvents();
+	}
+}
+
+void Level::QueueEvent( u64 entityId, std::function<void( Entity& )> sendFn )
+{
+	m_QueuedEvents.push_back( { entityId, std::move( sendFn ) } );
+}
+
+void Level::SendQueuedEvents()
+{
+	std::vector<QueuedEvent> events = std::exchange( m_QueuedEvents, {} );
+	std::stable_sort( events.begin(), events.end(), []( const QueuedEvent& a, const QueuedEvent& b ) { return a.entityId < b.entityId; } );
+	for( const QueuedEvent& event : events )
+	{
+		if( Entity* entity = FindEntity( event.entityId ) )
+		{
+			event.sendFn( *entity );
+		}
 	}
 }
 
@@ -310,6 +330,7 @@ void Level::ClearEntities()
 	m_Entities.clear();
 	m_ComponentFactory.Clear();
 	m_PhysicsWorld.Reset();
+	m_QueuedEvents.clear();
 	m_NextEntityId = 1;
 }
 

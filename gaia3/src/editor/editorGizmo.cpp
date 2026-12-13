@@ -273,7 +273,23 @@ void EditorGizmo::DrawMenu()
 	if( !ImGui::BeginMenu( "Gizmo" ) )
 		return;
 
-	DrawMenuItems();
+	for( const GizmoModeItem& item : kGizmoModeItems )
+	{
+		if( ImGui::MenuItem( item.label, nullptr, m_Mode == item.mode ) )
+		{
+			m_Mode = item.mode;
+		}
+	}
+
+	ImGui::Separator();
+	for( const GizmoSpaceItem& item : kGizmoSpaceItems )
+	{
+		if( ImGui::MenuItem( item.label, nullptr, m_Space == item.space ) )
+		{
+			m_Space = item.space;
+		}
+	}
+
 	ImGui::EndMenu();
 }
 
@@ -300,25 +316,6 @@ bool EditorGizmo::DrawButtons( bool bShowKeys )
 	bOver |= ImGui::IsItemHovered();
 	ImGui::SetItemTooltip( "Whether the gizmo follows the world's axes or the selection's own" );
 	return bOver;
-}
-void EditorGizmo::DrawMenuItems()
-{
-	for( const GizmoModeItem& item : kGizmoModeItems )
-	{
-		if( ImGui::MenuItem( item.label, nullptr, m_Mode == item.mode ) )
-		{
-			m_Mode = item.mode;
-		}
-	}
-
-	ImGui::Separator();
-	for( const GizmoSpaceItem& item : kGizmoSpaceItems )
-	{
-		if( ImGui::MenuItem( item.label, nullptr, m_Space == item.space ) )
-		{
-			m_Space = item.space;
-		}
-	}
 }
 
 const char* EditorGizmo::GetModeName( GizmoMode mode )

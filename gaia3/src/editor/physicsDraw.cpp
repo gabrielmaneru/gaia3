@@ -1,0 +1,134 @@
+#include "physicsDraw.h"
+
+#include <editor/debugDraw.h>
+#include <math/conversions.h>
+#include <math/matrixTransforms.h>
+#include <math/spatial/bvh.h>
+#include <physics/collider.h>
+#include <physics/collisionMesh.h>
+#include <physics/physicsWorld.h>
+#include <physics/rigidBody.h>
+
+#include <vector>
+
+namespace
+{
+const Color& GetColliderColor( const Collider& collider )
+{
+	if( collider.GetCollisionFlags().resolve == 0 )
+		return Color::V_Orange;
+
+	const RigidBody* body = collider.GetBody();
+	if( body == nullptr || body->GetType() == BodyType::Static )
+		return Color::V_SkyBlue;
+
+	return body->GetType() == BodyType::Kinematic ? Color::V_Pink : Color::V_LightGreen;
+}
+
+void DrawMesh( EditorDebugDraw& draw, const CollisionMesh& mesh, const RigidTransform& pose, const Color& color, bool bDepthTest )
+{
+	constexpr u32 kMaxTriangles = 20000;
+	if( mesh.GetTriangleCount() > kMaxTriangles )
+	{
+		draw.AddBox( mesh.GetBounds(), GetMatrix44FromScaledTransform( ScaledTransform( pose.position, pose.rotation, Vec3::V_One ) ), color, bDepthTest );
+		return;
+	}
+
+	for( u32 i = 0; i < mesh.GetTriangleCount(); ++i )
+	{
+		const Triangle triangle = mesh.GetTriangle( i );
+		const Vec3     a        = TransformPoint( pose, triangle.a );
+		const Vec3     b        = TransformPoint( pose, triangle.b );
+		const Vec3     c        = TransformPoint( pose, triangle.c );
+		draw.AddLine( a, b, color, bDepthTest );
+		draw.AddLine( b, c, color, bDepthTest );
+		draw.AddLine( c, a, color, bDepthTest );
+	}
+}
+} // namespace
+
+void DrawPhysicsWorld( EditorDebugDraw& draw, const PhysicsWorld& world, const PhysicsDrawSettings& settings )
+{
+	if( settings.bTrees )
+	{
+		DrawTree( draw, world.GetStaticTree(), Color::V_Gray );
+		DrawTree( draw, world.GetMovingTree(), Color::V_Cyan );
+	}
+	if( settings.bColliders )
+	{
+		for( const Collider* collider : world.GetColliders() )
+		{
+			DrawCollider( draw, *collider );
+		}
+	}
+	if( settings.bContacts )
+	{
+		for( const Contact& contact : world.GetContacts() )
+		{
+			DrawContacts( draw, contact.manifold );
+		}
+	}
+}
+
+void DrawCollider( EditorDebugDraw& draw, const Collider& collider )
+{
+	const RigidTransform pose = collider.GetBody() != nullptr ? collider.GetBody()->GetInterpolatedPose() : collider.GetPose();
+	DrawColliderShape( draw, collider.GetShape(), pose, GetColliderColor( collider ), false );
+}
+
+void DrawColliderShape( EditorDebugDraw& draw, const ColliderShape& shape, const RigidTransform& pose, const Color& color, bool bDepthTest )
+{
+	switch( shape.type )
+	{
+	case ColliderType::Sphere:
+		draw.AddSphere( shape.GetSphere( pose ), pose.rotation, color, bDepthTest );
+		break;
+	case ColliderType::Box:
+		draw.AddOrientedBox( shape.GetBox( pose ), color, bDepthTest );
+		break;
+	case ColliderType::Capsule:
+		draw.AddCapsule( shape.GetCapsule( pose ), pose.rotation, color, bDepthTest );
+		break;
+	case ColliderType::Mesh:
+		if( shape.mesh != nullptr )
+		{
+			DrawMesh( draw, *shape.mesh, pose, color, bDepthTest );
+		}
+		break;
+	}
+}
+
+void DrawContacts( EditorDebugDraw& draw, const ContactManifold& manifold )
+{
+	constexpr float kArrowLength = 0.5f;
+	constexpr float kPointRadius = 0.03f;
+	for( u32 i = 0; i < manifold.pointCount; ++i )
+	{
+		const ContactPoint& point     = manifold.points[i];
+		const Vec3          halfDepth = manifold.normal * Scalar( point.depth * 0.5f );
+		draw.AddRay( Ray( point.position + halfDepth, manifold.normal ), kArrowLength, Color::V_Yellow, false );
+		draw.AddLine( point.position - halfDepth, point.position + halfDepth, Color::V_Red, false );
+		draw.AddSphere( Sphere( point.position, kPointRadius ), Color::V_Yellow, false );
+	}
+}
+
+void DrawTree( EditorDebugDraw& draw, const Bvh& tree, const Color& color )
+{
+	constexpr float kParentAlpha = 0.3f;
+	if( tree.GetRoot() == Bvh::kNoNode )
+		return;
+
+	std::vector<u32> stack = { tree.GetRoot() };
+	while( !stack.empty() )
+	{
+		const u32 node = stack.back();
+		stack.pop_back();
+		const bool bLeaf = tree.IsLeaf( node );
+		draw.AddAxisAlignedBox( AxisAlignedBox( tree.GetNodeBounds( node ) ), bLeaf ? color : color.WithAlpha( kParentAlpha ) );
+		if( !bLeaf )
+		{
+			stack.push_back( tree.GetChild( node, 0 ) );
+			stack.push_back( tree.GetChild( node, 1 ) );
+		}
+	}
+}

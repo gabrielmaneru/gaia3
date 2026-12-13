@@ -40,6 +40,9 @@ public:
 	// Note: For a handle that moves something else than a LabShape
 	virtual bool RaycastHandle( u32 handle, const Ray& ray, RayHit& outHit ) const;
 
+	// Note: A click that hit no handle's shape
+	virtual void OnClicked( const Ray& ray ) {}
+
 	const std::vector<LabHandle>& GetHandles() const { return m_Handles; }
 	LabHandle&                    GetHandle( u32 handle ) { return m_Handles[handle]; }
 

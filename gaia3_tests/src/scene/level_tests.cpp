@@ -54,6 +54,35 @@ std::string SaveTestLevel( const ScopedTempDir& directory )
 	EXPECT_TRUE( level.SaveAs( path ) );
 	return path;
 }
+
+struct Called
+{
+	int number = 0;
+};
+
+// Writes down each Called it hears, and answers a 0 with another one
+class CalledListener : public EventListener
+{
+public:
+	CalledListener( Entity* entity, std::vector<int>& numbers )
+	    : m_Entity( entity ), m_Numbers( numbers )
+	{
+		Subscribe( entity, &CalledListener::OnCalled );
+	}
+
+	void OnCalled( const Called& event )
+	{
+		m_Numbers.push_back( event.number );
+		if( event.number == 0 )
+		{
+			m_Entity->QueueEvent( Called{ 100 } );
+		}
+	}
+
+private:
+	Entity*           m_Entity = nullptr;
+	std::vector<int>& m_Numbers;
+};
 } // namespace
 
 TEST( LevelTests, DefaultLevelIsNew )
@@ -150,7 +179,7 @@ TEST( LevelTests, ASnapshotBringsBackEntitiesWithTheirIds )
 
 	kept->SetPosition( Vec3::V_Zero );
 	kept->GetComponent<HealthComponent>()->m_Health = 1;
-	const u64 addedId = level.CreateEntity( "Added" )->GetId();
+	const u64 addedId                               = level.CreateEntity( "Added" )->GetId();
 	ASSERT_TRUE( level.RestoreSnapshot( snapshot ) );
 
 	ASSERT_EQ( level.GetEntities().size(), 1u );
@@ -372,4 +401,40 @@ TEST( LevelTests, UnloadRemovesEntitiesAndNotifiesComponents )
 	EXPECT_TRUE( level.GetEntities().empty() );
 	EXPECT_EQ( health->removeCount, 1 );
 	EXPECT_TRUE( level.GetComponents<HealthComponent>().empty() );
+}
+
+TEST( LevelTests, QueuedEventsAreSentByEntityAndThenInOrder )
+{
+	Level            level;
+	std::vector<int> numbers;
+	Entity*          first  = level.CreateEntity( "First" );
+	Entity*          second = level.CreateEntity( "Second" );
+	Entity*          gone   = level.CreateEntity( "Gone" );
+	CalledListener   onFirst( first, numbers );
+	CalledListener   onSecond( second, numbers );
+	CalledListener   onGone( gone, numbers );
+
+	gone->QueueEvent( Called{ 5 } );
+	second->QueueEvent( Called{ 3 } );
+	first->QueueEvent( Called{ 1 } );
+	second->QueueEvent( Called{ 4 } );
+	first->QueueEvent( Called{ 0 } );
+	EXPECT_TRUE( level.RemoveEntity( gone->GetId() ) );
+
+	// Note: They wait while the game doesn't advance
+	level.Update( UpdateGroup::Always, 0.1f );
+	EXPECT_TRUE( numbers.empty() );
+	level.Update( UpdateGroup::Game, 0.1f );
+	EXPECT_EQ( numbers, ( std::vector<int>{ 1, 0, 3, 4 } ) );
+
+	// Note: One queued by an event waits for the next frame
+	level.Update( UpdateGroup::Game, 0.1f );
+	EXPECT_EQ( numbers, ( std::vector<int>{ 1, 0, 3, 4, 100 } ) );
+
+	// Note: Entities start again from the same ids, so nothing may be left for them
+	first->QueueEvent( Called{ 6 } );
+	level.ClearEntities();
+	CalledListener onNew( level.CreateEntity( "New" ), numbers );
+	level.Update( UpdateGroup::Game, 0.1f );
+	EXPECT_EQ( numbers.size(), 5u );
 }

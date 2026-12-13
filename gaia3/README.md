@@ -33,7 +33,7 @@ graph TD
 
 - `App` owns the window, the renderer and the session, and runs the frame.
 - `Session` holds the open level and whether it is stopped, playing or paused.
-- `EditorShell` is the base of every editor: ImGui, the viewport and the gizmo. `LevelEditor` is the default, and an app gives its own with `AppConfig::createEditorFn`.
+- `EditorShell` is the base of every editor: ImGui, the menu bar, the viewport and the gizmo. `LevelEditor` is the default, and an app gives its own with `AppConfig::createEditorFn`, which picks its menus in `DrawMenus`.
 
 ## Components
 
@@ -46,7 +46,7 @@ An entity has one component of each type.
 | `FreeCameraComponent`, `OrbitCameraComponent` | The camera, flying or around a target |
 | `DirectionalLightComponent`, `PointLightComponent` | Lights. A directional one can cast shadows |
 | `RigidBodyComponent` | Moves the entity as a static, kinematic or dynamic body |
-| `ColliderComponent` | Its shape for physics: sphere, box, capsule, or a model's triangles for what never moves. Also its friction and restitution |
+| `ColliderComponent` | Its shape for physics: sphere, box, capsule, or a model's triangles for what never moves. Also its friction and restitution, and which types it resolves, detects or ignores |
 
 To write one, override what it needs:
 
@@ -61,6 +61,18 @@ Components listen to their entity's events, which are plain structs:
 
 ```cpp
 Subscribe( GetOwner(), &MyComponent::OnTransformChanged );
+```
+
+`CollisionFlags` say what a collider does with each type it meets: resolve it, only detect it, or ignore it. The weaker response of the two counts, and when that is to detect, both entities get `CollisionStarted` and `CollisionEnded`, with the other one's id. `Entity::QueueEvent` sends an event once the frame's physics is done, for what one entity tells another.
+
+Ask the level's physics what is around with `Raycast`, `ShapeCast` and `Overlap`:
+
+```cpp
+QueryHit hit;
+if( GetOwner()->GetLevel()->GetPhysicsWorld().Raycast( ray, 50.0f, hit ) )
+{
+	Entity* entity = ColliderComponent::GetEntity( hit.collider );
+}
 ```
 
 ## Resources

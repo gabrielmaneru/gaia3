@@ -17,6 +17,19 @@ struct ColliderChanged
 	ColliderComponent* collider = nullptr;
 };
 
+// Sent by both entities of two colliders whose response is Detect, once the physics has stepped, with the id of the
+// other one. Those that are pushed apart send nothing
+struct CollisionStarted
+{
+	u64 entityId = 0;
+};
+
+// Note: Also when the other entity or its collider is removed, so the id may not find anything
+struct CollisionEnded
+{
+	u64 entityId = 0;
+};
+
 // The shape of an entity in the level's PhysicsWorld, which its scale stretches. Without a RigidBodyComponent it is
 // static
 class ColliderComponent : public Component, public Collider
@@ -43,10 +56,15 @@ public:
 
 	ColliderType GetType() const { return m_Type; }
 
+	// Note: Of a collider that a query found, null when it isn't a component
+	static Entity* GetEntity( const Collider* collider );
+
 	// Note: The body of its entity, null to leave it
 	void AttachBody( RigidBody* body );
 
 private:
+	void OnCollisionStarted( Collider& other ) override;
+	void OnCollisionEnded( Collider& other ) override;
 	void OnTransformChanged( const TransformChanged& event );
 
 	// Note: With the entity's scale. A sphere and a capsule stay round, growing with the largest one across

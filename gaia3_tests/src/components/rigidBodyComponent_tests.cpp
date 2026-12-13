@@ -6,8 +6,38 @@
 
 #include <gtest/gtest.h>
 
+#include <functional>
+#include <vector>
+
 namespace
 {
+// Writes down what its entity's collider is told
+class ZoneComponent : public Component
+{
+	RTTI_DECLARE_COMP( ZoneComponent, Component )
+public:
+	void OnAddComponent() override
+	{
+		Subscribe( GetOwner(), &ZoneComponent::OnCollisionStarted );
+		Subscribe( GetOwner(), &ZoneComponent::OnCollisionEnded );
+	}
+
+	void OnCollisionStarted( const CollisionStarted& event )
+	{
+		started.push_back( event.entityId );
+		if( onStartedFn )
+		{
+			onStartedFn();
+		}
+	}
+	void OnCollisionEnded( const CollisionEnded& event ) { ended.push_back( event.entityId ); }
+
+	std::vector<u64>      started;
+	std::vector<u64>      ended;
+	std::function<void()> onStartedFn;
+};
+
+RTTI_DEFINE_COMP( ZoneComponent )
 class RigidBodyComponentTests : public testing::Test
 {
 protected:
@@ -207,9 +237,9 @@ TEST_F( RigidBodyComponentTests, TheColliderFollowsItsBodyOrItsEntity )
 
 TEST_F( RigidBodyComponentTests, ASnapshotKeepsTheFlagsAndPairs )
 {
-	m_Entity->AddComponent<ColliderComponent>()->SetTypeFlags( 1u << 4 );
+	m_Entity->AddComponent<ColliderComponent>()->GetCollisionFlags().types = 1u << 4;
 	m_Entity->AddComponent<RigidBodyComponent>();
-	m_Level.CreateEntity( "Floor" )->AddComponent<ColliderComponent>()->SetIncludeFlags( 1u << 4 );
+	m_Level.CreateEntity( "Floor" )->AddComponent<ColliderComponent>()->GetCollisionFlags().resolve = 1u << 4;
 
 	LevelSnapshot snapshot;
 	ASSERT_TRUE( m_Level.TakeSnapshot( snapshot ) );
@@ -221,7 +251,7 @@ TEST_F( RigidBodyComponentTests, ASnapshotKeepsTheFlagsAndPairs )
 	Step();
 	ASSERT_EQ( m_Level.GetPhysicsWorld().GetPairs().size(), 1u );
 	const ColliderPair& pair = m_Level.GetPhysicsWorld().GetPairs()[0];
-	EXPECT_EQ( Max( pair.first->GetTypeFlags(), pair.second->GetTypeFlags() ), 1u << 4 );
+	EXPECT_EQ( Max( pair.first->GetCollisionFlags().types, pair.second->GetCollisionFlags().types ), 1u << 4 );
 }
 
 // Note: A collider without a body is the floor. The second box bounces as it is the only one with restitution
@@ -264,4 +294,92 @@ TEST_F( RigidBodyComponentTests, EntitiesLandOnOthersAlsoAfterASnapshot )
 		EXPECT_NEAR( dropped->GetPosition().y, 0.5f, 0.02f );
 		EXPECT_GT( bounced->GetPosition().y, 1.7f );
 	}
+}
+
+TEST_F( RigidBodyComponentTests, BothEntitiesAreToldOnceThePhysicsHasStepped )
+{
+	Entity* zone = m_Level.CreateEntity( "Zone" );
+	zone->AddComponent<ColliderComponent>()->GetCollisionFlags().SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
+	shared<ZoneComponent> events = zone->AddComponent<ZoneComponent>();
+
+	m_Entity->AddComponent<ColliderComponent>();
+	m_Entity->AddComponent<RigidBodyComponent>();
+	shared<ZoneComponent> bodyEvents = m_Entity->AddComponent<ZoneComponent>();
+	const u64             id         = m_Entity->GetId();
+	Step();
+	EXPECT_EQ( bodyEvents->started, std::vector<u64>{ zone->GetId() } );
+	EXPECT_EQ( events->started, std::vector<u64>{ id } );
+	EXPECT_TRUE( events->ended.empty() );
+
+	m_Entity->SetPosition( Vec3( 0.0f, 50.0f, 0.0f ) );
+	Step();
+	Step();
+	EXPECT_EQ( events->ended, std::vector<u64>{ id } );
+
+	// Note: Removed inside it, it is told with the next frame's events, and the id finds nothing
+	m_Entity->SetPosition( Vec3::V_Zero );
+	Step();
+	ASSERT_TRUE( m_Level.RemoveEntity( id ) );
+	EXPECT_EQ( events->ended.size(), 1u );
+	Step();
+	EXPECT_EQ( events->started, ( std::vector<u64>{ id, id } ) );
+	EXPECT_EQ( events->ended, ( std::vector<u64>{ id, id } ) );
+	EXPECT_EQ( m_Level.FindEntity( id ), nullptr );
+}
+
+TEST_F( RigidBodyComponentTests, AnEventForAnEntityRemovedByAnotherIsDropped )
+{
+	std::vector<shared<ZoneComponent>> zones;
+	std::vector<u64>                   ids;
+	for( int i = 0; i < 2; ++i )
+	{
+		Entity* zone = m_Level.CreateEntity( "Zone" );
+		zone->AddComponent<ColliderComponent>()->GetCollisionFlags().SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
+		zones.push_back( zone->AddComponent<ZoneComponent>() );
+		ids.push_back( zone->GetId() );
+	}
+	zones[0]->onStartedFn = [this, &ids]() { m_Level.RemoveEntity( ids[1] ); };
+
+	m_Entity->AddComponent<ColliderComponent>();
+	m_Entity->AddComponent<RigidBodyComponent>();
+	Step();
+	EXPECT_EQ( zones[0]->started.size(), 1u );
+	EXPECT_TRUE( zones[1]->started.empty() );
+}
+
+TEST_F( RigidBodyComponentTests, QueriesFindAnEntityWhereItWasJustMoved )
+{
+	m_Entity->AddComponent<ColliderComponent>();
+	m_Entity->AddComponent<RigidBodyComponent>()->SetType( BodyType::Kinematic );
+	Entity* wall = m_Level.CreateEntity( "Wall" );
+	wall->AddComponent<ColliderComponent>();
+	m_Entity->SetPosition( Vec3( 30.0f, 0.0f, 0.0f ) );
+	wall->SetPosition( Vec3( 60.0f, 0.0f, 0.0f ) );
+
+	const PhysicsWorld& world = m_Level.GetPhysicsWorld();
+	const Ray           ray( Vec3( 10.0f, 0.0f, 0.0f ), Vec3::V_Right );
+	QueryHit            hit;
+	ASSERT_TRUE( world.Raycast( ray, 100.0f, hit ) );
+	EXPECT_NEAR( hit.distance, 19.5f, 1e-4f );
+	EXPECT_EQ( ColliderComponent::GetEntity( hit.collider ), m_Entity );
+
+	ASSERT_TRUE( m_Entity->RemoveComponent<ColliderComponent>() );
+	m_Entity->SetPosition( Vec3::V_Zero );
+	ASSERT_TRUE( world.Raycast( ray, 100.0f, hit ) );
+	EXPECT_EQ( ColliderComponent::GetEntity( hit.collider ), wall );
+	EXPECT_EQ( ColliderComponent::GetEntity( nullptr ), nullptr );
+}
+
+TEST_F( RigidBodyComponentTests, ASnapshotKeepsEachResponse )
+{
+	CollisionFlags& flags = m_Entity->AddComponent<ColliderComponent>()->GetCollisionFlags();
+	flags.SetResponse( 1u << 31, CollisionResponse::Detect );
+	flags.SetResponse( 1u << 5, CollisionResponse::Ignore );
+	LevelSnapshot snapshot;
+	ASSERT_TRUE( m_Level.TakeSnapshot( snapshot ) );
+	ASSERT_TRUE( m_Level.RestoreSnapshot( snapshot ) );
+
+	const CollisionFlags& restored = m_Level.GetEntities()[0]->GetComponent<ColliderComponent>()->GetCollisionFlags();
+	EXPECT_EQ( restored.resolve, ~( 1u << 31 | 1u << 5 ) );
+	EXPECT_EQ( restored.detect, 1u << 31 );
 }

@@ -5,9 +5,11 @@
 #include <math/mathHelpers.h>
 #include <physics/collider.h>
 #include <physics/contacts/contacts.h>
+#include <physics/queries/shapeQueries.h>
 #include <physics/rigidBody.h>
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 #include <tuple>
 
@@ -16,6 +18,15 @@ namespace
 bool HasBodyOfType( const Collider& collider, BodyType type )
 {
 	return collider.GetBody() != nullptr && collider.GetBody()->GetType() == type;
+}
+
+bool IsFound( const Collider& collider, const QueryFilter& filter )
+{
+	const CollisionFlags& flags = collider.GetCollisionFlags();
+	if( &collider == filter.ignored || ( flags.types & filter.types ) == 0 )
+		return false;
+
+	return flags.resolve != 0 || ( filter.bDetectors && flags.detect != 0 );
 }
 } // namespace
 
@@ -51,6 +62,15 @@ void PhysicsWorld::AddCollider( Collider* collider )
 void PhysicsWorld::RemoveCollider( Collider* collider )
 {
 	GAIA_ASSERT( collider->m_Handle != Collider::kNoHandle );
+	for( const ColliderPair& pair : m_DetectedPairs )
+	{
+		if( pair.first == collider || pair.second == collider )
+		{
+			Collider* other = pair.first == collider ? pair.second : pair.first;
+			other->OnCollisionEnded( *collider );
+		}
+	}
+
 	GetTree( collider->m_bMovingTree ).Remove( collider->m_Leaf );
 	m_Colliders[collider->m_Handle] = nullptr;
 	m_FreeHandles.push_back( collider->m_Handle );
@@ -60,6 +80,14 @@ void PhysicsWorld::RemoveCollider( Collider* collider )
 	auto isColliders = [collider]( const auto& pair ) { return pair.first == collider || pair.second == collider; };
 	std::erase_if( m_Pairs, isColliders );
 	std::erase_if( m_Contacts, isColliders );
+	std::erase_if( m_DetectedPairs, isColliders );
+}
+
+std::vector<Collider*> PhysicsWorld::GetColliders() const
+{
+	std::vector<Collider*> colliders = m_Colliders;
+	std::erase( colliders, nullptr );
+	return colliders;
 }
 
 void PhysicsWorld::UpdateCollider( Collider* collider )
@@ -121,6 +149,9 @@ void PhysicsWorld::TakeSteps()
 		Step();
 	}
 
+	// Note: For the queries made until the next step
+	UpdateColliders();
+
 	for( RigidBody* body : m_Bodies )
 	{
 		body->ClearForces();
@@ -165,8 +196,10 @@ void PhysicsWorld::PhysicsTime::Reset()
 
 void PhysicsWorld::Step()
 {
+	UpdateColliders();
 	FindPairs();
 	FindContacts();
+	UpdateDetections();
 	for( RigidBody* body : m_Bodies )
 	{
 		body->StartStep();
@@ -174,7 +207,7 @@ void PhysicsWorld::Step()
 	m_Solver.Step( m_Bodies, m_Contacts, m_Gravity, m_Time.stepTime );
 }
 
-void PhysicsWorld::FindPairs()
+void PhysicsWorld::UpdateColliders()
 {
 	for( Collider* collider : m_Colliders )
 	{
@@ -183,17 +216,26 @@ void PhysicsWorld::FindPairs()
 			UpdateCollider( collider );
 		}
 	}
+}
 
+void PhysicsWorld::FindPairs()
+{
 	// Note: The trees compare fattened boxes, so the real ones are compared again
 	m_Pairs.clear();
+	m_DetectCandidates.clear();
 	auto addPair = [this]( u32 firstHandle, u32 secondHandle ) {
 		// Note: Always in the same order, as a contact's normal and features depend on it
-		Collider* first  = m_Colliders[Min( firstHandle, secondHandle )];
-		Collider* second = m_Colliders[Max( firstHandle, secondHandle )];
-		if( !HasBodyOfType( *first, BodyType::Dynamic ) && !HasBodyOfType( *second, BodyType::Dynamic ) )
+		Collider*               first    = m_Colliders[Min( firstHandle, secondHandle )];
+		Collider*               second   = m_Colliders[Max( firstHandle, secondHandle )];
+		const CollisionResponse response = first->m_CollisionFlags.GetResponse( second->m_CollisionFlags );
+		if( response == CollisionResponse::Ignore || !Intersects( AxisAlignedBox( first->m_Bounds ), AxisAlignedBox( second->m_Bounds ) ) )
 			return;
 
-		if( first->CanTouch( *second ) && Intersects( AxisAlignedBox( first->m_Bounds ), AxisAlignedBox( second->m_Bounds ) ) )
+		if( response == CollisionResponse::Detect )
+		{
+			m_DetectCandidates.push_back( { first, second } );
+		}
+		else if( HasBodyOfType( *first, BodyType::Dynamic ) || HasBodyOfType( *second, BodyType::Dynamic ) )
 		{
 			m_Pairs.push_back( { first, second } );
 		}
@@ -233,4 +275,90 @@ void PhysicsWorld::FindContacts()
 			}
 		}
 	}
+}
+
+void PhysicsWorld::UpdateDetections()
+{
+	std::vector<ColliderPair> touching;
+	for( const ColliderPair& pair : m_DetectCandidates )
+	{
+		if( ShapesTouch( pair.first->GetShape(), pair.first->GetPose(), pair.second->GetShape(), pair.second->GetPose() ) )
+		{
+			touching.push_back( pair );
+		}
+	}
+
+	// Note: By handle, as the trees give them in their own order
+	auto isBefore = []( const ColliderPair& a, const ColliderPair& b ) {
+		return std::tie( a.first->m_Handle, a.second->m_Handle ) < std::tie( b.first->m_Handle, b.second->m_Handle );
+	};
+	std::sort( touching.begin(), touching.end(), isBefore );
+
+	std::vector<ColliderPair> ended;
+	std::vector<ColliderPair> started;
+	std::set_difference( m_DetectedPairs.begin(), m_DetectedPairs.end(), touching.begin(), touching.end(), std::back_inserter( ended ), isBefore );
+	std::set_difference( touching.begin(), touching.end(), m_DetectedPairs.begin(), m_DetectedPairs.end(), std::back_inserter( started ), isBefore );
+	m_DetectedPairs = std::move( touching );
+
+	for( const ColliderPair& pair : ended )
+	{
+		pair.first->OnCollisionEnded( *pair.second );
+		pair.second->OnCollisionEnded( *pair.first );
+	}
+	for( const ColliderPair& pair : started )
+	{
+		pair.first->OnCollisionStarted( *pair.second );
+		pair.second->OnCollisionStarted( *pair.first );
+	}
+}
+
+bool PhysicsWorld::Raycast( const Ray& ray, float maxDistance, QueryHit& outHit, const QueryFilter& filter ) const
+{
+	auto testFn = [&ray]( const Collider& collider, float distance, RayHit& outRayHit ) {
+		return RaycastShape( ray, distance, collider.GetShape(), collider.GetPose(), outRayHit );
+	};
+	return FindNearest( ray, Vec3::V_Zero, maxDistance, filter, outHit, testFn );
+}
+
+bool PhysicsWorld::ShapeCast( const ColliderShape& shape, const RigidTransform& pose, const Vec3& direction, float maxDistance, QueryHit& outHit, const QueryFilter& filter ) const
+{
+	auto testFn = [&]( const Collider& collider, float distance, RayHit& outRayHit ) {
+		return CastShape( shape, pose, direction, distance, collider.GetShape(), collider.GetPose(), outRayHit );
+	};
+	const BoundingBox bounds = shape.GetBounds( pose );
+	return FindNearest( Ray( bounds.GetCenter(), direction ), bounds.GetSize() * Scalar( 0.5f ), maxDistance, filter, outHit, testFn );
+}
+
+template <typename TestFn>
+bool PhysicsWorld::FindNearest( const Ray& ray, const Vec3& halfSize, float maxDistance, const QueryFilter& filter, QueryHit& outHit, TestFn&& testFn ) const
+{
+	auto testItemFn = [&]( u32 handle, float& distance ) {
+		Collider* collider = m_Colliders[handle];
+		if( !IsFound( *collider, filter ) || !testFn( *collider, distance, outHit ) )
+			return false;
+
+		distance        = outHit.distance;
+		outHit.collider = collider;
+		return true;
+	};
+	const bool bMoving = m_MovingTree.BoxCast( ray, halfSize, maxDistance, testItemFn );
+	return m_StaticTree.BoxCast( ray, halfSize, bMoving ? outHit.distance : maxDistance, testItemFn ) || bMoving;
+}
+
+std::vector<Collider*> PhysicsWorld::Overlap( const ColliderShape& shape, const RigidTransform& pose, const QueryFilter& filter ) const
+{
+	std::vector<Collider*> touching;
+	auto                   visitFn = [&]( u32 handle ) {
+		Collider* collider = m_Colliders[handle];
+		if( IsFound( *collider, filter ) && ShapesTouch( shape, pose, collider->GetShape(), collider->GetPose() ) )
+		{
+			touching.push_back( collider );
+		}
+	};
+	const AxisAlignedBox bounds( shape.GetBounds( pose ) );
+	m_MovingTree.Query( bounds, visitFn );
+	m_StaticTree.Query( bounds, visitFn );
+
+	std::sort( touching.begin(), touching.end(), []( const Collider* a, const Collider* b ) { return a->m_Handle < b->m_Handle; } );
+	return touching;
 }

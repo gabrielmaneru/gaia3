@@ -41,6 +41,13 @@ public:
 		m_Triangles.Query( AxisAlignedBox( bounds ), visitFn );
 	}
 
+	// Note: See TriangleBvh::BoxCast
+	template <typename TestTriangleFn>
+	bool BoxCast( const Ray& ray, const Vec3& halfSize, float maxDistance, TestTriangleFn&& testTriangleFn ) const
+	{
+		return m_Triangles.BoxCast( ray, halfSize, maxDistance, testTriangleFn );
+	}
+
 private:
 	void FindEdges( const std::vector<u32>& indices );
 
