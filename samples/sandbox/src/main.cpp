@@ -111,6 +111,7 @@ int main( int argc, char** argv )
 	config.startLevel = options.level;
 	config.appPath    = PROJECT_ASSETS_PATH;
 	config.commonPath = GAIA3_ASSETS_PATH;
+	config.extraPaths = { LABS_ASSETS_PATH };
 
 	config.maxFrames = options.maxFrames;
 

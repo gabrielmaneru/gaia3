@@ -2,6 +2,8 @@
 
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
+#include <math/matrixTransforms.h>
+#include <physics/collisionHull.h>
 #include <physics/collisionMesh.h>
 
 namespace
@@ -56,6 +58,10 @@ Vec3 ColliderShape::GetInertia( float mass ) const
 		return GetBoxInertia( halfSize, mass );
 	case ColliderType::Capsule:
 		return GetCapsuleInertia( radius, halfHeight, mass );
+	case ColliderType::Hull:
+		if( hull != nullptr )
+			return hull->GetMass().inertia * Scalar( mass );
+		break;
 	case ColliderType::Sphere:
 		break;
 	}
@@ -69,6 +75,22 @@ BoundingBox ColliderShape::GetBounds( const RigidTransform& pose ) const
 	{
 		const BoundingBox bounds = mesh != nullptr ? mesh->GetBounds() : BoundingBox();
 		return bounds.IsEmpty() ? BoundingBox{ pose.position, pose.position } : bounds.Transformed( GetMatrix44FromScaledTransform( ScaledTransform( pose ) ) );
+	}
+
+	if( type == ColliderType::Hull )
+	{
+		BoundingBox bounds{ pose.position, pose.position };
+		if( hull != nullptr )
+		{
+			for( const ConvexHull& piece : hull->GetPieces() )
+			{
+				for( const Vec3& corner : piece.GetCorners() )
+				{
+					bounds.Add( TransformPoint( pose, corner ) );
+				}
+			}
+		}
+		return bounds;
 	}
 
 	Vec3 reach( radius, radius, radius );

@@ -76,6 +76,11 @@ bool GModelFile::Save( std::string_view path, const EditableModelAsset& asset )
 		                                        FbxProperty::MakeInt32( static_cast<i32>( p.rings ) ) } ) );
 	}
 
+	if( !asset.collider.empty() )
+	{
+		children.push_back( MakeNode( "Collider", { FbxProperty::MakeString( ColliderAsset::WriteText( asset.collider ) ) } ) );
+	}
+
 	FbxDocument document = FbxFile::ToDocument( asset );
 	document.nodes.push_back( MakeNode( kNodeName, { FbxProperty::MakeInt32( kVersion ) }, std::move( children ) ) );
 	return document.Write( path );
@@ -126,6 +131,11 @@ bool GModelFile::Load( std::string_view path, EditableModelAsset& outAsset )
 					asset.bones[static_cast<u64>( bone.integer )].bDeform = false;
 				}
 			}
+		}
+
+		if( child.name == "Collider" && ( child.properties.empty() || !ColliderAsset::ReadText( child.properties[0].bytes, asset.collider ) ) )
+		{
+			GAIA_WARN( "Model Editor: the collider in {} isn't valid, so it is left out", path );
 		}
 
 		if( child.name != "Mesh" )

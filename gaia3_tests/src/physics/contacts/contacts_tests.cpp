@@ -596,7 +596,7 @@ TEST( ContactsTests, ShapesMeetInAnyOrderAndPose )
 	const RigidTransform secondPose( Vec3( 0.5f, 0.35f, 0.1f ), GetQuatFromEuler( Vec3( -5.0f, 60.0f, 8.0f ) ) );
 
 	const shared<const CollisionMesh> mesh     = new_shared<CollisionMesh>( MakeFloor( 6 ) );
-	constexpr ColliderType            kTypes[] = { ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule, ColliderType::Mesh };
+	constexpr ColliderType            kTypes[] = { ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule, ColliderType::Mesh, ColliderType::Hull };
 	for( const ColliderType firstType : kTypes )
 	{
 		for( const ColliderType secondType : kTypes )
@@ -617,7 +617,8 @@ TEST( ContactsTests, ShapesMeetInAnyOrderAndPose )
 			AddContacts( first, firstPose, second, secondPose, contacts );
 			AddContacts( second, secondPose, first, firstPose, flipped );
 			AddContacts( first, turn * firstPose, second, turn * secondPose, turned );
-			if( firstType == ColliderType::Mesh && secondType == ColliderType::Mesh )
+			const bool bHull = firstType == ColliderType::Hull || secondType == ColliderType::Hull;
+			if( bHull || ( firstType == ColliderType::Mesh && secondType == ColliderType::Mesh ) )
 			{
 				EXPECT_TRUE( contacts.empty() );
 				continue;

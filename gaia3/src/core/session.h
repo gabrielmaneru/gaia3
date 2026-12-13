@@ -17,7 +17,7 @@ enum class PlayState
 class Session
 {
 public:
-	bool Init( std::string_view startLevel, std::string_view commonPath, std::string_view appPath );
+	bool Init( std::string_view startLevel, std::string_view commonPath, std::string_view appPath, const std::vector<std::string>& extraPaths = {} );
 	void Update();
 	void Shutdown();
 

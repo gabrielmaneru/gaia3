@@ -25,7 +25,7 @@ bool App::Init( const AppConfig& config )
 		return false;
 
 	m_Session.SetPhysicsRate( config.physicsRate );
-	if( !m_Session.Init( config.startLevel, config.commonPath, config.appPath ) )
+	if( !m_Session.Init( config.startLevel, config.commonPath, config.appPath, config.extraPaths ) )
 		return false;
 
 	if( config.editor.enabled )

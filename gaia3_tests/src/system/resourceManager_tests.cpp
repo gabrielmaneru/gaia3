@@ -305,6 +305,79 @@ TEST( ResourceManagerTests, AppResourcesOverrideCommonResources )
 	EXPECT_TRUE( std::filesystem::equivalent( resource->GetPath(), appFile ) );
 }
 
+TEST( ResourceManagerTests, ExtraFoldersAreBetweenCommonAndApp )
+{
+	ScopedTempDir directory;
+	for( const char* file : { "common/managed/all.managed", "first/managed/all.managed", "second/managed/all.managed", "app/managed/all.managed", "common/managed/extra.managed", "first/managed/extra.managed", "second/managed/extra.managed" } )
+	{
+		directory.Write( file, "" );
+	}
+
+	ResourceManager manager;
+	ASSERT_TRUE( manager.Init( directory.PathTo( "common" ), directory.PathTo( "app" ), { directory.PathTo( "first" ), directory.PathTo( "second" ) } ) );
+	EXPECT_TRUE( std::filesystem::equivalent( manager.FindResource<ManagedResource>( "all" )->GetPath(), directory.PathTo( "app/managed/all.managed" ) ) );
+	EXPECT_TRUE( std::filesystem::equivalent( manager.FindResource<ManagedResource>( "extra" )->GetPath(), directory.PathTo( "second/managed/extra.managed" ) ) );
+
+	// Note: Saving only writes to the app's
+	shared<ManagedResource> resource = manager.FindResource<ManagedResource>( "extra", true );
+	ASSERT_TRUE( manager.SaveResourceAs<ManagedResource>( resource, "extra.managed" ) );
+	EXPECT_EQ( manager.FindFolder( resource->GetPath() ), directory.PathTo( "app" ) );
+}
+
+TEST( ResourceManagerTests, EachFolderListsItsFilesEvenHiddenOnes )
+{
+	ScopedTempDir directory;
+	directory.Write( "common/managed/item.managed", "" );
+	directory.Write( "extra/managed/zebra.managed", "" );
+	directory.Write( "extra/managed/item.managed", "" );
+	directory.Write( "extra/props/crate.managed", "" );
+	directory.Write( "extra/managed/other.othermanaged", "" );
+
+	ResourceManager   manager;
+	const std::string common = directory.PathTo( "common" );
+	const std::string extra  = directory.PathTo( "extra" );
+	ASSERT_TRUE( manager.Init( common, "", { extra } ) );
+	EXPECT_TRUE( manager.GetFolders() == ( std::vector<std::string>{ common, extra } ) );
+
+	const std::vector<ResourceFile> files = manager.GetFiles<ManagedResource>( extra );
+	ASSERT_EQ( files.size(), 3u );
+	EXPECT_EQ( files[0].name, "item" );
+	EXPECT_EQ( files[1].name, "props/crate" );
+	EXPECT_EQ( files[2].name, "zebra" );
+	ASSERT_EQ( manager.GetFiles<ManagedResource>( common ).size(), 1u );
+	EXPECT_TRUE( std::filesystem::equivalent( manager.GetFiles<ManagedResource>( common )[0].path, directory.PathTo( "common/managed/item.managed" ) ) );
+
+	EXPECT_TRUE( std::filesystem::equivalent( manager.FindFile<ManagedResource>( "item.managed", common ), directory.PathTo( "common/managed/item.managed" ) ) );
+	EXPECT_TRUE( std::filesystem::equivalent( manager.FindFile<ManagedResource>( "managed/item", extra ), directory.PathTo( "extra/managed/item.managed" ) ) );
+	EXPECT_TRUE( std::filesystem::equivalent( manager.FindFile<ManagedResource>( "crate", extra ), directory.PathTo( "extra/props/crate.managed" ) ) );
+	EXPECT_EQ( manager.FindFile<ManagedResource>( "zebra", common ), "" );
+	EXPECT_EQ( manager.FindFile<ManagedResource>( "", extra ), "" );
+
+	// Note: A new one is listed in its folder though its name is taken, and once
+	const std::string added = directory.Write( "common/managed/zebra.managed", "" );
+	EXPECT_EQ( manager.AddFile( added ), "" );
+	EXPECT_EQ( manager.AddFile( added ), "" );
+	EXPECT_EQ( manager.GetFiles<ManagedResource>( common ).size(), 2u );
+	EXPECT_EQ( manager.FindFolder( added ), common );
+	EXPECT_EQ( manager.FindFolder( directory.PathTo( "elsewhere/item.managed" ) ), "" );
+}
+
+TEST( ResourceManagerTests, AFolderGivenTwiceIsScannedOnceInItsLastPlace )
+{
+	ScopedTempDir directory;
+	directory.Write( "labs/managed/item.managed", "" );
+	directory.Write( "other/managed/item.managed", "" );
+
+	ResourceManager   manager;
+	const std::string labs = directory.PathTo( "labs" );
+	const std::string same = directory.PathTo( "other/../labs/" );
+	ASSERT_TRUE( manager.Init( labs, same, { labs, directory.PathTo( "other" ) } ) );
+	EXPECT_TRUE( manager.GetFolders() == ( std::vector<std::string>{ directory.PathTo( "other" ), same } ) );
+	EXPECT_EQ( manager.GetCommonPath(), same );
+	EXPECT_EQ( manager.GetFiles<ManagedResource>( same ).size(), 1u );
+	EXPECT_TRUE( std::filesystem::equivalent( manager.FindResource<ManagedResource>( "item" )->GetPath(), directory.PathTo( "labs/managed/item.managed" ) ) );
+}
+
 TEST( ResourceManagerTests, ResourcesStayUnloadedWithoutForceLoad )
 {
 	ScopedTempDir directory;

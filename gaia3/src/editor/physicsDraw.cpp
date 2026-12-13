@@ -5,6 +5,7 @@
 #include <math/matrixTransforms.h>
 #include <math/spatial/bvh.h>
 #include <physics/collider.h>
+#include <physics/collisionHull.h>
 #include <physics/collisionMesh.h>
 #include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
@@ -43,6 +44,20 @@ void DrawMesh( EditorDebugDraw& draw, const CollisionMesh& mesh, const RigidTran
 		draw.AddLine( a, b, color, bDepthTest );
 		draw.AddLine( b, c, color, bDepthTest );
 		draw.AddLine( c, a, color, bDepthTest );
+	}
+}
+
+void DrawHull( EditorDebugDraw& draw, const ConvexHull& hull, const RigidTransform& pose, const Color& color, bool bDepthTest )
+{
+	// Note: Each edge once, from one of its two half-edges
+	const HalfEdgeMesh& mesh = hull.GetMesh();
+	for( u32 i = 0; i < mesh.GetHalfEdgeCount(); ++i )
+	{
+		if( i < mesh.GetHalfEdge( i ).twin )
+		{
+			const Vec3 from = TransformPoint( pose, mesh.GetCorner( mesh.GetHalfEdge( i ).corner ) );
+			draw.AddLine( from, TransformPoint( pose, mesh.GetCorner( mesh.GetEndCorner( i ) ) ), color, bDepthTest );
+		}
 	}
 }
 } // namespace
@@ -93,6 +108,15 @@ void DrawColliderShape( EditorDebugDraw& draw, const ColliderShape& shape, const
 		if( shape.mesh != nullptr )
 		{
 			DrawMesh( draw, *shape.mesh, pose, color, bDepthTest );
+		}
+		break;
+	case ColliderType::Hull:
+		if( shape.hull != nullptr )
+		{
+			for( const ConvexHull& piece : shape.hull->GetPieces() )
+			{
+				DrawHull( draw, piece, pose, color, bDepthTest );
+			}
 		}
 		break;
 	}

@@ -55,6 +55,8 @@ void AddContactsWith( const First& first, const ColliderShape& second, const Rig
 			AddMeshContacts( first, *second.mesh, outManifolds );
 		}
 		break;
+	case ColliderType::Hull:
+		break;
 	}
 }
 } // namespace
@@ -106,6 +108,10 @@ bool GetContact( const Capsule& first, const Capsule& second, ContactManifold& o
 
 void AddContacts( const ColliderShape& first, const RigidTransform& firstPose, const ColliderShape& second, const RigidTransform& secondPose, std::vector<ContactManifold>& outManifolds )
 {
+	// Todo: Hulls with GJK and EPA
+	if( first.type == ColliderType::Hull || second.type == ColliderType::Hull )
+		return;
+
 	const u64 start = outManifolds.size();
 	if( first.type == ColliderType::Mesh )
 	{
@@ -135,6 +141,7 @@ void AddContacts( const ColliderShape& first, const RigidTransform& firstPose, c
 		AddContactsWith( first.GetCapsule( pose ), second, secondPose, outManifolds );
 		break;
 	case ColliderType::Mesh:
+	case ColliderType::Hull:
 		break;
 	}
 

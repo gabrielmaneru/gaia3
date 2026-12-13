@@ -13,9 +13,10 @@ target_include_directories(sandbox PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-# Note: Absolute so assets are found from any working directory
+# Note: Absolute so assets are found from any working directory. It also finds the labs' models
 target_compile_definitions(sandbox PRIVATE
     GAIA3_ASSETS_PATH="${CMAKE_SOURCE_DIR}/gaia3/assets/"
+    LABS_ASSETS_PATH="${CMAKE_SOURCE_DIR}/labs/_common/assets/"
     PROJECT_ASSETS_PATH="${CMAKE_CURRENT_SOURCE_DIR}/assets/"
 )
 

@@ -1,9 +1,12 @@
+#include "colliderOperations.h"
 #include "editableModelAsset.h"
 #include "modelOperations.h"
 #include "testAsserts.h"
 
 #include <gfx/model/polygonPrimitives.h>
 #include <math/boundingBox.h>
+#include <math/mathHelpers.h>
+#include <math/matrixTransforms.h>
 
 #include <gtest/gtest.h>
 
@@ -97,6 +100,26 @@ TEST( EditableModelAssetTests, MeshStatesFollowTheirMeshesWhenMeshesComeAndGo )
 	EXPECT_EQ( asset.meshStates[0].primitive.shape, PrimitiveShape::None );
 	EXPECT_EQ( asset.meshStates[1].primitive.shape, PrimitiveShape::None );
 	EXPECT_TRUE( asset.meshStates[1].bHidden );
+}
+
+TEST( EditableModelAssetTests, TheColliderFollowsTheModel )
+{
+	EditableModelAsset asset;
+	asset.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ), Matrix44(), PrimitiveParameters() );
+	ColliderPiece piece;
+	piece.settings.meshes = { "Cube" };
+	piece.hull            = ConvexHull( asset.meshes[0].geometry.positions );
+	asset.collider.push_back( piece );
+
+	ASSERT_TRUE( asset.RenameBone( asset.meshes[0].bone, "Box" ) );
+	EXPECT_EQ( asset.meshes[0].name, "Box" );
+	EXPECT_TRUE( asset.collider[0].settings.meshes == std::vector<std::string>{ "Box" } );
+
+	asset.Transform( MakeTranslation( Vec3( 5.0f, 0.0f, 0.0f ) ) * MakeScale( Vec3( 2.0f, 1.0f, 1.0f ) ) );
+	const BoundingBox bounds = asset.collider[0].hull.GetBounds();
+	EXPECT_TRUE( IsClose( bounds.min, Vec3( 3.0f, -1.0f, -1.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( bounds.max, Vec3( 7.0f, 1.0f, 1.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( ConvexHull( ColliderOperations::GetModelPoints( asset, { "Box" } ) ).GetBounds().min, bounds.min, 1e-5f ) );
 }
 
 TEST( EditableModelAssetTests, JoiningKeepsTheOtherMeshesStatesAndMakesTheTargetPlain )

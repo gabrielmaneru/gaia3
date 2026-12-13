@@ -48,6 +48,10 @@ public:
 	// Note: Not an edit, so it isn't undone and doesn't need saving. The undo steps' same mesh changes too
 	void SetMeshHidden( u32 meshIndex, bool bHidden );
 
+	// Note: Like Apply and UpdateLiveEdit, without making the drawn model again, as nothing in it changes
+	bool ApplyToCollider( std::string_view label, const std::function<bool( std::vector<ColliderPiece>& )>& edit );
+	void UpdateLiveCollider( const std::function<void( std::vector<ColliderPiece>& )>& edit );
+
 	// Note: The edits in between are one undo step, under the first one's label
 	void BeginGroup();
 	void EndGroup();
@@ -72,6 +76,9 @@ public:
 	const ModelAsset::Lookups& GetLookups() const { return m_Lookups; }
 	u64                        GetEdgeCount() const { return m_EdgeCount; }
 
+	// Note: Another one each time the model changes, for what is worked out from it
+	u64 GetRevision() const { return m_Revision; }
+
 	// Note: The editor shows a bone and the mesh it carries as one row, so it keeps at most one mesh per bone, -1 for none
 	int                GetBoneMesh( int bone ) const;
 	const PolygonMesh* GetBoneGeometry( int bone ) const;
@@ -79,6 +86,10 @@ public:
 	const std::string&   GetName() const { return m_Name; }
 	const std::string&   GetSourcePath() const { return m_SourcePath; }
 	const std::string&   GetExportPath() const { return m_ExportPath; }
+
+	// Note: The assets folder its file is in, the project's for a new one
+	std::string GetFolder() const;
+
 	const shared<Model>& GetGpuModel() const { return m_GpuModel; }
 
 private:
@@ -102,6 +113,7 @@ private:
 	ModelData           m_DrawData;
 	ModelAsset::Lookups m_Lookups;
 	u64                 m_EdgeCount = 0;
+	u64                 m_Revision  = 0;
 
 	std::string   m_Name;
 	std::string   m_SourcePath;

@@ -4,7 +4,9 @@
 #include <editor/physicsDraw.h>
 #include <math/conversions.h>
 #include <math/matrixTransforms.h>
+#include <math/topology/box.h>
 #include <physics/collider.h>
+#include <physics/collisionHull.h>
 #include <physics/collisionMesh.h>
 #include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
@@ -142,6 +144,28 @@ TEST_F( PhysicsDrawTests, AMeshIsItsTrianglesUnlessThereAreTooMany )
 	shape.mesh = MakeGrid( 110 );
 	DrawColliderShape( m_Draw, shape, pose, Color::V_White );
 	EXPECT_EQ( m_Draw.GetLines( true ).size(), kBoxLines );
+}
+
+TEST_F( PhysicsDrawTests, AHullIsItsEdgesOnce )
+{
+	const RigidTransform pose( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) );
+	ColliderShape        shape;
+	shape.type = ColliderType::Hull;
+	DrawColliderShape( m_Draw, shape, pose, Color::V_White );
+	EXPECT_TRUE( m_Draw.GetLines( true ).empty() );
+
+	std::vector<Vec3> corners( BoxTopology::kVertexCount );
+	BoxTopology::GetVertices( Vec3( -1.0f, -2.0f, -3.0f ), Vec3( 1.0f, 2.0f, 3.0f ), corners.data() );
+	shape.hull = new_shared<CollisionHull>( std::vector<ConvexHull>{ ConvexHull( corners ) } );
+	DrawColliderShape( m_Draw, shape, pose, Color::V_White );
+	EXPECT_EQ( m_Draw.GetLines( true ).size(), kBoxLines );
+
+	const BoundingBox bounds = shape.GetBounds( pose );
+	for( const EditorDebugDraw::Line& line : m_Draw.GetLines( true ) )
+	{
+		EXPECT_LT( bounds.GetCenter().Distance( line.from ), 3.75f );
+		EXPECT_GT( bounds.GetCenter().Distance( line.from ), 3.73f );
+	}
 }
 
 TEST_F( PhysicsDrawTests, AContactHasAnArrowAlongItsNormal )

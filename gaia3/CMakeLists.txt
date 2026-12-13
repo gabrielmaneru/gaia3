@@ -61,6 +61,7 @@ add_library(gaia3 STATIC
     src/math/scaledTransform.cpp
     src/math/shapes/axisAlignedBox.cpp
     src/math/shapes/capsule.cpp
+    src/math/shapes/convexHull.cpp
     src/math/shapes/frustum.cpp
     src/math/shapes/orientedBox.cpp
     src/math/shapes/plane.cpp
@@ -73,12 +74,15 @@ add_library(gaia3 STATIC
     src/math/spatial/staticBvh.cpp
     src/math/spatial/triangleBvh.cpp
     src/math/topology/box.cpp
+    src/math/topology/halfEdgeMesh.cpp
     src/math/topology/quad.cpp
     src/math/vector.cpp
     src/math/vectorTransforms.cpp
     src/physics/collider.cpp
+    src/physics/colliderAsset.cpp
     src/physics/colliderShape.cpp
     src/physics/collisionFlags.cpp
+    src/physics/collisionHull.cpp
     src/physics/collisionMesh.cpp
     src/physics/contacts/contactManifold.cpp
     src/physics/contacts/contacts.cpp
@@ -86,6 +90,7 @@ add_library(gaia3 STATIC
     src/physics/contacts/polytope.cpp
     src/physics/contacts/roundContacts.cpp
     src/physics/contacts/satContacts.cpp
+    src/physics/massProperties.cpp
     src/physics/physicsWorld.cpp
     src/physics/queries/shapeQueries.cpp
     src/physics/rigidBody.cpp

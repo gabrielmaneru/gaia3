@@ -7,6 +7,8 @@
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
+#include <physics/colliderAsset.h>
+#include <physics/collisionHull.h>
 #include <physics/collisionMesh.h>
 #include <scene/level.h>
 
@@ -34,6 +36,7 @@ RTTI_DEFINE_COMP( ColliderComponent,
                   RTTI_PROPERTY( m_Radius ),
                   RTTI_PROPERTY( m_Height ),
                   RTTI_PROPERTY( m_Model ),
+                  RTTI_PROPERTY( m_Collider ),
                   RTTI_PROPERTY( m_Friction ),
                   RTTI_PROPERTY( m_Restitution ),
                   RTTI_PROPERTY( m_CollisionFlags ) )
@@ -60,7 +63,7 @@ void ColliderComponent::OnPropertyChanged( std::string_view propertyName )
 void ColliderComponent::DrawInspector()
 {
 	int  type     = static_cast<int>( m_Type );
-	bool bChanged = Inspector::EditOption( "Type", type, { "Sphere", "Box", "Capsule", "Mesh" } );
+	bool bChanged = Inspector::EditOption( "Type", type, { "Sphere", "Box", "Capsule", "Mesh", "Hull" } );
 	m_Type        = static_cast<ColliderType>( type );
 
 	constexpr float kSpeed = 0.01f;
@@ -77,6 +80,16 @@ void ColliderComponent::DrawInspector()
 			m_Model.SetName( modelName );
 			bChanged = true;
 		}
+	}
+	else if( m_Type == ColliderType::Hull )
+	{
+		std::string colliderName = m_Collider.GetName();
+		if( Inspector::EditResource( "Collider", GetTypeId<ColliderAsset>(), colliderName ) )
+		{
+			m_Collider.SetName( colliderName );
+			bChanged = true;
+		}
+		Inspector::ShowNote( "Hulls don't touch anything yet" );
 	}
 	else
 	{
@@ -141,6 +154,13 @@ void ColliderComponent::SetMesh( std::string_view modelName )
 	UpdateShape();
 }
 
+void ColliderComponent::SetHull( std::string_view colliderName )
+{
+	m_Type = ColliderType::Hull;
+	m_Collider.SetName( colliderName );
+	UpdateShape();
+}
+
 void ColliderComponent::SetCenter( const Vec3& center )
 {
 	m_Center = center;
@@ -176,6 +196,20 @@ ColliderShape ColliderComponent::MakeShape()
 			const TriangleBvh& triangles = m_Model.Get()->GetTriangles();
 			shape.mesh                   = new_shared<CollisionMesh>( triangles.GetPositions(), triangles.GetIndices(), entityScale );
 			shape.halfSize               = Max( shape.mesh->GetBounds().GetSize() * Scalar( 0.5f ), Vec3( kMinSize, kMinSize, kMinSize ) );
+		}
+	}
+	else if( m_Type == ColliderType::Hull )
+	{
+		if( !m_Collider.Resolve( App::GetSession().GetResourceManager() ) )
+		{
+			GAIA_ERROR( "ColliderComponent: failed to load {}", m_Collider.GetName() );
+		}
+
+		if( m_Collider.Get() != nullptr )
+		{
+			shape.hull     = new_shared<CollisionHull>( m_Collider.Get()->GetHulls(), entityScale );
+			shape.center   = shape.center + shape.hull->GetMass().center;
+			shape.rotation = shape.hull->GetMass().axes;
 		}
 	}
 	return shape;
@@ -239,7 +273,6 @@ void ColliderComponent::PlaceAtEntity()
 {
 	RigidTransform pose( GetOwner()->GetTransform() );
 	pose.rotation = NormalizeSafe( pose.rotation );
-	pose.position = TransformPoint( pose, GetShape().center );
-	SetPose( pose );
+	SetPose( pose * GetShape().GetLocalPose() );
 	GetOwner()->GetLevel()->GetPhysicsWorld().UpdateCollider( this );
 }

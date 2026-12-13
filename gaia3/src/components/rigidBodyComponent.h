@@ -27,8 +27,8 @@ private:
 	void UpdateShape( const ColliderComponent* collider );
 	void PlaceAtEntity();
 
-	// Note: Its center of mass, from the entity's position and before its rotation
-	Vec3 m_LocalCenter;
+	// Note: Its center of mass and the axes of its inertia, from the entity without its scale
+	RigidTransform m_LocalPose;
 
 	// Note: While the body moves its entity, which would otherwise move the body back
 	bool m_bMovingEntity = false;

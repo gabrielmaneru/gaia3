@@ -43,6 +43,7 @@ bool RaycastLabCollider( const ColliderShape& shape, const RigidTransform& pose,
 	case ColliderType::Capsule:
 		return Raycast( ray, shape.GetCapsule( pose ), outHit );
 	case ColliderType::Mesh:
+	case ColliderType::Hull:
 		break;
 	}
 	return false;

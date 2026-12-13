@@ -50,6 +50,7 @@ add_executable(gaia3_tests
     src/math/scaledTransform_tests.cpp
     src/math/shapes/axisAlignedBox_tests.cpp
     src/math/shapes/capsule_tests.cpp
+    src/math/shapes/convexHull_tests.cpp
     src/math/shapes/frustum_tests.cpp
     src/math/shapes/orientedBox_tests.cpp
     src/math/shapes/plane_tests.cpp
@@ -62,13 +63,16 @@ add_executable(gaia3_tests
     src/math/spatial/staticBvh_tests.cpp
     src/math/spatial/triangleBvh_tests.cpp
     src/math/topology/box_tests.cpp
+    src/math/topology/halfEdgeMesh_tests.cpp
     src/math/topology/quad_tests.cpp
     src/math/vector_tests.cpp
     src/physics/broadPhase_tests.cpp
+    src/physics/colliderAsset_tests.cpp
     src/physics/colliderShape_tests.cpp
     src/physics/collisionFlags_tests.cpp
     src/physics/collisionMesh_tests.cpp
     src/physics/contacts/contacts_tests.cpp
+    src/physics/massProperties_tests.cpp
     src/physics/physicsWorld_tests.cpp
     src/physics/queries/shapeQueries_tests.cpp
     src/physics/solver/contactSolver_tests.cpp

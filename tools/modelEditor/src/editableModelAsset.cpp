@@ -1,5 +1,6 @@
 #include "editableModelAsset.h"
 
+#include "colliderOperations.h"
 #include "modelOperations.h"
 
 #include <algorithm>
@@ -49,6 +50,37 @@ u32 EditableModelAsset::SplitSubMesh( u32 meshIndex, u64 subMeshIndex )
 		meshStates.push_back( MeshState{ meshStates[meshIndex].bHidden, PrimitiveParameters() } );
 	}
 	return bone;
+}
+
+bool EditableModelAsset::RenameBone( u32 bone, std::string_view name )
+{
+	std::vector<std::string> before;
+	for( const Mesh& mesh : meshes )
+	{
+		before.push_back( mesh.name );
+	}
+	if( !ModelOperations::RenameBone( *this, bone, name ) )
+		return false;
+
+	for( ColliderPiece& piece : collider )
+	{
+		for( std::string& source : piece.settings.meshes )
+		{
+			const auto mesh = std::find( before.begin(), before.end(), source );
+			source          = mesh != before.end() ? meshes[static_cast<u64>( mesh - before.begin() )].name : source;
+		}
+	}
+	return true;
+}
+
+void EditableModelAsset::Transform( const Matrix44& matrix )
+{
+	ModelOperations::Transform( *this, matrix );
+	MakeAllEditable();
+	for( ColliderPiece& piece : collider )
+	{
+		ColliderOperations::Transform( piece, matrix );
+	}
 }
 
 u32 EditableModelAsset::JoinMeshes( u32 target, const std::vector<u32>& sources )

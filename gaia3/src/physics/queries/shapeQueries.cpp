@@ -229,6 +229,8 @@ bool CastAtShape( const Shape& first, const BoundingBox& bounds, const ColliderS
 		return CastAt( first, second.GetCapsule( secondPose ), direction, maxDistance, outHit );
 	case ColliderType::Mesh:
 		return CastAtMesh( first, bounds, *second.mesh, direction, maxDistance, outHit );
+	case ColliderType::Hull:
+		break;
 	}
 	return false;
 }
@@ -304,6 +306,9 @@ bool RaycastShape( const Ray& ray, float maxDistance, const ColliderShape& shape
 			MoveHit( pose, hit );
 		}
 		break;
+	case ColliderType::Hull:
+		// Todo: Cut by the planes of its faces
+		break;
 	}
 
 	if( !bHit || hit.distance > maxDistance )
@@ -347,6 +352,7 @@ bool CastShape( const ColliderShape& first, const RigidTransform& firstPose, con
 		bHit = CastAtShape( first.GetCapsule( pose ), bounds, second, secondPose, localDirection, maxDistance, hit );
 		break;
 	case ColliderType::Mesh:
+	case ColliderType::Hull:
 		break;
 	}
 	if( !bHit )

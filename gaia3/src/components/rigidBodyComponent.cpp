@@ -75,8 +75,7 @@ void RigidBodyComponent::SetMass( float mass )
 
 void RigidBodyComponent::OnInterpolatedPoseChanged()
 {
-	RigidTransform pose = GetInterpolatedPose();
-	pose.position       = TransformPoint( pose, -m_LocalCenter );
+	const RigidTransform pose = GetInterpolatedPose() * Inverse( m_LocalPose );
 
 	m_bMovingEntity = true;
 	GetOwner()->SetTransform( ScaledTransform( pose, GetOwner()->GetScale() ) );
@@ -115,7 +114,7 @@ void RigidBodyComponent::UpdateShape( const ColliderComponent* collider )
 	const float     mass     = Max( m_Mass, kMinMass );
 	SetMassAndInertia( mass, shape.GetInertia( mass ) );
 
-	m_LocalCenter = shape.center;
+	m_LocalPose = shape.GetLocalPose();
 	PlaceAtEntity();
 }
 
@@ -123,8 +122,7 @@ void RigidBodyComponent::PlaceAtEntity()
 {
 	RigidTransform pose( GetOwner()->GetTransform() );
 	pose.rotation = NormalizeSafe( pose.rotation );
-	pose.position = TransformPoint( pose, m_LocalCenter );
-	Place( pose );
+	Place( pose * m_LocalPose );
 
 	// Note: It moves with the body, unless it is being removed
 	ColliderComponent* collider = GetOwner()->GetComponent<ColliderComponent>();

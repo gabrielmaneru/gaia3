@@ -18,7 +18,8 @@ function(add_lab name)
         ${CMAKE_CURRENT_SOURCE_DIR}/src
     )
 
-    # Note: Absolute so assets are found from any working directory. LABS_ASSETS_PATH has the models every lab shares
+    # Note: Absolute so assets are found from any working directory. LABS_ASSETS_PATH has the models every lab shares, and
+    # their colliders
     target_compile_definitions(${name} PRIVATE
         GAIA3_ASSETS_PATH="${CMAKE_SOURCE_DIR}/gaia3/assets/"
         LABS_ASSETS_PATH="${CMAKE_CURRENT_FUNCTION_LIST_DIR}/assets/"

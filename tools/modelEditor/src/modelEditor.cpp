@@ -23,6 +23,7 @@
 #include <gfx/texture.h>
 #include <math/conversions.h>
 #include <math/geometry/polygon.h>
+#include <math/geometry/raycast.h>
 #include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/matrix.h>
@@ -113,6 +114,60 @@ std::vector<std::string> GetMaterialChoices( const ModelData& data )
 		}
 	}
 	return choices;
+}
+
+// Note: A save's extension replaces the name's, an export's only fills in a missing one
+std::string GetModelPath( const std::string& folder, std::string_view name, bool bGModel )
+{
+	std::filesystem::path path = std::filesystem::path( folder ) / "models" / std::string( name );
+	if( bGModel || !path.has_extension() )
+	{
+		path.replace_extension( bGModel ? ".gmodel" : ".fbx" );
+	}
+	return path.string();
+}
+
+bool IsObj( const std::string& path )
+{
+	const std::string extension = std::filesystem::path( path ).extension().string();
+	return extension == ".obj" || extension == ".OBJ";
+}
+
+// Note: The models folder is made on the first save, a project may keep its models elsewhere
+bool MakeParentFolder( const std::string& path )
+{
+	std::error_code error;
+	std::filesystem::create_directories( std::filesystem::path( path ).parent_path(), error );
+	if( error )
+	{
+		GAIA_ERROR( "Model Editor: can't make the folder of {}, {}", path, error.message() );
+	}
+	return !error;
+}
+
+// Note: The path of the one clicked, each folder's under its name
+template <typename TResource>
+std::string DrawFileItems()
+{
+	std::string                     picked;
+	const ResourceManager&          manager = App::GetSession().GetResourceManager();
+	const std::vector<std::string>& folders = manager.GetFolders();
+	for( auto folder = folders.rbegin(); folder != folders.rend(); ++folder )
+	{
+		const std::vector<ResourceFile> files = manager.GetFiles<TResource>( *folder );
+		if( files.empty() )
+			continue;
+
+		ImGui::SeparatorText( AssetFolders::GetName( *folder ).c_str() );
+		for( const ResourceFile& file : files )
+		{
+			ImGui::PushID( file.path.c_str() );
+			picked = ImGui::MenuItem( file.name.c_str() ) ? file.path : picked;
+			ImGui::SetItemTooltip( "%s", file.path.c_str() );
+			ImGui::PopID();
+		}
+	}
+	return picked;
 }
 
 void ShowTooltip( const char* text )
@@ -273,71 +328,48 @@ ModelEditor::~ModelEditor()
 bool ModelEditor::OpenModel( std::string_view modelName )
 {
 	ResourceManager& resources = App::GetSession().GetResourceManager();
-	return resources.FindResource<GModel>( modelName ) != nullptr ? LoadModel( modelName ) : ImportModel( modelName );
-}
-
-bool ModelEditor::LoadModel( std::string_view name )
-{
-	const shared<GModel> model = App::GetSession().GetResourceManager().FindResource<GModel>( name );
-	if( model == nullptr )
+	shared<Resource> resource  = resources.FindResource<GModel>( modelName );
+	if( resource == nullptr )
 	{
-		GAIA_ERROR( "Model Editor: there is no .gmodel called {} in the project", name );
+		resource = resources.FindResource<Model>( modelName );
+	}
+	if( resource == nullptr )
+	{
+		GAIA_ERROR( "Model Editor: there is no model called {} in any assets folder", modelName );
 		return false;
 	}
-	return OpenFile( model->GetPath() );
+	return OpenFile( resource->GetPath() );
 }
 
-bool ModelEditor::ImportModel( std::string_view name )
+bool ModelEditor::SaveModelAs( std::string_view name, const std::string& folder )
 {
-	const shared<Model> model = App::GetSession().GetResourceManager().FindResource<Model>( name );
-	if( model == nullptr )
-	{
-		GAIA_ERROR( "Model Editor: there is no model called {} in the project", name );
-		return false;
-	}
-	return OpenFile( model->GetPath() );
-}
-
-std::string ModelEditor::GetProjectModelPath( std::string_view name, const char* extension, bool bReplaceExtension )
-{
-	// Note: The models folder is made on the first save, a project may keep its models elsewhere
-	const std::string& appPath = App::GetSession().GetResourceManager().GetAppPath();
-	if( appPath.empty() )
-	{
-		GAIA_ERROR( "Model Editor: there is no project to save {} into", name );
-		return "";
-	}
-
-	std::filesystem::path path = std::filesystem::path( appPath ) / "models" / std::string( name );
-	if( bReplaceExtension || !path.has_extension() )
-	{
-		path.replace_extension( extension );
-	}
-	std::error_code ec;
-	std::filesystem::create_directories( path.parent_path(), ec );
-	return path.string();
-}
-
-bool ModelEditor::SaveModelAs( std::string_view name )
-{
-	const std::string path = GetProjectModelPath( name, ".gmodel", true );
-	if( path.empty() || !m_Model.SaveAs( path ) )
+	const std::string path = GetModelPath( folder, name, true );
+	if( !MakeParentFolder( path ) || !m_Model.SaveAs( path ) )
 		return false;
 
 	App::GetSession().GetResourceManager().AddFile( path );
 	return true;
 }
 
-bool ModelEditor::ExportModel( std::string_view name )
+bool ModelEditor::ExportModel( std::string_view name, const std::string& folder )
 {
-	const std::string path = GetProjectModelPath( name, ".fbx", false );
-	if( path.empty() || !m_Model.Export( path ) )
+	const std::string path = GetModelPath( folder, name, false );
+	if( !MakeParentFolder( path ) || !m_Model.Export( path ) )
 		return false;
 
-	App::GetSession().GetResourceManager().AddFile( path );
+	ResourceManager& resources = App::GetSession().GetResourceManager();
+	resources.AddFile( path );
+	std::string missing;
+	for( const AssetFolders::MissingFile& file : AssetFolders::FindMissingFiles( resources, m_Model.GetAsset(), IsObj( path ), folder ) )
+	{
+		missing += "\n  " + file.name + ", in " + AssetFolders::GetName( file.folder );
+	}
+	if( !missing.empty() )
+	{
+		GAIA_WARN( "Model Editor: {} needs files that aren't in {} or the engine's assets:{}", path, AssetFolders::GetName( folder ), missing );
+	}
 	return true;
 }
-
 bool ModelEditor::OpenFile( std::string_view path )
 {
 	const bool bGModel = std::filesystem::path( path ).extension() == ".gmodel";
@@ -585,8 +617,7 @@ bool ModelEditor::ApplyPendingTransform()
 	const Matrix44 matrix = GetMatrix44FromScaledTransform( pending );
 	SetPendingTransform( ScaledTransform() );
 	return ApplyEdit( "Apply Transform", [&matrix]( EditableModelAsset& asset ) {
-		ModelOperations::Transform( asset, matrix );
-		asset.MakeAllEditable();
+		asset.Transform( matrix );
 		return true;
 	} );
 }
@@ -607,6 +638,9 @@ std::vector<u32> ModelEditor::GetSelectedPositions() const
 
 bool ModelEditor::GetGizmoTarget( ScaledTransform& outTransform ) const
 {
+	if( m_ColliderPanel.GetGizmoTarget( GetMatrix44FromScaledTransform( GetPendingTransform() ), outTransform ) )
+		return true;
+
 	if( m_Model.IsLiveEditing() || m_bPoseDragging )
 	{
 		outTransform = m_SelectionDrag.current;
@@ -675,6 +709,12 @@ std::vector<std::pair<int, std::vector<u32>>> ModelEditor::GetMovedPositions() c
 
 void ModelEditor::SetGizmoTarget( const ScaledTransform& transform )
 {
+	if( m_ColliderPanel.HasSelectedCorner() )
+	{
+		m_ColliderPanel.SetGizmoTarget( GetMatrix44FromScaledTransform( GetPendingTransform() ), transform );
+		return;
+	}
+
 	if( MovesSelectedBone() )
 	{
 		if( !m_Model.IsLiveEditing() && !m_bPoseDragging )
@@ -1386,6 +1426,11 @@ void ModelEditor::OnViewportPicked( const PickResult& result, Vec2 pixel )
 	const bool bToggle = ImGui::GetIO().KeyCtrl;
 	m_BoneNameIndex    = -1;
 
+	constexpr float kCornerReach = 8.0f;
+	const Matrix44  pending      = GetMatrix44FromScaledTransform( GetPendingTransform() );
+	if( m_ColliderPanel.Pick( GetModelProjection( pending ), pixel, kCornerReach * GetDisplayScale(), GetSurfacePoint( result, pixel ) ) )
+		return;
+
 	// Note: Drawn bones are picked first, they are drawn over the model
 	const int pickedBone = m_EditorMode == EditorMode::Object ? FindBoneAt( pixel ) : -1;
 	if( pickedBone >= 0 )
@@ -1671,21 +1716,14 @@ void ModelEditor::DrawMenus()
 			NewModel();
 		}
 
-		ResourceManager&               resources   = App::GetSession().GetResourceManager();
-		const std::vector<std::string> savedNames  = resources.GetResourceNames<GModel>();
-		const std::vector<std::string> sourceNames = resources.GetResourceNames<Model>();
-		if( ImGui::BeginMenu( "Load", !savedNames.empty() ) )
+		const ResourceManager& resources = App::GetSession().GetResourceManager();
+		std::string            picked;
+		if( ImGui::BeginMenu( "Load", !resources.GetResourceNames<GModel>().empty() ) )
 		{
-			for( const std::string& name : savedNames )
-			{
-				if( ImGui::MenuItem( name.c_str() ) )
-				{
-					LoadModel( name );
-				}
-			}
+			picked = DrawFileItems<GModel>();
 			ImGui::EndMenu();
 		}
-		ShowTooltip( "Opens one of the project's .gmodel files, the Model Editor's own, like a Blender .blend" );
+		ShowTooltip( "Opens a .gmodel of any assets folder, the Model Editor's own, like a Blender .blend" );
 
 		if( ImGui::MenuItem( "Save", "Ctrl+S", false, !m_Model.IsEmpty() ) )
 		{
@@ -1704,29 +1742,27 @@ void ModelEditor::DrawMenus()
 		{
 			m_NameRequest = NameAction::SaveAs;
 		}
-		ShowTooltip( "Saves the model as a .gmodel of the project's models folder, by name" );
+		ShowTooltip( "Saves the model as a .gmodel in the models of an assets folder, by name" );
 
 		ImGui::Separator();
-		if( ImGui::BeginMenu( "Import", !sourceNames.empty() ) )
+		if( ImGui::BeginMenu( "Import", !resources.GetResourceNames<Model>().empty() ) )
 		{
-			for( const std::string& name : sourceNames )
-			{
-				if( ImGui::MenuItem( name.c_str() ) )
-				{
-					ImportModel( name );
-				}
-			}
+			picked = DrawFileItems<Model>();
 			ImGui::EndMenu();
 		}
-		ShowTooltip( "Opens one of the project's .obj or .fbx models as a new model, saved as a .gmodel of its own" );
+		ShowTooltip( "Opens an .obj or .fbx of any assets folder as a new model, saved as a .gmodel of its own" );
 
 		if( ImGui::MenuItem( "Export...", nullptr, false, !m_Model.IsEmpty() ) )
 		{
 			m_NameRequest = NameAction::Export;
 		}
-		ShowTooltip( "Writes the model into the project's models folder as an .obj or .fbx by the name's extension, .fbx without one. An OBJ's materials stay in their .mtl files. An FBX is written whole, with its bones, skins, materials and clips, its pivots and pre-rotations baked into plain transforms" );
+		ShowTooltip( "Writes the model into the models of an assets folder as an .obj or .fbx by the name's extension, .fbx without one. An OBJ's materials stay in their .mtl files. An FBX is written whole, with its bones, skins, materials and clips, its pivots and pre-rotations baked into plain transforms" );
 
 		ImGui::EndMenu();
+		if( !picked.empty() )
+		{
+			OpenFile( picked );
+		}
 	}
 
 	if( ImGui::BeginMenu( "Edit" ) )
@@ -1923,6 +1959,7 @@ void ModelEditor::DrawPanels()
 	DrawModelPanel();
 	DrawInspector();
 	DrawAssetPanel();
+	DrawColliderPanel();
 	DrawStatistics();
 	DrawTimeline();
 	DrawNamePopup();
@@ -2065,6 +2102,7 @@ void ModelEditor::BuildDockLayout( u32& viewportNode )
 
 	ImGui::DockBuilderDockWindow( kModelWindow, modelNode );
 	ImGui::DockBuilderDockWindow( kAssetWindow, inspectorNode );
+	ImGui::DockBuilderDockWindow( ColliderPanel::kWindow, inspectorNode );
 	ImGui::DockBuilderDockWindow( kInspectorWindow, inspectorNode );
 	ImGui::DockBuilderDockWindow( kStatisticsWindow, statisticsNode );
 	viewportNode = centerNode;
@@ -2076,6 +2114,10 @@ void ModelEditor::DrawDebugShapes()
 	const Matrix44   matrix = GetMatrix44FromScaledTransform( GetPendingTransform() );
 
 	DrawGrid();
+	if( const Entity* camera = FindPreviewEntity( m_CameraId ) )
+	{
+		m_ColliderPanel.DrawShapes( matrix, camera->GetPosition() );
+	}
 
 	// Note: Outlines show through the model, normals hide behind its surfaces
 	if( m_bShowBoundingVolume )
@@ -2450,7 +2492,7 @@ void ModelEditor::DrawNormals( const Matrix44& transform )
 
 bool ModelEditor::RenameBone( int bone, const std::string& name )
 {
-	if( !ApplyEdit( "Rename", [bone, name]( ModelAsset& asset ) { return ModelOperations::RenameBone( asset, static_cast<u32>( bone ), name ); } ) )
+	if( !ApplyEdit( "Rename", [bone, name]( EditableModelAsset& asset ) { return asset.RenameBone( static_cast<u32>( bone ), name ); } ) )
 		return false;
 
 	// Note: The Inspector's name field reads the new name
@@ -2811,7 +2853,8 @@ void ModelEditor::DrawModelPanel()
 		else
 		{
 			ImGui::Text( "%s%s", m_Model.GetName().c_str(), m_Model.IsModified() ? " *" : "" );
-			ImGui::TextDisabled( "%s", m_Model.GetSourcePath().empty() ? "not saved as a .gmodel yet" : "saved as a .gmodel" );
+			ImGui::TextDisabled( "%s, %s", AssetFolders::GetName( m_Model.GetFolder() ).c_str(), m_Model.GetSourcePath().empty() ? "not saved as a .gmodel yet" : "saved as a .gmodel" );
+			ImGui::SetItemTooltip( "Its assets folder, %s", m_Model.GetFolder().c_str() );
 			ImGui::Separator();
 
 			// Note: A bone whose parent is in the other section starts its own tree
@@ -3083,10 +3126,14 @@ void ModelEditor::DrawMaterialEditor()
 
 	MaterialData& material = m_EditedMaterial;
 	ImGui::Text( "Material %s", material.name.c_str() );
-	ShowWrappedNote( m_bEditingModelMaterial ? "Stored in the model. Apply makes it an undo step, saved with the model" : "In a .mtl library of the project. Apply writes it to its file, every model using it changes" );
+	ShowWrappedNote( m_bEditingModelMaterial ? "Stored in the model. Apply makes it an undo step, saved with the model" : "In a .mtl library. Apply writes it to its file, every model using it changes" );
 	if( !m_bEditingModelMaterial )
 	{
-		ImGui::TextDisabled( "%s.mtl", m_EditedLibrary.c_str() );
+		ResourceManager&       manager = App::GetSession().GetResourceManager();
+		const shared<Material> library = manager.FindResource<Material>( m_EditedLibrary );
+		const std::string      path( library != nullptr ? library->GetPath() : "" );
+		ImGui::Text( "%s.mtl in %s", m_EditedLibrary.c_str(), AssetFolders::GetName( manager.FindFolder( path ) ).c_str() );
+		ImGui::SetItemTooltip( "%s", path.c_str() );
 	}
 	ImGui::Separator();
 
@@ -3242,7 +3289,7 @@ void ModelEditor::DrawNewMaterialPopup()
 
 	if( ImGui::BeginPopupModal( kNewMaterialPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 	{
-		ImGui::TextDisabled( "Saved as materials/<name>.mtl in the project" );
+		ImGui::TextDisabled( "Saved as materials/<name>.mtl in %s, the model's folder", AssetFolders::GetName( m_Model.GetFolder() ).c_str() );
 		if( DrawNamePrompt( "Create", m_NewMaterialName, sizeof( m_NewMaterialName ) ) )
 		{
 			CreateMaterial( m_NewMaterialName, m_NewMaterialBone, m_NewMaterialSubMesh );
@@ -3256,13 +3303,13 @@ bool ModelEditor::CreateMaterial( const std::string& name, int bone, int subMesh
 	// Note: .mtl names end at a space, and a name the model can already find would hide the other one
 	ResourceManager&               manager = App::GetSession().GetResourceManager();
 	const std::vector<std::string> taken   = GetMaterialChoices( m_Model.GetDrawData() );
-	if( name.empty() || name.find_first_of( " \t" ) != std::string::npos || std::find( taken.begin(), taken.end(), name ) != taken.end() || manager.FindResource<Material>( name ) != nullptr || manager.GetAppPath().empty() )
+	if( name.empty() || name.find_first_of( " \t" ) != std::string::npos || std::find( taken.begin(), taken.end(), name ) != taken.end() || manager.FindResource<Material>( name ) != nullptr || m_Model.GetFolder().empty() )
 	{
-		GAIA_ERROR( "Model Editor: can't make a material called {}, the name is taken, has spaces, or there is no project folder", name );
+		GAIA_ERROR( "Model Editor: can't make a material called {}, the name is taken, has spaces, or there is no assets folder", name );
 		return false;
 	}
 
-	const std::filesystem::path folder = std::filesystem::path( manager.GetAppPath() ) / "materials";
+	const std::filesystem::path folder = std::filesystem::path( m_Model.GetFolder() ) / "materials";
 	const std::filesystem::path path   = folder / ( name + ".mtl" );
 	std::error_code             error;
 	std::filesystem::create_directories( folder, error );
@@ -4069,6 +4116,9 @@ void ModelEditor::DrawContextMenu()
 
 bool ModelEditor::CanDeleteSelection() const
 {
+	if( m_ColliderPanel.HasSelectedCorner() )
+		return true;
+
 	if( m_EditorMode == EditorMode::Object )
 		return m_SelectedBone >= 0;
 
@@ -4079,6 +4129,12 @@ void ModelEditor::DeleteSelection()
 {
 	if( !CanDeleteSelection() )
 		return;
+
+	if( m_ColliderPanel.HasSelectedCorner() )
+	{
+		m_ColliderPanel.DeleteSelectedCorner();
+		return;
+	}
 
 	// Note: Highest first, so deleting one leaves the others' indices as they were
 	if( m_EditorMode == EditorMode::Object )
@@ -4901,6 +4957,37 @@ void ModelEditor::DrawAssetPanel()
 	}
 	ImGui::End();
 }
+
+void ModelEditor::DrawColliderPanel()
+{
+	std::vector<std::string> selected;
+	for( const ModelAsset::Mesh& mesh : m_Model.GetAsset().meshes )
+	{
+		if( IsBoneSelected( static_cast<int>( mesh.bone ) ) )
+		{
+			selected.push_back( mesh.name );
+		}
+	}
+	m_ColliderPanel.Draw( selected );
+}
+
+std::optional<Vec3> ModelEditor::GetSurfacePoint( const PickResult& result, Vec2 pixel ) const
+{
+	const ModelData& data    = m_Model.GetDrawData();
+	const Matrix44   pending = GetMatrix44FromScaledTransform( GetPendingTransform() );
+	const Entity*    entity  = FindPreviewEntity( m_ModelId );
+	const auto*      preview = entity != nullptr ? entity->GetComponent<PreviewModelComponent>() : nullptr;
+	Vec3             origin;
+	Vec3             direction;
+	if( preview == nullptr || result.renderable != static_cast<const Renderable*>( preview ) || result.triangle >= data.GetTriangleCount() || !GetModelProjection( pending ).GetPixelRay( pixel, origin, direction ) )
+		return std::nullopt;
+
+	RayHit         hit;
+	const u32*     corners = &data.indices[static_cast<u64>( result.triangle ) * 3];
+	const Triangle triangle( data.positions[corners[0]], data.positions[corners[1]], data.positions[corners[2]] );
+	return Raycast( Ray( origin, direction ), triangle, hit ) ? std::optional<Vec3>( hit.point ) : std::nullopt;
+}
+
 void ModelEditor::DrawAssetTools()
 {
 	ShowWrappedNote( "The whole model, whatever is selected" );
@@ -4908,8 +4995,7 @@ void ModelEditor::DrawAssetTools()
 	auto bake = [this]( std::string_view label, const ScaledTransform& preset ) {
 		const Matrix44 matrix = GetMatrix44FromScaledTransform( preset );
 		ApplyEdit( label, [&matrix]( EditableModelAsset& asset ) {
-			ModelOperations::Transform( asset, matrix );
-			asset.MakeAllEditable();
+			asset.Transform( matrix );
 			return true;
 		} );
 	};
@@ -5950,6 +6036,28 @@ void ModelEditor::DrawStatistics()
 	ImGui::End();
 }
 
+void ModelEditor::ShowMissingFiles( const std::string& path )
+{
+	if( m_MissingFilesOf != path )
+	{
+		m_MissingFilesOf = path;
+		m_MissingFiles   = AssetFolders::FindMissingFiles( App::GetSession().GetResourceManager(), m_Model.GetAsset(), IsObj( path ), m_FileFolder );
+	}
+	if( m_MissingFiles.empty() )
+		return;
+
+	constexpr u64 kMaxShown = 6;
+	ImGui::TextColored( kColorOrange, "A game with only %s and the engine's assets won't find:", AssetFolders::GetName( m_FileFolder ).c_str() );
+	for( u64 i = 0; i < m_MissingFiles.size() && i < kMaxShown; ++i )
+	{
+		ImGui::BulletText( "%s, in %s", m_MissingFiles[i].name.c_str(), AssetFolders::GetName( m_MissingFiles[i].folder ).c_str() );
+	}
+	if( m_MissingFiles.size() > kMaxShown )
+	{
+		ImGui::BulletText( "and %llu more, the log has them all after exporting", static_cast<unsigned long long>( m_MissingFiles.size() - kMaxShown ) );
+	}
+}
+
 void ModelEditor::DrawNamePopup()
 {
 	if( m_NameRequest != NameAction::None )
@@ -5959,6 +6067,10 @@ void ModelEditor::DrawNamePopup()
 		const std::string start      = m_NameAction == NameAction::Export && !m_Model.GetExportPath().empty() ? std::filesystem::path( m_Model.GetExportPath() ).filename().string() : m_Model.GetName();
 		std::strncpy( m_FileName, start.c_str(), sizeof( m_FileName ) - 1 );
 		m_FileName[sizeof( m_FileName ) - 1] = '\0';
+
+		const std::string exported = App::GetSession().GetResourceManager().FindFolder( m_Model.GetExportPath() );
+		m_FileFolder               = m_NameAction == NameAction::Export && !exported.empty() ? exported : m_Model.GetFolder();
+		m_MissingFilesOf.clear();
 		ImGui::OpenPopup( "###File Name" );
 	}
 
@@ -5967,30 +6079,31 @@ void ModelEditor::DrawNamePopup()
 	if( !ImGui::BeginPopupModal( title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 		return;
 
-	ImGui::TextDisabled( bSaving ? "A .gmodel in the project's models folder" : "An .obj or .fbx in the project's models folder, .fbx without an extension" );
+	ImGui::TextDisabled( bSaving ? "A .gmodel in the folder's models" : "An .obj or .fbx in the folder's models, .fbx without an extension" );
+	AssetFolders::DrawPicker( m_FileFolder );
 
 	// Note: Writing over a file replaces it, which undo can't bring back
-	ResourceManager&      resources = App::GetSession().GetResourceManager();
-	std::filesystem::path path      = std::filesystem::path( resources.GetAppPath() ) / "models" / std::string( m_FileName );
-	if( bSaving || !path.has_extension() )
-	{
-		path.replace_extension( bSaving ? ".gmodel" : ".fbx" );
-	}
-	std::error_code ec;
+	const std::string path = GetModelPath( m_FileFolder, m_FileName, bSaving );
+	std::error_code   ec;
 	if( m_FileName[0] != '\0' && std::filesystem::exists( path, ec ) )
 	{
-		ImGui::TextColored( kColorAccentBright, "%s is already there, %s replaces it", path.filename().string().c_str(), bSaving ? "saving" : "exporting" );
+		ImGui::TextColored( kColorAccentBright, "%s is already there, %s replaces it", std::filesystem::path( path ).filename().string().c_str(), bSaving ? "saving" : "exporting" );
+	}
+
+	if( !bSaving )
+	{
+		ShowMissingFiles( path );
 	}
 
 	if( DrawNamePrompt( bSaving ? "Save" : "Export", m_FileName, sizeof( m_FileName ) ) )
 	{
 		if( bSaving )
 		{
-			SaveModelAs( m_FileName );
+			SaveModelAs( m_FileName, m_FileFolder );
 		}
 		else
 		{
-			ExportModel( m_FileName );
+			ExportModel( m_FileName, m_FileFolder );
 		}
 	}
 	ImGui::EndPopup();

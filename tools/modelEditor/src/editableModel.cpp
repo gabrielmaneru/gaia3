@@ -87,10 +87,26 @@ bool EditableModel::Import( std::string_view pathView )
 		return false;
 	}
 
-	Replace( EditableModelAsset( std::move( asset ) ), path );
+	// Note: The one beside it, as another folder can have a different model with the same name
+	EditableModelAsset     model( std::move( asset ) );
+	const ResourceManager& manager  = App::GetSession().GetResourceManager();
+	const std::string      collider = manager.FindFile<ColliderAsset>( std::filesystem::path( path ).stem().string(), manager.FindFolder( path ) );
+	if( !collider.empty() && !ColliderAsset::ReadFile( collider, model.collider ) )
+	{
+		GAIA_WARN( "Model Editor: {} isn't a valid collider, so the model comes without one", collider );
+	}
+
+	Replace( std::move( model ), path );
 	m_SourcePath.clear();
 	m_ExportPath = path;
 	return Rebuild();
+}
+
+std::string EditableModel::GetFolder() const
+{
+	const ResourceManager& manager = App::GetSession().GetResourceManager();
+	const std::string      folder  = manager.FindFolder( m_SourcePath.empty() ? m_ExportPath : m_SourcePath );
+	return folder.empty() ? manager.GetAppPath() : folder;
 }
 
 bool EditableModel::Load( std::string_view pathView )
@@ -125,6 +141,7 @@ void EditableModel::Clear()
 	m_DrawData     = ModelData();
 	m_Lookups      = ModelAsset::Lookups();
 	m_EdgeCount    = 0;
+	++m_Revision;
 	m_Name.clear();
 	m_SourcePath.clear();
 	m_ExportPath.clear();
@@ -221,6 +238,26 @@ bool EditableModel::Apply( std::string_view label, const std::function<bool( Edi
 	m_bGroupStarted = m_bGrouping;
 	PushUndoStep( Step{ std::string( label ), std::move( before ) } );
 	return Rebuild();
+}
+
+bool EditableModel::ApplyToCollider( std::string_view label, const std::function<bool( std::vector<ColliderPiece>& )>& edit )
+{
+	EndLiveEdit();
+
+	EditableModelAsset before = m_Asset;
+	if( !edit( m_Asset.collider ) )
+		return false;
+
+	PushUndoStep( Step{ std::string( label ), std::move( before ) } );
+	return true;
+}
+
+void EditableModel::UpdateLiveCollider( const std::function<void( std::vector<ColliderPiece>& )>& edit )
+{
+	if( m_bLiveEditing )
+	{
+		edit( m_Asset.collider );
+	}
 }
 
 void EditableModel::BeginGroup()
@@ -344,6 +381,7 @@ bool EditableModel::Rebuild( bool bCountEdges )
 	// Note: An edit that adds or removes meshes through ModelOperations rather than EditableModelAsset leaves them behind
 	GAIA_ASSERT( m_Asset.meshStates.size() == m_Asset.meshes.size() );
 	m_Asset.BuildModelData( m_DrawData, &m_Lookups );
+	++m_Revision;
 	if( bCountEdges )
 	{
 		m_EdgeCount = m_Asset.GetEdgeCount();

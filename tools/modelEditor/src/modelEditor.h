@@ -1,5 +1,7 @@
 #pragma once
 
+#include "assetFolders.h"
+#include "colliderPanel.h"
 #include "editableModel.h"
 #include "modelOperations.h"
 #include "modelSelection.h"
@@ -13,6 +15,7 @@
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -54,19 +57,12 @@ public:
 	explicit ModelEditor( const EditorConfig& config );
 	~ModelEditor() override;
 
-	// Note: The project's .gmodel of that name, or else its .obj or .fbx imported
+	// Note: The .gmodel of that name, or else the .obj or .fbx imported. The project's, or else the last extra folder's with one
 	bool OpenModel( std::string_view modelName );
 
-	// Note: Files of the project only, by name. Their materials are only found when their .mtl is in the project
-	bool LoadModel( std::string_view name );
-	bool ImportModel( std::string_view name );
-
-	// Note: Into the project's models folder. Export takes .obj or .fbx from the name, .fbx without one
-	bool SaveModelAs( std::string_view name );
-	bool ExportModel( std::string_view name );
-
-	// Note: Empty without a project. The extension replaces the name's, or only fills in a missing one
-	static std::string GetProjectModelPath( std::string_view name, const char* extension, bool bReplaceExtension );
+	// Note: Into the models of that assets folder. Export takes .obj or .fbx from the name, .fbx without one
+	bool SaveModelAs( std::string_view name, const std::string& folder );
+	bool ExportModel( std::string_view name, const std::string& folder );
 
 	void NewModel();
 
@@ -270,6 +266,9 @@ private:
 	void DrawStatistics();
 	// Note: Save As and Export share it, each asking for a name
 	void DrawNamePopup();
+
+	// Note: Those the exported file needs and its folder doesn't have
+	void ShowMissingFiles( const std::string& path );
 	bool OpenFile( std::string_view path );
 	// Note: On the face when it has corners, else at position
 	void DrawAddMenuItems( const Vec3& position, const std::vector<Vec3>& face = {} );
@@ -313,7 +312,7 @@ private:
 	// Note: Library materials are written to their .mtl straight away, model ones are an undo step
 	bool ApplyMaterialEdit();
 
-	// Note: In a .mtl of its own in the project's materials folder
+	// Note: In a .mtl of its own in the materials of the model's folder
 	void RequestNewMaterial( int bone, int subMeshIndex );
 	void DrawNewMaterialPopup();
 	bool CreateMaterial( const std::string& name, int bone, int subMeshIndex );
@@ -325,6 +324,11 @@ private:
 	void DrawTransformTools();
 	void DrawSelectionOperations();
 	void DrawAssetPanel();
+	void DrawColliderPanel();
+
+	// Note: The model's place under the pixel, in its own space
+	std::optional<Vec3> GetSurfacePoint( const PickResult& result, Vec2 pixel ) const;
+
 	void DrawAssetTools();
 	void DrawAnimationTools();
 
@@ -419,6 +423,7 @@ private:
 	void DrawNormals( const Matrix44& transform );
 
 	EditableModel m_Model;
+	ColliderPanel m_ColliderPanel{ m_Model };
 
 	// Note: The orbit's distance is kept while flying
 	CameraMode m_CameraMode        = CameraMode::Orbit;
@@ -533,6 +538,11 @@ private:
 	NameAction m_NameRequest   = NameAction::None;
 	NameAction m_NameAction    = NameAction::None;
 	char       m_FileName[256] = {};
+	std::string m_FileFolder;
+
+	// Note: Worked out again only when the file to export changes
+	std::string                            m_MissingFilesOf;
+	std::vector<AssetFolders::MissingFile> m_MissingFiles;
 	bool  m_bRenameRequested = false;
 	int   m_RenameBone       = -1;
 

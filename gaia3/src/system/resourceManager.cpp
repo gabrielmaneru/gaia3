@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <iterator>
 
 namespace
 {
@@ -35,16 +36,34 @@ std::string BuildResourceKey( const std::filesystem::path& rootPath, const std::
 }
 } // namespace
 
-bool ResourceManager::Init( std::string_view commonPath, std::string_view appPath )
+bool ResourceManager::Init( std::string_view commonPath, std::string_view appPath, const std::vector<std::string>& extraPaths )
 {
 	Shutdown();
 	m_CommonPath = commonPath;
 	m_AppPath    = appPath;
 
-	auto scanPath = [this]( std::string_view rootPath ) {
-		if( rootPath.empty() )
-			return;
+	m_Folders = { m_CommonPath };
+	m_Folders.insert( m_Folders.end(), extraPaths.begin(), extraPaths.end() );
+	m_Folders.push_back( m_AppPath );
+	std::erase( m_Folders, "" );
 
+	// Note: A folder given twice is only the later one
+	for( u64 i = 0; i < m_Folders.size(); ++i )
+	{
+		for( u64 later = i + 1; later < m_Folders.size(); ++later )
+		{
+			std::error_code ec;
+			if( !std::filesystem::equivalent( m_Folders[i], m_Folders[later], ec ) )
+				continue;
+
+			m_CommonPath = m_Folders[i] == m_CommonPath ? m_Folders[later] : m_CommonPath;
+			m_Folders.erase( m_Folders.begin() + static_cast<i64>( i ) );
+			--i;
+			break;
+		}
+	}
+
+	auto scanPath = [this]( const std::string& rootPath ) {
 		std::filesystem::path root( rootPath );
 		if( !std::filesystem::exists( root ) || !std::filesystem::is_directory( root ) )
 		{
@@ -69,6 +88,7 @@ bool ResourceManager::Init( std::string_view commonPath, std::string_view appPat
 			if( resourceKey.empty() )
 				resourceKey = filePath.stem().string();
 
+			RecordFile( descriptor->TypeId, rootPath, resourceKey, filePath.string() );
 			if( !WinsNameClash( *descriptor, resourceKey, filePath.string() ) )
 				continue;
 
@@ -79,8 +99,10 @@ bool ResourceManager::Init( std::string_view commonPath, std::string_view appPat
 		GAIA_INFO( "ResourceManager: found {} resources in {}", resourceCount, rootPath );
 	};
 
-	scanPath( commonPath );
-	scanPath( appPath );
+	for( const std::string& folder : m_Folders )
+	{
+		scanPath( folder );
+	}
 
 	return true;
 }
@@ -97,6 +119,8 @@ void ResourceManager::Shutdown()
 	}
 
 	m_ResourceMaps.clear();
+	m_Folders.clear();
+	m_Files.clear();
 }
 
 bool ResourceManager::SaveResourceAsType( u64 typeId, const shared<Resource>& resource, std::string_view fileName )
@@ -123,6 +147,7 @@ bool ResourceManager::SaveResourceAsType( u64 typeId, const shared<Resource>& re
 	if( resourceKey.empty() )
 		resourceKey = outputPath.stem().string();
 
+	RecordFile( typeId, m_AppPath, resourceKey, outputPath.string() );
 	RegisterResource( typeId, resourceKey, resource );
 	return true;
 }
@@ -217,9 +242,9 @@ std::vector<std::string> ResourceManager::GetResourceNamesByTypeId( u64 typeId )
 bool ResourceManager::IsInTypeFolder( std::string_view filePath, const std::string& folder ) const
 {
 	const std::string folderPrefix = folder + "/";
-	for( const std::string& root : { m_CommonPath, m_AppPath } )
+	for( const std::string& root : m_Folders )
 	{
-		if( !root.empty() && std::filesystem::path( filePath ).lexically_relative( root ).generic_string().starts_with( folderPrefix ) )
+		if( std::filesystem::path( filePath ).lexically_relative( root ).generic_string().starts_with( folderPrefix ) )
 			return true;
 	}
 
@@ -236,7 +261,7 @@ bool ResourceManager::WinsNameClash( const Resource::TypeDescriptor& descriptor,
 	if( resourceIt == mapIt->second.end() )
 		return true;
 
-	// Note: The type folder wins whatever the scan order, otherwise the app overrides common
+	// Note: The type folder wins whatever the scan order, otherwise the later folder does
 	const std::string existingPath( resourceIt->second->GetPath() );
 	const bool        bExistingInFolder = IsInTypeFolder( existingPath, descriptor.Folder );
 	const bool        bNewInFolder      = IsInTypeFolder( filePath, descriptor.Folder );
@@ -258,23 +283,87 @@ std::string ResourceManager::AddFile( std::string_view filePath )
 	if( descriptor == nullptr )
 		return "";
 
-	// Note: The app's folder when it is inside it, like the scan names files
-	std::error_code       ec;
-	const std::string     appRelative = m_AppPath.empty() ? std::string() : std::filesystem::relative( path, m_AppPath, ec ).generic_string();
-	const bool            bInApp      = !m_AppPath.empty() && !ec && !appRelative.starts_with( ".." );
-	std::filesystem::path root( bInApp ? m_AppPath : m_CommonPath );
-	std::string           resourceKey = BuildResourceKey( root, path, descriptor->Folder );
+	const std::string folder      = FindFolder( filePath );
+	std::string       resourceKey = BuildResourceKey( folder.empty() ? path.parent_path() : std::filesystem::path( folder ), path, descriptor->Folder );
 	if( resourceKey.empty() )
 	{
 		resourceKey = path.stem().string();
 	}
 
+	RecordFile( descriptor->TypeId, folder, resourceKey, path.string() );
 	ResourceMap& resourceMap = m_ResourceMaps[descriptor->TypeId];
 	if( resourceMap.contains( resourceKey ) )
 		return "";
 
 	RegisterResource( descriptor->TypeId, resourceKey, descriptor->Create( std::string( filePath ) ) );
 	return resourceKey;
+}
+
+std::string ResourceManager::FindFolder( std::string_view filePath ) const
+{
+	// Note: The deepest one, when one is inside another
+	std::string found;
+	u64         fewestSteps = 0;
+	for( const std::string& folder : m_Folders )
+	{
+		std::error_code             ec;
+		const std::filesystem::path relative = std::filesystem::relative( filePath, folder, ec );
+		const u64                   steps    = static_cast<u64>( std::distance( relative.begin(), relative.end() ) );
+		if( !ec && !relative.empty() && *relative.begin() != ".." && ( found.empty() || steps < fewestSteps ) )
+		{
+			found       = folder;
+			fewestSteps = steps;
+		}
+	}
+	return found;
+}
+
+std::vector<ResourceFile> ResourceManager::GetFilesByTypeId( u64 typeId, std::string_view folder ) const
+{
+	std::vector<ResourceFile> files;
+	for( const ResourceFile& file : m_Files )
+	{
+		if( file.typeId == typeId && file.folder == folder )
+		{
+			files.push_back( file );
+		}
+	}
+	std::sort( files.begin(), files.end(), []( const ResourceFile& a, const ResourceFile& b ) { return a.name < b.name; } );
+	return files;
+}
+
+std::string ResourceManager::FindFileByTypeId( u64 typeId, std::string_view resourceId, std::string_view folder ) const
+{
+	const Resource::TypeDescriptor* descriptor = Resource::FindResourceTypeById( typeId );
+	if( descriptor == nullptr || resourceId.empty() )
+		return "";
+
+	std::filesystem::path requested( resourceId );
+	requested.replace_extension();
+	const std::string name = RemoveTypeFolder( requested.generic_string(), descriptor->Folder );
+
+	// Note: By its whole name, or else by the file's alone
+	std::string byStem;
+	for( const ResourceFile& file : GetFilesByTypeId( typeId, folder ) )
+	{
+		if( file.name == name )
+			return file.path;
+
+		if( byStem.empty() && std::filesystem::path( file.path ).stem() == requested.filename() )
+		{
+			byStem = file.path;
+		}
+	}
+	return byStem;
+}
+
+void ResourceManager::RecordFile( u64 typeId, const std::string& folder, const std::string& name, const std::string& path )
+{
+	const bool bKnown = std::any_of( m_Files.begin(), m_Files.end(), [&]( const ResourceFile& file ) { return file.typeId == typeId && file.folder == folder && file.name == name && std::filesystem::path( file.path ).lexically_normal() == std::filesystem::path( path ).lexically_normal(); } );
+	if( !bKnown )
+	{
+		m_Files.push_back( ResourceFile{ typeId, folder, name, path } );
+	}
 }
 
 void ResourceManager::RegisterResource( u64 typeId, const std::string& resourceKey, shared<Resource> resource )

@@ -6,9 +6,9 @@
 
 #include <algorithm>
 
-bool Session::Init( std::string_view startLevel, std::string_view commonPath, std::string_view appPath )
+bool Session::Init( std::string_view startLevel, std::string_view commonPath, std::string_view appPath, const std::vector<std::string>& extraPaths )
 {
-	if( !m_ResourceManager.Init( commonPath, appPath ) )
+	if( !m_ResourceManager.Init( commonPath, appPath, extraPaths ) )
 		return false;
 
 	m_PlayState      = PlayState::Stopped;

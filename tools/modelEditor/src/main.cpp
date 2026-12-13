@@ -3,14 +3,17 @@
 #include "modelEditor.h"
 
 #include <charconv>
+#include <string>
+#include <vector>
 
 namespace
 {
 struct ModelEditorOptions
 {
-	std::string projectPath = PROJECT_ASSETS_PATH;
-	std::string model;
-	u64         maxFrames = 0;
+	std::string              projectPath = PROJECT_ASSETS_PATH;
+	std::vector<std::string> extraPaths  = { LABS_ASSETS_PATH, SANDBOX_ASSETS_PATH };
+	std::string              model;
+	u64                      maxFrames = 0;
 };
 
 ModelEditorOptions ParseArguments( int argc, char** argv )
@@ -23,6 +26,10 @@ ModelEditorOptions ParseArguments( int argc, char** argv )
 		if( argument == "-project" && i + 1 < argc )
 		{
 			options.projectPath = argv[++i];
+		}
+		else if( argument == "-extra" && i + 1 < argc )
+		{
+			options.extraPaths.push_back( argv[++i] );
 		}
 		else if( argument == "-model" && i + 1 < argc )
 		{
@@ -58,6 +65,7 @@ int main( int argc, char** argv )
 	config.title      = "Model Editor";
 	config.appPath    = options.projectPath;
 	config.commonPath = GAIA3_ASSETS_PATH;
+	config.extraPaths = options.extraPaths;
 	config.maxFrames  = options.maxFrames;
 
 	config.editor.enabled = true;

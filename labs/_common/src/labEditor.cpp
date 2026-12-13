@@ -252,6 +252,7 @@ int RunLab( const char* title, const std::vector<LabSceneMakerFn>& sceneMakerFns
 	config.canvas     = { 2560, 1440 };
 	config.title      = title;
 	config.commonPath = GAIA3_ASSETS_PATH;
+	config.extraPaths = { LABS_ASSETS_PATH };
 	config.maxFrames  = ParseMaxFrames( argc, argv );
 
 	config.editor.enabled   = true;

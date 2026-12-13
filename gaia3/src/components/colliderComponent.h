@@ -6,6 +6,7 @@
 
 #include <string_view>
 
+class ColliderAsset;
 class ColliderComponent;
 class Model;
 struct TransformChanged;
@@ -51,6 +52,9 @@ public:
 	// Note: The model's triangles, as built. For something that never moves, like a floor or a level's walls
 	void SetMesh( std::string_view modelName );
 
+	// Note: A .collider's, from the Model Editor. Solid, so it can also move
+	void SetHull( std::string_view colliderName );
+
 	// Note: From the entity's position, before its scale
 	void SetCenter( const Vec3& center );
 
@@ -81,4 +85,7 @@ private:
 
 	// Note: Of a mesh
 	ResourceRef<Model> m_Model;
+
+	// Note: Of a hull
+	ResourceRef<ColliderAsset> m_Collider;
 };

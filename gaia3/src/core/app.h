@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 struct AppConfig
 {
@@ -17,6 +18,10 @@ struct AppConfig
 
 	std::string appPath    = "";
 	std::string commonPath = R"(..\..\gaia3\assets\)";
+
+	// Note: More folders to find assets in, in order. They win over the common ones and the app's win over them. Saving only
+	// writes to the app's
+	std::vector<std::string> extraPaths;
 
 	EditorConfig editor;
 
