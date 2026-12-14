@@ -3,8 +3,8 @@
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
-#include <physics/collisionHull.h>
-#include <physics/collisionMesh.h>
+#include <physics/shapes/collisionHull.h>
+#include <physics/shapes/collisionMesh.h>
 
 namespace
 {

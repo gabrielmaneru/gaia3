@@ -4,8 +4,8 @@
 
 #include <core/types.h>
 #include <gfx/model/modelData.h>
-#include <physics/colliderShape.h>
 #include <physics/contacts/contactManifold.h>
+#include <physics/shapes/colliderShape.h>
 
 #include <vector>
 

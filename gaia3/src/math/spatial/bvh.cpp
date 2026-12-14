@@ -1,5 +1,6 @@
 #include "bvh.h"
 
+#include <math/geometry/intersection.h>
 #include <math/mathHelpers.h>
 
 #include <math.h>
@@ -60,4 +61,155 @@ bool Bvh::BoundsOverlap( const BoundingBox& first, const BoundingBox& second )
 {
 	return first.min.x <= second.max.x && second.min.x <= first.max.x && first.min.y <= second.max.y && second.min.y <= first.max.y
 	       && first.min.z <= second.max.z && second.min.z <= first.max.z;
+}
+
+template <typename TestNodeFn>
+std::vector<u32> Bvh::QueryNodes( TestNodeFn&& testNodeFn, BvhStats* outStats ) const
+{
+	std::vector<u32> found;
+	if( m_Root == kNoNode )
+		return found;
+
+	std::vector<u32> stack = { m_Root };
+	std::vector<u32> whole;
+	while( !stack.empty() )
+	{
+		const u32 node = stack.back();
+		stack.pop_back();
+		Count( outStats, IsLeaf( node ) );
+
+		const Overlap overlap = testNodeFn( GetNodeBounds( node ) );
+		if( overlap == Overlap::None )
+			continue;
+
+		if( IsLeaf( node ) )
+		{
+			found.push_back( GetHandle( node ) );
+		}
+		else if( overlap == Overlap::Whole )
+		{
+			whole.push_back( node );
+		}
+		else
+		{
+			stack.push_back( GetChild( node, 0 ) );
+			stack.push_back( GetChild( node, 1 ) );
+		}
+	}
+
+	// Note: The leaves below wholly overlapped nodes, without testing them
+	while( !whole.empty() )
+	{
+		const u32 node = whole.back();
+		whole.pop_back();
+		if( IsLeaf( node ) )
+		{
+			found.push_back( GetHandle( node ) );
+			continue;
+		}
+		whole.push_back( GetChild( node, 0 ) );
+		whole.push_back( GetChild( node, 1 ) );
+	}
+	return found;
+}
+
+std::vector<u32> Bvh::RaycastAll( const Ray& ray, float maxDistance, BvhStats* outStats ) const
+{
+	const Vec3 inverse    = GetInverseDirection( ray.direction );
+	auto       testNodeFn = [&]( const BoundingBox& bounds ) {
+		float entry = 0.0f;
+		return RaycastBounds( ray.origin, inverse, bounds, maxDistance, entry ) ? Overlap::Some : Overlap::None;
+	};
+	return QueryNodes( testNodeFn, outStats );
+}
+
+std::vector<u32> Bvh::Query( const AxisAlignedBox& box, BvhStats* outStats ) const
+{
+	BoundingBox query;
+	query.Add( box.GetMin() );
+	query.Add( box.GetMax() );
+	return QueryNodes( [&]( const BoundingBox& bounds ) { return BoundsOverlap( bounds, query ) ? Overlap::Some : Overlap::None; }, outStats );
+}
+
+std::vector<u32> Bvh::Query( const Sphere& sphere, BvhStats* outStats ) const
+{
+	return QueryNodes( [&]( const BoundingBox& bounds ) { return Intersects( sphere, AxisAlignedBox( bounds ) ) ? Overlap::Some : Overlap::None; }, outStats );
+}
+
+std::vector<u32> Bvh::Query( const Frustum& frustum, BvhStats* outStats ) const
+{
+	auto testNodeFn = [&]( const BoundingBox& bounds ) {
+		switch( GetFrustumSide( frustum, AxisAlignedBox( bounds ) ) )
+		{
+		case FrustumSide::Outside:
+			return Overlap::None;
+		case FrustumSide::Inside:
+			return Overlap::Whole;
+		case FrustumSide::Crossing:
+			break;
+		}
+		return Overlap::Some;
+	};
+	return QueryNodes( testNodeFn, outStats );
+}
+
+std::vector<std::pair<u32, u32>> Bvh::GetPairs() const
+{
+	std::vector<std::pair<u32, u32>> pairs;
+	if( m_Root == kNoNode )
+		return pairs;
+
+	// Note: Each node's pairs are those within each child and those between its two children
+	std::vector<u32> stack = { m_Root };
+	while( !stack.empty() )
+	{
+		const u32 node = stack.back();
+		stack.pop_back();
+		if( IsLeaf( node ) )
+			continue;
+
+		AddPairsBetween( *this, GetChild( node, 0 ), *this, GetChild( node, 1 ), pairs );
+		stack.push_back( GetChild( node, 0 ) );
+		stack.push_back( GetChild( node, 1 ) );
+	}
+	return pairs;
+}
+
+std::vector<std::pair<u32, u32>> Bvh::GetPairs( const Bvh& other ) const
+{
+	std::vector<std::pair<u32, u32>> pairs;
+	if( m_Root != kNoNode && other.m_Root != kNoNode )
+	{
+		AddPairsBetween( *this, m_Root, other, other.m_Root, pairs );
+	}
+	return pairs;
+}
+
+void Bvh::AddPairsBetween( const Bvh& first, u32 firstNode, const Bvh& second, u32 secondNode, std::vector<std::pair<u32, u32>>& outPairs )
+{
+	std::vector<std::pair<u32, u32>> stack = { { firstNode, secondNode } };
+	while( !stack.empty() )
+	{
+		const auto [a, b] = stack.back();
+		stack.pop_back();
+		if( !BoundsOverlap( first.GetNodeBounds( a ), second.GetNodeBounds( b ) ) )
+			continue;
+
+		const bool bLeafA = first.IsLeaf( a );
+		const bool bLeafB = second.IsLeaf( b );
+		if( bLeafA && bLeafB )
+		{
+			outPairs.push_back( { first.GetHandle( a ), second.GetHandle( b ) } );
+		}
+		else if( bLeafB || ( !bLeafA && GetSurfaceArea( first.GetNodeBounds( a ) ) >= GetSurfaceArea( second.GetNodeBounds( b ) ) ) )
+		{
+			stack.push_back( { first.GetChild( a, 0 ), b } );
+			stack.push_back( { first.GetChild( a, 1 ), b } );
+		}
+		else
+		{
+			stack.push_back( { a, second.GetChild( b, 0 ) } );
+			stack.push_back( { a, second.GetChild( b, 1 ) } );
+		}
+	}
 }

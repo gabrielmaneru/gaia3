@@ -4,12 +4,15 @@
 #include <editor/editorShell.h>
 #include <editor/physicsDraw.h>
 #include <math/mathHelpers.h>
-#include <math/shapes/capsule.h>
-#include <math/shapes/orientedBox.h>
 #include <math/shapes/ray.h>
-#include <math/shapes/sphere.h>
+#include <physics/colliderAsset.h>
+#include <physics/shapeQueries.h>
+#include <physics/shapes/collisionHull.h>
 
 #include <imgui.h>
+
+#include <cfloat>
+#include <string>
 
 ColliderShape MakeLabCollider( ColliderType type, const Vec3& scale )
 {
@@ -24,6 +27,37 @@ ColliderShape MakeLabCollider( ColliderType type, const Vec3& scale )
 	return shape;
 }
 
+ColliderShape MakeLabHull( LabModel model, const Vec3& scale )
+{
+	static std::vector<ConvexHull> hulls[static_cast<u32>( LabModel::Count )];
+	constexpr const char*          kFiles[] = { "", "teapot", "suzanne", "bunny", "dragon" };
+
+	std::vector<ConvexHull>& pieces = hulls[static_cast<u32>( model )];
+	if( pieces.empty() )
+	{
+		std::vector<ColliderPiece> read;
+		ColliderAsset::ReadFile( std::string( LABS_ASSETS_PATH "colliders/" ) + kFiles[static_cast<u32>( model )] + ".collider", read );
+		for( const ColliderPiece& piece : read )
+		{
+			pieces.push_back( piece.hull );
+		}
+	}
+
+	BoundingBox bounds;
+	for( const ConvexHull& piece : pieces )
+	{
+		bounds.Add( piece.GetBounds() );
+	}
+	constexpr float kSize = 1.4f;
+	const Vec3      size  = bounds.IsEmpty() ? Vec3::V_One : bounds.GetSize();
+
+	ColliderShape shape;
+	shape.type     = ColliderType::Hull;
+	shape.hull     = new_shared<CollisionHull>( pieces, scale * Scalar( kSize / Max( size.x, Max( size.y, size.z ) ) ) );
+	shape.rotation = shape.hull->GetMass().axes;
+	return shape;
+}
+
 void DrawLabCollider( const ColliderShape& shape, const RigidTransform& pose, const Color& color )
 {
 	if( shape.type != ColliderType::Mesh )
@@ -34,19 +68,7 @@ void DrawLabCollider( const ColliderShape& shape, const RigidTransform& pose, co
 
 bool RaycastLabCollider( const ColliderShape& shape, const RigidTransform& pose, const Ray& ray, RayHit& outHit )
 {
-	switch( shape.type )
-	{
-	case ColliderType::Sphere:
-		return Raycast( ray, shape.GetSphere( pose ), outHit );
-	case ColliderType::Box:
-		return Raycast( ray, shape.GetBox( pose ), outHit );
-	case ColliderType::Capsule:
-		return Raycast( ray, shape.GetCapsule( pose ), outHit );
-	case ColliderType::Mesh:
-	case ColliderType::Hull:
-		break;
-	}
-	return false;
+	return shape.type != ColliderType::Mesh && RaycastShape( ray, FLT_MAX, shape, pose, outHit );
 }
 
 void DrawLabContacts( const ContactManifold& manifold )

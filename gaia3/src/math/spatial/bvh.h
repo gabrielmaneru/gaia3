@@ -2,7 +2,6 @@
 
 #include <core/types.h>
 #include <math/boundingBox.h>
-#include <math/geometry/intersection.h>
 #include <math/shapes/axisAlignedBox.h>
 #include <math/shapes/frustum.h>
 #include <math/shapes/ray.h>
@@ -33,7 +32,7 @@ struct BvhNode
 };
 
 // The nodes StaticBvh and DynamicBvh both fill, and the queries on them. The queries test the items' boxes, the
-// caller tests the items themselves in visitFn or testItemFn
+// caller tests the items themselves, in testItemFn for a ray
 class Bvh
 {
 public:
@@ -57,17 +56,8 @@ public:
 	template <typename TestItemFn>
 	bool Raycast( const Ray& ray, float maxDistance, TestItemFn&& testItemFn, BvhStats* outStats = nullptr ) const
 	{
-		return BoxCast( ray, Vec3::V_Zero, maxDistance, testItemFn, outStats );
-	}
-
-	// Note: Raycast for a box around the ray's origin that moves along it, for anything that fits in it
-	template <typename TestItemFn>
-	bool BoxCast( const Ray& ray, const Vec3& halfSize, float maxDistance, TestItemFn&& testItemFn, BvhStats* outStats = nullptr ) const
-	{
-		// Note: The same as a ray against boxes that much larger
-		auto enterNode = [this, &ray, &halfSize, inverse = GetInverseDirection( ray.direction )]( u32 node, float farthest, float& outEntry ) {
-			const BoundingBox& bounds = GetNodeBounds( node );
-			return RaycastBounds( ray.origin, inverse, BoundingBox{ bounds.min - halfSize, bounds.max + halfSize }, farthest, outEntry );
+		auto enterNode = [this, &ray, inverse = GetInverseDirection( ray.direction )]( u32 node, float farthest, float& outEntry ) {
+			return RaycastBounds( ray.origin, inverse, GetNodeBounds( node ), farthest, outEntry );
 		};
 
 		const u32 root  = m_Root;
@@ -116,89 +106,22 @@ public:
 		return bHit;
 	}
 
-	// Note: Every item whose box the ray crosses before maxDistance, in no particular order. visitFn( handle )
-	template <typename VisitFn>
-	void RaycastAll( const Ray& ray, float maxDistance, VisitFn&& visitFn, BvhStats* outStats = nullptr ) const
-	{
-		const Vec3 inverse = GetInverseDirection( ray.direction );
-		QueryNodes(
-		    [&]( const BoundingBox& bounds ) {
-			    float entry = 0.0f;
-			    return RaycastBounds( ray.origin, inverse, bounds, maxDistance, entry ) ? Overlap::Some : Overlap::None;
-		    },
-		    visitFn,
-		    outStats );
-	}
+	// Note: Every item whose box the ray crosses before maxDistance, in no particular order
+	std::vector<u32> RaycastAll( const Ray& ray, float maxDistance, BvhStats* outStats = nullptr ) const;
 
-	// Note: Every item whose box overlaps the shape. visitFn( handle )
-	template <typename VisitFn>
-	void Query( const AxisAlignedBox& box, VisitFn&& visitFn, BvhStats* outStats = nullptr ) const
-	{
-		BoundingBox query;
-		query.Add( box.GetMin() );
-		query.Add( box.GetMax() );
-		QueryNodes( [&]( const BoundingBox& bounds ) { return BoundsOverlap( bounds, query ) ? Overlap::Some : Overlap::None; }, visitFn, outStats );
-	}
-
-	template <typename VisitFn>
-	void Query( const Sphere& sphere, VisitFn&& visitFn, BvhStats* outStats = nullptr ) const
-	{
-		QueryNodes( [&]( const BoundingBox& bounds ) { return Intersects( sphere, AxisAlignedBox( bounds ) ) ? Overlap::Some : Overlap::None; }, visitFn, outStats );
-	}
+	// Note: Every item whose box overlaps the shape, in no particular order
+	std::vector<u32> Query( const AxisAlignedBox& box, BvhStats* outStats = nullptr ) const;
+	std::vector<u32> Query( const Sphere& sphere, BvhStats* outStats = nullptr ) const;
 
 	// Note: Every item whose box isn't outside the frustum, by GetFrustumSide. A node wholly inside gives all its items
 	// without testing them
-	template <typename VisitFn>
-	void Query( const Frustum& frustum, VisitFn&& visitFn, BvhStats* outStats = nullptr ) const
-	{
-		QueryNodes(
-		    [&]( const BoundingBox& bounds ) {
-			    switch( GetFrustumSide( frustum, AxisAlignedBox( bounds ) ) )
-			    {
-			    case FrustumSide::Outside:
-				    return Overlap::None;
-			    case FrustumSide::Inside:
-				    return Overlap::Whole;
-			    case FrustumSide::Crossing:
-				    break;
-			    }
-			    return Overlap::Some;
-		    },
-		    visitFn,
-		    outStats );
-	}
+	std::vector<u32> Query( const Frustum& frustum, BvhStats* outStats = nullptr ) const;
 
-	// Note: Every two items whose boxes overlap, each pair once. visitFn( handle, otherHandle )
-	template <typename VisitFn>
-	void GetPairs( VisitFn&& visitFn ) const
-	{
-		if( m_Root == kNoNode )
-			return;
+	// Note: Every two items whose boxes overlap, each pair once
+	std::vector<std::pair<u32, u32>> GetPairs() const;
 
-		// Note: Each node's pairs are those within each child and those between its two children
-		std::vector<u32> stack = { m_Root };
-		while( !stack.empty() )
-		{
-			const u32 node = stack.back();
-			stack.pop_back();
-			if( IsLeaf( node ) )
-				continue;
-
-			GetPairsBetween( *this, GetChild( node, 0 ), *this, GetChild( node, 1 ), visitFn );
-			stack.push_back( GetChild( node, 0 ) );
-			stack.push_back( GetChild( node, 1 ) );
-		}
-	}
-
-	// Note: Every item here whose box overlaps an item's box in other. visitFn( handle, otherHandle )
-	template <typename VisitFn>
-	void GetPairs( const Bvh& other, VisitFn&& visitFn ) const
-	{
-		if( m_Root != kNoNode && other.m_Root != kNoNode )
-		{
-			GetPairsBetween( *this, m_Root, other, other.m_Root, visitFn );
-		}
-	}
+	// Note: Every item here, first, whose box overlaps an item's box in other
+	std::vector<std::pair<u32, u32>> GetPairs( const Bvh& other ) const;
 
 protected:
 	// Note: The area of its six faces, zero for an empty box. What a box costs in the surface area heuristic, as the
@@ -238,84 +161,11 @@ private:
 		}
 	}
 
-	// Note: Down every node testNodeFn doesn't rule out. testNodeFn( bounds ) gives an Overlap, Whole takes every item
-	// below without testing further
-	template <typename TestNodeFn, typename VisitFn>
-	void QueryNodes( TestNodeFn&& testNodeFn, VisitFn&& visitFn, BvhStats* outStats ) const
-	{
-		if( m_Root == kNoNode )
-			return;
-
-		std::vector<u32> stack = { m_Root };
-		std::vector<u32> whole;
-		while( !stack.empty() )
-		{
-			const u32 node = stack.back();
-			stack.pop_back();
-			Count( outStats, IsLeaf( node ) );
-
-			const Overlap overlap = testNodeFn( GetNodeBounds( node ) );
-			if( overlap == Overlap::None )
-				continue;
-
-			if( IsLeaf( node ) )
-			{
-				visitFn( GetHandle( node ) );
-			}
-			else if( overlap == Overlap::Whole )
-			{
-				whole.push_back( node );
-			}
-			else
-			{
-				stack.push_back( GetChild( node, 0 ) );
-				stack.push_back( GetChild( node, 1 ) );
-			}
-		}
-
-		// Note: The leaves below wholly overlapped nodes, without testing them
-		while( !whole.empty() )
-		{
-			const u32 node = whole.back();
-			whole.pop_back();
-			if( IsLeaf( node ) )
-			{
-				visitFn( GetHandle( node ) );
-				continue;
-			}
-			whole.push_back( GetChild( node, 0 ) );
-			whole.push_back( GetChild( node, 1 ) );
-		}
-	}
+	// Note: The items of every node testNodeFn doesn't rule out. testNodeFn( bounds ) gives an Overlap, Whole takes every
+	// item below without testing further
+	template <typename TestNodeFn>
+	std::vector<u32> QueryNodes( TestNodeFn&& testNodeFn, BvhStats* outStats ) const;
 
 	// Note: Both trees down together from two nodes, splitting the larger node while the boxes overlap
-	template <typename VisitFn>
-	static void GetPairsBetween( const Bvh& first, u32 firstNode, const Bvh& second, u32 secondNode, VisitFn&& visitFn )
-	{
-		std::vector<std::pair<u32, u32>> stack = { { firstNode, secondNode } };
-		while( !stack.empty() )
-		{
-			const auto [a, b] = stack.back();
-			stack.pop_back();
-			if( !BoundsOverlap( first.GetNodeBounds( a ), second.GetNodeBounds( b ) ) )
-				continue;
-
-			const bool bLeafA = first.IsLeaf( a );
-			const bool bLeafB = second.IsLeaf( b );
-			if( bLeafA && bLeafB )
-			{
-				visitFn( first.GetHandle( a ), second.GetHandle( b ) );
-			}
-			else if( bLeafB || ( !bLeafA && GetSurfaceArea( first.GetNodeBounds( a ) ) >= GetSurfaceArea( second.GetNodeBounds( b ) ) ) )
-			{
-				stack.push_back( { first.GetChild( a, 0 ), b } );
-				stack.push_back( { first.GetChild( a, 1 ), b } );
-			}
-			else
-			{
-				stack.push_back( { a, second.GetChild( b, 0 ) } );
-				stack.push_back( { a, second.GetChild( b, 1 ) } );
-			}
-		}
-	}
+	static void AddPairsBetween( const Bvh& first, u32 firstNode, const Bvh& second, u32 secondNode, std::vector<std::pair<u32, u32>>& outPairs );
 };

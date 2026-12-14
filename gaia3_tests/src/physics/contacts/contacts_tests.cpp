@@ -5,10 +5,11 @@
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
 #include <math/vectorTransforms.h>
-#include <physics/colliderShape.h>
-#include <physics/collisionMesh.h>
 #include <physics/contacts/contacts.h>
 #include <physics/contacts/meshContacts.h>
+#include <physics/shapes/colliderShape.h>
+#include <physics/shapes/collisionHull.h>
+#include <physics/shapes/collisionMesh.h>
 
 #include <gtest/gtest.h>
 
@@ -596,6 +597,7 @@ TEST( ContactsTests, ShapesMeetInAnyOrderAndPose )
 	const RigidTransform secondPose( Vec3( 0.5f, 0.35f, 0.1f ), GetQuatFromEuler( Vec3( -5.0f, 60.0f, 8.0f ) ) );
 
 	const shared<const CollisionMesh> mesh     = new_shared<CollisionMesh>( MakeFloor( 6 ) );
+	const shared<const CollisionHull> hull     = new_shared<CollisionHull>( std::vector<ConvexHull>{ ConvexHull( { Vec3( -0.5f, -0.4f, -0.5f ), Vec3( 0.6f, -0.5f, -0.4f ), Vec3( 0.0f, -0.4f, 0.6f ), Vec3( 0.1f, 0.7f, 0.0f ), Vec3( 0.5f, 0.3f, 0.3f ) } ) } );
 	constexpr ColliderType            kTypes[] = { ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule, ColliderType::Mesh, ColliderType::Hull };
 	for( const ColliderType firstType : kTypes )
 	{
@@ -608,6 +610,8 @@ TEST( ContactsTests, ShapesMeetInAnyOrderAndPose )
 			second.type = secondType;
 			first.mesh  = mesh;
 			second.mesh = mesh;
+			first.hull  = hull;
+			second.hull = hull;
 
 			// Note: Where both poses move together so do the contacts
 			const RigidTransform         turn( Vec3( 3.0f, -2.0f, 1.0f ), GetQuatFromEuler( Vec3( 40.0f, -70.0f, 25.0f ) ) );
@@ -617,8 +621,7 @@ TEST( ContactsTests, ShapesMeetInAnyOrderAndPose )
 			AddContacts( first, firstPose, second, secondPose, contacts );
 			AddContacts( second, secondPose, first, firstPose, flipped );
 			AddContacts( first, turn * firstPose, second, turn * secondPose, turned );
-			const bool bHull = firstType == ColliderType::Hull || secondType == ColliderType::Hull;
-			if( bHull || ( firstType == ColliderType::Mesh && secondType == ColliderType::Mesh ) )
+			if( firstType == ColliderType::Mesh && secondType == ColliderType::Mesh )
 			{
 				EXPECT_TRUE( contacts.empty() );
 				continue;

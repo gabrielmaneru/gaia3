@@ -1,0 +1,275 @@
+#include <math/conversions.h>
+#include <math/geometry/closestPoint.h>
+#include <math/mathHelpers.h>
+#include <math/shapes/convexHull.h>
+#include <math/shapes/orientedBox.h>
+#include <math/vectorTransforms.h>
+#include <physics/contacts/gjkEpaContacts.h>
+#include <physics/contacts/satContacts.h>
+#include <physics/shapes/polytope.h>
+
+#include <gtest/gtest.h>
+
+#include <cfloat>
+#include <math.h>
+#include <random>
+#include <vector>
+
+namespace
+{
+class RandomSolids
+{
+public:
+	Vec3 MakeVector() { return Vec3( m_Unit( m_Random ), m_Unit( m_Random ), m_Unit( m_Random ) ); }
+	Quat MakeRotation() { return GetQuatFromEuler( MakeVector() * Scalar( 180.0f ) ); }
+	Vec3 MakeSizes() { return Vec3( 0.5f, 0.5f, 0.5f ) + MakeVector() * Scalar( 0.35f ); }
+
+	RigidTransform MakePose( float reach ) { return RigidTransform( MakeVector() * Scalar( reach ), MakeRotation() ); }
+	OrientedBox    MakeBox( float reach ) { return OrientedBox( MakeVector() * Scalar( reach ), GetMatrix33FromQuat( MakeRotation() ), MakeSizes() ); }
+
+	ConvexHull MakeHull( u32 pointCount )
+	{
+		std::vector<Vec3> points;
+		for( u32 i = 0; i < pointCount; ++i )
+		{
+			points.push_back( NormalizeSafe( MakeVector(), Vec3::V_Up ) );
+		}
+		return ConvexHull( points );
+	}
+
+private:
+	std::mt19937                          m_Random = std::mt19937( 7 );
+	std::uniform_real_distribution<float> m_Unit   = std::uniform_real_distribution<float>( -1.0f, 1.0f );
+};
+
+ConvexCorners GetCorners( const std::vector<Vec3>& points )
+{
+	return ConvexCorners{ points.data(), static_cast<u32>( points.size() ) };
+}
+
+ConvexCorners GetCorners( const Polytope& polytope )
+{
+	return ConvexCorners{ polytope.vertices, polytope.vertexCount };
+}
+
+ConvexCorners GetCorners( const ConvexHull& hull, const RigidTransform& pose )
+{
+	return ConvexCorners{ hull.GetCorners().data(), hull.GetMesh().GetCornerCount(), pose };
+}
+
+Gjk RunGjk( const ConvexCorners& first, const ConvexCorners& second )
+{
+	Gjk gjk( first, second );
+	gjk.Run( FLT_MAX );
+	return gjk;
+}
+
+float GetReach( const ConvexCorners& corners, const Vec3& direction )
+{
+	return corners.GetCorner( corners.GetFarthest( direction ) ).Dot( direction );
+}
+
+// Note: How far they overlap along a direction
+float GetOverlap( const ConvexCorners& first, const ConvexCorners& second, const Vec3& direction )
+{
+	return GetReach( first, direction ) + GetReach( second, -direction );
+}
+
+void ExpectClosest( const ConvexCorners& first, const ConvexCorners& second, const Vec3& onFirst, const Vec3& onSecond )
+{
+	constexpr float kTolerance = 2e-4f;
+
+	const Gjk gjk = RunGjk( first, second );
+	Vec3      gjkOnFirst;
+	Vec3      gjkOnSecond;
+	gjk.GetClosestPoints( gjkOnFirst, gjkOnSecond );
+
+	// Note: Only the distance, as several pairs of points can be the nearest
+	const float distance = onFirst.Distance( onSecond );
+	EXPECT_NEAR( gjkOnFirst.Distance( gjkOnSecond ), distance, kTolerance );
+	if( distance > kTolerance )
+	{
+		EXPECT_FALSE( gjk.IsOverlapping() );
+		EXPECT_LE( gjk.GetLeastDistance(), distance + kTolerance );
+		EXPECT_TRUE( IsClose( Normalize( gjkOnSecond - gjkOnFirst ), Normalize( onSecond - onFirst ), 1e-3f + kTolerance / distance ) );
+	}
+}
+
+// Note: The normal really has that overlap, the points it says, and no other direction has less
+void ExpectPenetration( const ConvexCorners& first, const ConvexCorners& second, const std::vector<Vec3>& directions )
+{
+	constexpr float kTolerance = 2e-4f;
+
+	const Gjk gjk = RunGjk( first, second );
+	ASSERT_TRUE( gjk.IsOverlapping() );
+	Epa epa( first, second, gjk.GetSimplex() );
+	epa.Run();
+
+	const Penetration penetration = epa.GetPenetration();
+	EXPECT_NEAR( penetration.normal.Length(), 1.0f, kTolerance );
+	EXPECT_NEAR( GetOverlap( first, second, penetration.normal ), penetration.depth, kTolerance );
+	EXPECT_TRUE( IsClose( penetration.onFirst - penetration.onSecond, penetration.normal * Scalar( penetration.depth ), kTolerance ) );
+	for( const Vec3& direction : directions )
+	{
+		EXPECT_GE( GetOverlap( first, second, direction ), penetration.depth - kTolerance );
+	}
+}
+
+std::vector<Vec3> GetBoxAxes( const OrientedBox& first, const OrientedBox& second )
+{
+	std::vector<Vec3> directions;
+	for( int i = 0; i < 3; ++i )
+	{
+		directions.insert( directions.end(), { first.axes[i], -first.axes[i], second.axes[i], -second.axes[i] } );
+		for( int j = 0; j < 3; ++j )
+		{
+			const Vec3 across = Cross( first.axes[i], second.axes[j] );
+			if( across.Length() > 1e-3f )
+			{
+				directions.insert( directions.end(), { Normalize( across ), -Normalize( across ) } );
+			}
+		}
+	}
+	return directions;
+}
+} // namespace
+
+TEST( GjkTests, ItsDistanceIsTheClosestPoints )
+{
+	RandomSolids random;
+	for( u32 i = 0; i < 5000; ++i )
+	{
+		SCOPED_TRACE( i );
+		const std::vector<Vec3> segment  = { random.MakeVector() * Scalar( 2.0f ), random.MakeVector() * Scalar( 2.0f ) };
+		const std::vector<Vec3> other    = { random.MakeVector(), random.MakeVector() };
+		const std::vector<Vec3> triangle = { random.MakeVector(), random.MakeVector(), random.MakeVector() };
+		const OrientedBox       box      = random.MakeBox( 1.5f );
+
+		Vec3 onFirst;
+		Vec3 onSecond;
+		GetClosestPoints( Segment( segment[0], segment[1] ), Segment( other[0], other[1] ), onFirst, onSecond );
+		ExpectClosest( GetCorners( segment ), GetCorners( other ), onFirst, onSecond );
+		GetClosestPoints( Segment( segment[0], segment[1] ), Triangle( triangle[0], triangle[1], triangle[2] ), onFirst, onSecond );
+		ExpectClosest( GetCorners( segment ), GetCorners( triangle ), onFirst, onSecond );
+		GetClosestPoints( Segment( segment[0], segment[1] ), box, onFirst, onSecond );
+		ExpectClosest( GetCorners( segment ), GetCorners( Polytope( box ) ), onFirst, onSecond );
+	}
+}
+
+TEST( GjkTests, ItStopsOnceTheyAreFarEnough )
+{
+	RandomSolids        random;
+	const ConvexHull    hull   = random.MakeHull( 32 );
+	const ConvexCorners first  = GetCorners( hull, RigidTransform( Vec3( -5.0f, 0.3f, 0.0f ), Quat::V_Identity ) );
+	const ConvexCorners second = GetCorners( hull, RigidTransform( Vec3( 5.0f, 0.0f, 0.2f ), Quat::V_Identity ) );
+
+	Gjk gjk( first, second );
+	gjk.Run( 1.0f );
+	EXPECT_GT( gjk.GetLeastDistance(), 1.0f );
+	EXPECT_FALSE( gjk.IsOverlapping() );
+	EXPECT_LE( gjk.GetLeastDistance(), RunGjk( first, second ).GetSimplex().GetNearest().Length() + 1e-4f );
+}
+
+TEST( EpaTests, BoxesMatchSat )
+{
+	RandomSolids random;
+	u32          touching = 0;
+	for( u32 i = 0; i < 5000; ++i )
+	{
+		SCOPED_TRACE( i );
+		const OrientedBox   firstBox  = random.MakeBox( 0.6f );
+		const OrientedBox   secondBox = random.MakeBox( 0.6f );
+		const Polytope      first( firstBox );
+		const Polytope      second( secondBox );
+		const ConvexCorners firstCorners  = GetCorners( first );
+		const ConvexCorners secondCorners = GetCorners( second );
+
+		LeastOverlap overlap;
+		const bool   bTouching = GetLeastOverlapSAT( first, second, overlap );
+		const Gjk    gjk       = RunGjk( firstCorners, secondCorners );
+		ASSERT_EQ( gjk.IsOverlapping(), bTouching );
+		if( !bTouching )
+			continue;
+
+		++touching;
+		ExpectPenetration( firstCorners, secondCorners, GetBoxAxes( firstBox, secondBox ) );
+		Epa epa( firstCorners, secondCorners, gjk.GetSimplex() );
+		epa.Run();
+
+		// Note: SAT can keep a face that is a bit deeper
+		const Penetration penetration = epa.GetPenetration();
+		EXPECT_LE( penetration.depth, overlap.depth + 1e-4f );
+		EXPECT_GE( penetration.depth, overlap.depth * 0.95f - 0.0012f );
+		if( overlap.depth - penetration.depth < 1e-6f )
+		{
+			EXPECT_TRUE( IsClose( penetration.normal, overlap.normal, 1e-3f ) );
+		}
+	}
+	EXPECT_GT( touching, 3000u );
+}
+
+TEST( EpaTests, HullsPartTheShortestWay )
+{
+	RandomSolids random;
+	for( u32 i = 0; i < 1000; ++i )
+	{
+		SCOPED_TRACE( i );
+		const ConvexHull    firstHull  = random.MakeHull( 32 );
+		const ConvexHull    secondHull = random.MakeHull( 24 );
+		const ConvexCorners first      = GetCorners( firstHull, random.MakePose( 0.7f ) );
+		const ConvexCorners second     = GetCorners( secondHull, random.MakePose( 0.7f ) );
+		if( !RunGjk( first, second ).IsOverlapping() )
+			continue;
+
+		std::vector<Vec3> directions;
+		for( const Plane& plane : firstHull.GetPlanes() )
+		{
+			directions.push_back( first.pose.rotation.Rotate( plane.normal ) );
+		}
+		for( const Plane& plane : secondHull.GetPlanes() )
+		{
+			directions.push_back( -second.pose.rotation.Rotate( plane.normal ) );
+		}
+		for( u32 j = 0; j < 200; ++j )
+		{
+			directions.push_back( NormalizeSafe( random.MakeVector(), Vec3::V_Up ) );
+		}
+		ExpectPenetration( first, second, directions );
+
+		// Note: A point and a segment too, as a round shape's middle
+		const std::vector<Vec3> segment = { first.pose.position, first.pose.position + random.MakeVector() };
+		const std::vector<Vec3> point   = { second.pose.position };
+		if( RunGjk( GetCorners( segment ), second ).IsOverlapping() )
+		{
+			ExpectPenetration( GetCorners( segment ), second, directions );
+		}
+		ExpectPenetration( GetCorners( point ), second, directions );
+	}
+}
+
+TEST( EpaTests, BoxesInLineAndOfAnySizeWork )
+{
+	// Note: Everything ties here: the same center, faces that only touch, shared corners, one a lot larger
+	for( const float size : { 0.05f, 1.0f, 50.0f } )
+	{
+		for( const float other : { 0.05f, 1.0f, 50.0f } )
+		{
+			for( const Vec3& share : { Vec3::V_Zero, Vec3::V_Up, Vec3::V_One, Vec3( 0.5f, 0.5f, 0.0f ), Vec3( -1.0f, 0.2f, 0.999f ), Vec3( 0.0f, -0.9f, 0.0f ) } )
+			{
+				SCOPED_TRACE( testing::Message() << size << " " << other << " " << share.x << " " << share.y << " " << share.z );
+				const OrientedBox firstBox( Vec3::V_Zero, Matrix33::V_Identity, Vec3( size, size, size ) );
+				const OrientedBox secondBox( share * Scalar( size + other ), Matrix33::V_Identity, Vec3( other, other, other ) );
+				const Polytope    first( firstBox );
+				const Polytope    second( secondBox );
+				if( RunGjk( GetCorners( first ), GetCorners( second ) ).IsOverlapping() )
+				{
+					ExpectPenetration( GetCorners( first ), GetCorners( second ), GetBoxAxes( firstBox, secondBox ) );
+				}
+				else
+				{
+					EXPECT_TRUE( share == Vec3::V_Up || share == Vec3::V_One || share.x == -1.0f );
+				}
+			}
+		}
+	}
+}

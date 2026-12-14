@@ -5,6 +5,25 @@
 
 #include <vector>
 
+// What gave the normal of a contact
+enum class AxisSource : u8
+{
+	FirstFace,
+	SecondFace,
+	Edges
+};
+
+// Note: Where a hull's piece and a mesh's triangle go in a feature, after what MakeContactFeature puts
+constexpr u32 kPieceFeatureShift = 34;
+constexpr u32 kMeshFeatureShift  = 42;
+
+// Note: What made a contact point, to find it again a step later. Past 256 faces or sides numbers repeat, which at worst
+// starts a point from another's impulse
+constexpr u64 MakeContactFeature( AxisSource source, u32 first, u32 second, u32 sideBefore = 0, u32 sideAfter = 0 )
+{
+	return static_cast<u64>( source ) | static_cast<u64>( first & 0xff ) << 2 | static_cast<u64>( second & 0xff ) << 10 | static_cast<u64>( sideBefore & 0xff ) << 18 | static_cast<u64>( sideAfter & 0xff ) << 26;
+}
+
 struct ContactPoint
 {
 	// Note: In the world, halfway between the two surfaces

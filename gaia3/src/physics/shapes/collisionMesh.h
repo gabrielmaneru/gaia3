@@ -34,18 +34,14 @@ public:
 	// edge there is
 	MeshEdge GetFarthestEdge( u32 triangle, const Vec3& direction ) const;
 
-	// Note: visitFn( triangle ) for each one whose box overlaps bounds
-	template <typename VisitFn>
-	void Query( const BoundingBox& bounds, VisitFn&& visitFn ) const
-	{
-		m_Triangles.Query( AxisAlignedBox( bounds ), visitFn );
-	}
+	// Note: The triangles whose box overlaps bounds, in no particular order
+	std::vector<u32> Query( const BoundingBox& bounds ) const { return m_Triangles.Query( AxisAlignedBox( bounds ) ); }
 
-	// Note: See TriangleBvh::BoxCast
+	// Note: See TriangleBvh::Raycast
 	template <typename TestTriangleFn>
-	bool BoxCast( const Ray& ray, const Vec3& halfSize, float maxDistance, TestTriangleFn&& testTriangleFn ) const
+	bool Raycast( const Ray& ray, float maxDistance, TestTriangleFn&& testTriangleFn ) const
 	{
-		return m_Triangles.BoxCast( ray, halfSize, maxDistance, testTriangleFn );
+		return m_Triangles.Raycast( ray, maxDistance, testTriangleFn );
 	}
 
 private:

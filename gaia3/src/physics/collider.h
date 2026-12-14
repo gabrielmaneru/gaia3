@@ -3,8 +3,8 @@
 #include <core/types.h>
 #include <math/boundingBox.h>
 #include <math/rigidTransform.h>
-#include <physics/colliderShape.h>
 #include <physics/collisionFlags.h>
+#include <physics/shapes/colliderShape.h>
 
 class RigidBody;
 

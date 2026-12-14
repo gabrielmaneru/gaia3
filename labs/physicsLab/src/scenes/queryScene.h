@@ -9,7 +9,7 @@
 
 #include <vector>
 
-// Asks a PhysicsWorld of shapes going around a mesh what a ray, a moving shape or a still one touches
+// Asks a PhysicsWorld of shapes going around a mesh what a ray or a shape touches
 class QueryScene : public LabScene
 {
 public:
@@ -27,7 +27,6 @@ private:
 	enum class Query : u8
 	{
 		Raycast,
-		ShapeCast,
 		Overlap,
 		Detect,
 		Count
@@ -63,7 +62,7 @@ private:
 
 	u32          m_Start   = 0;
 	u32          m_End     = 0;
-	Query        m_Query   = Query::ShapeCast;
+	Query        m_Query   = Query::Raycast;
 	ColliderType m_Type    = ColliderType::Box;
 	bool         m_bPaused = false;
 
@@ -72,7 +71,7 @@ private:
 	Zone                        m_Zone;
 	bool                        m_bZoneAdded = false;
 
-	// Note: The last update's results. The hit is the nearest one, and only of a cast
+	// Note: The last update's results. The hit is the nearest one, and only of a ray
 	bool                         m_bHit = false;
 	QueryHit                     m_Hit;
 	std::vector<const Collider*> m_Touched;

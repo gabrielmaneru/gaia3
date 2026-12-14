@@ -32,6 +32,7 @@ private:
 		Stack,
 		Towers,
 		Pile,
+		Hulls,
 		Bounce,
 		Slope,
 		Mesh,
@@ -49,7 +50,9 @@ private:
 	void    AddTower( float x, int count, float speed );
 	void    AddWalls();
 	void    BuildMesh();
-	void    AddShapes( int count, float height );
+
+	// Note: Spheres, boxes and capsules, or the models' hulls
+	void    AddShapes( int count, float height, bool bHulls = false );
 	Object& AddObject( const ColliderShape& shape, const RigidTransform& pose, BodyType type = BodyType::Dynamic );
 	void    ThrowBall();
 

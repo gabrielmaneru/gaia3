@@ -33,34 +33,59 @@ void ContactManifold::SetPoints( const std::vector<ContactPoint>& candidates )
 		deepest = Max( deepest, candidate.depth );
 	}
 
-	auto addHighest = [&]( auto&& getScore, float minScore ) {
-		const ContactPoint* highest = nullptr;
-		for( const ContactPoint& candidate : candidates )
-		{
-			const float score = getScore( candidate );
-			if( score > minScore )
-			{
-				highest  = &candidate;
-				minScore = score;
-			}
-		}
-		if( highest != nullptr )
-		{
-			points[pointCount++] = *highest;
-		}
-	};
-
 	// Note: The outermost of the deepest, as on a flat floor they all are
-	constexpr float kSameDepth = 0.001f;
-	addHighest( [&]( const ContactPoint& candidate ) { return candidate.depth >= deepest - kSameDepth ? candidate.position.DistanceSq( center ) : -1.0f; }, -1.0f );
+	constexpr float     kSameDepth = 0.001f;
+	const ContactPoint* outermost  = &candidates[0];
+	float               farthestSq = -1.0f;
+	for( const ContactPoint& candidate : candidates )
+	{
+		const float distanceSq = candidate.position.DistanceSq( center );
+		if( candidate.depth >= deepest - kSameDepth && distanceSq > farthestSq )
+		{
+			outermost  = &candidate;
+			farthestSq = distanceSq;
+		}
+	}
+	points[pointCount++] = *outermost;
 
-	// Note: Then the farthest from it, and from the line through both on each side
-	const Vec3 first = points[0].position;
-	addHighest( [&]( const ContactPoint& candidate ) { return candidate.position.DistanceSq( first ); }, -1.0f );
-	constexpr float kMinSpread = 0.001f;
-	const Vec3      side       = NormalizeSafe( Cross( points[1].position - first, normal ) );
-	addHighest( [&]( const ContactPoint& candidate ) { return ( candidate.position - first ).Dot( side ); }, kMinSpread );
-	addHighest( [&]( const ContactPoint& candidate ) { return -( candidate.position - first ).Dot( side ); }, kMinSpread );
+	// Note: Then the farthest from it
+	const Vec3          first    = outermost->position;
+	const ContactPoint* farthest = &candidates[0];
+	for( const ContactPoint& candidate : candidates )
+	{
+		farthest = candidate.position.DistanceSq( first ) > farthest->position.DistanceSq( first ) ? &candidate : farthest;
+	}
+	points[pointCount++] = *farthest;
+
+	// Note: And the farthest from the line through both, on each side
+	constexpr float     kMinSpread  = 0.001f;
+	const Vec3          side        = NormalizeSafe( Cross( farthest->position - first, normal ) );
+	const ContactPoint* left        = nullptr;
+	const ContactPoint* right       = nullptr;
+	float               leftSpread  = kMinSpread;
+	float               rightSpread = kMinSpread;
+	for( const ContactPoint& candidate : candidates )
+	{
+		const float spread = ( candidate.position - first ).Dot( side );
+		if( spread > leftSpread )
+		{
+			left       = &candidate;
+			leftSpread = spread;
+		}
+		if( -spread > rightSpread )
+		{
+			right       = &candidate;
+			rightSpread = -spread;
+		}
+	}
+	if( left != nullptr )
+	{
+		points[pointCount++] = *left;
+	}
+	if( right != nullptr )
+	{
+		points[pointCount++] = *right;
+	}
 }
 
 float ContactManifold::GetDepth() const

@@ -7,7 +7,7 @@
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
-#include <physics/collisionMesh.h>
+#include <physics/shapes/collisionMesh.h>
 
 #include <imgui.h>
 
@@ -41,7 +41,7 @@ QueryScene::~QueryScene()
 
 const char* QueryScene::GetDescription() const
 {
-	return "What a world answers about the colliders in it, in orange. Move Start, and End for the first two.";
+	return "What a world answers about the colliders in it, in orange. Move Start, and End for a ray.";
 }
 
 void QueryScene::AddObjects()
@@ -121,9 +121,6 @@ void QueryScene::RunQuery()
 	case Query::Raycast:
 		m_bHit = m_World.Raycast( Ray( start.position, direction ), move.Length(), m_Hit );
 		break;
-	case Query::ShapeCast:
-		m_bHit = m_World.ShapeCast( MakeShape(), start, direction, move.Length(), m_Hit );
-		break;
 	case Query::Overlap:
 		for( const Collider* collider : m_World.Overlap( MakeShape(), start ) )
 		{
@@ -171,22 +168,16 @@ void QueryScene::Update()
 	}
 
 	const RigidTransform start = GetStart();
-	const ColliderShape  shape = MakeShape();
 	if( m_Query != Query::Raycast )
 	{
-		DrawLabCollider( shape, start, Color::V_White );
-	}
-	if( m_Query != Query::Raycast && m_Query != Query::ShapeCast )
+		DrawLabCollider( MakeShape(), start, Color::V_White );
 		return;
+	}
 
 	const Vec3 end       = GetHandlePosition( m_End );
 	const Vec3 direction = NormalizeSafe( end - start.position, Vec3::V_Right );
 	const Vec3 stop      = m_bHit ? start.position + direction * Scalar( m_Hit.distance ) : end;
 	debugDraw::DrawLine( start.position, stop, Color::V_White, false );
-	if( m_Query == Query::ShapeCast )
-	{
-		DrawLabCollider( shape, RigidTransform( stop, start.rotation ), m_bHit ? Color::V_Yellow : Color::V_White );
-	}
 
 	if( m_bHit )
 	{
@@ -203,11 +194,9 @@ bool QueryScene::RaycastHandle( u32 handle, const Ray& ray, RayHit& outHit ) con
 
 void QueryScene::DrawWindow()
 {
-	static const char* const kQueryNames[]    = { "Raycast", "Shape cast", "Overlap", "Detect" };
+	static const char* const kQueryNames[]    = { "Raycast", "Overlap", "Detect" };
 	static const char* const kQueryComments[] = {
 	    "The first one the line meets, and where.",
-	    "The first one the shape touches as it moves to End without turning, in yellow where it stops. Good for what is "
-	    "too fast or too wide for a ray.",
 	    "Every one the shape touches right now.",
 	    "A collider of the world that detects the others instead of pushing them. It is told once when one starts touching it "
 	    "and once when it stops.",

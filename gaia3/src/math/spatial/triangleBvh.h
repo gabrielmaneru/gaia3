@@ -24,20 +24,15 @@ public:
 	// Note: In the mesh's own space
 	Triangle GetTriangle( u32 triangle ) const;
 
-	// Note: visitFn( triangle ) for each one whose box overlaps the box, in the mesh's own space
-	template <typename VisitFn>
-	void Query( const AxisAlignedBox& box, VisitFn&& visitFn ) const
-	{
-		BuildTree();
-		m_Tree.Query( box, visitFn );
-	}
+	// Note: The triangles whose box overlaps the box, in the mesh's own space and in no particular order
+	std::vector<u32> Query( const AxisAlignedBox& box ) const;
 
-	// Note: Bvh::BoxCast over the triangles, for tests of the caller's own. testTriangleFn( triangle, distance )
+	// Note: Bvh::Raycast over the triangles, for tests of the caller's own. testTriangleFn( triangle, distance )
 	template <typename TestTriangleFn>
-	bool BoxCast( const Ray& ray, const Vec3& halfSize, float maxDistance, TestTriangleFn&& testTriangleFn ) const
+	bool Raycast( const Ray& ray, float maxDistance, TestTriangleFn&& testTriangleFn ) const
 	{
 		BuildTree();
-		return m_Tree.BoxCast( ray, halfSize, maxDistance, testTriangleFn );
+		return m_Tree.Raycast( ray, maxDistance, testTriangleFn );
 	}
 
 	// Note: The nearest triangle within maxDistance, in the mesh's own space. outTriangle is its number, its indices

@@ -2,6 +2,7 @@
 
 #include "math/spatial/testBvh.h"
 
+#include <math/geometry/intersection.h>
 #include <math/spatial/dynamicBvh.h>
 #include <math/spatial/staticBvh.h>
 #include <math/mathHelpers.h>
@@ -192,7 +193,10 @@ TEST( DynamicBvhTests, QueriesAfterManyMovesFindWhatTestingEveryFatBoxFinds )
 		}
 
 		std::set<u32> found;
-		bvh.Query( sphere, [&]( u32 handle ) { EXPECT_TRUE( found.insert( handle ).second ); } );
+		for( const u32 handle : bvh.Query( sphere ) )
+		{
+			EXPECT_TRUE( found.insert( handle ).second );
+		}
 		EXPECT_EQ( found, expected ) << "query " << i;
 	}
 }
@@ -222,53 +226,9 @@ TEST( DynamicBvhTests, PairsWithAStaticTreeAreTheOverlappingBoxes )
 	ASSERT_GT( expected.size(), 5u );
 
 	std::set<std::pair<u32, u32>> found;
-	bvh.GetPairs( level, [&]( u32 item, u32 wall ) { EXPECT_TRUE( found.insert( { item, wall } ).second ); } );
+	for( const auto& pair : bvh.GetPairs( level ) )
+	{
+		EXPECT_TRUE( found.insert( pair ).second );
+	}
 	EXPECT_EQ( found, expected );
-}
-
-TEST( DynamicBvhTests, ABoxCastFindsTheFirstBoxItsBoxReaches )
-{
-	std::vector<BoundingBox> boxes;
-	DynamicBvh               bvh( 0.0f );
-	for( int i = 0; i < 200; ++i )
-	{
-		boxes.push_back( MakeBox( GetSampleVector( i * 3 ) * Scalar( 10.0f ), 0.5f + 0.3f * GetSample( i + 900 ) ) );
-		bvh.Add( boxes.back(), static_cast<u32>( i ) );
-	}
-
-	u32 hitCount = 0;
-	for( int i = 0; i < 200; ++i )
-	{
-		const Ray  ray( GetSampleVector( i * 5 + 2000 ) * Scalar( 10.0f ), GetSampleVector( i * 7 + 4000 ) );
-		const Vec3 halfSize( 0.3f, 0.6f, 0.2f );
-		auto       testBoxFn = [&]( u32 box, float& distance ) {
-			float entry = 0.0f;
-			if( !TestBvh::RaycastBounds( ray.origin, TestBvh::GetInverseDirection( ray.direction ), BoundingBox{ boxes[box].min - halfSize, boxes[box].max + halfSize }, distance, entry ) )
-				return false;
-
-			distance = entry;
-			return true;
-		};
-
-		float expected  = 8.0f;
-		bool  bExpected = false;
-		for( u32 box = 0; box < boxes.size(); ++box )
-		{
-			bExpected = testBoxFn( box, expected ) || bExpected;
-		}
-
-		float nearest = 8.0f;
-		ASSERT_EQ( bvh.BoxCast( ray, halfSize, 8.0f, [&]( u32 box, float& distance ) {
-			const bool bHit = testBoxFn( box, distance );
-			nearest         = distance;
-			return bHit;
-		} ),
-		           bExpected );
-		if( bExpected )
-		{
-			++hitCount;
-			EXPECT_FLOAT_EQ( nearest, expected );
-		}
-	}
-	EXPECT_GT( hitCount, 100u );
 }

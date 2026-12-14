@@ -1,12 +1,14 @@
 #include "contacts.h"
 
 #include <math/matrixTransforms.h>
-#include <physics/colliderShape.h>
-#include <physics/collisionMesh.h>
+#include <physics/contacts/gjkEpaContacts.h>
 #include <physics/contacts/meshContacts.h>
-#include <physics/contacts/polytope.h>
 #include <physics/contacts/roundContacts.h>
 #include <physics/contacts/satContacts.h>
+#include <physics/shapes/colliderShape.h>
+#include <physics/shapes/collisionMesh.h>
+#include <physics/shapes/convexSolid.h>
+#include <physics/shapes/polytope.h>
 
 namespace
 {
@@ -59,21 +61,64 @@ void AddContactsWith( const First& first, const ColliderShape& second, const Rig
 		break;
 	}
 }
+
+// Note: Which pieces of their hulls touch
+void SetPieces( u32 firstPiece, u32 secondPiece, ContactManifold& inOutManifold )
+{
+	for( u32 i = 0; i < inOutManifold.pointCount; ++i )
+	{
+		inOutManifold.points[i].feature |= static_cast<u64>( ( firstPiece & 0xf ) | ( secondPiece & 0xf ) << 4 ) << kPieceFeatureShift;
+	}
+}
+
+// Note: For any two shapes when one is a hull, with a manifold for each pair of pieces that touch. A mesh has to be the second and
+// the first be in its space
+void AddHullContacts( const ColliderShape& first, const RigidTransform& firstPose, const ColliderShape& second, const RigidTransform& secondPose, std::vector<ContactManifold>& outManifolds )
+{
+	const ShapeSolids firstSolids( first, firstPose );
+	if( second.type == ColliderType::Mesh )
+	{
+		for( u32 i = 0; second.mesh != nullptr && i < firstSolids.GetCount(); ++i )
+		{
+			const u64 start = outManifolds.size();
+			AddMeshContacts( firstSolids.GetSolid( i ), *second.mesh, outManifolds );
+			for( u64 j = start; j < outManifolds.size(); ++j )
+			{
+				SetPieces( i, 0, outManifolds[j] );
+			}
+		}
+		return;
+	}
+
+	const ShapeSolids secondSolids( second, secondPose );
+	for( u32 i = 0; i < firstSolids.GetCount(); ++i )
+	{
+		for( u32 j = 0; j < secondSolids.GetCount(); ++j )
+		{
+			ContactManifold manifold;
+			if( GetContact_ConvexConvex( firstSolids.GetSolid( i ), secondSolids.GetSolid( j ), manifold ) )
+			{
+				SetPieces( i, j, manifold );
+				outManifolds.push_back( manifold );
+			}
+		}
+	}
+}
 } // namespace
 
 bool GetContact( const Sphere& first, const Sphere& second, ContactManifold& outManifold )
 {
-	return GetRoundContact( first, second, outManifold );
+	return GetContact_SphereSphere( first, second, outManifold );
 }
 
 bool GetContact( const Sphere& first, const OrientedBox& second, ContactManifold& outManifold )
 {
-	return GetRoundContact( MakeCapsule( first ), second, outManifold );
+	return GetContact_CapsuleBox( MakeCapsule( first ), second, outManifold );
 }
 
 bool GetContact( const Sphere& first, const Capsule& second, ContactManifold& outManifold )
 {
-	return GetRoundContact( MakeCapsule( first ), second, outManifold );
+	return GetContact_CapsuleCapsule( MakeCapsule( first ), second, outManifold );
 }
 
 bool GetContact( const OrientedBox& first, const Sphere& second, ContactManifold& outManifold )
@@ -83,7 +128,7 @@ bool GetContact( const OrientedBox& first, const Sphere& second, ContactManifold
 
 bool GetContact( const OrientedBox& first, const OrientedBox& second, ContactManifold& outManifold )
 {
-	return GetSatContact( Polytope( first ), Polytope( second ), outManifold );
+	return GetContact_PolytopePolytope( Polytope( first ), Polytope( second ), outManifold );
 }
 
 bool GetContact( const OrientedBox& first, const Capsule& second, ContactManifold& outManifold )
@@ -98,20 +143,16 @@ bool GetContact( const Capsule& first, const Sphere& second, ContactManifold& ou
 
 bool GetContact( const Capsule& first, const OrientedBox& second, ContactManifold& outManifold )
 {
-	return GetRoundContact( first, second, outManifold );
+	return GetContact_CapsuleBox( first, second, outManifold );
 }
 
 bool GetContact( const Capsule& first, const Capsule& second, ContactManifold& outManifold )
 {
-	return GetRoundContact( first, second, outManifold );
+	return GetContact_CapsuleCapsule( first, second, outManifold );
 }
 
 void AddContacts( const ColliderShape& first, const RigidTransform& firstPose, const ColliderShape& second, const RigidTransform& secondPose, std::vector<ContactManifold>& outManifolds )
 {
-	// Todo: Hulls with GJK and EPA
-	if( first.type == ColliderType::Hull || second.type == ColliderType::Hull )
-		return;
-
 	const u64 start = outManifolds.size();
 	if( first.type == ColliderType::Mesh )
 	{
@@ -123,6 +164,12 @@ void AddContacts( const ColliderShape& first, const RigidTransform& firstPose, c
 		{
 			outManifolds[i].Flip();
 		}
+		return;
+	}
+
+	if( second.type == ColliderType::Hull )
+	{
+		AddHullContacts( first, firstPose, second, secondPose, outManifolds );
 		return;
 	}
 
@@ -140,8 +187,10 @@ void AddContacts( const ColliderShape& first, const RigidTransform& firstPose, c
 	case ColliderType::Capsule:
 		AddContactsWith( first.GetCapsule( pose ), second, secondPose, outManifolds );
 		break;
-	case ColliderType::Mesh:
 	case ColliderType::Hull:
+		AddHullContacts( first, pose, second, secondPose, outManifolds );
+		break;
+	case ColliderType::Mesh:
 		break;
 	}
 

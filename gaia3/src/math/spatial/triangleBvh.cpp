@@ -40,6 +40,12 @@ void TriangleBvh::BuildTree() const
 	m_bTreeBuilt = true;
 }
 
+std::vector<u32> TriangleBvh::Query( const AxisAlignedBox& box ) const
+{
+	BuildTree();
+	return m_Tree.Query( box );
+}
+
 bool TriangleBvh::RaycastLocal( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle, BvhStats* outStats ) const
 {
 	if( IsEmpty() )
@@ -48,7 +54,7 @@ bool TriangleBvh::RaycastLocal( const Ray& ray, float maxDistance, RayHit& outHi
 	BuildTree();
 	auto testTriangleFn = [&]( u32 triangle, float& distance ) {
 		RayHit hit;
-		if( !Raycast( ray, GetTriangle( triangle ), hit ) || hit.distance > distance )
+		if( !::Raycast( ray, GetTriangle( triangle ), hit ) || hit.distance > distance )
 			return false;
 
 		distance    = hit.distance;

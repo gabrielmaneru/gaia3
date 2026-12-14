@@ -6,7 +6,7 @@
 #include <editor/debugDraw.h>
 #include <math/conversions.h>
 #include <math/vectorTransforms.h>
-#include <physics/collisionMesh.h>
+#include <physics/shapes/collisionMesh.h>
 
 #include <imgui.h>
 

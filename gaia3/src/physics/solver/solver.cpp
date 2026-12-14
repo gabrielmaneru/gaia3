@@ -13,12 +13,12 @@ void Solver::Step( const std::vector<RigidBody*>& bodies, std::vector<Contact>& 
 {
 	// Note: Before the step's forces, as a bounce goes by the speed of the hit
 	const float substepTime = stepTime / static_cast<float>( m_Settings.substeps );
-	m_ContactSolver.Prepare( contacts, substepTime );
+	m_ContactConstraintSolver.Prepare( contacts, substepTime );
 	for( u32 i = 0; i < m_Settings.substeps; ++i )
 	{
 		Substep( bodies, gravity, substepTime );
 	}
-	m_ContactSolver.Bounce();
+	m_ContactConstraintSolver.Bounce();
 }
 
 // Note: Semi-implicit Euler, bodies move at their new velocity, which keeps energy from growing
@@ -31,13 +31,13 @@ void Solver::Substep( const std::vector<RigidBody*>& bodies, const Vec3& gravity
 
 	if( m_Settings.bWarmStart )
 	{
-		m_ContactSolver.WarmStart();
+		m_ContactConstraintSolver.WarmStart();
 	}
 	else
 	{
-		m_ContactSolver.ClearImpulses();
+		m_ContactConstraintSolver.ClearImpulses();
 	}
-	m_ContactSolver.Solve( true );
+	m_ContactConstraintSolver.Solve( true );
 
 	for( RigidBody* body : bodies )
 	{
@@ -46,6 +46,6 @@ void Solver::Substep( const std::vector<RigidBody*>& bodies, const Vec3& gravity
 
 	// Note: Takes back the speed that pushing out gave them, or it would throw them. A single pass leaves a twentieth of it,
 	// enough for bodies to drift apart
-	m_ContactSolver.Solve( false );
-	m_ContactSolver.Solve( false );
+	m_ContactConstraintSolver.Solve( false );
+	m_ContactConstraintSolver.Solve( false );
 }

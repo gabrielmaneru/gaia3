@@ -8,8 +8,8 @@
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
 #include <physics/colliderAsset.h>
-#include <physics/collisionHull.h>
-#include <physics/collisionMesh.h>
+#include <physics/shapes/collisionHull.h>
+#include <physics/shapes/collisionMesh.h>
 #include <scene/level.h>
 
 #include <math.h>
@@ -89,7 +89,6 @@ void ColliderComponent::DrawInspector()
 			m_Collider.SetName( colliderName );
 			bChanged = true;
 		}
-		Inspector::ShowNote( "Hulls don't touch anything yet" );
 	}
 	else
 	{

@@ -411,7 +411,10 @@ void Renderer::GatherVisible( const Frustum& frustum, std::vector<const Renderab
 
 	if( m_bCulling )
 	{
-		m_RenderableTree.Query( frustum, [this, &outVisible]( u32 handle ) { outVisible.push_back( m_Renderables[handle] ); } );
+		for( const u32 handle : m_RenderableTree.Query( frustum ) )
+		{
+			outVisible.push_back( m_Renderables[handle] );
+		}
 	}
 	outCulled = m_RenderableCount - static_cast<u32>( outVisible.size() );
 }

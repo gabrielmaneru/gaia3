@@ -3,8 +3,11 @@
 #include <math/geometry/closestPoint.h>
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
-#include <physics/contacts/polytope.h>
+#include <physics/contacts/faceClipping.h>
 #include <physics/contacts/satContacts.h>
+#include <physics/shapes/polytope.h>
+
+#include <cfloat>
 
 namespace
 {
@@ -19,64 +22,19 @@ Vec3 GetPerpendicular( const Vec3& direction )
 	return x;
 }
 
-// Note: The part of the segment over the face, with a point at each end that reaches it, as a capsule lying on one would
-// rock on a single point. False when none does
-bool AddFacePoints( const Capsule& capsule, const Polytope& solid, u32 faceIndex, ContactManifold& outManifold )
-{
-	const Segment&        segment = capsule.segment;
-	const Polytope::Face& face    = solid.faces[faceIndex];
-
-	float from = 0.0f;
-	float to   = 1.0f;
-	for( u32 i = 0; i < face.cornerCount; ++i )
-	{
-		const Vec3& corner  = solid.GetCorner( face, i );
-		const Vec3  outward = Normalize( Cross( solid.GetCorner( face, i + 1 ) - corner, face.normal ) );
-
-		// Note: With room for rounding, or a point over the edge of two triangles could miss both
-		const float start = ( segment.a - corner ).Dot( outward ) - kMinDistance;
-		const float end   = ( segment.b - corner ).Dot( outward ) - kMinDistance;
-		if( start > 0.0f && end > 0.0f )
-			return false;
-
-		if( start > 0.0f )
-		{
-			from = Max( from, start / ( start - end ) );
-		}
-		else if( end > 0.0f )
-		{
-			to = Min( to, start / ( start - end ) );
-		}
-	}
-	if( from > to )
-		return false;
-
-	outManifold.normal = -face.normal;
-	auto addPoint      = [&]( float t, u32 end ) {
-		const Vec3  point  = segment.GetPoint( t );
-		const float height = ( point - solid.GetCorner( face, 0 ) ).Dot( face.normal );
-		if( height <= capsule.radius )
-		{
-			outManifold.AddPoint( point - face.normal * Scalar( capsule.radius ), point - face.normal * Scalar( height ), MakeContactFeature( AxisSource::SecondFace, 0, faceIndex, end ) );
-		}
-	};
-
-	addPoint( from, 0 );
-	if( ( to - from ) * segment.GetLength() > capsule.radius * 0.01f )
-	{
-		addPoint( to, 1 );
-	}
-	return outManifold.pointCount > 0;
-}
-
 u32 GetNearestFace( const Polytope& solid, const Vec3& inside )
 {
-	auto getDepth = [&]( u32 face ) { return ( solid.GetCorner( solid.faces[face], 0 ) - inside ).Dot( solid.faces[face].normal ); };
-
-	u32 nearest = 0;
-	for( u32 i = 1; i < solid.faceCount; ++i )
+	u32   nearest      = 0;
+	float nearestDepth = FLT_MAX;
+	for( u32 i = 0; i < solid.faceCount; ++i )
 	{
-		nearest = getDepth( i ) < getDepth( nearest ) ? i : nearest;
+		const Polytope::Face& face  = solid.faces[i];
+		const float           depth = ( solid.GetCorner( face, 0 ) - inside ).Dot( face.normal );
+		if( depth < nearestDepth )
+		{
+			nearest      = i;
+			nearestDepth = depth;
+		}
 	}
 	return nearest;
 }
@@ -86,14 +44,19 @@ LeastOverlap GetMiddleOverlap( const Polytope& middle, const Polytope& solid, co
 {
 	// Note: Rounding can have them apart when the segment only touches the surface, so on the nearest face
 	LeastOverlap overlap;
-	if( !GetLeastOverlap( middle, solid, overlap ) )
+	if( !GetLeastOverlapSAT( middle, solid, overlap ) )
 	{
 		const u32 nearest = GetNearestFace( solid, onSolid );
 		return LeastOverlap{ AxisSource::SecondFace, -solid.faces[nearest].normal, 0.0f, 0, nearest };
 	}
 
 	// Note: A triangle's edges would let the capsule fall through the rest of the mesh
-	return solid.bOneSided ? GetFaceOverlap( middle, solid ) : overlap;
+	if( solid.bOneSided )
+	{
+		const Vec3 normal = -solid.faces[0].normal;
+		return LeastOverlap{ AxisSource::SecondFace, normal, middle.GetReach( normal ) + solid.GetReach( -normal ), 0, 0 };
+	}
+	return overlap;
 }
 
 // Note: The segment goes through the solid, so there is no gap between them to give the normal. The SAT finds it for the
@@ -105,13 +68,13 @@ void MakeDeepManifold( const Capsule& capsule, const Polytope& solid, const Vec3
 	const LeastOverlap overlap = GetMiddleOverlap( middle, solid, onSolid );
 	if( overlap.source == AxisSource::Edges )
 	{
-		MakeManifold( middle, solid, overlap, outManifold );
+		MakeManifoldSAT( middle, solid, overlap, outManifold );
 		outManifold.points[0].position += overlap.normal * Scalar( capsule.radius * 0.5f );
 		outManifold.points[0].depth += capsule.radius;
 		return;
 	}
 
-	if( AddFacePoints( capsule, solid, overlap.secondIndex, outManifold ) )
+	if( AddFacePoints( capsule, MakeShapeFace( solid, overlap.secondIndex ), outManifold ) )
 		return;
 
 	outManifold.normal = overlap.normal;
@@ -135,7 +98,7 @@ bool GetPolytopeContact( const Capsule& capsule, const Polytope& solid, const Ve
 
 	const Vec3 normal = ( onSolid - onSegment ) * Scalar( 1.0f / distance );
 	const u32  face   = solid.GetFaceToward( -normal );
-	if( solid.faces[face].normal.Dot( -normal ) > ContactManifold::kSameNormalCos && AddFacePoints( capsule, solid, face, outManifold ) )
+	if( solid.faces[face].normal.Dot( -normal ) > ContactManifold::kSameNormalCos && AddFacePoints( capsule, MakeShapeFace( solid, face ), outManifold ) )
 		return true;
 
 	// Todo: A capsule lying along an edge should get a point at each end too
@@ -145,7 +108,7 @@ bool GetPolytopeContact( const Capsule& capsule, const Polytope& solid, const Ve
 }
 } // namespace
 
-bool GetRoundContact( const Sphere& first, const Sphere& second, ContactManifold& outManifold )
+bool GetContact_SphereSphere( const Sphere& first, const Sphere& second, ContactManifold& outManifold )
 {
 	outManifold        = ContactManifold();
 	const Vec3  offset = second.center - first.center;
@@ -159,7 +122,7 @@ bool GetRoundContact( const Sphere& first, const Sphere& second, ContactManifold
 	return true;
 }
 
-bool GetRoundContact( const Capsule& first, const Capsule& second, ContactManifold& outManifold )
+bool GetContact_CapsuleCapsule( const Capsule& first, const Capsule& second, ContactManifold& outManifold )
 {
 	outManifold = ContactManifold();
 
@@ -184,15 +147,6 @@ bool GetRoundContact( const Capsule& first, const Capsule& second, ContactManifo
 		outManifold.normal = NormalizeSafe( across, GetPerpendicular( along ) );
 	}
 
-	auto addPoint = [&]( const Vec3& inFirst, const Vec3& inSecond, u64 feature ) {
-		const Vec3 surface      = inFirst + outManifold.normal * Scalar( first.radius );
-		const Vec3 otherSurface = inSecond - outManifold.normal * Scalar( second.radius );
-		if( ( surface - otherSurface ).Dot( outManifold.normal ) >= 0.0f )
-		{
-			outManifold.AddPoint( surface, otherSurface, feature );
-		}
-	};
-
 	// Note: Side by side they touch all along, so a point at each end of the part they share
 	constexpr float kParallelSin = 0.05f;
 	const bool      bBothLong    = firstAlong != Vec3::V_Zero && secondAlong != Vec3::V_Zero;
@@ -203,10 +157,18 @@ bool GetRoundContact( const Capsule& first, const Capsule& second, ContactManifo
 		const float b      = Clamp( ( second.segment.b - first.segment.a ).Dot( firstAlong ), 0.0f, length );
 		if( Max( a, b ) - Min( a, b ) > first.radius * 0.01f )
 		{
-			const Vec3 from = first.segment.a + firstAlong * Scalar( Min( a, b ) );
-			const Vec3 to   = first.segment.a + firstAlong * Scalar( Max( a, b ) );
-			addPoint( from, GetClosestPoint( second.segment, from ), 1 );
-			addPoint( to, GetClosestPoint( second.segment, to ), 2 );
+			const float ends[2] = { Min( a, b ), Max( a, b ) };
+			for( u32 end = 0; end < 2; ++end )
+			{
+				const Vec3 inFirst       = first.segment.a + firstAlong * Scalar( ends[end] );
+				const Vec3 inSecond      = GetClosestPoint( second.segment, inFirst );
+				const Vec3 firstSurface  = inFirst + outManifold.normal * Scalar( first.radius );
+				const Vec3 secondSurface = inSecond - outManifold.normal * Scalar( second.radius );
+				if( ( firstSurface - secondSurface ).Dot( outManifold.normal ) >= 0.0f )
+				{
+					outManifold.AddPoint( firstSurface, secondSurface, end + 1 );
+				}
+			}
 		}
 	}
 
@@ -217,7 +179,7 @@ bool GetRoundContact( const Capsule& first, const Capsule& second, ContactManifo
 	return true;
 }
 
-bool GetRoundContact( const Capsule& first, const OrientedBox& second, ContactManifold& outManifold )
+bool GetContact_CapsuleBox( const Capsule& first, const OrientedBox& second, ContactManifold& outManifold )
 {
 	Vec3 onSegment;
 	Vec3 onBox;
@@ -225,7 +187,7 @@ bool GetRoundContact( const Capsule& first, const OrientedBox& second, ContactMa
 	return GetPolytopeContact( first, Polytope( second ), onSegment, onBox, outManifold );
 }
 
-bool GetRoundContact( const Capsule& first, const Triangle& second, ContactManifold& outManifold )
+bool GetContact_CapsuleTriangle( const Capsule& first, const Triangle& second, ContactManifold& outManifold )
 {
 	Vec3 onSegment;
 	Vec3 onTriangle;

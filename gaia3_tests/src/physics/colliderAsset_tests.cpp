@@ -7,7 +7,7 @@
 #include <math/matrixTransforms.h>
 #include <math/topology/box.h>
 #include <physics/colliderAsset.h>
-#include <physics/collisionHull.h>
+#include <physics/shapes/collisionHull.h>
 #include <scene/level.h>
 
 #include <vector>
@@ -212,4 +212,36 @@ TEST_F( HullColliderTests, AMissingColliderOnlyLogsIt )
 
 	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
 	EXPECT_GT( body->GetInertia().x, 0.0f );
+}
+
+TEST_F( HullColliderTests, FallsOnAFloorOfItsLevel )
+{
+	m_Entity->SetPosition( Vec3( 0.0f, 0.5f, 0.0f ) );
+	m_Entity->AddComponent<RigidBodyComponent>();
+
+	// Note: Its box is one unit across before the scale
+	Entity* floor = m_Level.CreateEntity( "Floor" );
+	floor->AddComponent<ColliderComponent>();
+	floor->SetPosition( Vec3( 0.0f, -0.5f, 0.0f ) );
+	floor->SetScale( Vec3( 20.0f, 1.0f, 20.0f ) );
+
+	PhysicsWorld& world = m_Level.GetPhysicsWorld();
+	for( int i = 0; i < 180; ++i )
+	{
+		m_Level.Update( UpdateGroup::Game, world.GetStepTime() );
+	}
+	EXPECT_TRUE( IsClose( m_Entity->GetPosition(), Vec3::V_Zero, 0.01f ) );
+	ExpectAtEntity();
+
+	// Note: The block goes from 1 to 2 along X and up to 3
+	QueryHit hit;
+	ASSERT_TRUE( world.Raycast( Ray( Vec3( 1.5f, 10.0f, 1.0f ), Vec3::V_Down ), 20.0f, hit ) );
+	EXPECT_EQ( hit.collider, m_Collider.get() );
+	EXPECT_NEAR( hit.distance, 7.0f, 0.01f );
+
+	ColliderShape ball;
+	ball.type   = ColliderType::Sphere;
+	ball.radius = 0.5f;
+	EXPECT_EQ( world.Overlap( ball, RigidTransform( Vec3( 0.6f, 1.5f, 1.0f ), Quat::V_Identity ) ).size(), 1u );
+	EXPECT_TRUE( world.Overlap( ball, RigidTransform( Vec3( 0.4f, 1.5f, 1.0f ), Quat::V_Identity ) ).empty() );
 }

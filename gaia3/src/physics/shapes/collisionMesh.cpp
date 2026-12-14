@@ -8,6 +8,20 @@
 #include <unordered_map>
 #include <utility>
 
+namespace
+{
+// Note: At the next corner of the same triangle
+u32 GetNextIndex( const std::vector<u32>& indices, u32 i )
+{
+	return indices[i % 3 == 2 ? i - 2 : i + 1];
+}
+
+u64 MakeEdgeKey( u32 from, u32 to )
+{
+	return static_cast<u64>( from ) << 32 | to;
+}
+} // namespace
+
 CollisionMesh::CollisionMesh( const std::vector<Vec3>& positions, const std::vector<u32>& indices, const Vec3& scale )
 {
 	// Note: Models repeat a position for each normal and UV, and triangles only share an edge once those are one
@@ -46,21 +60,18 @@ CollisionMesh::CollisionMesh( const std::vector<Vec3>& positions, const std::vec
 
 void CollisionMesh::FindEdges( const std::vector<u32>& indices )
 {
-	auto getNext = [&indices]( u32 i ) { return indices[i % 3 == 2 ? i - 2 : i + 1]; };
-	auto getKey  = []( u32 from, u32 to ) { return static_cast<u64>( from ) << 32 | to; };
-
 	// Note: Neighbors that face the same side go along their edge in opposite directions
 	std::unordered_map<u64, u32> triangles;
 	for( u32 i = 0; i < indices.size(); ++i )
 	{
-		triangles[getKey( indices[i], getNext( i ) )] = i / 3;
+		triangles[MakeEdgeKey( indices[i], GetNextIndex( indices, i ) )] = i / 3;
 	}
 
 	const float flatCos = cosf( ToRadians( 2.0f ) );
 	m_Edges.assign( indices.size(), MeshEdge::Convex );
 	for( u32 i = 0; i < indices.size(); ++i )
 	{
-		const auto across = triangles.find( getKey( getNext( i ), indices[i] ) );
+		const auto across = triangles.find( MakeEdgeKey( GetNextIndex( indices, i ), indices[i] ) );
 		if( across == triangles.end() )
 			continue;
 

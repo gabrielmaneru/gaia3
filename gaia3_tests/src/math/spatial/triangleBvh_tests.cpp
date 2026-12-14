@@ -55,8 +55,7 @@ TEST( TriangleBvhTests, FindsTheTrianglesInABoxBeforeAnyRaycast )
 	mesh.SetMesh( data.positions, data.indices );
 
 	const BoundingBox query{ Vec3( 0.2f, 0.1f, -1.5f ), Vec3( 1.5f, 0.6f, 0.3f ) };
-	std::vector<u32>  found;
-	mesh.Query( AxisAlignedBox( query ), [&found]( u32 triangle ) { found.push_back( triangle ); } );
+	std::vector<u32>  found = mesh.Query( AxisAlignedBox( query ) );
 	std::sort( found.begin(), found.end() );
 
 	std::vector<u32> expected;

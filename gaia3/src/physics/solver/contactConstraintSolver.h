@@ -2,16 +2,38 @@
 
 #include <core/types.h>
 #include <math/vector.h>
-#include <physics/contacts/contact.h>
+#include <physics/contacts/contactManifold.h>
 #include <physics/rigidBody.h>
 #include <physics/solver/constraintAxis.h>
 #include <physics/solver/constraintSpring.h>
 
 #include <vector>
 
+class Collider;
+
+// What the solver pushed with at a contact point in a step, the same on both bodies in opposite directions
+struct ContactImpulse
+{
+	float normal = 0.0f;
+
+	// Note: On the second body, along the surface
+	Vec3 friction = Vec3::V_Zero;
+};
+
+// Two colliders touching. One and a mesh have a contact for each direction they touch from
+struct Contact
+{
+	Collider*       first  = nullptr;
+	Collider*       second = nullptr;
+	ContactManifold manifold;
+
+	// Note: One for each of the manifold's points
+	ContactImpulse impulses[ContactManifold::kMaxPoints];
+};
+
 // The Solver's part that keeps touching bodies apart, by pushing at each contact point just enough to stop them from
 // getting closer
-class ContactSolver
+class ContactConstraintSolver
 {
 public:
 	// Note: The contacts have to stay where they are until the step ends

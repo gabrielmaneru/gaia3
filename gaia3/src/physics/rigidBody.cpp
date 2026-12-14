@@ -5,20 +5,30 @@
 #include <math/quaternionTransforms.h>
 #include <math/vectorTransforms.h>
 
+namespace
+{
+Quat Turn( const Quat& orientation, const Vec3& angularVelocity, float time )
+{
+	return Normalize( GetQuatFromRotationVector( angularVelocity * Scalar( time ) ) * orientation );
+}
+} // namespace
+
 void RigidBody::Place( const RigidTransform& pose )
 {
 	const RigidTransform placed( pose.position, NormalizeSafe( pose.rotation ) );
-	for( RigidTransform* moved : { &m_Pose, &m_PrevPose } )
+	RigidTransform*      poses[2] = { &m_Pose, &m_PrevPose };
+	for( u32 i = 0; i < 2; ++i )
 	{
 		// Note: A body that isn't ahead goes exactly there, without rounding
-		if( *moved == m_InterpolatedPose )
+		RigidTransform& moved = *poses[i];
+		if( moved == m_InterpolatedPose )
 		{
-			*moved = placed;
+			moved = placed;
 			continue;
 		}
 
-		moved->position = placed.position + ( moved->position - m_InterpolatedPose.position );
-		moved->rotation = Normalize( moved->rotation * m_InterpolatedPose.rotation.Inverse() * placed.rotation );
+		moved.position = placed.position + ( moved.position - m_InterpolatedPose.position );
+		moved.rotation = Normalize( moved.rotation * m_InterpolatedPose.rotation.Inverse() * placed.rotation );
 	}
 	m_InterpolatedPose = placed;
 }
@@ -106,25 +116,23 @@ void RigidBody::UpdatePose( float stepTime )
 	m_Pose.position += m_LinearVelocity * Scalar( stepTime );
 
 	const Quat startOrientation = m_Pose.rotation;
-	auto       turnFn           = [this, &startOrientation]( float time ) {
-		m_Pose.rotation = Normalize( GetQuatFromRotationVector( m_AngularVelocity * Scalar( time ) ) * startOrientation );
-	};
-
 	if( m_Type == BodyType::Kinematic )
 	{
-		turnFn( stepTime );
+		m_Pose.rotation = Turn( startOrientation, m_AngularVelocity, stepTime );
 		return;
 	}
 
-	// Note: A body left alone keeps its angular momentum, so its velocity changes as its axes turn, like a thrown racket.
-	// The step turns at the velocity from halfway, as the one from its start makes it spin ever faster
-	const Vec3 localMomentum   = m_Pose.rotation.Inverse().Rotate( m_AngularVelocity ) * m_Inertia;
-	const Vec3 angularMomentum = m_Pose.rotation.Rotate( localMomentum );
-	for( const float time : { stepTime * 0.5f, stepTime } )
-	{
-		turnFn( time );
-		m_AngularVelocity = ApplyInverseInertia( angularMomentum );
-	}
+	// Note: A body left alone keeps its angular momentum, so its velocity changes as its axes turn, like a thrown racket
+	const Vec3 localMomentum   = startOrientation.Inverse().Rotate( m_AngularVelocity ) * m_Inertia;
+	const Vec3 angularMomentum = startOrientation.Rotate( localMomentum );
+
+	// Note: Halfway only to know the velocity there, as the one from the start makes it spin ever faster
+	m_Pose.rotation         = Turn( startOrientation, m_AngularVelocity, stepTime * 0.5f );
+	const Vec3 halfVelocity = ApplyInverseInertia( angularMomentum );
+
+	// Note: The whole step, from the start again
+	m_Pose.rotation   = Turn( startOrientation, halfVelocity, stepTime );
+	m_AngularVelocity = ApplyInverseInertia( angularMomentum );
 }
 
 void RigidBody::UpdateInterpolatedPose( float stepFraction )

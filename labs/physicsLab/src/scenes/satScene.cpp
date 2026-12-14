@@ -124,14 +124,9 @@ void SatScene::FindAxes( const Polytope& first, const Polytope& second )
 
 void SatScene::FindAnswer( const Polytope& first, const Polytope& second )
 {
-	m_Manifold = ContactManifold();
-
 	LeastOverlap overlap;
-	m_bApart = !GetLeastOverlap( first, second, overlap );
-	if( !m_bApart )
-	{
-		MakeManifold( first, second, overlap, m_Manifold );
-	}
+	m_bApart = !GetLeastOverlapSAT( first, second, overlap );
+	GetContact_PolytopePolytope( first, second, m_Manifold );
 
 	for( u32 i = 0; i < m_Axes.size(); ++i )
 	{
@@ -170,9 +165,9 @@ void SatScene::DrawProjection( const Polytope& first, const Polytope& second, co
 	constexpr float kSecondBar = 0.18f;
 	auto            drawShape  = [&]( const Polytope& shape, float bottom, const Color& color ) {
 		drawBar( -shape.GetReach( -axis.normal ), shape.GetReach( axis.normal ), bottom, bottom + kBar, color.WithAlpha( 0.6f ) );
-		for( const Vec3& direction : { axis.normal, -axis.normal } )
+		for( u32 side = 0; side < 2; ++side )
 		{
-			const Vec3 vertex = GetFarthestVertex( shape, direction );
+			const Vec3 vertex = GetFarthestVertex( shape, side == 0 ? axis.normal : -axis.normal );
 			debugDraw::DrawLine( vertex, getPoint( vertex.Dot( axis.normal ), bottom ), Color::V_Gray );
 		}
 	};

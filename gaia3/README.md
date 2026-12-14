@@ -46,7 +46,7 @@ An entity has one component of each type.
 | `FreeCameraComponent`, `OrbitCameraComponent` | The camera, flying or around a target |
 | `DirectionalLightComponent`, `PointLightComponent` | Lights. A directional one can cast shadows |
 | `RigidBodyComponent` | Moves the entity as a static, kinematic or dynamic body |
-| `ColliderComponent` | Its shape for physics: sphere, box, capsule, a model's triangles for what never moves, or a hull, a solid made around a model in the [Model Editor](../tools/modelEditor/README.md#a-collider-for-physics), which doesn't collide yet. Also its friction and restitution, and which types it resolves, detects or ignores |
+| `ColliderComponent` | Its shape for physics: sphere, box, capsule, a model's triangles for what never moves, or a hull, a solid made around a model in the [Model Editor](../tools/modelEditor/README.md#a-collider-for-physics). Also its friction and restitution, and which types it resolves, detects or ignores |
 
 To write one, override what it needs:
 
@@ -65,7 +65,7 @@ Subscribe( GetOwner(), &MyComponent::OnTransformChanged );
 
 `CollisionFlags` say what a collider does with each type it meets: resolve it, only detect it, or ignore it. The weaker response of the two counts, and when that is to detect, both entities get `CollisionStarted` and `CollisionEnded`, with the other one's id. `Entity::QueueEvent` sends an event once the frame's physics is done, for what one entity tells another.
 
-Ask the level's physics what is around with `Raycast`, `ShapeCast` and `Overlap`:
+Ask the level's physics what is around with `Raycast` and `Overlap`:
 
 ```cpp
 QueryHit hit;

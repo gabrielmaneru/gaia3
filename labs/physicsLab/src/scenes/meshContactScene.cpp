@@ -5,9 +5,9 @@
 
 #include <editor/debugDraw.h>
 #include <math/conversions.h>
-#include <physics/collisionMesh.h>
 #include <physics/contacts/contacts.h>
 #include <physics/contacts/meshContacts.h>
+#include <physics/shapes/collisionMesh.h>
 
 #include <imgui.h>
 

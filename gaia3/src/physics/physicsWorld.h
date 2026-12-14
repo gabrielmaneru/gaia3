@@ -7,7 +7,6 @@
 #include <math/spatial/dynamicBvh.h>
 #include <math/vector.h>
 #include <physics/collisionFlags.h>
-#include <physics/contacts/contact.h>
 #include <physics/solver/solver.h>
 
 #include <vector>
@@ -83,9 +82,6 @@ public:
 	// Note: The nearest along the ray, see RaycastShape
 	bool Raycast( const Ray& ray, float maxDistance, QueryHit& outHit, const QueryFilter& filter = {} ) const;
 
-	// Note: The first one a shape touches as it moves along a unit direction, see CastShape. A mesh can't be cast
-	bool ShapeCast( const ColliderShape& shape, const RigidTransform& pose, const Vec3& direction, float maxDistance, QueryHit& outHit, const QueryFilter& filter = {} ) const;
-
 	// Note: Every one that touches the shape, always in the same order
 	std::vector<Collider*> Overlap( const ColliderShape& shape, const RigidTransform& pose, const QueryFilter& filter = {} ) const;
 
@@ -134,10 +130,6 @@ private:
 
 	// Note: Those near enough that really touch. Tells both of each pair what changed since the last step
 	void UpdateDetections();
-
-	// Note: Nearest first over both trees. testFn( collider, distance, outHit ) is a RaycastShape or a CastShape
-	template <typename TestFn>
-	bool FindNearest( const Ray& ray, const Vec3& halfSize, float maxDistance, const QueryFilter& filter, QueryHit& outHit, TestFn&& testFn ) const;
 
 	DynamicBvh& GetTree( bool bMoving ) { return bMoving ? m_MovingTree : m_StaticTree; }
 

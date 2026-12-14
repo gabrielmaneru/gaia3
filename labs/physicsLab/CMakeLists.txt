@@ -6,6 +6,7 @@ add_lab(physicsLab
     src/main.cpp
     src/scenes/contactPairScene.cpp
     src/scenes/contactWorldScene.cpp
+    src/scenes/gjkScene.cpp
     src/scenes/meshContactScene.cpp
     src/scenes/queryScene.cpp
     src/scenes/satScene.cpp

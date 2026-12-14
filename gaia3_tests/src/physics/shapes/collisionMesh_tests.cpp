@@ -1,8 +1,7 @@
-#include <physics/collisionMesh.h>
+#include <physics/shapes/collisionMesh.h>
 
 #include <gtest/gtest.h>
 
-#include <set>
 #include <vector>
 
 namespace
@@ -58,12 +57,11 @@ TEST( CollisionMeshTests, LeavesOutTrianglesWithoutArea )
 	const CollisionMesh empty( {}, {} );
 	EXPECT_EQ( empty.GetTriangleCount(), 0u );
 	EXPECT_TRUE( empty.GetBounds().IsEmpty() );
-	empty.Query( BoundingBox{ -Vec3::V_One, Vec3::V_One }, []( u32 ) { FAIL(); } );
+	EXPECT_TRUE( empty.Query( BoundingBox{ -Vec3::V_One, Vec3::V_One } ).empty() );
 }
 
 TEST( CollisionMeshTests, FindsTheTrianglesInABox )
 {
-	std::set<u32> found;
-	MakePair( 0.0f ).Query( BoundingBox{ Vec3( 0.5f, -0.1f, -0.1f ), Vec3( 1.0f, 0.1f, 0.1f ) }, [&found]( u32 triangle ) { found.insert( triangle ); } );
-	EXPECT_EQ( found, std::set<u32>{ 1 } );
+	const std::vector<u32> found = MakePair( 0.0f ).Query( BoundingBox{ Vec3( 0.5f, -0.1f, -0.1f ), Vec3( 1.0f, 0.1f, 0.1f ) } );
+	EXPECT_EQ( found, std::vector<u32>{ 1 } );
 }

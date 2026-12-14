@@ -155,15 +155,13 @@ void BvhScene::RunQuery( const Bvh& tree )
 
 	// Note: The tree finds the items whose boxes aren't outside, then each sphere is tested itself
 	const Frustum frustum = MakeQueryFrustum( GetHandleMatrix( m_Frustum ) );
-	tree.Query(
-	    frustum,
-	    [&]( u32 item ) {
-		    if( m_Items != Items::Spheres || GetFrustumSide( frustum, m_Spheres[item] ) != FrustumSide::Outside )
-		    {
-			    m_Found.push_back( item );
-		    }
-	    },
-	    &m_Stats );
+	for( const u32 item : tree.Query( frustum, &m_Stats ) )
+	{
+		if( m_Items != Items::Spheres || GetFrustumSide( frustum, m_Spheres[item] ) != FrustumSide::Outside )
+		{
+			m_Found.push_back( item );
+		}
+	}
 }
 
 void BvhScene::DrawDepth( const Bvh& tree, u32 depth ) const

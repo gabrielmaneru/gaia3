@@ -1,4 +1,4 @@
-#include "contactSolver.h"
+#include "contactConstraintSolver.h"
 
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
@@ -6,14 +6,14 @@
 
 #include <math.h>
 
-RigidBody* ContactSolver::GetMovingBody( const Collider& collider )
+RigidBody* ContactConstraintSolver::GetMovingBody( const Collider& collider )
 {
 	// Note: A Static body can have a velocity, for when it changes type
 	RigidBody* body = collider.GetBody();
 	return body != nullptr && body->GetType() != BodyType::Static ? body : &m_Ground;
 }
 
-void ContactSolver::Prepare( std::vector<Contact>& contacts, float substepTime )
+void ContactConstraintSolver::Prepare( std::vector<Contact>& contacts, float substepTime )
 {
 	m_SubstepTime = substepTime;
 	m_Ground.SetType( BodyType::Static );
@@ -47,7 +47,7 @@ void ContactSolver::Prepare( std::vector<Contact>& contacts, float substepTime )
 	}
 }
 
-void ContactSolver::WarmStart()
+void ContactConstraintSolver::WarmStart()
 {
 	for( ContactConstraint& constraint : m_Constraints )
 	{
@@ -69,7 +69,7 @@ void ContactSolver::WarmStart()
 	}
 }
 
-void ContactSolver::ClearImpulses()
+void ContactConstraintSolver::ClearImpulses()
 {
 	for( ContactConstraint& constraint : m_Constraints )
 	{
@@ -80,7 +80,7 @@ void ContactSolver::ClearImpulses()
 	}
 }
 
-void ContactSolver::Solve( bool bPushOut )
+void ContactConstraintSolver::Solve( bool bPushOut )
 {
 	// Note: The normals last, as bodies going into each other is worse than sliding
 	for( ContactConstraint& constraint : m_Constraints )
@@ -96,7 +96,7 @@ void ContactSolver::Solve( bool bPushOut )
 	}
 }
 
-void ContactSolver::Bounce()
+void ContactConstraintSolver::Bounce()
 {
 	// Note: Slower hits don't bounce, or a body at rest never would be
 	constexpr float kMinHitSpeed = 0.5f;
@@ -116,7 +116,7 @@ void ContactSolver::Bounce()
 	}
 }
 
-void ContactSolver::SolveFriction( ContactConstraint& constraint, u32 pointIndex )
+void ContactConstraintSolver::SolveFriction( ContactConstraint& constraint, u32 pointIndex )
 {
 	const PointConstraint& point   = constraint.points[pointIndex];
 	ContactImpulse&        impulse = constraint.contact->impulses[pointIndex];
@@ -143,7 +143,7 @@ void ContactSolver::SolveFriction( ContactConstraint& constraint, u32 pointIndex
 	}
 }
 
-void ContactSolver::SolveNormal( ContactConstraint& constraint, u32 pointIndex, bool bPushOut ) const
+void ContactConstraintSolver::SolveNormal( ContactConstraint& constraint, u32 pointIndex, bool bPushOut ) const
 {
 	// Note: A little overlap is left, so bodies at rest keep touching
 	constexpr float kOverlapLeft = 0.005f;
@@ -167,7 +167,7 @@ void ContactSolver::SolveNormal( ContactConstraint& constraint, u32 pointIndex, 
 	PushApart( constraint, pointIndex, spring );
 }
 
-void ContactSolver::PushApart( ContactConstraint& constraint, u32 pointIndex, const ConstraintSpring& spring )
+void ContactConstraintSolver::PushApart( ContactConstraint& constraint, u32 pointIndex, const ConstraintSpring& spring )
 {
 	PointConstraint& point   = constraint.points[pointIndex];
 	ContactImpulse&  impulse = constraint.contact->impulses[pointIndex];
@@ -180,7 +180,7 @@ void ContactSolver::PushApart( ContactConstraint& constraint, u32 pointIndex, co
 	point.bPushed  = point.bPushed || pushed > 0.0f;
 }
 
-float ContactSolver::GetDepth( const ContactConstraint& constraint, u32 pointIndex )
+float ContactConstraintSolver::GetDepth( const ContactConstraint& constraint, u32 pointIndex )
 {
 	const PointConstraint& point    = constraint.points[pointIndex];
 	const Vec3             onFirst  = constraint.first->GetCenter() + constraint.first->GetOrientation().Rotate( point.onFirst );

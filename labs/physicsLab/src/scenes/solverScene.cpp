@@ -9,7 +9,7 @@
 #include <math/conversions.h>
 #include <math/matrixTransforms.h>
 #include <math/vectorTransforms.h>
-#include <physics/collisionMesh.h>
+#include <physics/shapes/collisionMesh.h>
 
 #include <imgui.h>
 
@@ -66,6 +66,10 @@ void SolverScene::Build()
 		AddWalls();
 		AddShapes( m_PileCount, kFloorHeight + 1.0f );
 		break;
+	case Setup::Hulls:
+		AddWalls();
+		AddShapes( m_PileCount, kFloorHeight + 1.0f, true );
+		break;
 	case Setup::Bounce:
 		// Note: The bouncier of two counts, so the floor doesn't bounce
 		m_Objects[0]->collider.SetRestitution( 0.0f );
@@ -118,8 +122,9 @@ void SolverScene::AddWalls()
 	constexpr float kWidth    = 0.4f;
 	constexpr float kLength   = 2.0f * kDistance + kWidth;
 	constexpr float kMiddle   = kFloorHeight + kHeight * 0.5f;
-	for( const float side : { -kDistance, kDistance } )
+	for( u32 i = 0; i < 2; ++i )
 	{
+		const float side = i == 0 ? -kDistance : kDistance;
 		AddObject( MakeBox( Vec3( kWidth, kHeight, kLength ) ), RigidTransform( Vec3( side, kMiddle, 0.0f ), Quat::V_Identity ), BodyType::Static );
 		AddObject( MakeBox( Vec3( kLength, kHeight, kWidth ) ), RigidTransform( Vec3( 0.0f, kMiddle, side ), Quat::V_Identity ), BodyType::Static );
 	}
@@ -136,10 +141,12 @@ void SolverScene::BuildMesh()
 	AddObject( shape, RigidTransform(), BodyType::Static );
 }
 
-void SolverScene::AddShapes( int count, float height )
+void SolverScene::AddShapes( int count, float height, bool bHulls )
 {
 	constexpr int   kAcross  = 4;
 	constexpr float kSpacing = 1.1f;
+
+	constexpr LabModel kModels[] = { LabModel::Teapot, LabModel::Suzanne, LabModel::Bunny, LabModel::Dragon };
 
 	std::mt19937                          random( 1 );
 	std::uniform_real_distribution<float> unit( -1.0f, 1.0f );
@@ -147,7 +154,10 @@ void SolverScene::AddShapes( int count, float height )
 	{
 		const Vec3 place( static_cast<float>( i % kAcross ) - 1.5f, static_cast<float>( i / ( kAcross * kAcross ) ), static_cast<float>( i / kAcross % kAcross ) - 1.5f );
 		const Vec3 euler = Vec3( unit( random ), unit( random ), unit( random ) ) * Scalar( 180.0f );
-		AddObject( MakeLabCollider( static_cast<ColliderType>( i % 3 ), Vec3::V_One * Scalar( 0.6f ) ), RigidTransform( Vec3( 0.0f, height, 0.0f ) + place * Scalar( kSpacing ), GetQuatFromEuler( euler ) ) );
+
+		const Vec3          scale = Vec3::V_One * Scalar( 0.6f );
+		const ColliderShape shape = bHulls ? MakeLabHull( kModels[i % 4], scale ) : MakeLabCollider( static_cast<ColliderType>( i % 3 ), scale );
+		AddObject( shape, RigidTransform( Vec3( 0.0f, height, 0.0f ) + place * Scalar( kSpacing ), GetQuatFromEuler( euler ) ) );
 	}
 }
 
@@ -243,7 +253,7 @@ void SolverScene::Update()
 
 void SolverScene::DrawWindow()
 {
-	static const char* const kSetupNames[]    = { "Stack", "Tower hit", "Pile", "Bounces", "Friction on a slope", "Shapes over a mesh" };
+	static const char* const kSetupNames[]    = { "Stack", "Tower hit", "Pile", "Models' hulls", "Bounces", "Friction on a slope", "Shapes over a mesh" };
 	static const char* const kSetupComments[] = {
 	    "Each box carries all the ones above it. Up to about 15 stay still, and 20 sway until they fall. Without starting "
 	    "from the last impulses even 10 fall.",
@@ -251,6 +261,8 @@ void SolverScene::DrawWindow()
 	    "together, and with more the far one takes most of the speed.",
 	    "Many contacts at once, inside four walls. Boxes come to rest, while spheres and capsules roll until something stops them, as nothing "
 	    "slows their rolling yet.",
+	    "The colliders of the teapot, Suzanne, the bunny and the dragon, hulls of about 32 corners that touch with GJK and EPA. Most "
+	    "roll a bit until they find a face to rest on.",
 	    "Six balls with a restitution from 0 to 1. Each should come back up to its restitution squared times the drop, the "
 	    "yellow lines. They end a bit under, as a hit is found once the ball is already inside the floor.",
 	    "Five boxes whose friction against the slope goes from 0 to 0.8. It holds a box from the tangent of its angle, 0.47 "
@@ -279,7 +291,7 @@ void SolverScene::DrawWindow()
 		ImGui::SliderFloat( "Speed", &m_TowerSpeed, 0.0f, 20.0f, "%.1f" );
 		bStartAgain = ImGui::IsItemDeactivatedAfterEdit();
 	}
-	else if( m_Setup == Setup::Pile || m_Setup == Setup::Mesh )
+	else if( m_Setup == Setup::Pile || m_Setup == Setup::Hulls || m_Setup == Setup::Mesh )
 	{
 		ImGui::SliderInt( "Bodies", &m_PileCount, 1, 400 );
 		bStartAgain = ImGui::IsItemDeactivatedAfterEdit();
@@ -305,7 +317,7 @@ void SolverScene::DrawWindow()
 	{
 		Build();
 	}
-	if( m_Setup == Setup::Stack || m_Setup == Setup::Pile )
+	if( m_Setup == Setup::Stack || m_Setup == Setup::Pile || m_Setup == Setup::Hulls )
 	{
 		ImGui::SameLine();
 		if( ImGui::Button( "Throw a ball" ) )

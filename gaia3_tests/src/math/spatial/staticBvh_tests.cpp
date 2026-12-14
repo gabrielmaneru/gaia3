@@ -5,6 +5,7 @@
 #include <gfx/model/modelData.h>
 #include <gfx/model/polygonPrimitives.h>
 #include <math/conversions.h>
+#include <math/geometry/intersection.h>
 #include <math/geometry/raycast.h>
 #include <math/spatial/staticBvh.h>
 #include <math/mathHelpers.h>
@@ -91,11 +92,12 @@ void ExpectValid( const StaticBvh& bvh, const std::vector<BoundingBox>& boxes )
 	}
 }
 
-std::set<u32> Collect( const auto& queryFn )
+// Note: Each one has to be there only once
+std::set<u32> MakeSet( const std::vector<u32>& handles )
 {
-	std::set<u32> handles;
-	queryFn( [&]( u32 handle ) { EXPECT_TRUE( handles.insert( handle ).second ); } );
-	return handles;
+	const std::set<u32> set( handles.begin(), handles.end() );
+	EXPECT_EQ( set.size(), handles.size() );
+	return set;
 }
 
 } // namespace
@@ -194,7 +196,7 @@ TEST( StaticBvhTests, ARayStopsAtItsMaxDistance )
 				expected.insert( handle );
 			}
 		}
-		EXPECT_EQ( Collect( [&]( auto visitFn ) { bvh.RaycastAll( ray, 6.0f, visitFn ); } ), expected ) << "ray " << i;
+		EXPECT_EQ( MakeSet( bvh.RaycastAll( ray, 6.0f ) ), expected ) << "ray " << i;
 	}
 }
 
@@ -225,9 +227,9 @@ TEST( StaticBvhTests, QueriesFindTheItemsTestingEveryItemFinds )
 				inFrustum.insert( handle );
 		}
 
-		EXPECT_EQ( Collect( [&]( auto visitFn ) { bvh.Query( box, visitFn ); } ), inBox ) << "query " << i;
-		EXPECT_EQ( Collect( [&]( auto visitFn ) { bvh.Query( sphere, visitFn ); } ), inSphere ) << "query " << i;
-		EXPECT_EQ( Collect( [&]( auto visitFn ) { bvh.Query( frustum, visitFn ); } ), inFrustum ) << "query " << i;
+		EXPECT_EQ( MakeSet( bvh.Query( box ) ), inBox ) << "query " << i;
+		EXPECT_EQ( MakeSet( bvh.Query( sphere ) ), inSphere ) << "query " << i;
+		EXPECT_EQ( MakeSet( bvh.Query( frustum ) ), inFrustum ) << "query " << i;
 	}
 }
 
@@ -259,11 +261,17 @@ TEST( StaticBvhTests, PairsAreTheOverlappingBoxesEachOnce )
 	ASSERT_GT( between.size(), 10u );
 
 	std::set<std::pair<u32, u32>> found;
-	bvh.GetPairs( [&]( u32 a, u32 b ) { EXPECT_TRUE( found.insert( { Min( a, b ), Max( a, b ) } ).second ); } );
+	for( const auto& [a, b] : bvh.GetPairs() )
+	{
+		EXPECT_TRUE( found.insert( { Min( a, b ), Max( a, b ) } ).second );
+	}
 	EXPECT_EQ( found, within );
 
 	found.clear();
-	bvh.GetPairs( otherBvh, [&]( u32 a, u32 b ) { EXPECT_TRUE( found.insert( { a, b } ).second ); } );
+	for( const auto& pair : bvh.GetPairs( otherBvh ) )
+	{
+		EXPECT_TRUE( found.insert( pair ).second );
+	}
 	EXPECT_EQ( found, between );
 }
 

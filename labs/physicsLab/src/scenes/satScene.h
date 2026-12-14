@@ -3,8 +3,8 @@
 #include "labScene.h"
 
 #include <physics/contacts/contactManifold.h>
-#include <physics/contacts/polytope.h>
 #include <physics/contacts/satContacts.h>
+#include <physics/shapes/polytope.h>
 
 #include <vector>
 

@@ -5,8 +5,8 @@
 #include <math/vectorTransforms.h>
 #include <physics/collider.h>
 #include <physics/physicsWorld.h>
-#include <physics/queries/shapeQueries.h>
 #include <physics/rigidBody.h>
+#include <physics/shapeQueries.h>
 
 #include <gtest/gtest.h>
 
@@ -149,10 +149,8 @@ TEST_F( WorldQueriesTests, MatchTestingEveryColliderWhileTheyMove )
 		const Ray            ray( pose.position, makeVector() );
 		constexpr float      kLength = 9.0f;
 
-		float                  nearestRay  = kLength;
-		float                  nearestCast = kLength;
-		bool                   bRay        = false;
-		bool                   bCast       = false;
+		float                  nearestRay = kLength;
+		bool                   bRay       = false;
 		std::vector<Collider*> touching;
 		for( const unique<Object>& object : m_Objects )
 		{
@@ -165,11 +163,6 @@ TEST_F( WorldQueriesTests, MatchTestingEveryColliderWhileTheyMove )
 			{
 				nearestRay = hit.distance;
 				bRay       = true;
-			}
-			if( CastShape( shape, pose, ray.direction, nearestCast, collider.GetShape(), collider.GetPose(), hit ) )
-			{
-				nearestCast = hit.distance;
-				bCast       = true;
 			}
 			if( ShapesTouch( shape, pose, collider.GetShape(), collider.GetPose() ) )
 			{
@@ -184,14 +177,8 @@ TEST_F( WorldQueriesTests, MatchTestingEveryColliderWhileTheyMove )
 			EXPECT_FLOAT_EQ( hit.distance, nearestRay );
 			EXPECT_TRUE( isFound( *hit.collider ) );
 		}
-		ASSERT_EQ( m_World.ShapeCast( shape, pose, ray.direction, kLength, hit, filter ), bCast ) << "query " << i;
-		if( bCast )
-		{
-			EXPECT_FLOAT_EQ( hit.distance, nearestCast );
-			EXPECT_TRUE( isFound( *hit.collider ) );
-		}
 		ASSERT_EQ( m_World.Overlap( shape, pose, filter ), touching ) << "query " << i;
-		hitCount += bCast ? 1 : 0;
+		hitCount += bRay ? 1 : 0;
 		touchCount += static_cast<u32>( touching.size() );
 	}
 	EXPECT_GT( hitCount, 100u );
@@ -217,7 +204,6 @@ TEST_F( WorldQueriesTests, AnEmptyWorldHasNothing )
 {
 	QueryHit hit;
 	EXPECT_FALSE( m_World.Raycast( Ray( Vec3::V_Zero, Vec3::V_Up ), 10.0f, hit ) );
-	EXPECT_FALSE( m_World.ShapeCast( MakeSphere( 1.0f ), RigidTransform::V_Identity, Vec3::V_Up, 10.0f, hit ) );
 	EXPECT_TRUE( m_World.Overlap( MakeSphere( 1.0f ), RigidTransform::V_Identity ).empty() );
 }
 

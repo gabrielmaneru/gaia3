@@ -6,10 +6,10 @@
 #include <math/matrixTransforms.h>
 #include <math/topology/box.h>
 #include <physics/collider.h>
-#include <physics/collisionHull.h>
-#include <physics/collisionMesh.h>
 #include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
+#include <physics/shapes/collisionHull.h>
+#include <physics/shapes/collisionMesh.h>
 
 #include <gtest/gtest.h>
 

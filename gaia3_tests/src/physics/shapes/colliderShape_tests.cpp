@@ -1,7 +1,7 @@
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
-#include <physics/colliderShape.h>
-#include <physics/collisionMesh.h>
+#include <physics/shapes/colliderShape.h>
+#include <physics/shapes/collisionMesh.h>
 
 #include <gtest/gtest.h>
 

@@ -7,6 +7,8 @@
 #include <math/topology/box.h>
 #include <math/vector.h>
 
+#include <vector>
+
 // A shape of flat faces and straight edges, so contacts treat a box, a triangle and the middle of a capsule the same
 struct Polytope
 {
@@ -55,3 +57,18 @@ struct Polytope
 	// Note: How far it reaches along direction, from the origin
 	float GetReach( const Vec3& direction ) const;
 };
+
+// A flat side of a shape, its corners counterclockwise seen from outside
+struct ShapeFace
+{
+	std::vector<Vec3> corners;
+	Vec3              normal = Vec3::V_Up;
+
+	// Note: Its number in the shape
+	u32 index = 0;
+
+	// Note: Past the last corner is the first again
+	const Vec3& GetCorner( u64 corner ) const { return corners[corner % corners.size()]; }
+};
+
+ShapeFace MakeShapeFace( const Polytope& polytope, u32 face );

@@ -96,7 +96,10 @@ void CullingScene::Update()
 	const Frustum     frustum = MakeCameraFrustum( GetHandleMatrix( m_Camera ) );
 	std::vector<bool> bFound( m_Items.size(), false );
 	m_Stats = BvhStats();
-	m_Tree.Query( frustum, [&bFound]( u32 item ) { bFound[item] = true; }, &m_Stats );
+	for( const u32 item : m_Tree.Query( frustum, &m_Stats ) )
+	{
+		bFound[item] = true;
+	}
 
 	m_Kept        = 0;
 	m_Culled      = 0;

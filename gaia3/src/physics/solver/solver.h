@@ -2,7 +2,7 @@
 
 #include <core/types.h>
 #include <math/vector.h>
-#include <physics/solver/contactSolver.h>
+#include <physics/solver/contactConstraintSolver.h>
 
 #include <vector>
 
@@ -32,6 +32,6 @@ public:
 private:
 	void Substep( const std::vector<RigidBody*>& bodies, const Vec3& gravity, float substepTime );
 
-	SolverSettings m_Settings;
-	ContactSolver  m_ContactSolver;
+	SolverSettings          m_Settings;
+	ContactConstraintSolver m_ContactConstraintSolver;
 };

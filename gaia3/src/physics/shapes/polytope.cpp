@@ -90,3 +90,16 @@ float Polytope::GetReach( const Vec3& direction ) const
 	}
 	return reach;
 }
+
+ShapeFace MakeShapeFace( const Polytope& polytope, u32 face )
+{
+	const Polytope::Face& polytopeFace = polytope.faces[face];
+
+	ShapeFace shapeFace{ {}, polytopeFace.normal, face };
+	shapeFace.corners.reserve( polytopeFace.cornerCount );
+	for( u32 i = 0; i < polytopeFace.cornerCount; ++i )
+	{
+		shapeFace.corners.push_back( polytope.GetCorner( polytopeFace, i ) );
+	}
+	return shapeFace;
+}
