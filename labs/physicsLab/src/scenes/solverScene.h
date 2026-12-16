@@ -4,7 +4,7 @@
 
 #include <core/types.h>
 #include <editor/physicsDraw.h>
-#include <physics/collider.h>
+#include <physics/collider/collider.h>
 #include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
 
@@ -41,8 +41,8 @@ private:
 
 	struct Object
 	{
-		RigidBody body;
-		Collider  collider;
+		RigidBody        body;
+		unique<Collider> collider;
 	};
 
 	void    Build();
@@ -53,7 +53,7 @@ private:
 
 	// Note: Spheres, boxes and capsules, or the models' hulls
 	void    AddShapes( int count, float height, bool bHulls = false );
-	Object& AddObject( const ColliderShape& shape, const RigidTransform& pose, BodyType type = BodyType::Dynamic );
+	Object& AddObject( unique<Collider> collider, const RigidTransform& pose, BodyType type = BodyType::Dynamic );
 	void    ThrowBall();
 
 	Setup          m_Setup          = Setup::Stack;

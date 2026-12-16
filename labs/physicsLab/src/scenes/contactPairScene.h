@@ -2,8 +2,8 @@
 
 #include "labScene.h"
 
+#include <physics/collider/collider.h>
 #include <physics/contacts/contactManifold.h>
-#include <physics/shapes/colliderShape.h>
 
 #include <vector>
 
@@ -21,7 +21,8 @@ public:
 	bool RaycastHandle( u32 handle, const Ray& ray, RayHit& outHit ) const override;
 
 private:
-	ColliderShape MakeShape( u32 handle ) const;
+	// Note: Where its handle is
+	unique<Collider> MakeCollider( u32 handle ) const;
 
 	u32          m_First      = 0;
 	u32          m_Second     = 0;

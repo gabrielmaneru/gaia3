@@ -3,7 +3,7 @@
 #include "labScene.h"
 
 #include <core/types.h>
-#include <physics/collider.h>
+#include <physics/collider/collider.h>
 #include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
 
@@ -34,31 +34,31 @@ private:
 
 	struct Object
 	{
-		RigidBody body;
-		Collider  collider;
+		RigidBody        body;
+		unique<Collider> collider;
 	};
 
-	// Detects everything, and counts what it is told
-	class Zone : public Collider
+	// Counts what it is told
+	class CollisionCounter : public ColliderListener
 	{
 	public:
-		int startedCount = 0;
-		int endedCount   = 0;
-
-	private:
 		void OnCollisionStarted( Collider& other ) override { ++startedCount; }
 		void OnCollisionEnded( Collider& other ) override { ++endedCount; }
+
+		int startedCount = 0;
+		int endedCount   = 0;
 	};
 
 	void AddObjects();
 	void RunQuery();
 
-	// Note: Only in the world while it is the chosen query
+	// Note: Only there while it is the chosen query, and another one when its type or size changes
 	void UpdateZone();
 
-	RigidTransform GetStart() const;
-	ColliderShape  MakeShape() const;
-	bool           IsTouched( const Collider& collider ) const;
+	// Note: The shape that asks, where Start is
+	unique<Collider> MakeCollider() const;
+	RigidTransform   GetStart() const;
+	bool             IsTouched( const Collider& collider ) const;
 
 	u32          m_Start   = 0;
 	u32          m_End     = 0;
@@ -68,8 +68,11 @@ private:
 
 	PhysicsWorld                m_World;
 	std::vector<unique<Object>> m_Objects;
-	Zone                        m_Zone;
-	bool                        m_bZoneAdded = false;
+
+	// Note: Detects everything
+	unique<Collider> m_Zone;
+	CollisionCounter m_ZoneCounter;
+	Vec3             m_ZoneScale = Vec3::V_One;
 
 	// Note: The last update's results. The hit is the nearest one, and only of a ray
 	bool                         m_bHit = false;

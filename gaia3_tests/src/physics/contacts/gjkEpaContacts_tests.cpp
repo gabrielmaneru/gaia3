@@ -1,9 +1,11 @@
 #include <math/conversions.h>
 #include <math/geometry/closestPoint.h>
 #include <math/mathHelpers.h>
+#include <math/matrixTransforms.h>
 #include <math/shapes/convexHull.h>
 #include <math/shapes/orientedBox.h>
 #include <math/vectorTransforms.h>
+#include <physics/collider/collider.h>
 #include <physics/contacts/gjkEpaContacts.h>
 #include <physics/contacts/satContacts.h>
 #include <physics/shapes/polytope.h>
@@ -42,40 +44,58 @@ private:
 	std::uniform_real_distribution<float> m_Unit   = std::uniform_real_distribution<float>( -1.0f, 1.0f );
 };
 
-ConvexCorners GetCorners( const std::vector<Vec3>& points )
+// Note: Only what GJK and EPA ask for, so any points can be tried
+class CornersCollider : public Collider
 {
-	return ConvexCorners{ points.data(), static_cast<u32>( points.size() ) };
-}
+public:
+	explicit CornersCollider( const std::vector<Vec3>& corners, const RigidTransform& pose = RigidTransform::V_Identity )
+	    : m_Corners( corners )
+	{
+		SetPose( pose );
+	}
 
-ConvexCorners GetCorners( const Polytope& polytope )
-{
-	return ConvexCorners{ polytope.vertices, polytope.vertexCount };
-}
+	explicit CornersCollider( const Polytope& polytope )
+	    : m_Corners( polytope.vertices, polytope.vertices + polytope.vertexCount )
+	{
+	}
 
-ConvexCorners GetCorners( const ConvexHull& hull, const RigidTransform& pose )
-{
-	return ConvexCorners{ hull.GetCorners().data(), hull.GetMesh().GetCornerCount(), pose };
-}
+	ColliderType GetType() const override { return ColliderType::Hull; }
+	Vec3         GetSupportPoint( const Vec3& direction ) const override
+	{
+		const Vec3 local    = GetPose().rotation.Inverse().Rotate( direction );
+		Vec3       farthest = m_Corners[0];
+		for( const Vec3& corner : m_Corners )
+		{
+			farthest = corner.Dot( local ) > farthest.Dot( local ) ? corner : farthest;
+		}
+		return TransformPoint( GetPose(), farthest );
+	}
+	Vec3 GetInertia( float mass ) const override { return Vec3::V_One; }
+	bool Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override { return false; }
 
-Gjk RunGjk( const ConvexCorners& first, const ConvexCorners& second )
+private:
+	std::vector<Vec3> m_Corners;
+};
+
+Gjk RunGjk( const Collider& first, const Collider& second )
 {
 	Gjk gjk( first, second );
 	gjk.Run( FLT_MAX );
 	return gjk;
 }
 
-float GetReach( const ConvexCorners& corners, const Vec3& direction )
+float GetReach( const Collider& collider, const Vec3& direction )
 {
-	return corners.GetCorner( corners.GetFarthest( direction ) ).Dot( direction );
+	return collider.GetSupportPoint( direction ).Dot( direction );
 }
 
 // Note: How far they overlap along a direction
-float GetOverlap( const ConvexCorners& first, const ConvexCorners& second, const Vec3& direction )
+float GetOverlap( const Collider& first, const Collider& second, const Vec3& direction )
 {
 	return GetReach( first, direction ) + GetReach( second, -direction );
 }
 
-void ExpectClosest( const ConvexCorners& first, const ConvexCorners& second, const Vec3& onFirst, const Vec3& onSecond )
+void ExpectClosest( const Collider& first, const Collider& second, const Vec3& onFirst, const Vec3& onSecond )
 {
 	constexpr float kTolerance = 2e-4f;
 
@@ -96,7 +116,7 @@ void ExpectClosest( const ConvexCorners& first, const ConvexCorners& second, con
 }
 
 // Note: The normal really has that overlap, the points it says, and no other direction has less
-void ExpectPenetration( const ConvexCorners& first, const ConvexCorners& second, const std::vector<Vec3>& directions )
+void ExpectPenetration( const Collider& first, const Collider& second, const std::vector<Vec3>& directions )
 {
 	constexpr float kTolerance = 2e-4f;
 
@@ -148,20 +168,20 @@ TEST( GjkTests, ItsDistanceIsTheClosestPoints )
 		Vec3 onFirst;
 		Vec3 onSecond;
 		GetClosestPoints( Segment( segment[0], segment[1] ), Segment( other[0], other[1] ), onFirst, onSecond );
-		ExpectClosest( GetCorners( segment ), GetCorners( other ), onFirst, onSecond );
+		ExpectClosest( CornersCollider( segment ), CornersCollider( other ), onFirst, onSecond );
 		GetClosestPoints( Segment( segment[0], segment[1] ), Triangle( triangle[0], triangle[1], triangle[2] ), onFirst, onSecond );
-		ExpectClosest( GetCorners( segment ), GetCorners( triangle ), onFirst, onSecond );
+		ExpectClosest( CornersCollider( segment ), CornersCollider( triangle ), onFirst, onSecond );
 		GetClosestPoints( Segment( segment[0], segment[1] ), box, onFirst, onSecond );
-		ExpectClosest( GetCorners( segment ), GetCorners( Polytope( box ) ), onFirst, onSecond );
+		ExpectClosest( CornersCollider( segment ), CornersCollider( Polytope( box ) ), onFirst, onSecond );
 	}
 }
 
 TEST( GjkTests, ItStopsOnceTheyAreFarEnough )
 {
-	RandomSolids        random;
-	const ConvexHull    hull   = random.MakeHull( 32 );
-	const ConvexCorners first  = GetCorners( hull, RigidTransform( Vec3( -5.0f, 0.3f, 0.0f ), Quat::V_Identity ) );
-	const ConvexCorners second = GetCorners( hull, RigidTransform( Vec3( 5.0f, 0.0f, 0.2f ), Quat::V_Identity ) );
+	RandomSolids          random;
+	const ConvexHull      hull = random.MakeHull( 32 );
+	const CornersCollider first( hull.GetCorners(), RigidTransform( Vec3( -5.0f, 0.3f, 0.0f ), Quat::V_Identity ) );
+	const CornersCollider second( hull.GetCorners(), RigidTransform( Vec3( 5.0f, 0.0f, 0.2f ), Quat::V_Identity ) );
 
 	Gjk gjk( first, second );
 	gjk.Run( 1.0f );
@@ -177,12 +197,12 @@ TEST( EpaTests, BoxesMatchSat )
 	for( u32 i = 0; i < 5000; ++i )
 	{
 		SCOPED_TRACE( i );
-		const OrientedBox   firstBox  = random.MakeBox( 0.6f );
-		const OrientedBox   secondBox = random.MakeBox( 0.6f );
-		const Polytope      first( firstBox );
-		const Polytope      second( secondBox );
-		const ConvexCorners firstCorners  = GetCorners( first );
-		const ConvexCorners secondCorners = GetCorners( second );
+		const OrientedBox     firstBox  = random.MakeBox( 0.6f );
+		const OrientedBox     secondBox = random.MakeBox( 0.6f );
+		const Polytope        first( firstBox );
+		const Polytope        second( secondBox );
+		const CornersCollider firstCorners( first );
+		const CornersCollider secondCorners( second );
 
 		LeastOverlap overlap;
 		const bool   bTouching = GetLeastOverlapSAT( first, second, overlap );
@@ -214,21 +234,21 @@ TEST( EpaTests, HullsPartTheShortestWay )
 	for( u32 i = 0; i < 1000; ++i )
 	{
 		SCOPED_TRACE( i );
-		const ConvexHull    firstHull  = random.MakeHull( 32 );
-		const ConvexHull    secondHull = random.MakeHull( 24 );
-		const ConvexCorners first      = GetCorners( firstHull, random.MakePose( 0.7f ) );
-		const ConvexCorners second     = GetCorners( secondHull, random.MakePose( 0.7f ) );
+		const ConvexHull      firstHull  = random.MakeHull( 32 );
+		const ConvexHull      secondHull = random.MakeHull( 24 );
+		const CornersCollider first( firstHull.GetCorners(), random.MakePose( 0.7f ) );
+		const CornersCollider second( secondHull.GetCorners(), random.MakePose( 0.7f ) );
 		if( !RunGjk( first, second ).IsOverlapping() )
 			continue;
 
 		std::vector<Vec3> directions;
 		for( const Plane& plane : firstHull.GetPlanes() )
 		{
-			directions.push_back( first.pose.rotation.Rotate( plane.normal ) );
+			directions.push_back( first.GetPose().rotation.Rotate( plane.normal ) );
 		}
 		for( const Plane& plane : secondHull.GetPlanes() )
 		{
-			directions.push_back( -second.pose.rotation.Rotate( plane.normal ) );
+			directions.push_back( -second.GetPose().rotation.Rotate( plane.normal ) );
 		}
 		for( u32 j = 0; j < 200; ++j )
 		{
@@ -237,13 +257,13 @@ TEST( EpaTests, HullsPartTheShortestWay )
 		ExpectPenetration( first, second, directions );
 
 		// Note: A point and a segment too, as a round shape's middle
-		const std::vector<Vec3> segment = { first.pose.position, first.pose.position + random.MakeVector() };
-		const std::vector<Vec3> point   = { second.pose.position };
-		if( RunGjk( GetCorners( segment ), second ).IsOverlapping() )
+		const std::vector<Vec3> segment = { first.GetPose().position, first.GetPose().position + random.MakeVector() };
+		const std::vector<Vec3> point   = { second.GetPose().position };
+		if( RunGjk( CornersCollider( segment ), second ).IsOverlapping() )
 		{
-			ExpectPenetration( GetCorners( segment ), second, directions );
+			ExpectPenetration( CornersCollider( segment ), second, directions );
 		}
-		ExpectPenetration( GetCorners( point ), second, directions );
+		ExpectPenetration( CornersCollider( point ), second, directions );
 	}
 }
 
@@ -261,9 +281,9 @@ TEST( EpaTests, BoxesInLineAndOfAnySizeWork )
 				const OrientedBox secondBox( share * Scalar( size + other ), Matrix33::V_Identity, Vec3( other, other, other ) );
 				const Polytope    first( firstBox );
 				const Polytope    second( secondBox );
-				if( RunGjk( GetCorners( first ), GetCorners( second ) ).IsOverlapping() )
+				if( RunGjk( CornersCollider( first ), CornersCollider( second ) ).IsOverlapping() )
 				{
-					ExpectPenetration( GetCorners( first ), GetCorners( second ), GetBoxAxes( firstBox, secondBox ) );
+					ExpectPenetration( CornersCollider( first ), CornersCollider( second ), GetBoxAxes( firstBox, secondBox ) );
 				}
 				else
 				{

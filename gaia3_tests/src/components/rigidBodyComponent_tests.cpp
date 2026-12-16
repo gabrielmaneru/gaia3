@@ -2,6 +2,8 @@
 #include <components/rigidBodyComponent.h>
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
+#include <physics/collider/capsuleCollider.h>
+#include <physics/collider/sphereCollider.h>
 #include <scene/level.h>
 
 #include <gtest/gtest.h>
@@ -38,6 +40,15 @@ public:
 };
 
 RTTI_DEFINE_COMP( ZoneComponent )
+
+// Note: Pushes nothing
+CollisionFlags MakeDetectFlags()
+{
+	CollisionFlags flags;
+	flags.SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
+	return flags;
+}
+
 class RigidBodyComponentTests : public testing::Test
 {
 protected:
@@ -142,10 +153,10 @@ TEST_F( RigidBodyComponentTests, TheEntitysScaleStretchesTheCollider )
 
 	m_Entity->SetScale( Vec3( 2.0f, 3.0f, 1.0f ) );
 	collider->SetCapsule( 0.5f, 2.0f );
-	EXPECT_FLOAT_EQ( collider->GetShape().radius, 1.0f );
-	EXPECT_FLOAT_EQ( collider->GetShape().halfHeight, 2.0f );
+	EXPECT_FLOAT_EQ( collider->GetCollider().GetRadius(), 1.0f );
+	EXPECT_FLOAT_EQ( static_cast<const CapsuleCollider&>( collider->GetCollider() ).GetHalfHeight(), 2.0f );
 	collider->SetSphere( 0.5f );
-	EXPECT_FLOAT_EQ( collider->GetShape().radius, 1.5f );
+	EXPECT_FLOAT_EQ( collider->GetCollider().GetRadius(), 1.5f );
 }
 
 TEST_F( RigidBodyComponentTests, NoMassOrSizeStillGivesABodyThatMoves )
@@ -237,9 +248,13 @@ TEST_F( RigidBodyComponentTests, TheColliderFollowsItsBodyOrItsEntity )
 
 TEST_F( RigidBodyComponentTests, ASnapshotKeepsTheFlagsAndPairs )
 {
-	m_Entity->AddComponent<ColliderComponent>()->GetCollisionFlags().types = 1u << 4;
+	CollisionFlags bodyFlags;
+	bodyFlags.types = 1u << 4;
+	CollisionFlags floorFlags;
+	floorFlags.resolve = 1u << 4;
+	m_Entity->AddComponent<ColliderComponent>()->SetCollisionFlags( bodyFlags );
 	m_Entity->AddComponent<RigidBodyComponent>();
-	m_Level.CreateEntity( "Floor" )->AddComponent<ColliderComponent>()->GetCollisionFlags().resolve = 1u << 4;
+	m_Level.CreateEntity( "Floor" )->AddComponent<ColliderComponent>()->SetCollisionFlags( floorFlags );
 
 	LevelSnapshot snapshot;
 	ASSERT_TRUE( m_Level.TakeSnapshot( snapshot ) );
@@ -284,7 +299,7 @@ TEST_F( RigidBodyComponentTests, EntitiesLandOnOthersAlsoAfterASnapshot )
 			dropped = entity->GetName() == "Body" ? entity.get() : dropped;
 			bounced = entity->GetName() == "Bouncy" ? entity.get() : bounced;
 		}
-		EXPECT_EQ( bounced->GetComponent<ColliderComponent>()->GetFriction(), 0.25f );
+		EXPECT_EQ( bounced->GetComponent<ColliderComponent>()->GetCollider().GetFriction(), 0.25f );
 
 		// Note: Down in 33 steps, and up again in as many
 		for( int i = 0; i < 66; ++i )
@@ -299,7 +314,7 @@ TEST_F( RigidBodyComponentTests, EntitiesLandOnOthersAlsoAfterASnapshot )
 TEST_F( RigidBodyComponentTests, BothEntitiesAreToldOnceThePhysicsHasStepped )
 {
 	Entity* zone = m_Level.CreateEntity( "Zone" );
-	zone->AddComponent<ColliderComponent>()->GetCollisionFlags().SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
+	zone->AddComponent<ColliderComponent>()->SetCollisionFlags( MakeDetectFlags() );
 	shared<ZoneComponent> events = zone->AddComponent<ZoneComponent>();
 
 	m_Entity->AddComponent<ColliderComponent>();
@@ -334,7 +349,7 @@ TEST_F( RigidBodyComponentTests, AnEventForAnEntityRemovedByAnotherIsDropped )
 	for( int i = 0; i < 2; ++i )
 	{
 		Entity* zone = m_Level.CreateEntity( "Zone" );
-		zone->AddComponent<ColliderComponent>()->GetCollisionFlags().SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
+		zone->AddComponent<ColliderComponent>()->SetCollisionFlags( MakeDetectFlags() );
 		zones.push_back( zone->AddComponent<ZoneComponent>() );
 		ids.push_back( zone->GetId() );
 	}
@@ -370,16 +385,56 @@ TEST_F( RigidBodyComponentTests, QueriesFindAnEntityWhereItWasJustMoved )
 	EXPECT_EQ( ColliderComponent::GetEntity( nullptr ), nullptr );
 }
 
+TEST_F( RigidBodyComponentTests, ItsColliderHasTheSettingsOfTheComponent )
+{
+	shared<ColliderComponent> component = m_Entity->AddComponent<ColliderComponent>();
+	const Collider&           collider  = component->GetCollider();
+	EXPECT_EQ( ColliderComponent::GetEntity( &collider ), m_Entity );
+	EXPECT_EQ( collider.GetCollisionFlags().resolve, CollisionFlags::kAll );
+
+	component->SetFriction( 0.1f );
+	component->SetRestitution( 0.7f );
+	component->SetCollisionFlags( MakeDetectFlags() );
+	EXPECT_EQ( collider.GetFriction(), 0.1f );
+	EXPECT_EQ( collider.GetRestitution(), 0.7f );
+	EXPECT_EQ( collider.GetCollisionFlags().resolve, 0u );
+	EXPECT_EQ( collider.GetCollisionFlags().detect, CollisionFlags::kAll );
+
+	const SphereCollider other;
+	EXPECT_EQ( ColliderComponent::GetEntity( &other ), nullptr );
+}
+
+TEST_F( RigidBodyComponentTests, AnotherTypeKeepsTheBodyAndTheSettings )
+{
+	shared<RigidBodyComponent> body      = m_Entity->AddComponent<RigidBodyComponent>();
+	shared<ColliderComponent>  component = m_Entity->AddComponent<ColliderComponent>();
+	component->SetFriction( 0.1f );
+	component->SetSphere( 0.25f );
+
+	const Collider& collider = component->GetCollider();
+	EXPECT_EQ( collider.GetType(), ColliderType::Sphere );
+	EXPECT_EQ( collider.GetBody(), body.get() );
+	EXPECT_EQ( collider.GetFriction(), 0.1f );
+	EXPECT_EQ( ColliderComponent::GetEntity( &collider ), m_Entity );
+	EXPECT_EQ( m_Level.GetPhysicsWorld().GetColliders(), std::vector<Collider*>{ const_cast<Collider*>( &collider ) } );
+
+	// Note: Only another size keeps the collider
+	component->SetSphere( 0.5f );
+	EXPECT_EQ( &component->GetCollider(), &collider );
+	EXPECT_EQ( collider.GetRadius(), 0.5f );
+}
+
 TEST_F( RigidBodyComponentTests, ASnapshotKeepsEachResponse )
 {
-	CollisionFlags& flags = m_Entity->AddComponent<ColliderComponent>()->GetCollisionFlags();
+	CollisionFlags flags;
 	flags.SetResponse( 1u << 31, CollisionResponse::Detect );
 	flags.SetResponse( 1u << 5, CollisionResponse::Ignore );
+	m_Entity->AddComponent<ColliderComponent>()->SetCollisionFlags( flags );
 	LevelSnapshot snapshot;
 	ASSERT_TRUE( m_Level.TakeSnapshot( snapshot ) );
 	ASSERT_TRUE( m_Level.RestoreSnapshot( snapshot ) );
 
-	const CollisionFlags& restored = m_Level.GetEntities()[0]->GetComponent<ColliderComponent>()->GetCollisionFlags();
+	const CollisionFlags& restored = m_Level.GetEntities()[0]->GetComponent<ColliderComponent>()->GetCollider().GetCollisionFlags();
 	EXPECT_EQ( restored.resolve, ~( 1u << 31 | 1u << 5 ) );
 	EXPECT_EQ( restored.detect, 1u << 31 );
 }

@@ -2,7 +2,6 @@
 
 #include <core/types.h>
 #include <math/geometry/raycast.h>
-#include <math/rigidTransform.h>
 #include <math/shapes/ray.h>
 #include <math/spatial/dynamicBvh.h>
 #include <math/vector.h>
@@ -13,7 +12,6 @@
 
 class Collider;
 class RigidBody;
-struct ColliderShape;
 
 // Two colliders near enough to touch
 struct ColliderPair
@@ -59,7 +57,7 @@ public:
 
 	std::vector<Collider*> GetColliders() const;
 
-	// Note: After its shape or pose changes, and also its body's pose for queries to find it there. Steps update those
+	// Note: After its size or pose changes, and also its body's pose for queries to find it there. Steps update those
 	// with a body
 	void UpdateCollider( Collider* collider );
 
@@ -79,11 +77,11 @@ public:
 	const DynamicBvh& GetMovingTree() const { return m_MovingTree; }
 	const DynamicBvh& GetStaticTree() const { return m_StaticTree; }
 
-	// Note: The nearest along the ray, see RaycastShape
+	// Note: The nearest along the ray, see Collider::Raycast
 	bool Raycast( const Ray& ray, float maxDistance, QueryHit& outHit, const QueryFilter& filter = {} ) const;
 
-	// Note: Every one that touches the shape, always in the same order
-	std::vector<Collider*> Overlap( const ColliderShape& shape, const RigidTransform& pose, const QueryFilter& filter = {} ) const;
+	// Note: Every one that touches the collider, which doesn't need to be in the world, always in the same order
+	std::vector<Collider*> Overlap( const Collider& collider, const QueryFilter& filter = {} ) const;
 
 	Vec3 GetGravity() const { return m_Gravity; }
 	void SetGravity( const Vec3& gravity ) { m_Gravity = gravity; }

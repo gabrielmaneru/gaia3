@@ -4,6 +4,7 @@
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
+#include <physics/collider/sphereCollider.h>
 #include <scene/level.h>
 
 // Note: The velocities are the ones it starts playing with
@@ -102,19 +103,14 @@ void RigidBodyComponent::OnColliderChanged( const ColliderChanged& event )
 
 void RigidBodyComponent::UpdateShape( const ColliderComponent* collider )
 {
-	// Note: Without a collider it turns like a sphere one unit across
-	ColliderShape shape;
-	shape.type = ColliderType::Sphere;
-	if( collider != nullptr )
-	{
-		shape = collider->GetShape();
-	}
-
 	constexpr float kMinMass = 0.001f;
 	const float     mass     = Max( m_Mass, kMinMass );
-	SetMassAndInertia( mass, shape.GetInertia( mass ) );
 
-	m_LocalPose = shape.GetLocalPose();
+	// Note: Without a collider it turns like a sphere one unit across
+	const SphereCollider sphere;
+	SetMassAndInertia( mass, collider != nullptr ? collider->GetCollider().GetInertia( mass ) : sphere.GetInertia( mass ) );
+
+	m_LocalPose = collider != nullptr ? collider->GetLocalPose() : RigidTransform();
 	PlaceAtEntity();
 }
 
@@ -126,8 +122,8 @@ void RigidBodyComponent::PlaceAtEntity()
 
 	// Note: It moves with the body, unless it is being removed
 	ColliderComponent* collider = GetOwner()->GetComponent<ColliderComponent>();
-	if( collider != nullptr && collider->GetBody() == this )
+	if( collider != nullptr && collider->GetCollider().GetBody() == this )
 	{
-		GetOwner()->GetLevel()->GetPhysicsWorld().UpdateCollider( collider );
+		collider->PlaceAtEntity();
 	}
 }

@@ -7,6 +7,7 @@
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
+#include <physics/collider/meshCollider.h>
 #include <physics/shapes/collisionMesh.h>
 
 #include <imgui.h>
@@ -22,19 +23,18 @@ QueryScene::QueryScene()
 	GetHandle( m_Start ).transform.rotation = GetQuatFromEuler( Vec3( 20.0f, 30.0f, 0.0f ) );
 
 	m_World.SetGravity( Vec3::V_Zero );
-	m_Zone.GetCollisionFlags().SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
 	AddObjects();
 }
 
 QueryScene::~QueryScene()
 {
-	if( m_bZoneAdded )
+	if( m_Zone != nullptr )
 	{
-		m_World.RemoveCollider( &m_Zone );
+		m_World.RemoveCollider( m_Zone.get() );
 	}
 	for( const unique<Object>& object : m_Objects )
 	{
-		m_World.RemoveCollider( &object->collider );
+		m_World.RemoveCollider( object->collider.get() );
 		m_World.RemoveBody( &object->body );
 	}
 }
@@ -47,12 +47,9 @@ const char* QueryScene::GetDescription() const
 void QueryScene::AddObjects()
 {
 	const ModelData& model = GetLabModel( LabModel::Suzanne );
-	ColliderShape    mesh;
-	mesh.type = ColliderType::Mesh;
-	mesh.mesh = new_shared<CollisionMesh>( model.positions, model.indices );
 	m_Objects.push_back( new_unique<Object>() );
-	m_Objects[0]->collider.SetShape( mesh );
-	m_World.AddCollider( &m_Objects[0]->collider );
+	m_Objects[0]->collider = new_unique<MeshCollider>( new_shared<CollisionMesh>( model.positions, model.indices ) );
+	m_World.AddCollider( m_Objects[0]->collider.get() );
 	m_World.AddBody( &m_Objects[0]->body );
 
 	constexpr int                         kCount = 30;
@@ -67,10 +64,10 @@ void QueryScene::AddObjects()
 		Object& object = *m_Objects.emplace_back( new_unique<Object>() );
 		object.body.SetType( BodyType::Kinematic );
 		object.body.Place( RigidTransform( around.Rotate( place ), GetQuatFromEuler( degrees ) ) );
-		object.collider.SetShape( MakeLabCollider( static_cast<ColliderType>( i % 3 ), Vec3::V_One * Scalar( 0.8f ) ) );
-		object.collider.SetBody( &object.body );
+		object.collider = MakeLabCollider( static_cast<ColliderType>( i % 3 ), Vec3::V_One * Scalar( 0.8f ) );
+		object.collider->SetBody( &object.body );
 		m_World.AddBody( &object.body );
-		m_World.AddCollider( &object.collider );
+		m_World.AddCollider( object.collider.get() );
 	}
 }
 
@@ -79,9 +76,11 @@ RigidTransform QueryScene::GetStart() const
 	return RigidTransform( GetHandles()[m_Start].transform );
 }
 
-ColliderShape QueryScene::MakeShape() const
+unique<Collider> QueryScene::MakeCollider() const
 {
-	return MakeLabCollider( m_Type, GetHandles()[m_Start].transform.scale );
+	unique<Collider> collider = MakeLabCollider( m_Type, GetHandles()[m_Start].transform.scale );
+	collider->SetPose( GetStart() );
+	return collider;
 }
 
 bool QueryScene::IsTouched( const Collider& collider ) const
@@ -91,20 +90,27 @@ bool QueryScene::IsTouched( const Collider& collider ) const
 
 void QueryScene::UpdateZone()
 {
-	if( m_bZoneAdded != ( m_Query == Query::Detect ) )
+	const Vec3 scale = GetHandles()[m_Start].transform.scale;
+	if( m_Zone != nullptr && ( m_Query != Query::Detect || m_Zone->GetType() != m_Type || !( scale == m_ZoneScale ) ) )
 	{
-		m_bZoneAdded = !m_bZoneAdded;
-		m_bZoneAdded ? m_World.AddCollider( &m_Zone ) : m_World.RemoveCollider( &m_Zone );
-		m_Zone.startedCount = 0;
-		m_Zone.endedCount   = 0;
+		m_World.RemoveCollider( m_Zone.get() );
+		m_Zone.reset();
 	}
 
-	if( m_bZoneAdded )
+	if( m_Query != Query::Detect )
+		return;
+
+	if( m_Zone == nullptr )
 	{
-		m_Zone.SetShape( MakeShape() );
-		m_Zone.SetPose( GetStart() );
-		m_World.UpdateCollider( &m_Zone );
+		m_Zone        = MakeCollider();
+		m_ZoneScale   = scale;
+		m_ZoneCounter = CollisionCounter();
+		m_Zone->GetCollisionFlags().SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
+		m_Zone->SetListener( &m_ZoneCounter );
+		m_World.AddCollider( m_Zone.get() );
 	}
+	m_Zone->SetPose( GetStart() );
+	m_World.UpdateCollider( m_Zone.get() );
 }
 
 void QueryScene::RunQuery()
@@ -122,7 +128,7 @@ void QueryScene::RunQuery()
 		m_bHit = m_World.Raycast( Ray( start.position, direction ), move.Length(), m_Hit );
 		break;
 	case Query::Overlap:
-		for( const Collider* collider : m_World.Overlap( MakeShape(), start ) )
+		for( const Collider* collider : m_World.Overlap( *MakeCollider() ) )
 		{
 			m_Touched.push_back( collider );
 		}
@@ -130,7 +136,7 @@ void QueryScene::RunQuery()
 	case Query::Detect:
 		for( const ColliderPair& pair : m_World.GetDetectedPairs() )
 		{
-			m_Touched.push_back( pair.first == &m_Zone ? pair.second : pair.first );
+			m_Touched.push_back( pair.first == m_Zone.get() ? pair.second : pair.first );
 		}
 		break;
 	case Query::Count:
@@ -161,16 +167,16 @@ void QueryScene::Update()
 	RunQuery();
 
 	const ModelData& model = GetLabModel( LabModel::Suzanne );
-	DrawLabModel( model, model.positions, IsTouched( m_Objects[0]->collider ) ? Color::V_Orange : Color::V_Gray );
+	DrawLabModel( model, model.positions, IsTouched( *m_Objects[0]->collider ) ? Color::V_Orange : Color::V_Gray );
 	for( const unique<Object>& object : m_Objects )
 	{
-		DrawLabCollider( object->collider.GetShape(), object->collider.GetPose(), IsTouched( object->collider ) ? Color::V_Orange : Color::V_LightBlue );
+		DrawLabCollider( *object->collider, IsTouched( *object->collider ) ? Color::V_Orange : Color::V_LightBlue );
 	}
 
 	const RigidTransform start = GetStart();
 	if( m_Query != Query::Raycast )
 	{
-		DrawLabCollider( MakeShape(), start, Color::V_White );
+		DrawLabCollider( *MakeCollider(), Color::V_White );
 		return;
 	}
 
@@ -189,7 +195,7 @@ void QueryScene::Update()
 
 bool QueryScene::RaycastHandle( u32 handle, const Ray& ray, RayHit& outHit ) const
 {
-	return handle == m_Start && m_Query != Query::Raycast && RaycastLabCollider( MakeShape(), GetStart(), ray, outHit );
+	return handle == m_Start && m_Query != Query::Raycast && RaycastLabCollider( *MakeCollider(), ray, outHit );
 }
 
 void QueryScene::DrawWindow()
@@ -215,7 +221,7 @@ void QueryScene::DrawWindow()
 	ImGui::Separator();
 	if( m_Query == Query::Detect )
 	{
-		ImGui::Text( "%llu touching, %d started, %d ended", m_Touched.size(), m_Zone.startedCount, m_Zone.endedCount );
+		ImGui::Text( "%llu touching, %d started, %d ended", m_Touched.size(), m_ZoneCounter.startedCount, m_ZoneCounter.endedCount );
 		return;
 	}
 

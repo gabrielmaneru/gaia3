@@ -23,8 +23,5 @@ struct LeastOverlap
 // and the ones across two of their edges have to be tested. False when they are apart
 bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOverlap& outOverlap );
 
-// Note: Where they touch, from their least overlap
-void MakeManifoldSAT( const Polytope& first, const Polytope& second, const LeastOverlap& overlap, ContactManifold& outManifold );
-
-// Note: Both of them, false when they are apart
+// Note: Where they touch, from their least overlap. False when they are apart
 bool GetContact_PolytopePolytope( const Polytope& first, const Polytope& second, ContactManifold& outManifold );

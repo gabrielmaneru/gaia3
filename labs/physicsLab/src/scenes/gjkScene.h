@@ -2,9 +2,9 @@
 
 #include "labScene.h"
 
+#include <physics/collider/collider.h>
 #include <physics/contacts/contactManifold.h>
 #include <physics/contacts/gjkEpaContacts.h>
-#include <physics/shapes/colliderShape.h>
 
 #include <vector>
 
@@ -33,20 +33,16 @@ private:
 
 	struct Side
 	{
-		u32           handle = 0;
-		int           choice = 0;
-		ColliderShape shape;
+		u32              handle = 0;
+		int              choice = 0;
+		unique<Collider> collider;
 	};
 
-	// Note: A box, a sphere, a capsule or one of the models' hulls
-	static ColliderShape MakeShape( int choice, const Vec3& scale );
-	RigidTransform       GetPose( const Side& side ) const;
+	// Note: A box, a sphere, a capsule or one of the models' hulls, where its handle is
+	void UpdateCollider( Side& side );
 
-	void Run( const ConvexSolid& first, const ConvexSolid& second );
-	void DrawDifference( const ConvexSolid& first, const ConvexSolid& second ) const;
-	void DrawGjk( const Gjk& gjk, const ConvexSolid& first, const ConvexSolid& second ) const;
-	void DrawEpa( const Epa& epa, const ConvexSolid& first, const ConvexSolid& second ) const;
-	void DrawPoint( const DifferencePoint& point, const ConvexSolid& first, const ConvexSolid& second ) const;
+	void Run( const Collider& first, const Collider& second );
+	void DrawDifference( const Collider& first, const Collider& second ) const;
 
 	Side m_First;
 	Side m_Second;

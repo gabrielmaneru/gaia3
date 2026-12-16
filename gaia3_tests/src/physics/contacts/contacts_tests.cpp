@@ -5,9 +5,13 @@
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
 #include <math/vectorTransforms.h>
+#include <physics/collider/boxCollider.h>
+#include <physics/collider/capsuleCollider.h>
+#include <physics/collider/hullCollider.h>
+#include <physics/collider/meshCollider.h>
+#include <physics/collider/sphereCollider.h>
 #include <physics/contacts/contacts.h>
-#include <physics/contacts/meshContacts.h>
-#include <physics/shapes/colliderShape.h>
+#include <physics/contacts/surfaceContacts.h>
 #include <physics/shapes/collisionHull.h>
 #include <physics/shapes/collisionMesh.h>
 
@@ -53,6 +57,43 @@ OrientedBox MakeBox( const Vec3& center, const Vec3& halfSize, const Vec3& degre
 Capsule MakeCapsule( const Vec3& center, const Vec3& halfSegment, float radius )
 {
 	return Capsule( Segment( center - halfSegment, center + halfSegment ), radius );
+}
+
+unique<Collider> MakeCollider( const Sphere& sphere )
+{
+	unique<Collider> collider = new_unique<SphereCollider>( sphere.radius );
+	collider->SetPose( RigidTransform( sphere.center, Quat::V_Identity ) );
+	return collider;
+}
+
+unique<Collider> MakeCollider( const OrientedBox& box )
+{
+	unique<Collider> collider = new_unique<BoxCollider>( box.halfSize );
+	collider->SetPose( RigidTransform( box.center, GetQuatFromMatrix33( box.axes ) ) );
+	return collider;
+}
+
+unique<Collider> MakeCollider( const Capsule& capsule )
+{
+	// Note: The collider stands along Y
+	const Vec3 up = Normalize( capsule.segment.b - capsule.segment.a );
+	Vec3       x;
+	Vec3       z;
+	GetPerpendicularAxes( up, x, z );
+	unique<Collider> collider = new_unique<CapsuleCollider>( capsule.radius, capsule.segment.GetLength() * 0.5f );
+	collider->SetPose( RigidTransform( capsule.segment.GetPoint( 0.5f ), GetQuatFromMatrix33( Matrix33( x, up, Cross( x, up ) ) ) ) );
+	return collider;
+}
+
+// Note: Two solid shapes only have one manifold
+template <typename First, typename Second>
+bool GetContact( const First& first, const Second& second, ContactManifold& outManifold )
+{
+	std::vector<ContactManifold> manifolds;
+	AddContacts( *MakeCollider( first ), *MakeCollider( second ), manifolds );
+	EXPECT_LE( manifolds.size(), 1u );
+	outManifold = manifolds.empty() ? ContactManifold() : manifolds[0];
+	return !manifolds.empty();
 }
 
 // Note: Random shapes near the origin, so most touch and some don't
@@ -192,6 +233,12 @@ CollisionMesh MakeFold( float degrees )
 	const float             y         = 4.0f * sinf( ToRadians( degrees ) );
 	const std::vector<Vec3> positions = { Vec3( -4.0f, 0.0f, -2.0f ), Vec3( -4.0f, 0.0f, 2.0f ), Vec3( 0.0f, 0.0f, 2.0f ), Vec3( 0.0f, 0.0f, -2.0f ), Vec3( x, y, 2.0f ), Vec3( x, y, -2.0f ) };
 	return CollisionMesh( positions, { 0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5 } );
+}
+
+template <typename Shape>
+void AddSurfaceContacts( const Shape& shape, const CollisionMesh& mesh, std::vector<ContactManifold>& outManifolds )
+{
+	AddSurfaceContacts( *MakeCollider( shape ), MeshCollider( new_shared<CollisionMesh>( mesh ) ), outManifolds );
 }
 } // namespace
 
@@ -447,13 +494,13 @@ TEST( ContactsTests, AFlatFloorOfTrianglesActsAsOneFace )
 	std::vector<ContactManifold> manifolds;
 
 	// Note: Over many triangles and their edges
-	AddMeshContacts( MakeBox( Vec3( 0.2f, 0.9f, 0.1f ), Vec3::V_One ), floor, manifolds );
+	AddSurfaceContacts( MakeBox( Vec3( 0.2f, 0.9f, 0.1f ), Vec3::V_One ), floor, manifolds );
 	ASSERT_EQ( manifolds.size(), 1u );
 	ExpectNear( manifolds[0].normal, -Vec3::V_Up );
 	ExpectPoints( manifolds[0], { Vec3( -0.8f, -0.05f, -0.9f ), Vec3( 1.2f, -0.05f, -0.9f ), Vec3( 1.2f, -0.05f, 1.1f ), Vec3( -0.8f, -0.05f, 1.1f ) }, 0.1f );
 
 	manifolds.clear();
-	AddMeshContacts( MakeCapsule( Vec3( 0.2f, 0.4f, 0.1f ), Vec3::V_Right, 0.5f ), floor, manifolds );
+	AddSurfaceContacts( MakeCapsule( Vec3( 0.2f, 0.4f, 0.1f ), Vec3::V_Right, 0.5f ), floor, manifolds );
 	ASSERT_EQ( manifolds.size(), 1u );
 	ExpectNear( manifolds[0].normal, -Vec3::V_Up );
 	EXPECT_NEAR( manifolds[0].GetDepth(), 0.1f, kTolerance );
@@ -481,7 +528,7 @@ TEST( ContactsTests, NothingCatchesOnTheEdgesInsideAFloor )
 		const Vec3 at( place( random ), 0.0f, place( random ) );
 
 		std::vector<ContactManifold> manifolds;
-		AddMeshContacts( Sphere( at + Vec3( 0.0f, 0.5f - depth( random ), 0.0f ), 0.5f ), floor, manifolds );
+		AddSurfaceContacts( Sphere( at + Vec3( 0.0f, 0.5f - depth( random ), 0.0f ), 0.5f ), floor, manifolds );
 		ASSERT_EQ( manifolds.size(), 1u );
 		ExpectNear( manifolds[0].normal, -Vec3::V_Up, 1e-3f );
 
@@ -489,7 +536,7 @@ TEST( ContactsTests, NothingCatchesOnTheEdgesInsideAFloor )
 		OrientedBox box = MakeBox( at, Vec3( 0.5f, 0.3f, 0.4f ), Vec3( angle( random ), angle( random ), angle( random ) ) );
 		box.center.y    = box.GetReach( Vec3::V_Up ) - depth( random ) * 0.5f;
 		manifolds.clear();
-		AddMeshContacts( box, floor, manifolds );
+		AddSurfaceContacts( box, floor, manifolds );
 		for( const ContactManifold& manifold : manifolds )
 		{
 			EXPECT_LT( manifold.normal.y, -0.99f );
@@ -499,7 +546,7 @@ TEST( ContactsTests, NothingCatchesOnTheEdgesInsideAFloor )
 		const float low     = Min( capsule.segment.a.y, capsule.segment.b.y ) - 0.3f;
 		capsule             = Move( capsule, Vec3( 0.0f, -low - depth( random ) * 0.9f - 0.01f, 0.0f ) );
 		manifolds.clear();
-		AddMeshContacts( capsule, floor, manifolds );
+		AddSurfaceContacts( capsule, floor, manifolds );
 		ASSERT_EQ( manifolds.size(), 1u );
 		ExpectNear( manifolds[0].normal, -Vec3::V_Up, 1e-3f );
 	}
@@ -518,7 +565,7 @@ TEST( ContactsTests, ABoxPushedIntoAFloorTouchesItsDepth )
 		box.center.y    = box.GetReach( Vec3::V_Up ) - 0.05f;
 
 		std::vector<ContactManifold> manifolds;
-		AddMeshContacts( box, floor, manifolds );
+		AddSurfaceContacts( box, floor, manifolds );
 		ASSERT_FALSE( manifolds.empty() );
 		float deepest = 0.0f;
 		for( const ContactManifold& manifold : manifolds )
@@ -533,17 +580,39 @@ TEST( ContactsTests, AMeshIsOnlySolidFromItsFront )
 {
 	const CollisionMesh          floor = MakeFloor( 4 );
 	std::vector<ContactManifold> manifolds;
-	AddMeshContacts( Sphere( Vec3( 0.2f, -0.1f, 0.1f ), 0.5f ), floor, manifolds );
-	AddMeshContacts( MakeBox( Vec3( 0.2f, -0.1f, 0.1f ), Vec3::V_One ), floor, manifolds );
-	AddMeshContacts( MakeCapsule( Vec3( 0.2f, -0.1f, 0.1f ), Vec3::V_Up, 0.5f ), floor, manifolds );
+	AddSurfaceContacts( Sphere( Vec3( 0.2f, -0.1f, 0.1f ), 0.5f ), floor, manifolds );
+	AddSurfaceContacts( MakeBox( Vec3( 0.2f, -0.1f, 0.1f ), Vec3::V_One ), floor, manifolds );
+	AddSurfaceContacts( MakeCapsule( Vec3( 0.2f, -0.1f, 0.1f ), Vec3::V_Up, 0.5f ), floor, manifolds );
 	EXPECT_TRUE( manifolds.empty() );
+}
+
+// Note: Where neither its middle nor the triangles have any volume
+TEST( ContactsTests, AMiddleInAFloorGoesOutItsFront )
+{
+	const CollisionMesh          floor = MakeFloor( 4 );
+	std::vector<ContactManifold> manifolds;
+	AddSurfaceContacts( Sphere( Vec3( 0.2f, 0.0f, 0.1f ), 0.5f ), floor, manifolds );
+	AddSurfaceContacts( MakeCapsule( Vec3( 0.2f, 0.0f, 0.1f ), Vec3::V_Right, 0.5f ), floor, manifolds );
+	ASSERT_EQ( manifolds.size(), 2u );
+	for( const ContactManifold& manifold : manifolds )
+	{
+		ExpectNear( manifold.normal, -Vec3::V_Up );
+		EXPECT_NEAR( manifold.GetDepth(), 0.5f, kTolerance );
+	}
+
+	// Note: Through it, by its lower end
+	manifolds.clear();
+	AddSurfaceContacts( MakeCapsule( Vec3( 0.2f, 0.3f, 0.1f ), Vec3::V_Up, 0.5f ), floor, manifolds );
+	ASSERT_EQ( manifolds.size(), 1u );
+	ExpectNear( manifolds[0].normal, -Vec3::V_Up );
+	EXPECT_NEAR( manifolds[0].GetDepth(), 1.2f, kTolerance );
 }
 
 TEST( ContactsTests, AFloorsOuterEdgePushesSideways )
 {
 	const CollisionMesh          floor = MakeFloor( 2 );
 	std::vector<ContactManifold> manifolds;
-	AddMeshContacts( Sphere( Vec3( 1.3f, 0.4f, 0.2f ), 0.6f ), floor, manifolds );
+	AddSurfaceContacts( Sphere( Vec3( 1.3f, 0.4f, 0.2f ), 0.6f ), floor, manifolds );
 	ASSERT_EQ( manifolds.size(), 1u );
 	ExpectNear( manifolds[0].normal, Vec3( -0.6f, -0.8f, 0.0f ) );
 	EXPECT_NEAR( manifolds[0].GetDepth(), 0.1f, kTolerance );
@@ -554,7 +623,7 @@ TEST( ContactsTests, ACornerTouchesFromBothSides )
 	const CollisionMesh wall = MakeFold( 90.0f );
 
 	std::vector<ContactManifold> manifolds;
-	AddMeshContacts( Sphere( Vec3( -0.4f, 0.45f, 0.1f ), 0.5f ), wall, manifolds );
+	AddSurfaceContacts( Sphere( Vec3( -0.4f, 0.45f, 0.1f ), 0.5f ), wall, manifolds );
 	ASSERT_EQ( manifolds.size(), 2u );
 	ExpectNear( manifolds[0].normal, -Vec3::V_Up );
 	EXPECT_NEAR( manifolds[0].GetDepth(), 0.05f, kTolerance );
@@ -562,7 +631,7 @@ TEST( ContactsTests, ACornerTouchesFromBothSides )
 	EXPECT_NEAR( manifolds[1].GetDepth(), 0.1f, kTolerance );
 
 	manifolds.clear();
-	AddMeshContacts( MakeBox( Vec3( -0.9f, 0.95f, 0.1f ), Vec3::V_One ), wall, manifolds );
+	AddSurfaceContacts( MakeBox( Vec3( -0.9f, 0.95f, 0.1f ), Vec3::V_One ), wall, manifolds );
 	ASSERT_EQ( manifolds.size(), 2u );
 	ExpectNear( manifolds[0].normal, -Vec3::V_Up );
 	EXPECT_NEAR( manifolds[0].GetDepth(), 0.05f, kTolerance );
@@ -578,14 +647,14 @@ TEST( ContactsTests, ARidgePushesUpFromItsEdge )
 	const CollisionMesh          roof = CollisionMesh( { Vec3( -2.0f, -2.0f, -2.0f ), Vec3( -2.0f, -2.0f, 2.0f ), Vec3( 0.0f, 0.0f, 2.0f ), Vec3( 0.0f, 0.0f, -2.0f ), Vec3( 2.0f, -2.0f, 2.0f ), Vec3( 2.0f, -2.0f, -2.0f ) },
 	                                                   { 0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5 } );
 	std::vector<ContactManifold> manifolds;
-	AddMeshContacts( Sphere( Vec3( 0.0f, 0.4f, 0.1f ), 0.5f ), roof, manifolds );
+	AddSurfaceContacts( Sphere( Vec3( 0.0f, 0.4f, 0.1f ), 0.5f ), roof, manifolds );
 	ASSERT_EQ( manifolds.size(), 1u );
 	ExpectNear( manifolds[0].normal, -Vec3::V_Up );
 	EXPECT_NEAR( manifolds[0].GetDepth(), 0.1f, kTolerance );
 	EXPECT_EQ( manifolds[0].pointCount, 1u );
 
 	manifolds.clear();
-	AddMeshContacts( MakeBox( Vec3( 0.0f, 0.9f, 0.1f ), Vec3::V_One ), roof, manifolds );
+	AddSurfaceContacts( MakeBox( Vec3( 0.0f, 0.9f, 0.1f ), Vec3::V_One ), roof, manifolds );
 	ASSERT_EQ( manifolds.size(), 1u );
 	ExpectNear( manifolds[0].normal, -Vec3::V_Up );
 	EXPECT_NEAR( manifolds[0].GetDepth(), 0.1f, kTolerance );
@@ -596,31 +665,36 @@ TEST( ContactsTests, ShapesMeetInAnyOrderAndPose )
 	const RigidTransform firstPose( Vec3( 0.3f, 0.75f, -0.2f ), GetQuatFromEuler( Vec3( 10.0f, 30.0f, 20.0f ) ) );
 	const RigidTransform secondPose( Vec3( 0.5f, 0.35f, 0.1f ), GetQuatFromEuler( Vec3( -5.0f, 60.0f, 8.0f ) ) );
 
-	const shared<const CollisionMesh> mesh     = new_shared<CollisionMesh>( MakeFloor( 6 ) );
-	const shared<const CollisionHull> hull     = new_shared<CollisionHull>( std::vector<ConvexHull>{ ConvexHull( { Vec3( -0.5f, -0.4f, -0.5f ), Vec3( 0.6f, -0.5f, -0.4f ), Vec3( 0.0f, -0.4f, 0.6f ), Vec3( 0.1f, 0.7f, 0.0f ), Vec3( 0.5f, 0.3f, 0.3f ) } ) } );
-	constexpr ColliderType            kTypes[] = { ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule, ColliderType::Mesh, ColliderType::Hull };
-	for( const ColliderType firstType : kTypes )
+	const shared<const CollisionMesh> mesh = new_shared<CollisionMesh>( MakeFloor( 6 ) );
+	const shared<const CollisionHull> hull = new_shared<CollisionHull>( ConvexHull( { Vec3( -0.5f, -0.4f, -0.5f ), Vec3( 0.6f, -0.5f, -0.4f ), Vec3( 0.0f, -0.4f, 0.6f ), Vec3( 0.1f, 0.7f, 0.0f ), Vec3( 0.5f, 0.3f, 0.3f ) } ) );
+	SphereCollider                    spheres[2];
+	BoxCollider                       boxes[2];
+	CapsuleCollider                   capsules[2];
+	MeshCollider                      meshes[2] = { MeshCollider( mesh ), MeshCollider( mesh ) };
+	HullCollider                      hulls[2]  = { HullCollider( hull ), HullCollider( hull ) };
+	Collider*                         firsts[]  = { &spheres[0], &boxes[0], &capsules[0], &meshes[0], &hulls[0] };
+	Collider*                         seconds[] = { &spheres[1], &boxes[1], &capsules[1], &meshes[1], &hulls[1] };
+	for( Collider* first : firsts )
 	{
-		for( const ColliderType secondType : kTypes )
+		for( Collider* second : seconds )
 		{
+			const ColliderType firstType  = first->GetType();
+			const ColliderType secondType = second->GetType();
 			SCOPED_TRACE( static_cast<int>( firstType ) * 10 + static_cast<int>( secondType ) );
-			ColliderShape first;
-			ColliderShape second;
-			first.type  = firstType;
-			second.type = secondType;
-			first.mesh  = mesh;
-			second.mesh = mesh;
-			first.hull  = hull;
-			second.hull = hull;
+			first->SetPose( firstPose );
+			second->SetPose( secondPose );
 
 			// Note: Where both poses move together so do the contacts
 			const RigidTransform         turn( Vec3( 3.0f, -2.0f, 1.0f ), GetQuatFromEuler( Vec3( 40.0f, -70.0f, 25.0f ) ) );
 			std::vector<ContactManifold> contacts;
 			std::vector<ContactManifold> flipped;
 			std::vector<ContactManifold> turned;
-			AddContacts( first, firstPose, second, secondPose, contacts );
-			AddContacts( second, secondPose, first, firstPose, flipped );
-			AddContacts( first, turn * firstPose, second, turn * secondPose, turned );
+			AddContacts( *first, *second, contacts );
+			AddContacts( *second, *first, flipped );
+			EXPECT_EQ( AreTouching( *first, *second ), !contacts.empty() );
+			first->SetPose( turn * firstPose );
+			second->SetPose( turn * secondPose );
+			AddContacts( *first, *second, turned );
 			if( firstType == ColliderType::Mesh && secondType == ColliderType::Mesh )
 			{
 				EXPECT_TRUE( contacts.empty() );

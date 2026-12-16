@@ -6,14 +6,17 @@
 #include <math/conversions.h>
 #include <math/matrixTransforms.h>
 #include <math/shapes/convexHull.h>
+#include <physics/collider/boxCollider.h>
+#include <physics/collider/capsuleCollider.h>
 #include <physics/contacts/contacts.h>
 #include <physics/contacts/satContacts.h>
-#include <physics/shapes/convexSolid.h>
+#include <physics/shapes/collisionHull.h>
 
 #include <imgui.h>
 
 #include <math.h>
 #include <string>
+#include <utility>
 
 namespace
 {
@@ -23,7 +26,6 @@ const Color kSecondColor = Color::V_White;
 // Note: Where the difference's origin is drawn, beside the shapes
 const Vec3 kOrigin = Vec3( 2.5f, 1.0f, 0.0f );
 
-constexpr int kBoxChoice        = 0;
 constexpr int kFirstModelChoice = 3;
 
 void DrawFace( const Vec3& a, const Vec3& b, const Vec3& c, const Color& color, float alpha )
@@ -32,6 +34,71 @@ void DrawFace( const Vec3& a, const Vec3& b, const Vec3& c, const Color& color, 
 	debugDraw::DrawLine( kOrigin + a, kOrigin + b, color, false );
 	debugDraw::DrawLine( kOrigin + b, kOrigin + c, color, false );
 	debugDraw::DrawLine( kOrigin + c, kOrigin + a, color, false );
+}
+
+void DrawPoint( const DifferencePoint& point )
+{
+	// Note: And the two it is made of
+	DrawLabPoint( kOrigin + point.position, Color::V_Cyan );
+	DrawLabPoint( point.onFirst, Color::V_Cyan );
+	DrawLabPoint( point.onSecond, Color::V_Cyan );
+}
+
+void DrawGjk( const Gjk& gjk )
+{
+	const Simplex& simplex = gjk.GetSimplex();
+	for( u32 i = 0; i < simplex.count; ++i )
+	{
+		DrawPoint( simplex.points[i] );
+		for( u32 j = i + 1; j < simplex.count; ++j )
+		{
+			debugDraw::DrawLine( kOrigin + simplex.points[i].position, kOrigin + simplex.points[j].position, Color::V_Cyan, false );
+		}
+	}
+	if( gjk.IsOverlapping() )
+		return;
+
+	// Note: What is left to the origin, and the points of the shapes it comes from
+	Vec3 onFirst;
+	Vec3 onSecond;
+	gjk.GetClosestPoints( onFirst, onSecond );
+	debugDraw::DrawLine( kOrigin, kOrigin + simplex.GetNearest(), Color::V_Green, false );
+	debugDraw::DrawLine( onFirst, onSecond, Color::V_Green, false );
+}
+
+void DrawEpa( const Epa& epa )
+{
+	const std::vector<DifferencePoint>& points = epa.GetPoints();
+	for( const Epa::Face& face : epa.GetFaces() )
+	{
+		DrawFace( points[face.points[0]].position, points[face.points[1]].position, points[face.points[2]].position, Color::V_Orange, 0.05f );
+	}
+
+	const Epa::Face& nearest = epa.GetNearestFace();
+	DrawFace( points[nearest.points[0]].position, points[nearest.points[1]].position, points[nearest.points[2]].position, Color::V_Red, 0.5f );
+	debugDraw::DrawLine( kOrigin, kOrigin + nearest.normal * Scalar( nearest.distance ), Color::V_Red, false );
+	DrawPoint( points.back() );
+}
+
+// Note: In the world, a round one's are its middle's
+std::vector<Vec3> GetCorners( const Collider& collider )
+{
+	if( collider.GetType() == ColliderType::Box )
+	{
+		const Polytope box( static_cast<const BoxCollider&>( collider ).GetBox( collider.GetPose() ) );
+		return std::vector<Vec3>( box.vertices, box.vertices + box.vertexCount );
+	}
+	if( collider.GetType() == ColliderType::Hull )
+	{
+		std::vector<Vec3> corners = static_cast<const HullCollider&>( collider ).GetHull()->GetHull().GetCorners();
+		for( Vec3& corner : corners )
+		{
+			corner = TransformPoint( collider.GetPose(), corner );
+		}
+		return corners;
+	}
+	const Segment middle = MakeRoundCapsule( collider ).segment;
+	return { middle.a, middle.b };
 }
 } // namespace
 
@@ -45,6 +112,10 @@ GjkScene::GjkScene()
 	GetHandle( m_First.handle ).transform.scale     = Vec3::V_One * Scalar( 1.6f );
 	GetHandle( m_Second.handle ).transform.scale    = Vec3::V_One * Scalar( 1.6f );
 	GetHandle( m_Second.handle ).transform.rotation = GetQuatFromEuler( Vec3( 0.0f, 30.0f, 0.0f ) );
+
+	// Note: The window is drawn before the first update
+	UpdateCollider( m_First );
+	UpdateCollider( m_Second );
 }
 
 const char* GjkScene::GetDescription() const
@@ -54,37 +125,36 @@ const char* GjkScene::GetDescription() const
 	       "grows from them, in orange, until its nearest face is one of the difference's, which has the normal and the depth.";
 }
 
-ColliderShape GjkScene::MakeShape( int choice, const Vec3& scale )
+void GjkScene::UpdateCollider( Side& side )
 {
-	constexpr ColliderType kTypes[] = { ColliderType::Box, ColliderType::Sphere, ColliderType::Capsule };
-	if( choice < kFirstModelChoice )
-		return MakeLabCollider( kTypes[choice], scale );
-
-	constexpr LabModel kModels[] = { LabModel::Teapot, LabModel::Suzanne, LabModel::Bunny, LabModel::Dragon };
-	return MakeLabHull( kModels[choice - kFirstModelChoice], scale );
+	const ScaledTransform& transform = GetHandles()[side.handle].transform;
+	RigidTransform         pose( transform );
+	if( side.choice < kFirstModelChoice )
+	{
+		constexpr ColliderType kTypes[] = { ColliderType::Box, ColliderType::Sphere, ColliderType::Capsule };
+		side.collider                   = MakeLabCollider( kTypes[side.choice], transform.scale );
+	}
+	else
+	{
+		constexpr LabModel   kModels[] = { LabModel::Teapot, LabModel::Suzanne, LabModel::Bunny, LabModel::Dragon };
+		unique<HullCollider> hull      = MakeLabHull( kModels[side.choice - kFirstModelChoice], transform.scale );
+		if( hull->GetHull() != nullptr )
+		{
+			pose.rotation = pose.rotation * hull->GetHull()->GetMass().axes;
+		}
+		side.collider = std::move( hull );
+	}
+	side.collider->SetPose( pose );
 }
 
-RigidTransform GjkScene::GetPose( const Side& side ) const
-{
-	return RigidTransform( GetHandles()[side.handle].transform ) * side.shape.GetLocalPose();
-}
-
-void GjkScene::DrawPoint( const DifferencePoint& point, const ConvexSolid& first, const ConvexSolid& second ) const
-{
-	// Note: And the two corners it is made of
-	DrawLabPoint( kOrigin + point.position, Color::V_Cyan );
-	DrawLabPoint( first.GetCorners().GetCorner( point.first ), Color::V_Cyan );
-	DrawLabPoint( second.GetCorners().GetCorner( point.second ), Color::V_Cyan );
-}
-
-void GjkScene::DrawDifference( const ConvexSolid& first, const ConvexSolid& second ) const
+void GjkScene::DrawDifference( const Collider& first, const Collider& second ) const
 {
 	std::vector<Vec3> points;
-	for( u32 i = 0; i < first.GetCorners().cornerCount; ++i )
+	for( const Vec3& onFirst : GetCorners( first ) )
 	{
-		for( u32 j = 0; j < second.GetCorners().cornerCount; ++j )
+		for( const Vec3& onSecond : GetCorners( second ) )
 		{
-			points.push_back( DifferencePoint::Make( first.GetCorners(), second.GetCorners(), i, j ).position );
+			points.push_back( onFirst - onSecond );
 		}
 	}
 
@@ -106,48 +176,12 @@ void GjkScene::DrawDifference( const ConvexSolid& first, const ConvexSolid& seco
 	}
 }
 
-void GjkScene::DrawGjk( const Gjk& gjk, const ConvexSolid& first, const ConvexSolid& second ) const
-{
-	const Simplex& simplex = gjk.GetSimplex();
-	for( u32 i = 0; i < simplex.count; ++i )
-	{
-		DrawPoint( simplex.points[i], first, second );
-		for( u32 j = i + 1; j < simplex.count; ++j )
-		{
-			debugDraw::DrawLine( kOrigin + simplex.points[i].position, kOrigin + simplex.points[j].position, Color::V_Cyan, false );
-		}
-	}
-	if( gjk.IsOverlapping() )
-		return;
-
-	// Note: What is left to the origin, and the points of the shapes it comes from
-	Vec3 onFirst;
-	Vec3 onSecond;
-	gjk.GetClosestPoints( onFirst, onSecond );
-	debugDraw::DrawLine( kOrigin, kOrigin + simplex.GetNearest(), Color::V_Green, false );
-	debugDraw::DrawLine( onFirst, onSecond, Color::V_Green, false );
-}
-
-void GjkScene::DrawEpa( const Epa& epa, const ConvexSolid& first, const ConvexSolid& second ) const
-{
-	const std::vector<DifferencePoint>& points = epa.GetPoints();
-	for( const Epa::Face& face : epa.GetFaces() )
-	{
-		DrawFace( points[face.points[0]].position, points[face.points[1]].position, points[face.points[2]].position, Color::V_Orange, 0.05f );
-	}
-
-	const Epa::Face& nearest = epa.GetNearestFace();
-	DrawFace( points[nearest.points[0]].position, points[nearest.points[1]].position, points[nearest.points[2]].position, Color::V_Red, 0.5f );
-	debugDraw::DrawLine( kOrigin, kOrigin + nearest.normal * Scalar( nearest.distance ), Color::V_Red, false );
-	DrawPoint( points.back(), first, second );
-}
-
-void GjkScene::Run( const ConvexSolid& first, const ConvexSolid& second )
+void GjkScene::Run( const Collider& first, const Collider& second )
 {
 	m_Steps.clear();
 	m_Radius = first.GetRadius() + second.GetRadius();
 
-	Gjk gjk( first.GetCorners(), second.GetCorners() );
+	Gjk gjk( first, second );
 	do
 	{
 		m_Steps.push_back( { gjk.GetSimplex().count, gjk.GetSimplex().GetNearest().Length(), false } );
@@ -156,10 +190,10 @@ void GjkScene::Run( const ConvexSolid& first, const ConvexSolid& second )
 
 	// Note: Two round shapes whose middles cross have no volume for EPA to grow in
 	const u32 gjkSteps = static_cast<u32>( m_Steps.size() );
-	m_bPenetrate       = gjk.IsOverlapping() && ( first.HasFaces() || second.HasFaces() );
+	m_bPenetrate       = gjk.IsOverlapping() && ( first.GetRadius() == 0.0f || second.GetRadius() == 0.0f );
 	if( m_bPenetrate )
 	{
-		Epa epa( first.GetCorners(), second.GetCorners(), gjk.GetSimplex() );
+		Epa epa( first, second, gjk.GetSimplex() );
 		do
 		{
 			m_Steps.push_back( { static_cast<u32>( epa.GetFaces().size() ), epa.GetNearestFace().distance, true } );
@@ -172,43 +206,40 @@ void GjkScene::Run( const ConvexSolid& first, const ConvexSolid& second )
 
 	// Note: Again up to the selected one
 	DrawDifference( first, second );
-	Gjk shown( first.GetCorners(), second.GetCorners() );
+	Gjk shown( first, second );
 	for( u32 i = 0; i < m_Selected && shown.Step(); ++i )
 	{
 	}
 	if( !m_Steps[m_Selected].bEpa )
 	{
-		DrawGjk( shown, first, second );
+		DrawGjk( shown );
 		return;
 	}
 
-	Epa epa( first.GetCorners(), second.GetCorners(), gjk.GetSimplex() );
+	Epa epa( first, second, gjk.GetSimplex() );
 	for( u32 i = gjkSteps; i < m_Selected; ++i )
 	{
 		epa.Step();
 	}
-	DrawEpa( epa, first, second );
+	DrawEpa( epa );
 }
 
 void GjkScene::Update()
 {
-	m_First.shape  = MakeShape( m_First.choice, GetHandles()[m_First.handle].transform.scale );
-	m_Second.shape = MakeShape( m_Second.choice, GetHandles()[m_Second.handle].transform.scale );
+	UpdateCollider( m_First );
+	UpdateCollider( m_Second );
+	const Collider& first  = *m_First.collider;
+	const Collider& second = *m_Second.collider;
+	DrawLabCollider( first, kFirstColor );
+	DrawLabCollider( second, kSecondColor );
 
-	const RigidTransform firstPose  = GetPose( m_First );
-	const RigidTransform secondPose = GetPose( m_Second );
-	DrawLabCollider( m_First.shape, firstPose, kFirstColor );
-	DrawLabCollider( m_Second.shape, secondPose, kSecondColor );
-
-	const ShapeSolids firstSolids( m_First.shape, firstPose );
-	const ShapeSolids secondSolids( m_Second.shape, secondPose );
-	if( firstSolids.GetCount() > 0 && secondSolids.GetCount() > 0 )
+	if( !first.IsEmpty() && !second.IsEmpty() )
 	{
-		Run( firstSolids.GetSolid( 0 ), secondSolids.GetSolid( 0 ) );
+		Run( first, second );
 	}
 
 	m_Manifolds.clear();
-	AddContacts( m_First.shape, firstPose, m_Second.shape, secondPose, m_Manifolds );
+	AddContacts( first, second, m_Manifolds );
 	if( m_bShowContacts && m_Selected + 1 == m_Steps.size() )
 	{
 		for( const ContactManifold& manifold : m_Manifolds )
@@ -221,7 +252,7 @@ void GjkScene::Update()
 bool GjkScene::RaycastHandle( u32 handle, const Ray& ray, RayHit& outHit ) const
 {
 	const Side& side = handle == m_First.handle ? m_First : m_Second;
-	return RaycastLabCollider( side.shape, GetPose( side ), ray, outHit );
+	return RaycastLabCollider( *side.collider, ray, outHit );
 }
 
 void GjkScene::DrawWindow()
@@ -272,10 +303,12 @@ void GjkScene::DrawWindow()
 		ImGui::Text( "Middles %.3f apart, radii %.3f", m_Distance, m_Radius );
 	}
 
-	if( m_First.choice == kBoxChoice && m_Second.choice == kBoxChoice )
+	if( m_First.collider->GetType() == ColliderType::Box && m_Second.collider->GetType() == ColliderType::Box )
 	{
-		LeastOverlap overlap;
-		const bool   bTouching = GetLeastOverlapSAT( Polytope( m_First.shape.GetBox( GetPose( m_First ) ) ), Polytope( m_Second.shape.GetBox( GetPose( m_Second ) ) ), overlap );
+		const BoxCollider& first  = static_cast<const BoxCollider&>( *m_First.collider );
+		const BoxCollider& second = static_cast<const BoxCollider&>( *m_Second.collider );
+		LeastOverlap       overlap;
+		const bool         bTouching = GetLeastOverlapSAT( Polytope( first.GetBox( first.GetPose() ) ), Polytope( second.GetBox( second.GetPose() ) ), overlap );
 		bTouching ? ImGui::Text( "SAT normal %.3f %.3f %.3f, %.3f deep", overlap.normal.x, overlap.normal.y, overlap.normal.z, overlap.depth ) : ImGui::TextUnformatted( "SAT says apart" );
 	}
 	DrawLabContactsText( m_Manifolds );

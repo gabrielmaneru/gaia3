@@ -78,25 +78,29 @@ add_library(gaia3 STATIC
     src/math/topology/quad.cpp
     src/math/vector.cpp
     src/math/vectorTransforms.cpp
-    src/physics/collider.cpp
+    src/physics/collider/boxCollider.cpp
+    src/physics/collider/capsuleCollider.cpp
+    src/physics/collider/collider.cpp
+    src/physics/collider/hullCollider.cpp
+    src/physics/collider/meshCollider.cpp
+    src/physics/collider/sphereCollider.cpp
+    src/physics/collider/triangleCollider.cpp
     src/physics/colliderAsset.cpp
     src/physics/collisionFlags.cpp
     src/physics/contacts/contactManifold.cpp
     src/physics/contacts/contacts.cpp
     src/physics/contacts/faceClipping.cpp
     src/physics/contacts/gjkEpaContacts.cpp
-    src/physics/contacts/meshContacts.cpp
     src/physics/contacts/roundContacts.cpp
     src/physics/contacts/satContacts.cpp
+    src/physics/contacts/surfaceContacts.cpp
     src/physics/massProperties.cpp
     src/physics/physicsWorld.cpp
     src/physics/rigidBody.cpp
-    src/physics/shapeQueries.cpp
-    src/physics/shapes/colliderShape.cpp
     src/physics/shapes/collisionHull.cpp
     src/physics/shapes/collisionMesh.cpp
-    src/physics/shapes/convexSolid.cpp
     src/physics/shapes/polytope.cpp
+    src/physics/shapes/surfaceTriangle.cpp
     src/physics/solver/constraintAxis.cpp
     src/physics/solver/constraintSpring.cpp
     src/physics/solver/contactConstraintSolver.cpp

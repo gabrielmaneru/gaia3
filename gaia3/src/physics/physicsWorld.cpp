@@ -3,10 +3,9 @@
 #include <core/log.h>
 #include <math/geometry/intersection.h>
 #include <math/mathHelpers.h>
-#include <physics/collider.h>
+#include <physics/collider/collider.h>
 #include <physics/contacts/contacts.h>
 #include <physics/rigidBody.h>
-#include <physics/shapeQueries.h>
 
 #include <algorithm>
 #include <iterator>
@@ -27,6 +26,22 @@ bool IsFound( const Collider& collider, const QueryFilter& filter )
 		return false;
 
 	return flags.resolve != 0 || ( filter.bDetectors && flags.detect != 0 );
+}
+
+void SendCollisionStarted( const Collider& collider, Collider& other )
+{
+	if( collider.GetListener() != nullptr )
+	{
+		collider.GetListener()->OnCollisionStarted( other );
+	}
+}
+
+void SendCollisionEnded( const Collider& collider, Collider& other )
+{
+	if( collider.GetListener() != nullptr )
+	{
+		collider.GetListener()->OnCollisionEnded( other );
+	}
 }
 } // namespace
 
@@ -67,7 +82,7 @@ void PhysicsWorld::RemoveCollider( Collider* collider )
 		if( pair.first == collider || pair.second == collider )
 		{
 			Collider* other = pair.first == collider ? pair.second : pair.first;
-			other->OnCollisionEnded( *collider );
+			SendCollisionEnded( *other, *collider );
 		}
 	}
 
@@ -93,7 +108,7 @@ std::vector<Collider*> PhysicsWorld::GetColliders() const
 void PhysicsWorld::UpdateCollider( Collider* collider )
 {
 	GAIA_ASSERT( collider->m_Handle != Collider::kNoHandle );
-	collider->m_Bounds = collider->m_Shape.GetBounds( collider->GetPose() );
+	collider->m_Bounds = collider->GetBounds();
 
 	// Note: Its body can change type at any time
 	const bool bMoving = collider->m_Body != nullptr && collider->m_Body->GetType() != BodyType::Static;
@@ -264,7 +279,7 @@ void PhysicsWorld::FindContacts()
 	for( const ColliderPair& pair : m_Pairs )
 	{
 		manifolds.clear();
-		AddContacts( pair.first->GetShape(), pair.first->GetPose(), pair.second->GetShape(), pair.second->GetPose(), manifolds );
+		AddContacts( *pair.first, *pair.second, manifolds );
 		for( const ContactManifold& manifold : manifolds )
 		{
 			Contact& contact = m_Contacts.emplace_back( Contact{ pair.first, pair.second, manifold } );
@@ -285,7 +300,7 @@ void PhysicsWorld::UpdateDetections()
 	std::vector<ColliderPair> touching;
 	for( const ColliderPair& pair : m_DetectCandidates )
 	{
-		if( ShapesTouch( pair.first->GetShape(), pair.first->GetPose(), pair.second->GetShape(), pair.second->GetPose() ) )
+		if( AreTouching( *pair.first, *pair.second ) )
 		{
 			touching.push_back( pair );
 		}
@@ -305,13 +320,13 @@ void PhysicsWorld::UpdateDetections()
 
 	for( const ColliderPair& pair : ended )
 	{
-		pair.first->OnCollisionEnded( *pair.second );
-		pair.second->OnCollisionEnded( *pair.first );
+		SendCollisionEnded( *pair.first, *pair.second );
+		SendCollisionEnded( *pair.second, *pair.first );
 	}
 	for( const ColliderPair& pair : started )
 	{
-		pair.first->OnCollisionStarted( *pair.second );
-		pair.second->OnCollisionStarted( *pair.first );
+		SendCollisionStarted( *pair.first, *pair.second );
+		SendCollisionStarted( *pair.second, *pair.first );
 	}
 }
 
@@ -319,20 +334,21 @@ bool PhysicsWorld::Raycast( const Ray& ray, float maxDistance, QueryHit& outHit,
 {
 	auto testColliderFn = [&]( u32 handle, float& distance ) {
 		Collider* collider = m_Colliders[handle];
-		if( !IsFound( *collider, filter ) || !RaycastShape( ray, distance, collider->GetShape(), collider->GetPose(), outHit ) )
+		RayHit    hit;
+		if( !IsFound( *collider, filter ) || !collider->Raycast( ray, distance, hit ) )
 			return false;
 
-		distance        = outHit.distance;
-		outHit.collider = collider;
+		distance = hit.distance;
+		outHit   = QueryHit{ hit, collider };
 		return true;
 	};
 	const bool bMoving = m_MovingTree.Raycast( ray, maxDistance, testColliderFn );
 	return m_StaticTree.Raycast( ray, bMoving ? outHit.distance : maxDistance, testColliderFn ) || bMoving;
 }
 
-std::vector<Collider*> PhysicsWorld::Overlap( const ColliderShape& shape, const RigidTransform& pose, const QueryFilter& filter ) const
+std::vector<Collider*> PhysicsWorld::Overlap( const Collider& collider, const QueryFilter& filter ) const
 {
-	const AxisAlignedBox   bounds( shape.GetBounds( pose ) );
+	const AxisAlignedBox   bounds( collider.GetBounds() );
 	std::vector<u32>       handles       = m_MovingTree.Query( bounds );
 	const std::vector<u32> staticHandles = m_StaticTree.Query( bounds );
 	handles.insert( handles.end(), staticHandles.begin(), staticHandles.end() );
@@ -340,10 +356,10 @@ std::vector<Collider*> PhysicsWorld::Overlap( const ColliderShape& shape, const 
 	std::vector<Collider*> touching;
 	for( const u32 handle : handles )
 	{
-		Collider* collider = m_Colliders[handle];
-		if( IsFound( *collider, filter ) && ShapesTouch( shape, pose, collider->GetShape(), collider->GetPose() ) )
+		Collider* other = m_Colliders[handle];
+		if( IsFound( *other, filter ) && AreTouching( collider, *other ) )
 		{
-			touching.push_back( collider );
+			touching.push_back( other );
 		}
 	}
 

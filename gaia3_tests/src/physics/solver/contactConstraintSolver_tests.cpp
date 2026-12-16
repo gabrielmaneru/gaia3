@@ -5,7 +5,11 @@
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
-#include <physics/collider.h>
+#include <physics/collider/boxCollider.h>
+#include <physics/collider/capsuleCollider.h>
+#include <physics/collider/hullCollider.h>
+#include <physics/collider/meshCollider.h>
+#include <physics/collider/sphereCollider.h>
 #include <physics/rigidBody.h>
 #include <physics/shapes/collisionHull.h>
 #include <physics/shapes/collisionMesh.h>
@@ -14,6 +18,7 @@
 
 #include <math.h>
 #include <set>
+#include <utility>
 #include <vector>
 
 namespace
@@ -22,52 +27,36 @@ constexpr float kStep = 1.0f / PhysicsWorld::kDefaultStepRate;
 
 struct Object
 {
-	RigidBody body;
-	Collider  collider;
+	RigidBody        body;
+	unique<Collider> collider;
 };
 
-ColliderShape MakeBox( const Vec3& size )
+unique<Collider> MakeBox( const Vec3& size )
 {
-	ColliderShape shape;
-	shape.type     = ColliderType::Box;
-	shape.halfSize = size * Scalar( 0.5f );
-	return shape;
+	return new_unique<BoxCollider>( size * Scalar( 0.5f ) );
 }
 
-ColliderShape MakeSphere( float radius )
+unique<Collider> MakeSphere( float radius )
 {
-	ColliderShape shape;
-	shape.type   = ColliderType::Sphere;
-	shape.radius = radius;
-	return shape;
+	return new_unique<SphereCollider>( radius );
 }
 
-// Note: A dome of a few corners over a flat base, or several side by side
-ColliderShape MakeHull( int pieceCount )
+// Note: A dome of a few corners over a flat base
+shared<CollisionHull> MakeDome()
 {
-	std::vector<ConvexHull> pieces;
-	for( int piece = 0; piece < pieceCount; ++piece )
+	constexpr int     kSides = 8;
+	std::vector<Vec3> points = { Vec3( 0.0f, 0.6f, 0.0f ) };
+	for( int i = 0; i < kSides; ++i )
 	{
-		constexpr int     kSides = 8;
-		const Vec3        middle( ( static_cast<float>( piece ) - static_cast<float>( pieceCount - 1 ) * 0.5f ) * 1.5f, 0.0f, 0.0f );
-		std::vector<Vec3> points = { middle + Vec3( 0.0f, 0.6f, 0.0f ) };
-		for( int i = 0; i < kSides; ++i )
-		{
-			const Vec3 around = GetQuatFromEuler( Vec3( 0.0f, 360.0f / kSides * static_cast<float>( i ), 0.0f ) ).Rotate( Vec3( 0.5f, 0.0f, 0.0f ) );
-			points.push_back( middle + around );
-			points.push_back( middle + around * Scalar( 0.8f ) + Vec3( 0.0f, 0.4f, 0.0f ) );
-		}
-		pieces.push_back( ConvexHull( points ) );
+		const Vec3 around = GetQuatFromEuler( Vec3( 0.0f, 360.0f / kSides * static_cast<float>( i ), 0.0f ) ).Rotate( Vec3( 0.5f, 0.0f, 0.0f ) );
+		points.push_back( around );
+		points.push_back( around * Scalar( 0.8f ) + Vec3( 0.0f, 0.4f, 0.0f ) );
 	}
-
-	ColliderShape shape;
-	shape.type = ColliderType::Hull;
-	shape.hull = new_shared<CollisionHull>( pieces );
-	return shape;
+	return new_shared<CollisionHull>( ConvexHull( points ) );
 }
 
 // Note: Flat, its top at zero, of many triangles
-ColliderShape MakeMeshFloor()
+unique<Collider> MakeMeshFloor()
 {
 	std::vector<Vec3> positions;
 	std::vector<u32>  indices;
@@ -83,10 +72,7 @@ ColliderShape MakeMeshFloor()
 		}
 	}
 
-	ColliderShape shape;
-	shape.type = ColliderType::Mesh;
-	shape.mesh = new_shared<CollisionMesh>( positions, indices );
-	return shape;
+	return new_unique<MeshCollider>( new_shared<CollisionMesh>( positions, indices ) );
 }
 
 Vec3 GetMomentum( const RigidBody& body )
@@ -104,20 +90,20 @@ Vec3 GetAngularMomentum( const RigidBody& body )
 class ContactConstraintSolverTests : public testing::Test
 {
 protected:
-	Object& AddObject( const ColliderShape& shape, const Vec3& position, const Vec3& euler = Vec3::V_Zero, BodyType type = BodyType::Dynamic )
+	Object& AddObject( unique<Collider> collider, const Vec3& position, const Vec3& euler = Vec3::V_Zero, BodyType type = BodyType::Dynamic )
 	{
-		Object& object = *m_Objects.emplace_back( new_unique<Object>() );
+		Object& object  = *m_Objects.emplace_back( new_unique<Object>() );
+		object.collider = std::move( collider );
+		object.collider->SetBody( &object.body );
 		object.body.SetType( type );
-		object.body.SetMassAndInertia( 1.0f, shape.GetInertia( 1.0f ) );
+		object.body.SetMassAndInertia( 1.0f, object.collider->GetInertia( 1.0f ) );
 		object.body.Place( RigidTransform( position, GetQuatFromEuler( euler ) ) );
-		object.collider.SetShape( shape );
-		object.collider.SetBody( &object.body );
 		m_World.AddBody( &object.body );
-		m_World.AddCollider( &object.collider );
+		m_World.AddCollider( object.collider.get() );
 		return object;
 	}
 
-	Object& AddStatic( const ColliderShape& shape, const Vec3& position, const Vec3& euler = Vec3::V_Zero ) { return AddObject( shape, position, euler, BodyType::Static ); }
+	Object& AddStatic( unique<Collider> collider, const Vec3& position, const Vec3& euler = Vec3::V_Zero ) { return AddObject( std::move( collider ), position, euler, BodyType::Static ); }
 
 	// Note: Its top at zero
 	Object& AddFloor() { return AddStatic( MakeBox( Vec3( 50.0f, 1.0f, 50.0f ) ), Vec3( 0.0f, -0.5f, 0.0f ) ); }
@@ -165,29 +151,25 @@ TEST_F( ContactConstraintSolverTests, ARestingBoxStaysPut )
 
 TEST_F( ContactConstraintSolverTests, EveryShapeRestsOnABoxAndOnAMesh )
 {
-	ColliderShape capsule;
-	capsule.type       = ColliderType::Capsule;
-	capsule.radius     = 0.4f;
-	capsule.halfHeight = 0.5f;
-	for( const ColliderShape& floor : { MakeBox( Vec3( 20.0f, 0.0f, 20.0f ) ), MakeMeshFloor() } )
+	for( const bool bMesh : { false, true } )
 	{
-		PhysicsWorld world;
-		Collider     ground;
-		ground.SetShape( floor );
-		world.AddCollider( &ground );
+		PhysicsWorld           world;
+		const unique<Collider> ground = bMesh ? MakeMeshFloor() : MakeBox( Vec3( 20.0f, 0.0f, 20.0f ) );
+		world.AddCollider( ground.get() );
 
-		Object              objects[3];
-		const float         heights[] = { 0.5f, 0.5f, 0.4f };
-		const Vec3          eulers[]  = { Vec3::V_Zero, Vec3::V_Zero, Vec3( 0.0f, 0.0f, 90.0f ) };
-		const ColliderShape shapes[]  = { MakeSphere( 0.5f ), MakeBox( Vec3::V_One ), capsule };
+		Object      objects[3];
+		const float heights[] = { 0.5f, 0.5f, 0.4f };
+		const Vec3  eulers[]  = { Vec3::V_Zero, Vec3::V_Zero, Vec3( 0.0f, 0.0f, 90.0f ) };
+		objects[0].collider   = MakeSphere( 0.5f );
+		objects[1].collider   = MakeBox( Vec3::V_One );
+		objects[2].collider   = new_unique<CapsuleCollider>( 0.4f, 0.5f );
 		for( int i = 0; i < 3; ++i )
 		{
-			objects[i].body.SetMassAndInertia( 1.0f, shapes[i].GetInertia( 1.0f ) );
+			objects[i].body.SetMassAndInertia( 1.0f, objects[i].collider->GetInertia( 1.0f ) );
 			objects[i].body.Place( RigidTransform( Vec3( i * 3.0f - 3.0f, 1.0f, 0.3f ), GetQuatFromEuler( eulers[i] ) ) );
-			objects[i].collider.SetShape( shapes[i] );
-			objects[i].collider.SetBody( &objects[i].body );
+			objects[i].collider->SetBody( &objects[i].body );
 			world.AddBody( &objects[i].body );
-			world.AddCollider( &objects[i].collider );
+			world.AddCollider( objects[i].collider.get() );
 		}
 		for( int i = 0; i < 300; ++i )
 		{
@@ -208,7 +190,7 @@ TEST_F( ContactConstraintSolverTests, ABounceKeepsItsRestitution )
 	for( const float restitution : { 0.0f, 0.5f, 0.8f, 1.0f } )
 	{
 		Object& ball = AddObject( MakeSphere( 0.5f ), Vec3( restitution * 10.0f, 0.5f + kDrop, 0.0f ) );
-		ball.collider.SetRestitution( restitution );
+		ball.collider->SetRestitution( restitution );
 
 		float highest = 0.0f;
 		bool  bHit    = false;
@@ -277,7 +259,7 @@ TEST_F( ContactConstraintSolverTests, WarmStartingHoldsAStack )
 	{
 		for( const unique<Object>& object : m_Objects )
 		{
-			m_World.RemoveCollider( &object->collider );
+			m_World.RemoveCollider( object->collider.get() );
 			m_World.RemoveBody( &object->body );
 		}
 		m_Objects.clear();
@@ -324,7 +306,7 @@ TEST_F( ContactConstraintSolverTests, AHitKeepsTheMomentum )
 	m_World.SetGravity( Vec3::V_Zero );
 	Object& first  = AddObject( MakeBox( Vec3( 1.0f, 2.0f, 0.5f ) ), Vec3( -2.0f, 0.3f, 0.1f ), Vec3( 10.0f, 20.0f, 30.0f ) );
 	Object& second = AddObject( MakeBox( Vec3::V_One ), Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 40.0f, 10.0f, 0.0f ) );
-	second.body.SetMassAndInertia( 3.0f, second.collider.GetShape().GetInertia( 3.0f ) );
+	second.body.SetMassAndInertia( 3.0f, second.collider->GetInertia( 3.0f ) );
 	first.body.SetLinearVelocity( Vec3( 4.0f, 0.0f, 0.0f ) );
 	second.body.SetLinearVelocity( Vec3( -1.0f, 0.0f, 0.0f ) );
 	second.body.SetAngularVelocity( Vec3( 0.0f, 1.0f, 0.0f ) );
@@ -342,7 +324,7 @@ TEST_F( ContactConstraintSolverTests, EqualBallsSwapTheirSpeeds )
 	m_World.SetGravity( Vec3::V_Zero );
 	Object& first  = AddObject( MakeSphere( 0.5f ), Vec3( -2.0f, 0.0f, 0.0f ) );
 	Object& second = AddObject( MakeSphere( 0.5f ), Vec3::V_Zero );
-	first.collider.SetRestitution( 1.0f );
+	first.collider->SetRestitution( 1.0f );
 	first.body.SetLinearVelocity( Vec3( 3.0f, 0.0f, 0.0f ) );
 	RunSeconds( 2.0f );
 	EXPECT_TRUE( IsClose( first.body.GetLinearVelocity(), Vec3::V_Zero, 1e-3f ) );
@@ -399,7 +381,7 @@ TEST_F( ContactConstraintSolverTests, NothingTripsOnTheEdgesInsideAFloor )
 	Object& box  = AddObject( MakeBox( Vec3::V_One ), Vec3( -8.0f, 0.499f, 4.21f ), Vec3( 0.0f, 20.0f, 0.0f ) );
 	for( Object* object : { &ball, &box } )
 	{
-		object->collider.SetFriction( 0.0f );
+		object->collider->SetFriction( 0.0f );
 		object->body.SetLinearVelocity( Vec3( 5.0f, 0.0f, 0.3f ) );
 	}
 	for( int i = 0; i < 180; ++i )
@@ -431,7 +413,7 @@ TEST_F( ContactConstraintSolverTests, APileSettlesOnTheFloorTheSameEveryTime )
 	{
 		for( const unique<Object>& object : m_Objects )
 		{
-			m_World.RemoveCollider( &object->collider );
+			m_World.RemoveCollider( object->collider.get() );
 			m_World.RemoveBody( &object->body );
 		}
 		m_Objects.clear();
@@ -457,67 +439,63 @@ TEST_F( ContactConstraintSolverTests, APileSettlesOnTheFloorTheSameEveryTime )
 TEST_F( ContactConstraintSolverTests, AHullRestsOnItsFlatBaseAndKeepsItsContacts )
 {
 	// Note: The body turns as the hull's inertia says, so its base isn't along its own axes
-	for( const int pieceCount : { 1, 2 } )
+	const shared<CollisionHull> dome = MakeDome();
+	const MassProperties&       mass = dome->GetMass();
+	for( const bool bMesh : { false, true } )
 	{
-		SCOPED_TRACE( pieceCount );
-		const ColliderShape   shape = MakeHull( pieceCount );
-		const MassProperties& mass  = shape.hull->GetMass();
-		for( const ColliderShape& floor : { MakeBox( Vec3( 50.0f, 0.0f, 50.0f ) ), MakeMeshFloor() } )
+		SCOPED_TRACE( bMesh );
+		PhysicsWorld world;
+		Object       ground;
+		Object       object;
+		ground.body.SetType( BodyType::Static );
+		ground.collider = bMesh ? MakeMeshFloor() : MakeBox( Vec3( 50.0f, 0.0f, 50.0f ) );
+		object.collider = new_unique<HullCollider>( dome );
+		object.body.SetMassAndInertia( 1.0f, object.collider->GetInertia( 1.0f ) );
+		object.body.Place( RigidTransform( Vec3( 0.1f, mass.center.y + 0.2f, 0.3f ), mass.axes ) );
+		for( Object* added : { &ground, &object } )
 		{
-			SCOPED_TRACE( static_cast<int>( floor.type ) );
-			PhysicsWorld world;
-			Object       ground;
-			Object       object;
-			ground.body.SetType( BodyType::Static );
-			ground.collider.SetShape( floor );
-			object.body.SetMassAndInertia( 1.0f, shape.GetInertia( 1.0f ) );
-			object.body.Place( RigidTransform( Vec3( 0.1f, mass.center.y + 0.2f, 0.3f ), mass.axes ) );
-			object.collider.SetShape( shape );
-			for( Object* added : { &ground, &object } )
-			{
-				added->collider.SetBody( &added->body );
-				world.AddBody( &added->body );
-				world.AddCollider( &added->collider );
-			}
+			added->collider->SetBody( &added->body );
+			world.AddBody( &added->body );
+			world.AddCollider( added->collider.get() );
+		}
 
-			const int kSettleSteps = 120;
-			for( int i = 0; i < kSettleSteps; ++i )
+		const int kSettleSteps = 120;
+		for( int i = 0; i < kSettleSteps; ++i )
+		{
+			world.Update( world.GetStepTime() );
+		}
+		std::set<u64> features;
+		for( const Contact& contact : world.GetContacts() )
+		{
+			EXPECT_GE( contact.manifold.pointCount, 3u );
+			for( const ContactPoint& point : contact.manifold.points )
 			{
-				world.Update( world.GetStepTime() );
+				features.insert( point.feature );
 			}
-			std::set<u64> features;
+		}
+		EXPECT_EQ( world.GetContacts().size(), 1u );
+		EXPECT_GE( features.size(), 3u );
+
+		const Vec3 rested = object.body.GetCenter();
+		for( int i = 0; i < 600; ++i )
+		{
+			world.Update( world.GetStepTime() );
 			for( const Contact& contact : world.GetContacts() )
 			{
-				EXPECT_GE( contact.manifold.pointCount, 3u );
-				for( const ContactPoint& point : contact.manifold.points )
+				for( u32 j = 0; j < contact.manifold.pointCount; ++j )
 				{
-					features.insert( point.feature );
+					ASSERT_TRUE( features.contains( contact.manifold.points[j].feature ) ) << i;
 				}
 			}
-			EXPECT_EQ( world.GetContacts().size(), static_cast<u64>( pieceCount ) );
-			EXPECT_GE( features.size(), static_cast<u64>( pieceCount ) * 3u );
-
-			const Vec3 rested = object.body.GetCenter();
-			for( int i = 0; i < 600; ++i )
-			{
-				world.Update( world.GetStepTime() );
-				for( const Contact& contact : world.GetContacts() )
-				{
-					for( u32 j = 0; j < contact.manifold.pointCount; ++j )
-					{
-						ASSERT_TRUE( features.contains( contact.manifold.points[j].feature ) ) << i;
-					}
-				}
-			}
-			EXPECT_NEAR( rested.y, mass.center.y, 0.01f );
-			EXPECT_TRUE( IsClose( object.body.GetCenter(), rested, 1e-3f ) );
-			EXPECT_LT( object.body.GetLinearVelocity().Length(), 1e-3f );
-			EXPECT_LT( object.body.GetAngularVelocity().Length(), 1e-3f );
-			for( Object* added : { &ground, &object } )
-			{
-				world.RemoveCollider( &added->collider );
-				world.RemoveBody( &added->body );
-			}
+		}
+		EXPECT_NEAR( rested.y, mass.center.y, 0.01f );
+		EXPECT_TRUE( IsClose( object.body.GetCenter(), rested, 1e-3f ) );
+		EXPECT_LT( object.body.GetLinearVelocity().Length(), 1e-3f );
+		EXPECT_LT( object.body.GetAngularVelocity().Length(), 1e-3f );
+		for( Object* added : { &ground, &object } )
+		{
+			world.RemoveCollider( added->collider.get() );
+			world.RemoveBody( &added->body );
 		}
 	}
 }
@@ -525,11 +503,11 @@ TEST_F( ContactConstraintSolverTests, AHullRestsOnItsFlatBaseAndKeepsItsContacts
 TEST_F( ContactConstraintSolverTests, APileOfHullsSettles )
 {
 	AddFloor();
-	const ColliderShape shape = MakeHull( 1 );
+	const shared<CollisionHull> dome = MakeDome();
 	for( int i = 0; i < 24; ++i )
 	{
 		const Vec3 place( static_cast<float>( i % 2 ) * 0.7f, 0.8f + static_cast<float>( i / 4 ) * 1.1f, static_cast<float>( i / 2 % 2 ) * 0.7f );
-		AddObject( shape, place, Vec3( static_cast<float>( i ) * 37.0f, static_cast<float>( i ) * 61.0f, 0.0f ) );
+		AddObject( new_unique<HullCollider>( dome ), place, Vec3( static_cast<float>( i ) * 37.0f, static_cast<float>( i ) * 61.0f, 0.0f ) );
 	}
 	RunSeconds( 12.0f );
 	EXPECT_LT( GetDeepest(), 0.03f );

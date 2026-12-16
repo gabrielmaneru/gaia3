@@ -18,24 +18,24 @@ CollisionMesh MakePair( float height, const Vec3& scale = Vec3::V_One )
 
 TEST( CollisionMeshTests, FindsHowTrianglesMeetThoughTheirVerticesRepeat )
 {
-	EXPECT_EQ( MakePair( 0.0f ).GetEdge( 0, 0 ), MeshEdge::Flat );
-	EXPECT_EQ( MakePair( 1.0f ).GetEdge( 0, 0 ), MeshEdge::Concave );
-	EXPECT_EQ( MakePair( 1.0f ).GetEdge( 1, 0 ), MeshEdge::Concave );
-	EXPECT_EQ( MakePair( -1.0f ).GetEdge( 0, 0 ), MeshEdge::Convex );
+	EXPECT_EQ( MakePair( 0.0f ).GetSurfaceTriangle( 0 ).edges[0], SurfaceEdge::Flat );
+	EXPECT_EQ( MakePair( 1.0f ).GetSurfaceTriangle( 0 ).edges[0], SurfaceEdge::Concave );
+	EXPECT_EQ( MakePair( 1.0f ).GetSurfaceTriangle( 1 ).edges[0], SurfaceEdge::Concave );
+	EXPECT_EQ( MakePair( -1.0f ).GetSurfaceTriangle( 0 ).edges[0], SurfaceEdge::Convex );
 
 	// Note: Nothing across
-	EXPECT_EQ( MakePair( 0.0f ).GetEdge( 0, 1 ), MeshEdge::Convex );
-	EXPECT_EQ( MakePair( 0.0f ).GetEdge( 1, 2 ), MeshEdge::Convex );
+	EXPECT_EQ( MakePair( 0.0f ).GetSurfaceTriangle( 0 ).edges[1], SurfaceEdge::Convex );
+	EXPECT_EQ( MakePair( 0.0f ).GetSurfaceTriangle( 1 ).edges[2], SurfaceEdge::Convex );
 }
 
 TEST( CollisionMeshTests, FindsTheEdgeFarthestAlongADirection )
 {
 	const CollisionMesh mesh = MakePair( 0.0f );
-	EXPECT_EQ( mesh.GetFarthestEdge( 0, Vec3::V_Right ), MeshEdge::Flat );
-	EXPECT_EQ( mesh.GetFarthestEdge( 0, Vec3( -1.0f, 0.0f, 0.5f ) ), MeshEdge::Convex );
+	EXPECT_EQ( mesh.GetSurfaceTriangle( 0 ).GetFarthestEdge( Vec3::V_Right ), SurfaceEdge::Flat );
+	EXPECT_EQ( mesh.GetSurfaceTriangle( 0 ).GetFarthestEdge( Vec3( -1.0f, 0.0f, 0.5f ) ), SurfaceEdge::Convex );
 
 	// Note: The corner where a flat edge and an outer one meet
-	EXPECT_EQ( mesh.GetFarthestEdge( 0, Vec3::V_Back ), MeshEdge::Convex );
+	EXPECT_EQ( mesh.GetSurfaceTriangle( 0 ).GetFarthestEdge( Vec3::V_Back ), SurfaceEdge::Convex );
 }
 
 TEST( CollisionMeshTests, KeepsItsFrontWhateverTheScale )
@@ -46,7 +46,7 @@ TEST( CollisionMeshTests, KeepsItsFrontWhateverTheScale )
 
 	const CollisionMesh mirrored = MakePair( 0.0f, Vec3( -1.0f, 1.0f, 1.0f ) );
 	EXPECT_EQ( mirrored.GetTriangle( 0 ).GetNormal(), MakePair( 0.0f ).GetTriangle( 0 ).GetNormal() );
-	EXPECT_EQ( mirrored.GetFarthestEdge( 0, -Vec3::V_Right ), MeshEdge::Flat );
+	EXPECT_EQ( mirrored.GetSurfaceTriangle( 0 ).GetFarthestEdge( -Vec3::V_Right ), SurfaceEdge::Flat );
 }
 
 TEST( CollisionMeshTests, LeavesOutTrianglesWithoutArea )

@@ -3,7 +3,9 @@
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/quaternionTransforms.h>
-#include <physics/collider.h>
+#include <physics/collider/boxCollider.h>
+#include <physics/collider/capsuleCollider.h>
+#include <physics/collider/sphereCollider.h>
 #include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
 
@@ -21,35 +23,27 @@ using PairList = std::vector<std::pair<const Collider*, const Collider*>>;
 
 struct TestObject
 {
-	RigidBody body;
-	Collider  collider;
-	bool      bAdded = false;
+	RigidBody        body;
+	unique<Collider> collider;
+	bool             bAdded = false;
 };
-
-ColliderShape MakeSphere( float radius )
-{
-	ColliderShape shape;
-	shape.type   = ColliderType::Sphere;
-	shape.radius = radius;
-	return shape;
-}
 
 class BroadPhaseTests : public testing::Test
 {
 protected:
 	void SetUp() override { m_World.SetGravity( Vec3::V_Zero ); }
 
-	TestObject& Add( const Vec3& position, bool bBody = true )
+	TestObject& Add( const Vec3& position, bool bBody = true, unique<Collider> collider = new_unique<SphereCollider>( 0.5f ) )
 	{
 		m_Objects.push_back( std::make_unique<TestObject>() );
 		TestObject& object = *m_Objects.back();
-		object.collider.SetShape( MakeSphere( 0.5f ) );
+		object.collider    = std::move( collider );
 		if( bBody )
 		{
 			object.body.Place( RigidTransform( position, Quat::V_Identity ) );
-			object.collider.SetBody( &object.body );
+			object.collider->SetBody( &object.body );
 		}
-		object.collider.SetPose( RigidTransform( position, Quat::V_Identity ) );
+		object.collider->SetPose( RigidTransform( position, Quat::V_Identity ) );
 		AddToWorld( object );
 		return object;
 	}
@@ -57,13 +51,13 @@ protected:
 	void AddToWorld( TestObject& object )
 	{
 		m_World.AddBody( &object.body );
-		m_World.AddCollider( &object.collider );
+		m_World.AddCollider( object.collider.get() );
 		object.bAdded = true;
 	}
 
 	void RemoveFromWorld( TestObject& object )
 	{
-		m_World.RemoveCollider( &object.collider );
+		m_World.RemoveCollider( object.collider.get() );
 		m_World.RemoveBody( &object.body );
 		object.bAdded = false;
 	}
@@ -91,10 +85,10 @@ protected:
 		{
 			for( u64 j = i + 1; j < m_Objects.size(); ++j )
 			{
-				const Collider&   first        = m_Objects[i]->collider;
-				const Collider&   second       = m_Objects[j]->collider;
-				const BoundingBox firstBounds  = first.GetShape().GetBounds( first.GetPose() );
-				const BoundingBox secondBounds = second.GetShape().GetBounds( second.GetPose() );
+				const Collider&   first        = *m_Objects[i]->collider;
+				const Collider&   second       = *m_Objects[j]->collider;
+				const BoundingBox firstBounds  = first.GetBounds();
+				const BoundingBox secondBounds = second.GetBounds();
 				const Vec3        low          = Max( firstBounds.min, secondBounds.min );
 				const Vec3        gap          = Max( low - firstBounds.max, low - secondBounds.max );
 				if( m_Objects[i]->bAdded && m_Objects[j]->bAdded && first.GetCollisionFlags().GetResponse( second.GetCollisionFlags() ) == CollisionResponse::Resolve && ( isDynamic( first ) || isDynamic( second ) )
@@ -123,20 +117,27 @@ TEST_F( BroadPhaseTests, MatchesTestingEveryPairWhileEverythingChanges )
 
 	for( int i = 0; i < 120; ++i )
 	{
-		TestObject&   object = Add( makeVector(), i % 4 != 0 );
-		ColliderShape shape;
-		shape.type       = static_cast<ColliderType>( i % 3 );
-		shape.halfSize   = Vec3( size( random ), size( random ), size( random ) );
-		shape.radius     = size( random );
-		shape.halfHeight = size( random );
-		object.collider.SetShape( shape );
-		CollisionFlags& flags = object.collider.GetCollisionFlags();
-		flags.types           = 1u << ( i % 5 );
+		unique<Collider> collider;
+		if( i % 3 == 0 )
+		{
+			collider = new_unique<SphereCollider>( size( random ) );
+		}
+		else if( i % 3 == 1 )
+		{
+			collider = new_unique<BoxCollider>( Vec3( size( random ), size( random ), size( random ) ) );
+		}
+		else
+		{
+			collider = new_unique<CapsuleCollider>( size( random ), size( random ) );
+		}
+		TestObject&     object = Add( makeVector(), i % 4 != 0, std::move( collider ) );
+		CollisionFlags& flags  = object.collider->GetCollisionFlags();
+		flags.types            = 1u << ( i % 5 );
 		flags.SetResponse( i % 7 == 0 ? 0b10010 : 0, i % 2 == 0 ? CollisionResponse::Ignore : CollisionResponse::Detect );
 		object.body.SetType( static_cast<BodyType>( i % 11 % 3 ) );
 		object.body.SetLinearVelocity( makeVector() );
 		object.body.SetAngularVelocity( makeVector() );
-		m_World.UpdateCollider( &object.collider );
+		m_World.UpdateCollider( object.collider.get() );
 	}
 
 	u64 pairCount = 0;
@@ -161,8 +162,8 @@ TEST_F( BroadPhaseTests, MatchesTestingEveryPairWhileEverythingChanges )
 		{
 			const RigidTransform pose( makeVector(), GetQuatFromEuler( makeVector() * Scalar( 30.0f ) ) );
 			changed.body.Place( pose );
-			changed.collider.SetPose( pose );
-			m_World.UpdateCollider( &changed.collider );
+			changed.collider->SetPose( pose );
+			m_World.UpdateCollider( changed.collider.get() );
 		}
 
 		// Note: Back inside, or they would soon be too far apart to meet
@@ -211,7 +212,7 @@ TEST_F( BroadPhaseTests, ContactsAreThePairsThatReallyTouch )
 	ASSERT_EQ( m_World.GetContacts().size(), 1u );
 
 	const Contact& contact = m_World.GetContacts()[0];
-	EXPECT_EQ( contact.first, &first.collider );
+	EXPECT_EQ( contact.first, first.collider.get() );
 	EXPECT_NEAR( contact.manifold.normal.x, 1.0f, 1e-5f );
 	EXPECT_NEAR( contact.manifold.GetDepth(), 0.2f, 1e-5f );
 

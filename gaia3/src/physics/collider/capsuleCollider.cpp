@@ -1,0 +1,65 @@
+#include "capsuleCollider.h"
+
+#include <math/mathHelpers.h>
+
+Vec3 CapsuleCollider::GetSupportPoint( const Vec3& direction ) const
+{
+	const Segment middle = GetCapsule( GetPose() ).segment;
+	return direction.Dot( middle.b - middle.a ) < 0.0f ? middle.a : middle.b;
+}
+
+BoundingBox CapsuleCollider::GetBounds() const
+{
+	const Segment middle = GetCapsule( GetPose() ).segment;
+	const Vec3    reach( m_Radius, m_Radius, m_Radius );
+	return BoundingBox{ Min( middle.a, middle.b ) - reach, Max( middle.a, middle.b ) + reach };
+}
+
+// Note: A cylinder and the two halves of a sphere, sharing the mass by their volumes. The halves are moved out to the
+// cylinder's ends, where they are harder to turn around X and Z
+Vec3 CapsuleCollider::GetInertia( float mass ) const
+{
+	// Note: Both volumes over pi * radius^2
+	const float cylinderVolume = 2.0f * m_HalfHeight;
+	const float sphereVolume   = 4.0f / 3.0f * m_Radius;
+
+	const float cylinderMass = mass * cylinderVolume / ( cylinderVolume + sphereVolume );
+	const float sphereMass   = mass - cylinderMass;
+	const float radiusSq     = m_Radius * m_Radius;
+	const float halfHeightSq = m_HalfHeight * m_HalfHeight;
+
+	const float along  = cylinderMass * radiusSq * 0.5f + sphereMass * radiusSq * 0.4f;
+	const float across = cylinderMass * ( radiusSq * 0.25f + halfHeightSq / 3.0f ) + sphereMass * ( radiusSq * 0.4f + halfHeightSq + m_Radius * m_HalfHeight * 0.75f );
+	return Vec3( across, along, across );
+}
+
+bool CapsuleCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const
+{
+	return ::Raycast( ray, GetCapsule( GetPose() ), outHit ) && outHit.distance <= maxDistance;
+}
+
+void CapsuleCollider::SetSize( float radius, float halfHeight )
+{
+	m_Radius     = radius;
+	m_HalfHeight = halfHeight;
+}
+
+Capsule CapsuleCollider::GetCapsule( const RigidTransform& pose ) const
+{
+	const Vec3 end = pose.rotation.Rotate( Vec3( 0.0f, m_HalfHeight, 0.0f ) );
+	return Capsule( Segment( pose.position - end, pose.position + end ), m_Radius );
+}
+
+bool IsRound( const Collider& collider )
+{
+	return collider.GetType() == ColliderType::Sphere || collider.GetType() == ColliderType::Capsule;
+}
+
+Capsule MakeRoundCapsule( const Collider& round )
+{
+	const RigidTransform pose = round.GetPose();
+	if( round.GetType() == ColliderType::Capsule )
+		return static_cast<const CapsuleCollider&>( round ).GetCapsule( pose );
+
+	return Capsule( Segment( pose.position, pose.position ), round.GetRadius() );
+}

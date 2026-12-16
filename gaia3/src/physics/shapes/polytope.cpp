@@ -56,21 +56,6 @@ Polytope::Polytope( const Triangle& triangle )
 	}
 }
 
-Polytope::Polytope( const Segment& segment )
-{
-	vertices[0] = segment.a;
-	vertices[1] = segment.b;
-	vertexCount = 2;
-
-	directions[0] = NormalizeSafe( segment.b - segment.a );
-	if( directions[0] != Vec3::V_Zero )
-	{
-		edges[0]       = { 0, 1, 0 };
-		edgeCount      = 1;
-		directionCount = 1;
-	}
-}
-
 u32 Polytope::GetFaceToward( const Vec3& direction ) const
 {
 	u32 toward = 0;

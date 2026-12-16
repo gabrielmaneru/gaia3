@@ -6,6 +6,7 @@
 #include <editor/debugDraw.h>
 #include <math/conversions.h>
 #include <math/vectorTransforms.h>
+#include <physics/collider/meshCollider.h>
 #include <physics/shapes/collisionMesh.h>
 
 #include <imgui.h>
@@ -45,11 +46,8 @@ void ContactWorldScene::Build()
 
 	m_Objects.push_back( new_unique<Object>() );
 	const ModelData& model = GetLabModel( LabModel::Suzanne );
-	ColliderShape    mesh;
-	mesh.type = ColliderType::Mesh;
-	mesh.mesh = new_shared<CollisionMesh>( model.positions, model.indices );
-	m_Objects[0]->collider.SetShape( mesh );
-	m_World.AddCollider( &m_Objects[0]->collider );
+	m_Objects[0]->collider = new_unique<MeshCollider>( new_shared<CollisionMesh>( model.positions, model.indices ) );
+	m_World.AddCollider( m_Objects[0]->collider.get() );
 
 	std::mt19937                          random( 1 );
 	std::uniform_real_distribution<float> unit( -1.0f, 1.0f );
@@ -63,12 +61,12 @@ void ContactWorldScene::Build()
 		object.body.SetAngularVelocity( makeVector() );
 
 		const float size = 0.8f + 0.3f * unit( random );
-		object.collider.SetShape( MakeLabCollider( static_cast<ColliderType>( i % 3 ), Vec3( size, size, size ) ) );
-		object.collider.SetFriction( 0.0f );
-		object.collider.SetRestitution( 1.0f );
-		object.collider.SetBody( &object.body );
+		object.collider  = MakeLabCollider( static_cast<ColliderType>( i % 3 ), Vec3( size, size, size ) );
+		object.collider->SetFriction( 0.0f );
+		object.collider->SetRestitution( 1.0f );
+		object.collider->SetBody( &object.body );
 		m_World.AddBody( &object.body );
-		m_World.AddCollider( &object.collider );
+		m_World.AddCollider( object.collider.get() );
 	}
 }
 
@@ -76,7 +74,7 @@ void ContactWorldScene::Clear()
 {
 	for( const unique<Object>& object : m_Objects )
 	{
-		m_World.RemoveCollider( &object->collider );
+		m_World.RemoveCollider( object->collider.get() );
 		m_World.RemoveBody( &object->body );
 	}
 	m_Objects.clear();
@@ -120,7 +118,7 @@ void ContactWorldScene::Update()
 	};
 	for( const unique<Object>& object : m_Objects )
 	{
-		DrawLabCollider( object->collider.GetShape(), object->collider.GetPose(), isTouching( object->collider ) ? Color::V_Orange : Color::V_LightBlue );
+		DrawLabCollider( *object->collider, isTouching( *object->collider ) ? Color::V_Orange : Color::V_LightBlue );
 	}
 
 	if( m_bShowPairs )

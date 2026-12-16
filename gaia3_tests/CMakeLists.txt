@@ -67,6 +67,8 @@ add_executable(gaia3_tests
     src/math/topology/quad_tests.cpp
     src/math/vector_tests.cpp
     src/physics/broadPhase_tests.cpp
+    src/physics/collider/colliderRaycast_tests.cpp
+    src/physics/collider/collider_tests.cpp
     src/physics/colliderAsset_tests.cpp
     src/physics/collisionFlags_tests.cpp
     src/physics/contacts/contacts_tests.cpp
@@ -74,8 +76,6 @@ add_executable(gaia3_tests
     src/physics/contacts/hullContacts_tests.cpp
     src/physics/massProperties_tests.cpp
     src/physics/physicsWorld_tests.cpp
-    src/physics/shapeQueries_tests.cpp
-    src/physics/shapes/colliderShape_tests.cpp
     src/physics/shapes/collisionMesh_tests.cpp
     src/physics/solver/contactConstraintSolver_tests.cpp
     src/physics/worldQueries_tests.cpp

@@ -4,10 +4,13 @@
 #include <math/shapes/convexHull.h>
 #include <math/topology/box.h>
 #include <math/vectorTransforms.h>
+#include <physics/collider/boxCollider.h>
+#include <physics/collider/capsuleCollider.h>
+#include <physics/collider/hullCollider.h>
+#include <physics/collider/meshCollider.h>
+#include <physics/collider/sphereCollider.h>
 #include <physics/contacts/contacts.h>
-#include <physics/contacts/meshContacts.h>
-#include <physics/shapeQueries.h>
-#include <physics/shapes/colliderShape.h>
+#include <physics/contacts/surfaceContacts.h>
 #include <physics/shapes/collisionHull.h>
 #include <physics/shapes/collisionMesh.h>
 
@@ -28,27 +31,14 @@ ConvexHull MakeBoxHull( const Vec3& center, const Vec3& halfSize )
 	return ConvexHull( points );
 }
 
-// Note: Around its center of mass, which its local pose says where it is
-ColliderShape MakeHull( const std::vector<ConvexHull>& pieces )
+unique<Collider> MakeCollider( ColliderType type, const Vec3& sizes )
 {
-	ColliderShape shape;
-	shape.type     = ColliderType::Hull;
-	shape.hull     = new_shared<CollisionHull>( pieces );
-	shape.center   = shape.hull->GetMass().center;
-	shape.rotation = shape.hull->GetMass().axes;
-	return shape;
-}
-
-ColliderShape MakeShape( ColliderType type, const Vec3& sizes )
-{
+	if( type == ColliderType::Sphere )
+		return new_unique<SphereCollider>( sizes.x * 0.7f );
+	if( type == ColliderType::Capsule )
+		return new_unique<CapsuleCollider>( sizes.x * 0.7f, sizes.y );
 	if( type == ColliderType::Hull )
-		return MakeHull( { MakeBoxHull( Vec3::V_Zero, sizes ) } );
-
-	ColliderShape shape;
-	shape.type       = type;
-	shape.halfSize   = sizes;
-	shape.radius     = sizes.x * 0.7f;
-	shape.halfHeight = sizes.y;
+		return new_unique<HullCollider>( new_shared<CollisionHull>( MakeBoxHull( Vec3::V_Zero, sizes ) ) );
 	if( type == ColliderType::Mesh )
 	{
 		// Note: A bent floor of many triangles, so some of its edges stick out and some don't
@@ -72,9 +62,9 @@ ColliderShape MakeShape( ColliderType type, const Vec3& sizes )
 				indices.insert( indices.end(), { first, first + 1, first + kSide + 1, first + 1, first + kSide + 2, first + kSide + 1 } );
 			}
 		}
-		shape.mesh = new_shared<CollisionMesh>( positions, indices );
+		return new_unique<MeshCollider>( new_shared<CollisionMesh>( positions, indices ) );
 	}
-	return shape;
+	return new_unique<BoxCollider>( sizes );
 }
 
 class RandomPoses
@@ -91,10 +81,20 @@ private:
 	std::uniform_real_distribution<float> m_Unit   = std::uniform_real_distribution<float>( -1.0f, 1.0f );
 };
 
-std::vector<ContactManifold> GetContacts( const ColliderShape& first, const RigidTransform& firstPose, const ColliderShape& second, const RigidTransform& secondPose )
+// Note: A hull is along the axes of its inertia, which are turned from its box's
+void Place( Collider& collider, const RigidTransform& pose )
 {
+	const bool bHull = collider.GetType() == ColliderType::Hull;
+	const Quat axes  = bHull ? static_cast<const HullCollider&>( collider ).GetHull()->GetMass().axes : Quat::V_Identity;
+	collider.SetPose( RigidTransform( pose.position, pose.rotation * axes ) );
+}
+
+std::vector<ContactManifold> GetContacts( const unique<Collider>& first, const RigidTransform& firstPose, const unique<Collider>& second, const RigidTransform& secondPose )
+{
+	Place( *first, firstPose );
+	Place( *second, secondPose );
 	std::vector<ContactManifold> manifolds;
-	AddContacts( first, firstPose * first.GetLocalPose(), second, secondPose * second.GetLocalPose(), manifolds );
+	AddContacts( *first, *second, manifolds );
 	return manifolds;
 }
 
@@ -128,15 +128,15 @@ TEST( HullContactsTests, ABoxMadeAsAHullTouchesAsABox )
 		for( u32 i = 0; i < 3000; ++i )
 		{
 			SCOPED_TRACE( i );
-			const Vec3           sizes       = random.MakeSizes();
-			const Vec3           otherSizes  = random.MakeSizes();
-			const ColliderShape  second      = MakeShape( other, otherSizes );
-			const ColliderShape  secondAsBox = other == ColliderType::Hull ? MakeShape( ColliderType::Box, otherSizes ) : second;
-			const RigidTransform firstPose   = random.MakePose( 0.7f );
-			const RigidTransform secondPose  = random.MakePose( 0.7f );
+			const Vec3             sizes       = random.MakeSizes();
+			const Vec3             otherSizes  = random.MakeSizes();
+			const unique<Collider> second      = MakeCollider( other, otherSizes );
+			const unique<Collider> secondAsBox = MakeCollider( other == ColliderType::Hull ? ColliderType::Box : other, otherSizes );
+			const RigidTransform   firstPose   = random.MakePose( 0.7f );
+			const RigidTransform   secondPose  = random.MakePose( 0.7f );
 
-			const std::vector<ContactManifold> expected = GetContacts( MakeShape( ColliderType::Box, sizes ), firstPose, secondAsBox, secondPose );
-			const std::vector<ContactManifold> contacts = GetContacts( MakeShape( ColliderType::Hull, sizes ), firstPose, second, secondPose );
+			const std::vector<ContactManifold> expected = GetContacts( MakeCollider( ColliderType::Box, sizes ), firstPose, secondAsBox, secondPose );
+			const std::vector<ContactManifold> contacts = GetContacts( MakeCollider( ColliderType::Hull, sizes ), firstPose, second, secondPose );
 			if( GetDepth( expected ) < kTolerance && GetDepth( contacts ) < kTolerance )
 				continue;
 
@@ -171,17 +171,17 @@ TEST( HullContactsTests, ABoxMadeAsAHullTouchesAsABox )
 
 TEST( HullContactsTests, ABoxMadeAsAHullTouchesAMeshAsABox )
 {
-	RandomPoses         random;
-	const ColliderShape mesh     = MakeShape( ColliderType::Mesh, Vec3::V_One );
-	u32                 touching = 0;
-	u32                 same     = 0;
+	RandomPoses            random;
+	const unique<Collider> mesh     = MakeCollider( ColliderType::Mesh, Vec3::V_One );
+	u32                    touching = 0;
+	u32                    same     = 0;
 	for( u32 i = 0; i < 6000; ++i )
 	{
 		SCOPED_TRACE( i );
 		const Vec3                         sizes    = random.MakeSizes() * Scalar( 0.6f );
 		const RigidTransform               pose     = RigidTransform( Vec3( random.MakeUnit(), 0.5f + random.MakeUnit() * 0.5f, random.MakeUnit() ), random.MakePose( 1.0f ).rotation );
-		const std::vector<ContactManifold> expected = GetContacts( MakeShape( ColliderType::Box, sizes ), pose, mesh, RigidTransform::V_Identity );
-		const std::vector<ContactManifold> contacts = GetContacts( MakeShape( ColliderType::Hull, sizes ), pose, mesh, RigidTransform::V_Identity );
+		const std::vector<ContactManifold> expected = GetContacts( MakeCollider( ColliderType::Box, sizes ), pose, mesh, RigidTransform::V_Identity );
+		const std::vector<ContactManifold> contacts = GetContacts( MakeCollider( ColliderType::Hull, sizes ), pose, mesh, RigidTransform::V_Identity );
 		// Note: Deeper ones have several ways out that are as good
 		const float depth = GetDepth( expected );
 		if( depth < 0.002f || depth > 0.05f )
@@ -194,38 +194,12 @@ TEST( HullContactsTests, ABoxMadeAsAHullTouchesAMeshAsABox )
 		{
 			for( u32 j = 0; j < manifold.pointCount; ++j )
 			{
-				EXPECT_LT( GetMeshTriangle( manifold.points[j] ), 288u );
+				EXPECT_LT( GetTriangleNumber( manifold.points[j] ), 288u );
 			}
 		}
 	}
 	EXPECT_GT( touching, 300u );
 	EXPECT_GT( same, touching * 9 / 10 ) << touching;
-}
-
-TEST( HullContactsTests, EachPieceHasItsOwnContact )
-{
-	// Note: A table's two legs, over a floor
-	const ColliderShape table = MakeHull( { MakeBoxHull( Vec3( -1.0f, 0.5f, 0.0f ), Vec3( 0.2f, 0.5f, 0.2f ) ), MakeBoxHull( Vec3( 1.0f, 0.5f, 0.0f ), Vec3( 0.2f, 0.5f, 0.2f ) ) } );
-	const ColliderShape floor = MakeShape( ColliderType::Box, Vec3( 5.0f, 1.0f, 5.0f ) );
-
-	const std::vector<ContactManifold> contacts = GetContacts( table, RigidTransform( Vec3( 0.0f, -0.01f, 0.0f ), Quat::V_Identity ), floor, RigidTransform( Vec3::V_Down, Quat::V_Identity ) );
-	ASSERT_EQ( contacts.size(), 2u );
-	std::set<u64> features;
-	for( const ContactManifold& manifold : contacts )
-	{
-		EXPECT_EQ( manifold.pointCount, 4u );
-		EXPECT_TRUE( IsClose( manifold.normal, Vec3::V_Down, 1e-4f ) );
-		EXPECT_NEAR( manifold.GetDepth(), 0.01f, 1e-4f );
-		for( const ContactPoint& point : manifold.points )
-		{
-			features.insert( point.feature );
-		}
-	}
-	EXPECT_EQ( features.size(), 8u );
-
-	// Note: And nothing between the legs
-	const ColliderShape ball = MakeShape( ColliderType::Sphere, Vec3::V_One );
-	EXPECT_TRUE( GetContacts( table, RigidTransform::V_Identity, ball, RigidTransform( Vec3( 0.0f, 0.5f, 0.0f ), Quat::V_Identity ) ).empty() );
 }
 
 TEST( HullContactsTests, ARayHitsABoxMadeAsAHullAsABox )
@@ -235,16 +209,19 @@ TEST( HullContactsTests, ARayHitsABoxMadeAsAHullAsABox )
 	for( u32 i = 0; i < 3000; ++i )
 	{
 		SCOPED_TRACE( i );
-		const Vec3           sizes = random.MakeSizes();
-		const RigidTransform pose  = random.MakePose( 0.5f );
-		const ColliderShape  hull  = MakeShape( ColliderType::Hull, sizes );
-		const Vec3           start = random.MakeVector() * Scalar( 3.0f );
-		const Ray            ray( start, Normalize( random.MakeVector() - start ) );
+		const Vec3             sizes = random.MakeSizes();
+		const RigidTransform   pose  = random.MakePose( 0.5f );
+		const unique<Collider> hull  = MakeCollider( ColliderType::Hull, sizes );
+		const unique<Collider> box   = MakeCollider( ColliderType::Box, sizes );
+		Place( *hull, pose );
+		Place( *box, pose );
+		const Vec3 start = random.MakeVector() * Scalar( 3.0f );
+		const Ray  ray( start, Normalize( random.MakeVector() - start ) );
 
 		RayHit     expected;
 		RayHit     hit;
-		const bool bExpected = RaycastShape( ray, 3.0f, MakeShape( ColliderType::Box, sizes ), pose, expected );
-		ASSERT_EQ( RaycastShape( ray, 3.0f, hull, pose * hull.GetLocalPose(), hit ), bExpected );
+		const bool bExpected = box->Raycast( ray, 3.0f, expected );
+		ASSERT_EQ( hull->Raycast( ray, 3.0f, hit ), bExpected );
 		if( bExpected )
 		{
 			++hits;

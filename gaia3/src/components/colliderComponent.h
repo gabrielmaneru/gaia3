@@ -1,6 +1,8 @@
 #pragma once
 
-#include <physics/collider.h>
+#include <math/rigidTransform.h>
+#include <physics/collider/boxCollider.h>
+#include <physics/collider/collider.h>
 #include <scene/componentFactory.h>
 #include <system/resourceRef.h>
 
@@ -31,9 +33,9 @@ struct CollisionEnded
 	u64 entityId = 0;
 };
 
-// The shape of an entity in the level's PhysicsWorld, which its scale stretches. Without a RigidBodyComponent it is
-// static
-class ColliderComponent : public Component, public Collider
+// Owns the collider of an entity in the level's PhysicsWorld, which its scale stretches. Without a RigidBodyComponent it
+// is static
+class ColliderComponent : public Component, public ColliderListener
 {
 	RTTI_DECLARE_COMP( ColliderComponent, Component )
 public:
@@ -58,7 +60,18 @@ public:
 	// Note: From the entity's position, before its scale
 	void SetCenter( const Vec3& center );
 
+	const CollisionFlags& GetCollisionFlags() const { return m_CollisionFlags; }
+	void                  SetCollisionFlags( const CollisionFlags& flags );
+	void                  SetFriction( float friction );
+	void                  SetRestitution( float restitution );
+
 	ColliderType GetType() const { return m_Type; }
+
+	// Note: What it is in the PhysicsWorld, made from the settings here. Another one once the type changes
+	const Collider& GetCollider() const { return *m_PhysicsCollider; }
+
+	// Note: The collider's from the entity, without its scale
+	const RigidTransform& GetLocalPose() const { return m_LocalPose; }
 
 	// Note: Of a collider that a query found, null when it isn't a component
 	static Entity* GetEntity( const Collider* collider );
@@ -66,16 +79,26 @@ public:
 	// Note: The body of its entity, null to leave it
 	void AttachBody( RigidBody* body );
 
+	// Note: Also for when its body has moved
+	void PlaceAtEntity();
+
 private:
 	void OnCollisionStarted( Collider& other ) override;
 	void OnCollisionEnded( Collider& other ) override;
 	void OnTransformChanged( const TransformChanged& event );
 
-	// Note: With the entity's scale. A sphere and a capsule stay round, growing with the largest one across
-	ColliderShape MakeShape();
+	void AddToWorld();
 
+	// Note: The type, the sizes and the center
 	void UpdateShape();
-	void PlaceAtEntity();
+
+	// Note: With the entity's scale. A sphere and a capsule stay round, growing with the largest one across
+	void UpdateSizes();
+	void UpdateMesh();
+	void UpdateHull();
+
+	// Note: The friction, the restitution and the flags
+	void UpdateSettings();
 
 	ColliderType m_Type   = ColliderType::Box;
 	Vec3         m_Center = Vec3::V_Zero;
@@ -88,4 +111,11 @@ private:
 
 	// Note: Of a hull
 	ResourceRef<ColliderAsset> m_Collider;
+
+	float          m_Friction    = 0.5f;
+	float          m_Restitution = 0.0f;
+	CollisionFlags m_CollisionFlags;
+
+	unique<Collider> m_PhysicsCollider = new_unique<BoxCollider>();
+	RigidTransform   m_LocalPose;
 };

@@ -74,3 +74,9 @@ MassProperties GetMassProperties( const std::vector<ConvexHull>& pieces )
 	result.inertia = Vec3( spreads.y + spreads.z, spreads.x + spreads.z, spreads.x + spreads.y );
 	return result;
 }
+
+Vec3 GetBoxInertia( const Vec3& halfSize, float mass )
+{
+	const Vec3 sq = halfSize * halfSize;
+	return Vec3( sq.y + sq.z, sq.x + sq.z, sq.x + sq.y ) * Scalar( mass / 3.0f );
+}

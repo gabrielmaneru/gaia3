@@ -2,13 +2,15 @@
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/vectorTransforms.h>
-#include <physics/shapeQueries.h>
-#include <physics/shapes/colliderShape.h>
+#include <physics/collider/boxCollider.h>
+#include <physics/collider/capsuleCollider.h>
+#include <physics/collider/meshCollider.h>
+#include <physics/collider/sphereCollider.h>
+#include <physics/contacts/contacts.h>
 #include <physics/shapes/collisionMesh.h>
 
 #include <gtest/gtest.h>
 
-#include <cfloat>
 #include <math.h>
 #include <random>
 #include <vector>
@@ -17,51 +19,18 @@ namespace
 {
 constexpr float kTolerance = 1e-3f;
 
-ColliderShape MakeSphere( float radius )
-{
-	ColliderShape shape;
-	shape.type   = ColliderType::Sphere;
-	shape.radius = radius;
-	return shape;
-}
-
-ColliderShape MakeBox( const Vec3& halfSize )
-{
-	ColliderShape shape;
-	shape.type     = ColliderType::Box;
-	shape.halfSize = halfSize;
-	return shape;
-}
-
-ColliderShape MakeCapsule( float radius, float halfHeight )
-{
-	ColliderShape shape;
-	shape.type       = ColliderType::Capsule;
-	shape.radius     = radius;
-	shape.halfHeight = halfHeight;
-	return shape;
-}
-
-ColliderShape MakeMesh( const std::vector<Vec3>& positions, const std::vector<u32>& indices )
-{
-	ColliderShape shape;
-	shape.type = ColliderType::Mesh;
-	shape.mesh = new_shared<CollisionMesh>( positions, indices );
-	return shape;
-}
-
-ColliderShape MakeBoxMesh( const Vec3& halfSize )
+MeshCollider MakeBoxMesh( const Vec3& halfSize )
 {
 	std::vector<Vec3> positions;
 	for( int i = 0; i < 8; ++i )
 	{
 		positions.push_back( halfSize * Vec3( i & 1 ? 1.0f : -1.0f, i & 2 ? 1.0f : -1.0f, i & 4 ? 1.0f : -1.0f ) );
 	}
-	return MakeMesh( positions, { 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6 } );
+	return MeshCollider( new_shared<CollisionMesh>( positions, std::vector<u32>{ 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6 } ) );
 }
 
 // Note: Facing up at height 0, of squares one unit across, with a wall facing back along X at its end
-ColliderShape MakeFloorAndWall()
+MeshCollider MakeFloorAndWall()
 {
 	std::vector<Vec3> positions;
 	std::vector<u32>  indices;
@@ -77,12 +46,7 @@ ColliderShape MakeFloorAndWall()
 		addSquare( Vec3( x, 0.0f, z ), Vec3( x, 0.0f, z + 1.0f ), Vec3( x + 1.0f, 0.0f, z + 1.0f ), Vec3( x + 1.0f, 0.0f, z ) );
 	}
 	addSquare( Vec3( 4.0f, 0.0f, -4.0f ), Vec3( 4.0f, 0.0f, 4.0f ), Vec3( 4.0f, 4.0f, 4.0f ), Vec3( 4.0f, 4.0f, -4.0f ) );
-	return MakeMesh( positions, indices );
-}
-
-RigidTransform At( float x, float y, float z, const Vec3& degrees = Vec3::V_Zero )
-{
-	return RigidTransform( Vec3( x, y, z ), GetQuatFromEuler( degrees ) );
+	return MeshCollider( new_shared<CollisionMesh>( positions, indices ) );
 }
 
 void ExpectHit( const RayHit& hit, float distance, const Vec3& point, const Vec3& normal )
@@ -111,49 +75,50 @@ private:
 };
 } // namespace
 
-TEST( ShapeQueriesTests, ARayStopsAtItsLengthAndAtTheFrontOfAMesh )
+TEST( ColliderRaycastTests, ARayStopsAtItsLengthAndAtTheFrontOfAMesh )
 {
 	const Ray ray( Vec3( 0.0f, 5.0f, 0.0f ), Vec3::V_Down );
 	RayHit    hit;
-	ASSERT_TRUE( RaycastShape( ray, 4.0f, MakeBox( Vec3::V_One ), RigidTransform::V_Identity, hit ) );
+	ASSERT_TRUE( BoxCollider( Vec3::V_One ).Raycast( ray, 4.0f, hit ) );
 	ExpectHit( hit, 4.0f, Vec3::V_Up, Vec3::V_Up );
-	EXPECT_FALSE( RaycastShape( ray, 3.9f, MakeBox( Vec3::V_One ), RigidTransform::V_Identity, hit ) );
-	ASSERT_TRUE( RaycastShape( ray, 10.0f, MakeCapsule( 0.5f, 1.0f ), RigidTransform::V_Identity, hit ) );
+	EXPECT_FALSE( BoxCollider( Vec3::V_One ).Raycast( ray, 3.9f, hit ) );
+	ASSERT_TRUE( CapsuleCollider( 0.5f, 1.0f ).Raycast( ray, 10.0f, hit ) );
 	EXPECT_NEAR( hit.distance, 3.5f, kTolerance );
 
-	const ColliderShape  floor = MakeFloorAndWall();
-	const RigidTransform moved = At( 0.0f, 2.0f, 0.0f, Vec3( 0.0f, 90.0f, 0.0f ) );
-	ASSERT_TRUE( RaycastShape( Ray( Vec3( 0.3f, 5.0f, 0.2f ), Vec3::V_Down ), 10.0f, floor, moved, hit ) );
+	MeshCollider floor = MakeFloorAndWall();
+	floor.SetPose( RigidTransform( Vec3( 0.0f, 2.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) );
+	ASSERT_TRUE( floor.Raycast( Ray( Vec3( 0.3f, 5.0f, 0.2f ), Vec3::V_Down ), 10.0f, hit ) );
 	ExpectHit( hit, 3.0f, Vec3( 0.3f, 2.0f, 0.2f ), Vec3::V_Up );
-	EXPECT_FALSE( RaycastShape( Ray( Vec3( 0.3f, 5.0f, 0.2f ), Vec3::V_Down ), 2.9f, floor, moved, hit ) );
-	EXPECT_FALSE( RaycastShape( Ray( Vec3( 0.3f, -5.0f, 0.2f ), Vec3::V_Up ), 10.0f, floor, moved, hit ) );
-
-	ColliderShape empty;
-	empty.type = ColliderType::Mesh;
-	EXPECT_FALSE( RaycastShape( ray, 10.0f, empty, RigidTransform::V_Identity, hit ) );
+	EXPECT_FALSE( floor.Raycast( Ray( Vec3( 0.3f, 5.0f, 0.2f ), Vec3::V_Down ), 2.9f, hit ) );
+	EXPECT_FALSE( floor.Raycast( Ray( Vec3( 0.3f, -5.0f, 0.2f ), Vec3::V_Up ), 10.0f, hit ) );
 }
 
-TEST( ShapeQueriesTests, ARayHitsABoxsTrianglesAsTheBox )
+TEST( ColliderRaycastTests, ARayHitsABoxsTrianglesAsTheBox )
 {
 	RandomShapes random;
 	u32          hitCount = 0;
 	for( int i = 0; i < 1500; ++i )
 	{
-		const Vec3           size  = random.MakeSizes();
-		const ColliderShape  box   = MakeBox( size );
-		const ColliderShape  mesh  = MakeBoxMesh( size );
+		const Vec3           size = random.MakeSizes();
+		BoxCollider          box( size );
+		MeshCollider         mesh  = MakeBoxMesh( size );
 		const RigidTransform start = random.MakePose( 4.0f );
 		const RigidTransform pose  = random.MakePose( 0.3f );
 		const Ray            ray( start.position, random.MakeDirection( start.position ) );
 
+		box.SetPose( pose );
+		mesh.SetPose( pose );
+
 		// Note: From inside, only the box is hit
-		if( ShapesTouch( MakeSphere( 0.01f ), start, box, pose ) )
+		SphereCollider atStart( 0.01f );
+		atStart.SetPose( start );
+		if( AreTouching( atStart, box ) )
 			continue;
 
 		RayHit     boxHit;
 		RayHit     meshHit;
-		const bool bHit = RaycastShape( ray, 6.0f, box, pose, boxHit );
-		ASSERT_EQ( RaycastShape( ray, 6.0f, mesh, pose, meshHit ), bHit ) << "ray " << i;
+		const bool bHit = box.Raycast( ray, 6.0f, boxHit );
+		ASSERT_EQ( mesh.Raycast( ray, 6.0f, meshHit ), bHit ) << "ray " << i;
 		if( bHit )
 		{
 			++hitCount;

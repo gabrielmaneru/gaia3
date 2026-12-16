@@ -58,6 +58,39 @@ void AddEdgePoint( const Polytope& first, const Polytope& second, const LeastOve
 	const Vec3 halfDepth = overlap.normal * Scalar( overlap.depth * 0.5f );
 	outManifold.AddPoint( middle + halfDepth, middle - halfDepth, MakeContactFeature( AxisSource::Edges, firstEdge, secondEdge ) );
 }
+
+// Note: Where they touch, from their least overlap
+void MakeManifoldSAT( const Polytope& first, const Polytope& second, const LeastOverlap& overlap, ContactManifold& outManifold )
+{
+	outManifold        = ContactManifold();
+	outManifold.normal = overlap.normal;
+	if( overlap.source == AxisSource::Edges )
+	{
+		AddEdgePoint( first, second, overlap, outManifold );
+		return;
+	}
+
+	// Note: The reference is the one whose face gave the normal, and cuts the face of the other that looks back at it
+	const bool      bFirstIsReference = overlap.source == AxisSource::FirstFace;
+	const Polytope& incident          = bFirstIsReference ? second : first;
+	const ShapeFace referenceFace     = bFirstIsReference ? MakeShapeFace( first, overlap.firstIndex ) : MakeShapeFace( second, overlap.secondIndex );
+	const ShapeFace incidentFace      = MakeShapeFace( incident, incident.GetFaceToward( -referenceFace.normal ) );
+	AddFacePoints( referenceFace, incidentFace, overlap.source, outManifold );
+	if( outManifold.pointCount > 0 )
+		return;
+
+	// Note: Nothing is left of the incident's face, so its deepest corner
+	const Vec3 inward  = bFirstIsReference ? -overlap.normal : overlap.normal;
+	Vec3       deepest = incident.vertices[0];
+	for( u32 i = 1; i < incident.vertexCount; ++i )
+	{
+		deepest = incident.vertices[i].Dot( inward ) > deepest.Dot( inward ) ? incident.vertices[i] : deepest;
+	}
+
+	const Vec3 onReference = deepest - inward * Scalar( overlap.depth );
+	const u64  feature     = MakeContactFeature( overlap.source, overlap.firstIndex, overlap.secondIndex );
+	outManifold.AddPoint( bFirstIsReference ? onReference : deepest, bFirstIsReference ? deepest : onReference, feature );
+}
 } // namespace
 
 bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOverlap& outOverlap )
@@ -139,38 +172,6 @@ bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOve
 		outOverlap = edges;
 	}
 	return true;
-}
-
-void MakeManifoldSAT( const Polytope& first, const Polytope& second, const LeastOverlap& overlap, ContactManifold& outManifold )
-{
-	outManifold        = ContactManifold();
-	outManifold.normal = overlap.normal;
-	if( overlap.source == AxisSource::Edges )
-	{
-		AddEdgePoint( first, second, overlap, outManifold );
-		return;
-	}
-
-	// Note: The reference is the one whose face gave the normal, and cuts the face of the other that looks back at it
-	const bool      bFirstIsReference = overlap.source == AxisSource::FirstFace;
-	const Polytope& incident          = bFirstIsReference ? second : first;
-	const ShapeFace referenceFace     = bFirstIsReference ? MakeShapeFace( first, overlap.firstIndex ) : MakeShapeFace( second, overlap.secondIndex );
-	const ShapeFace incidentFace      = MakeShapeFace( incident, incident.GetFaceToward( -referenceFace.normal ) );
-	AddFacePoints( referenceFace, incidentFace, overlap.source, outManifold );
-	if( outManifold.pointCount > 0 )
-		return;
-
-	// Note: Nothing is left of the incident's face, so its deepest corner
-	const Vec3 inward  = bFirstIsReference ? -overlap.normal : overlap.normal;
-	Vec3       deepest = incident.vertices[0];
-	for( u32 i = 1; i < incident.vertexCount; ++i )
-	{
-		deepest = incident.vertices[i].Dot( inward ) > deepest.Dot( inward ) ? incident.vertices[i] : deepest;
-	}
-
-	const Vec3 onReference = deepest - inward * Scalar( overlap.depth );
-	const u64  feature     = MakeContactFeature( overlap.source, overlap.firstIndex, overlap.secondIndex );
-	outManifold.AddPoint( bFirstIsReference ? onReference : deepest, bFirstIsReference ? deepest : onReference, feature );
 }
 
 bool GetContact_PolytopePolytope( const Polytope& first, const Polytope& second, ContactManifold& outManifold )

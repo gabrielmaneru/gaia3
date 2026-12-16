@@ -4,8 +4,8 @@
 
 #include <core/types.h>
 #include <gfx/model/modelData.h>
+#include <physics/collider/meshCollider.h>
 #include <physics/contacts/contactManifold.h>
-#include <physics/shapes/colliderShape.h>
 
 #include <vector>
 
@@ -35,15 +35,17 @@ private:
 
 	static const char* GetMeshName( Mesh mesh );
 
-	void          Build();
-	ColliderShape MakeShape() const;
+	void Build();
+
+	// Note: Where its handle is
+	unique<Collider> MakeCollider() const;
 
 	u32          m_Shape = 0;
 	ColliderType m_Type  = ColliderType::Box;
 	Mesh         m_Mesh  = Mesh::Floor;
 
-	ModelData     m_Model;
-	ColliderShape m_Collider;
+	ModelData    m_Model;
+	MeshCollider m_MeshCollider;
 
 	// Note: The last update's results, for the window
 	std::vector<ContactManifold> m_Manifolds;

@@ -2,7 +2,7 @@
 
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
-#include <physics/collider.h>
+#include <physics/collider/collider.h>
 
 #include <math.h>
 

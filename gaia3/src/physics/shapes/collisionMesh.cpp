@@ -68,7 +68,7 @@ void CollisionMesh::FindEdges( const std::vector<u32>& indices )
 	}
 
 	const float flatCos = cosf( ToRadians( 2.0f ) );
-	m_Edges.assign( indices.size(), MeshEdge::Convex );
+	m_Edges.assign( indices.size(), SurfaceEdge::Convex );
 	for( u32 i = 0; i < indices.size(); ++i )
 	{
 		const auto across = triangles.find( MakeEdgeKey( GetNextIndex( indices, i ), indices[i] ) );
@@ -81,32 +81,17 @@ void CollisionMesh::FindEdges( const std::vector<u32>& indices )
 		const Vec3     center   = ( neighbor.a + neighbor.b + neighbor.c ) * Scalar( 1.0f / 3.0f );
 		if( normal.Dot( neighbor.GetNormal() ) > flatCos )
 		{
-			m_Edges[i] = MeshEdge::Flat;
+			m_Edges[i] = SurfaceEdge::Flat;
 		}
 		else if( normal.Dot( center - triangle.a ) > 0.0f )
 		{
-			m_Edges[i] = MeshEdge::Concave;
+			m_Edges[i] = SurfaceEdge::Concave;
 		}
 	}
 }
 
-MeshEdge CollisionMesh::GetFarthestEdge( u32 triangle, const Vec3& direction ) const
+SurfaceTriangle CollisionMesh::GetSurfaceTriangle( u32 triangle ) const
 {
-	const Triangle shape     = GetTriangle( triangle );
-	const float    along[3]  = { shape.a.Dot( direction ), shape.b.Dot( direction ), shape.c.Dot( direction ) };
-	const float    tolerance = 0.001f * Max( shape.a.Distance( shape.b ), shape.a.Distance( shape.c ) );
-	const float    farthest  = Max( along[0], Max( along[1], along[2] ) ) - tolerance;
-
-	u32 farthestCorner = 0;
-	for( u32 corner = 0; corner < 3; ++corner )
-	{
-		if( along[corner] >= farthest && along[( corner + 1 ) % 3] >= farthest )
-			return GetEdge( triangle, corner );
-
-		farthestCorner = along[corner] >= farthest ? corner : farthestCorner;
-	}
-
-	const MeshEdge after  = GetEdge( triangle, farthestCorner );
-	const MeshEdge before = GetEdge( triangle, ( farthestCorner + 2 ) % 3 );
-	return after == MeshEdge::Convex || before == MeshEdge::Convex ? MeshEdge::Convex : after;
+	const u32 first = triangle * 3;
+	return SurfaceTriangle{ GetTriangle( triangle ), triangle, { m_Edges[first], m_Edges[first + 1], m_Edges[first + 2] } };
 }

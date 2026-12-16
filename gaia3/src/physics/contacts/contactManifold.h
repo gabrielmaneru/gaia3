@@ -13,9 +13,8 @@ enum class AxisSource : u8
 	Edges
 };
 
-// Note: Where a hull's piece and a mesh's triangle go in a feature, after what MakeContactFeature puts
-constexpr u32 kPieceFeatureShift = 34;
-constexpr u32 kMeshFeatureShift  = 42;
+// Note: Where a surface's triangle goes in a feature, after what MakeContactFeature puts
+constexpr u32 kTriangleFeatureShift = 34;
 
 // Note: What made a contact point, to find it again a step later. Past 256 faces or sides numbers repeat, which at worst
 // starts a point from another's impulse

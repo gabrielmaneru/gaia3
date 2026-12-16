@@ -38,7 +38,7 @@ public:
 	// Note: How fast the point of the body at a place in the world moves
 	Vec3 GetVelocityAt( const Vec3& point ) const;
 
-	// Note: Asserts they are above 0. The inertia is around the body's own axes, see ColliderShape::GetInertia
+	// Note: Asserts they are above 0. The inertia is around the body's own axes, see Collider::GetInertia
 	void  SetMassAndInertia( float mass, const Vec3& inertia );
 	float GetMass() const { return m_Mass; }
 	Vec3  GetInertia() const { return m_Inertia; }

@@ -6,7 +6,7 @@
 #include <editor/debugDraw.h>
 #include <math/conversions.h>
 #include <physics/contacts/contacts.h>
-#include <physics/contacts/meshContacts.h>
+#include <physics/contacts/surfaceContacts.h>
 #include <physics/shapes/collisionMesh.h>
 
 #include <imgui.h>
@@ -84,31 +84,32 @@ void MeshContactScene::Build()
 		break;
 	}
 
-	m_Collider.type = ColliderType::Mesh;
-	m_Collider.mesh = new_shared<CollisionMesh>( m_Model.positions, m_Model.indices );
+	m_MeshCollider.SetMesh( new_shared<CollisionMesh>( m_Model.positions, m_Model.indices ) );
 }
 
-ColliderShape MeshContactScene::MakeShape() const
+unique<Collider> MeshContactScene::MakeCollider() const
 {
-	return MakeLabCollider( m_Type, GetHandles()[m_Shape].transform.scale );
+	const ScaledTransform& transform = GetHandles()[m_Shape].transform;
+	unique<Collider>       collider  = MakeLabCollider( m_Type, transform.scale );
+	collider->SetPose( RigidTransform( transform ) );
+	return collider;
 }
 
 void MeshContactScene::Update()
 {
-	const ColliderShape  shape = MakeShape();
-	const RigidTransform pose( GetHandles()[m_Shape].transform );
+	const unique<Collider> collider = MakeCollider();
 
 	m_Manifolds.clear();
-	AddContacts( shape, pose, m_Collider, RigidTransform::V_Identity, m_Manifolds );
+	AddContacts( *collider, m_MeshCollider, m_Manifolds );
 
 	DrawLabModel( m_Model, m_Model.positions, Color::V_Gray );
-	DrawLabCollider( shape, pose, Color::V_White );
+	DrawLabCollider( *collider, Color::V_White );
 	for( const ContactManifold& manifold : m_Manifolds )
 	{
 		DrawLabContacts( manifold );
 		for( u32 i = 0; i < manifold.pointCount; ++i )
 		{
-			const Triangle triangle = m_Collider.mesh->GetTriangle( GetMeshTriangle( manifold.points[i] ) );
+			const Triangle triangle = m_MeshCollider.GetMesh()->GetTriangle( GetTriangleNumber( manifold.points[i] ) );
 			debugDraw::DrawLine( triangle.a, triangle.b, Color::V_Orange, false );
 			debugDraw::DrawLine( triangle.b, triangle.c, Color::V_Orange, false );
 			debugDraw::DrawLine( triangle.c, triangle.a, Color::V_Orange, false );
@@ -118,7 +119,7 @@ void MeshContactScene::Update()
 
 bool MeshContactScene::RaycastHandle( u32 handle, const Ray& ray, RayHit& outHit ) const
 {
-	return RaycastLabCollider( MakeShape(), RigidTransform( GetHandles()[handle].transform ), ray, outHit );
+	return RaycastLabCollider( *MakeCollider(), ray, outHit );
 }
 
 void MeshContactScene::DrawWindow()
@@ -138,6 +139,6 @@ void MeshContactScene::DrawWindow()
 		ImGui::EndCombo();
 	}
 
-	ImGui::Text( "%u triangles", m_Collider.mesh->GetTriangleCount() );
+	ImGui::Text( "%u triangles", m_MeshCollider.GetMesh()->GetTriangleCount() );
 	DrawLabContactsText( m_Manifolds );
 }

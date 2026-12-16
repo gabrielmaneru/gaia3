@@ -23,36 +23,39 @@ const char* ContactPairScene::GetDescription() const
 	       "flat on another keeps four points, crossed edges only one.";
 }
 
-ColliderShape ContactPairScene::MakeShape( u32 handle ) const
+unique<Collider> ContactPairScene::MakeCollider( u32 handle ) const
 {
-	return MakeLabCollider( handle == m_First ? m_FirstType : m_SecondType, GetHandles()[handle].transform.scale );
+	const ScaledTransform& transform = GetHandles()[handle].transform;
+	unique<Collider>       collider  = MakeLabCollider( handle == m_First ? m_FirstType : m_SecondType, transform.scale );
+	collider->SetPose( RigidTransform( transform ) );
+	return collider;
 }
 
 void ContactPairScene::Update()
 {
-	const ColliderShape  first  = MakeShape( m_First );
-	const ColliderShape  second = MakeShape( m_Second );
-	const RigidTransform firstPose( GetHandles()[m_First].transform );
-	const RigidTransform secondPose( GetHandles()[m_Second].transform );
+	const unique<Collider> first      = MakeCollider( m_First );
+	const unique<Collider> second     = MakeCollider( m_Second );
+	const RigidTransform   secondPose = second->GetPose();
 
 	m_Manifolds.clear();
-	AddContacts( first, firstPose, second, secondPose, m_Manifolds );
+	AddContacts( *first, *second, m_Manifolds );
 
-	DrawLabCollider( first, firstPose, Color::V_LightBlue );
-	DrawLabCollider( second, secondPose, Color::V_White );
+	DrawLabCollider( *first, Color::V_LightBlue );
+	DrawLabCollider( *second, Color::V_White );
 	for( const ContactManifold& manifold : m_Manifolds )
 	{
 		DrawLabContacts( manifold );
 		if( m_bShowApart )
 		{
-			DrawLabCollider( second, RigidTransform( secondPose.position + manifold.normal * Scalar( manifold.GetDepth() ), secondPose.rotation ), Color::V_Green );
+			second->SetPose( RigidTransform( secondPose.position + manifold.normal * Scalar( manifold.GetDepth() ), secondPose.rotation ) );
+			DrawLabCollider( *second, Color::V_Green );
 		}
 	}
 }
 
 bool ContactPairScene::RaycastHandle( u32 handle, const Ray& ray, RayHit& outHit ) const
 {
-	return RaycastLabCollider( MakeShape( handle ), RigidTransform( GetHandles()[handle].transform ), ray, outHit );
+	return RaycastLabCollider( *MakeCollider( handle ), ray, outHit );
 }
 
 void ContactPairScene::DrawWindow()

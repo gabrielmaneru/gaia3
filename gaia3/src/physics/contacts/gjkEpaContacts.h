@@ -3,24 +3,23 @@
 #include <core/types.h>
 #include <math/vector.h>
 #include <physics/contacts/contactManifold.h>
-#include <physics/shapes/convexSolid.h>
 
 #include <vector>
 
-// A corner of one solid minus one of another. Those of every pair of corners hold their Minkowski difference, every point of the
-// first minus every point of the second, and the origin is inside it when the two overlap
+class Collider;
+
+// A point of one collider minus one of another. Those of every pair of points make their Minkowski difference, and the origin is
+// inside it when the two overlap
 struct DifferencePoint
 {
 	Vec3 position = Vec3::V_Zero;
-	u32  first    = 0;
-	u32  second   = 0;
-
-	static DifferencePoint Make( const ConvexCorners& first, const ConvexCorners& second, u32 firstCorner, u32 secondCorner );
+	Vec3 onFirst  = Vec3::V_Zero;
+	Vec3 onSecond = Vec3::V_Zero;
 
 	// Note: The difference's farthest along the direction
-	static DifferencePoint GetFarthest( const ConvexCorners& first, const ConvexCorners& second, const Vec3& direction );
+	static DifferencePoint GetFarthest( const Collider& first, const Collider& second, const Vec3& direction );
 
-	bool IsSamePair( const DifferencePoint& other ) const { return first == other.first && second == other.second; }
+	bool IsSamePair( const DifferencePoint& other ) const { return onFirst == other.onFirst && onSecond == other.onSecond; }
 };
 
 // A point, a segment, a triangle or a tetrahedron inside the Minkowski difference
@@ -37,12 +36,13 @@ struct Simplex
 	Vec3 GetNearest() const;
 };
 
-// The Gilbert-Johnson-Keerthi algorithm: how far apart two convex solids are, and where. Its simplex moves to the origin, each
-// step with the farthest point of the difference toward it
+// The Gilbert-Johnson-Keerthi algorithm: how far apart two convex colliders are, and where. Its simplex moves to the origin, each
+// step with the farthest point of the difference toward it. It only knows their support points, so a round one counts as its middle,
+// and they have to outlive it
 class Gjk
 {
 public:
-	Gjk( const ConvexCorners& first, const ConvexCorners& second );
+	Gjk( const Collider& first, const Collider& second );
 
 	// Note: Steps until the end, or until they are known to be more than this far apart
 	void Run( float maxDistance );
@@ -58,18 +58,18 @@ public:
 
 	const Simplex& GetSimplex() const { return m_Simplex; }
 
-	// Note: One on each solid, the same when they overlap
+	// Note: One on each collider, the same when they overlap
 	void GetClosestPoints( Vec3& outOnFirst, Vec3& outOnSecond ) const;
 
 private:
-	ConvexCorners m_First;
-	ConvexCorners m_Second;
-	Simplex       m_Simplex;
-	float         m_LeastDistance = 0.0f;
-	bool          m_bOverlapping  = false;
+	const Collider& m_First;
+	const Collider& m_Second;
+	Simplex         m_Simplex;
+	float           m_LeastDistance = 0.0f;
+	bool            m_bOverlapping  = false;
 };
 
-// The shortest way to part two solids that overlap
+// The shortest way to part two colliders that overlap
 struct Penetration
 {
 	// Note: Moving the second along it by the depth parts them
@@ -81,8 +81,8 @@ struct Penetration
 	Vec3 onSecond = Vec3::V_Zero;
 };
 
-// The expanding polytope algorithm: it grows inside the Minkowski difference of two solids that overlap until it reaches the
-// difference's nearest face to the origin, whose normal and distance part them. One of the two needs some volume
+// The expanding polytope algorithm: it grows inside the Minkowski difference of two colliders that overlap until it reaches the
+// difference's nearest face to the origin, whose normal and distance part them. One of the two needs some volume, and they have to outlive it
 class Epa
 {
 public:
@@ -95,7 +95,7 @@ public:
 	};
 
 	// Note: From GJK's last simplex, adding points to the ones with less than 4
-	Epa( const ConvexCorners& first, const ConvexCorners& second, const Simplex& simplex );
+	Epa( const Collider& first, const Collider& second, const Simplex& simplex );
 
 	void Run();
 
@@ -115,8 +115,8 @@ private:
 	void Expand( const DifferencePoint& added );
 	void AddFace( u32 a, u32 b, u32 c );
 
-	ConvexCorners                m_First;
-	ConvexCorners                m_Second;
+	const Collider&              m_First;
+	const Collider&              m_Second;
 	std::vector<DifferencePoint> m_Points;
 	std::vector<Face>            m_Faces;
 
@@ -124,6 +124,6 @@ private:
 	float m_Tolerance = 0.0f;
 };
 
-// Note: Where two convex shapes touch, by GJK, and by EPA when their middles overlap. It only needs their corners, so it works for
-// hulls. One of the two needs some volume without its radius. False when they are apart
-bool GetContact_ConvexConvex( const ConvexSolid& first, const ConvexSolid& second, ContactManifold& outManifold );
+// Note: Where two convex colliders touch, by GJK, and by EPA when their middles overlap. One of the two needs some volume without its
+// radius. False when they are apart
+bool GetContact_ConvexConvex( const Collider& first, const Collider& second, ContactManifold& outManifold );

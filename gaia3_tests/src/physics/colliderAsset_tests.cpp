@@ -6,6 +6,8 @@
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/topology/box.h>
+#include <physics/collider/hullCollider.h>
+#include <physics/collider/sphereCollider.h>
 #include <physics/colliderAsset.h>
 #include <physics/shapes/collisionHull.h>
 #include <scene/level.h>
@@ -44,13 +46,16 @@ protected:
 		ColliderPiece piece;
 		piece.hull = MakeBox( Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 3.0f, 2.0f ) );
 		ASSERT_TRUE( ColliderAsset::WriteFile( m_Directory.PathTo( "colliders/block.collider" ), { piece } ) );
+		ASSERT_TRUE( ColliderAsset::WriteFile( m_Directory.PathTo( "colliders/pieces.collider" ), MakePieces() ) );
 		ASSERT_TRUE( App::GetSession().Init( "", "", m_Directory.GetPath() ) );
 		m_Entity   = m_Level.CreateEntity( "Block" );
 		m_Collider = m_Entity->AddComponent<ColliderComponent>();
 		m_Collider->SetHull( "block" );
-		ASSERT_NE( m_Collider->GetShape().hull, nullptr );
+		ASSERT_NE( GetHull(), nullptr );
 	}
 	void TearDown() override { App::GetSession().Shutdown(); }
+
+	const CollisionHull* GetHull() const { return static_cast<const HullCollider&>( m_Collider->GetCollider() ).GetHull(); }
 
 	// Note: Every corner is where the entity puts the box's
 	void ExpectAtEntity() const
@@ -59,10 +64,10 @@ protected:
 		for( u32 i = 0; i < BoxTopology::kVertexCount; ++i )
 		{
 			const Vec3 corner( i & 1 ? 2.0f : 1.0f, i & 2 ? 3.0f : 0.0f, i & 4 ? 2.0f : 0.0f );
-			const Vec3 local = TransformPoint( Inverse( m_Collider->GetPose() ), TransformPoint( toWorld, corner ) );
+			const Vec3 local = TransformPoint( Inverse( m_Collider->GetCollider().GetPose() ), TransformPoint( toWorld, corner ) );
 
 			float nearest = 1000.0f;
-			for( const Vec3& other : m_Collider->GetShape().hull->GetPieces()[0].GetCorners() )
+			for( const Vec3& other : GetHull()->GetHull().GetCorners() )
 			{
 				nearest = Min( nearest, local.Distance( other ) );
 			}
@@ -143,15 +148,15 @@ TEST( CollisionHullTests, IsAroundItsCenterOfMassAndAlongItsAxes )
 {
 	const Quat          turn   = GetQuatFromEuler( Vec3( 20.0f, 40.0f, 60.0f ) );
 	const Matrix44      turned = MakeTranslation( Vec3( 3.0f, 4.0f, 5.0f ) ) * MakeRotation( turn );
-	const CollisionHull hull( { MakeBox( Vec3( -1.0f, -2.0f, -3.0f ), Vec3( 1.0f, 2.0f, 3.0f ) ).Transformed( turned ) } );
+	const CollisionHull hull( MakeBox( Vec3( -1.0f, -2.0f, -3.0f ), Vec3( 1.0f, 2.0f, 3.0f ) ).Transformed( turned ) );
 
 	// Note: A box again, with its sides in whichever order
-	const Vec3 size = hull.GetBounds().GetSize();
+	const Vec3 size = hull.GetHull().GetBounds().GetSize();
 	EXPECT_TRUE( IsClose( hull.GetMass().center, Vec3( 3.0f, 4.0f, 5.0f ), 1e-4f ) );
-	EXPECT_TRUE( IsClose( hull.GetBounds().GetCenter(), Vec3::V_Zero, 1e-4f ) );
+	EXPECT_TRUE( IsClose( hull.GetHull().GetBounds().GetCenter(), Vec3::V_Zero, 1e-4f ) );
 	EXPECT_NEAR( size.x + size.y + size.z, 12.0f, 1e-2f );
 	EXPECT_NEAR( size.x * size.y * size.z, 48.0f, 1e-1f );
-	EXPECT_NEAR( hull.GetPieces()[0].GetVolume(), 48.0f, 1e-2f );
+	EXPECT_NEAR( hull.GetHull().GetVolume(), 48.0f, 1e-2f );
 }
 
 TEST_F( HullColliderTests, ItsCornersAreWhereTheEntityPutsThem )
@@ -162,7 +167,7 @@ TEST_F( HullColliderTests, ItsCornersAreWhereTheEntityPutsThem )
 	ExpectAtEntity();
 	m_Entity->SetScale( Vec3( 2.0f, 1.0f, -3.0f ) );
 	ExpectAtEntity();
-	EXPECT_NEAR( m_Collider->GetShape().hull->GetMass().volume, 36.0f, 1e-2f );
+	EXPECT_NEAR( GetHull()->GetMass().volume, 36.0f, 1e-2f );
 }
 
 TEST_F( HullColliderTests, ABodyTurnsAroundItsCenterOfMass )
@@ -207,11 +212,20 @@ TEST_F( HullColliderTests, AMissingColliderOnlyLogsIt )
 {
 	LogCapture log;
 	m_Collider->SetHull( "missing" );
-	EXPECT_EQ( m_Collider->GetShape().hull, nullptr );
+	EXPECT_EQ( GetHull(), nullptr );
 	EXPECT_TRUE( log.Contains( "ColliderComponent: failed to load missing" ) );
 
 	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
 	EXPECT_GT( body->GetInertia().x, 0.0f );
+}
+
+TEST_F( HullColliderTests, OnlyTheFirstOfSeveralPiecesIsUsed )
+{
+	LogCapture log;
+	m_Collider->SetHull( "pieces" );
+	ASSERT_NE( GetHull(), nullptr );
+	EXPECT_NEAR( GetHull()->GetMass().volume, MakePieces()[0].hull.GetVolume(), 1e-3f );
+	EXPECT_TRUE( log.Contains( "ColliderComponent: pieces has 2 pieces" ) );
 }
 
 TEST_F( HullColliderTests, FallsOnAFloorOfItsLevel )
@@ -236,12 +250,12 @@ TEST_F( HullColliderTests, FallsOnAFloorOfItsLevel )
 	// Note: The block goes from 1 to 2 along X and up to 3
 	QueryHit hit;
 	ASSERT_TRUE( world.Raycast( Ray( Vec3( 1.5f, 10.0f, 1.0f ), Vec3::V_Down ), 20.0f, hit ) );
-	EXPECT_EQ( hit.collider, m_Collider.get() );
+	EXPECT_EQ( hit.collider, &m_Collider->GetCollider() );
 	EXPECT_NEAR( hit.distance, 7.0f, 0.01f );
 
-	ColliderShape ball;
-	ball.type   = ColliderType::Sphere;
-	ball.radius = 0.5f;
-	EXPECT_EQ( world.Overlap( ball, RigidTransform( Vec3( 0.6f, 1.5f, 1.0f ), Quat::V_Identity ) ).size(), 1u );
-	EXPECT_TRUE( world.Overlap( ball, RigidTransform( Vec3( 0.4f, 1.5f, 1.0f ), Quat::V_Identity ) ).empty() );
+	SphereCollider ball( 0.5f );
+	ball.SetPose( RigidTransform( Vec3( 0.6f, 1.5f, 1.0f ), Quat::V_Identity ) );
+	EXPECT_EQ( world.Overlap( ball ).size(), 1u );
+	ball.SetPose( RigidTransform( Vec3( 0.4f, 1.5f, 1.0f ), Quat::V_Identity ) );
+	EXPECT_TRUE( world.Overlap( ball ).empty() );
 }

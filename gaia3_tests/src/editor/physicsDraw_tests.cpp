@@ -5,7 +5,9 @@
 #include <math/conversions.h>
 #include <math/matrixTransforms.h>
 #include <math/topology/box.h>
-#include <physics/collider.h>
+#include <physics/collider/boxCollider.h>
+#include <physics/collider/hullCollider.h>
+#include <physics/collider/meshCollider.h>
 #include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
 #include <physics/shapes/collisionHull.h>
@@ -53,8 +55,8 @@ protected:
 
 	// Note: Before the world, which must not outlive what it points to
 	RigidBody       m_Body;
-	Collider        m_Floor;
-	Collider        m_Box;
+	BoxCollider     m_Floor;
+	BoxCollider     m_Box;
 	PhysicsWorld    m_World;
 	EditorDebugDraw m_Draw;
 };
@@ -125,13 +127,12 @@ TEST_F( PhysicsDrawTests, TheColorSaysHowItMoves )
 TEST_F( PhysicsDrawTests, AMeshIsItsTrianglesUnlessThereAreTooMany )
 {
 	const RigidTransform pose( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) );
-	ColliderShape        shape;
-	shape.type = ColliderType::Mesh;
-	DrawColliderShape( m_Draw, shape, pose, Color::V_White );
+	MeshCollider         collider;
+	DrawCollider( m_Draw, collider, pose, Color::V_White );
 	EXPECT_TRUE( m_Draw.GetLines( true ).empty() );
 
-	shape.mesh = MakeGrid( 1 );
-	DrawColliderShape( m_Draw, shape, pose, Color::V_White );
+	collider.SetMesh( MakeGrid( 1 ) );
+	DrawCollider( m_Draw, collider, pose, Color::V_White );
 	ASSERT_EQ( m_Draw.GetLines( true ).size(), 6u );
 	for( const EditorDebugDraw::Line& line : m_Draw.GetLines( true ) )
 	{
@@ -141,26 +142,26 @@ TEST_F( PhysicsDrawTests, AMeshIsItsTrianglesUnlessThereAreTooMany )
 	}
 
 	m_Draw.Clear();
-	shape.mesh = MakeGrid( 110 );
-	DrawColliderShape( m_Draw, shape, pose, Color::V_White );
+	collider.SetMesh( MakeGrid( 110 ) );
+	DrawCollider( m_Draw, collider, pose, Color::V_White );
 	EXPECT_EQ( m_Draw.GetLines( true ).size(), kBoxLines );
 }
 
 TEST_F( PhysicsDrawTests, AHullIsItsEdgesOnce )
 {
 	const RigidTransform pose( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) );
-	ColliderShape        shape;
-	shape.type = ColliderType::Hull;
-	DrawColliderShape( m_Draw, shape, pose, Color::V_White );
+	HullCollider         collider;
+	DrawCollider( m_Draw, collider, pose, Color::V_White );
 	EXPECT_TRUE( m_Draw.GetLines( true ).empty() );
 
 	std::vector<Vec3> corners( BoxTopology::kVertexCount );
 	BoxTopology::GetVertices( Vec3( -1.0f, -2.0f, -3.0f ), Vec3( 1.0f, 2.0f, 3.0f ), corners.data() );
-	shape.hull = new_shared<CollisionHull>( std::vector<ConvexHull>{ ConvexHull( corners ) } );
-	DrawColliderShape( m_Draw, shape, pose, Color::V_White );
+	collider.SetHull( new_shared<CollisionHull>( ConvexHull( corners ) ) );
+	DrawCollider( m_Draw, collider, pose, Color::V_White );
 	EXPECT_EQ( m_Draw.GetLines( true ).size(), kBoxLines );
 
-	const BoundingBox bounds = shape.GetBounds( pose );
+	collider.SetPose( pose );
+	const BoundingBox bounds = collider.GetBounds();
 	for( const EditorDebugDraw::Line& line : m_Draw.GetLines( true ) )
 	{
 		EXPECT_LT( bounds.GetCenter().Distance( line.from ), 3.75f );
@@ -184,7 +185,7 @@ TEST_F( PhysicsDrawTests, AContactHasAnArrowAlongItsNormal )
 
 TEST_F( PhysicsDrawTests, ATreeIsTheBoxOfEachNodeWithParentsFainter )
 {
-	Collider others[3];
+	BoxCollider others[3];
 	for( int i = 0; i < 3; ++i )
 	{
 		others[i].SetPose( RigidTransform( Vec3( static_cast<float>( i ) * 3.0f, 5.0f, 0.0f ), Quat::V_Identity ) );

@@ -3,6 +3,8 @@
 #include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
+#include <physics/collider/capsuleCollider.h>
+#include <physics/collider/collider.h>
 #include <physics/contacts/faceClipping.h>
 
 #include <algorithm>
@@ -71,6 +73,7 @@ void FindWeights( Simplex& simplex )
 		simplex.weights[i] = bFlat ? 0.0f : weights[i] / total;
 	}
 }
+
 // Note: Only the points that the nearest to the origin needs, with their weights
 Simplex Reduce( Simplex simplex )
 {
@@ -107,16 +110,28 @@ Simplex Reduce( Simplex simplex )
 	}
 	return nearest.count > 0 ? nearest : simplex;
 }
+
+// Note: For a round shape whose middle goes through a triangle. Neither has any volume for EPA to grow in, and a triangle's edges
+// would let it fall through the rest of the surface, so out of its front
+Penetration GetFrontPenetration( const Collider& round, const Collider& triangle )
+{
+	ShapeFace front;
+	triangle.GetFaceToward( Vec3::V_Up, front );
+
+	Penetration penetration;
+	penetration.normal   = -front.normal;
+	penetration.onFirst  = round.GetSupportPoint( penetration.normal );
+	penetration.depth    = ( penetration.onFirst - front.corners[0] ).Dot( penetration.normal );
+	penetration.onSecond = penetration.onFirst - penetration.normal * Scalar( penetration.depth );
+	return penetration;
+}
 } // namespace
 
-DifferencePoint DifferencePoint::Make( const ConvexCorners& first, const ConvexCorners& second, u32 firstCorner, u32 secondCorner )
+DifferencePoint DifferencePoint::GetFarthest( const Collider& first, const Collider& second, const Vec3& direction )
 {
-	return DifferencePoint{ first.GetCorner( firstCorner ) - second.GetCorner( secondCorner ), firstCorner, secondCorner };
-}
-
-DifferencePoint DifferencePoint::GetFarthest( const ConvexCorners& first, const ConvexCorners& second, const Vec3& direction )
-{
-	return Make( first, second, first.GetFarthest( direction ), second.GetFarthest( -direction ) );
+	const Vec3 onFirst  = first.GetSupportPoint( direction );
+	const Vec3 onSecond = second.GetSupportPoint( -direction );
+	return DifferencePoint{ onFirst - onSecond, onFirst, onSecond };
 }
 
 Vec3 Simplex::GetNearest() const
@@ -129,10 +144,11 @@ Vec3 Simplex::GetNearest() const
 	return nearest;
 }
 
-Gjk::Gjk( const ConvexCorners& first, const ConvexCorners& second )
+Gjk::Gjk( const Collider& first, const Collider& second )
     : m_First( first ), m_Second( second )
 {
-	m_Simplex.points[0]  = DifferencePoint::Make( first, second, 0, 0 );
+	// Note: Any point would do, and the one from each toward the other is often near
+	m_Simplex.points[0]  = DifferencePoint::GetFarthest( first, second, second.GetPose().position - first.GetPose().position );
 	m_Simplex.weights[0] = 1.0f;
 	m_Simplex.count      = 1;
 }
@@ -179,17 +195,17 @@ void Gjk::GetClosestPoints( Vec3& outOnFirst, Vec3& outOnSecond ) const
 	outOnSecond = Vec3::V_Zero;
 	for( u32 i = 0; i < m_Simplex.count; ++i )
 	{
-		outOnFirst += m_First.GetCorner( m_Simplex.points[i].first ) * Scalar( m_Simplex.weights[i] );
-		outOnSecond += m_Second.GetCorner( m_Simplex.points[i].second ) * Scalar( m_Simplex.weights[i] );
+		outOnFirst += m_Simplex.points[i].onFirst * Scalar( m_Simplex.weights[i] );
+		outOnSecond += m_Simplex.points[i].onSecond * Scalar( m_Simplex.weights[i] );
 	}
 }
 
-Epa::Epa( const ConvexCorners& first, const ConvexCorners& second, const Simplex& simplex )
+Epa::Epa( const Collider& first, const Collider& second, const Simplex& simplex )
     : m_First( first ), m_Second( second ), m_Points( simplex.points, simplex.points + simplex.count )
 {
 	constexpr float kMinTolerance = 1e-5f;
 	constexpr float kRounding     = 5e-7f;
-	m_Tolerance                   = Max( kMinTolerance, kRounding * Max( first.GetCorner( 0 ).Length(), second.GetCorner( 0 ).Length() ) );
+	m_Tolerance                   = Max( kMinTolerance, kRounding * Max( m_Points[0].onFirst.Length(), m_Points[0].onSecond.Length() ) );
 	CompleteSimplex();
 
 	// Note: The last point has to be behind the face of the others
@@ -204,6 +220,7 @@ Epa::Epa( const ConvexCorners& first, const ConvexCorners& second, const Simplex
 	AddFace( 1, 3, 2 );
 	AddFace( 2, 3, 0 );
 }
+
 void Epa::Run()
 {
 	// Note: Two detailed hulls can have a long way, and by then it is near
@@ -230,6 +247,7 @@ bool Epa::Step()
 	Expand( farthest );
 	return true;
 }
+
 const Epa::Face& Epa::GetNearestFace() const
 {
 	return *std::min_element( m_Faces.begin(), m_Faces.end(), []( const Face& a, const Face& b ) { return a.distance < b.distance; } );
@@ -264,8 +282,8 @@ Penetration Epa::GetPenetration() const
 		if( least > best )
 		{
 			best                 = least;
-			penetration.onFirst  = m_First.GetCorner( a.first ) * Scalar( onA ) + m_First.GetCorner( b.first ) * Scalar( onB ) + m_First.GetCorner( c.first ) * Scalar( onC );
-			penetration.onSecond = m_Second.GetCorner( a.second ) * Scalar( onA ) + m_Second.GetCorner( b.second ) * Scalar( onB ) + m_Second.GetCorner( c.second ) * Scalar( onC );
+			penetration.onFirst  = a.onFirst * Scalar( onA ) + b.onFirst * Scalar( onB ) + c.onFirst * Scalar( onC );
+			penetration.onSecond = a.onSecond * Scalar( onA ) + b.onSecond * Scalar( onB ) + c.onSecond * Scalar( onC );
 		}
 	}
 	return penetration;
@@ -375,13 +393,13 @@ void Epa::AddFace( u32 a, u32 b, u32 c )
 	m_Faces.push_back( face );
 }
 
-bool GetContact_ConvexConvex( const ConvexSolid& first, const ConvexSolid& second, ContactManifold& outManifold )
+bool GetContact_ConvexConvex( const Collider& first, const Collider& second, ContactManifold& outManifold )
 {
 	outManifold = ContactManifold();
 
 	// Note: GJK says how far apart their middles are, and the radius of the round ones goes around them
 	const float radius = first.GetRadius() + second.GetRadius();
-	Gjk         gjk( first.GetCorners(), second.GetCorners() );
+	Gjk         gjk( first, second );
 	gjk.Run( radius );
 	const float distance = gjk.GetSimplex().GetNearest().Length();
 	if( !gjk.IsOverlapping() && Max( distance, gjk.GetLeastDistance() ) > radius )
@@ -396,25 +414,32 @@ bool GetContact_ConvexConvex( const ConvexSolid& first, const ConvexSolid& secon
 		gjk.GetClosestPoints( penetration.onFirst, penetration.onSecond );
 		penetration.normal = Normalize( penetration.onSecond - penetration.onFirst );
 	}
+	else if( second.GetType() == ColliderType::Triangle && first.GetRadius() > 0.0f )
+	{
+		penetration = GetFrontPenetration( first, second );
+	}
 	else
 	{
-		Epa epa( first.GetCorners(), second.GetCorners(), gjk.GetSimplex() );
+		Epa epa( first, second, gjk.GetSimplex() );
 		epa.Run();
 		penetration = epa.GetPenetration();
 	}
 	const Vec3& normal = penetration.normal;
 
+	ShapeFace  firstFace;
+	ShapeFace  secondFace;
+	const bool bFirstFace  = first.GetFaceToward( normal, firstFace );
+	const bool bSecondFace = second.GetFaceToward( -normal, secondFace );
+
 	// Note: A round shape over a face of the other
-	if( first.GetRadius() > 0.0f && second.HasFaces() )
+	if( first.GetRadius() > 0.0f && bSecondFace )
 	{
-		const ShapeFace face = second.GetFaceToward( -normal );
-		if( face.normal.Dot( -normal ) > ContactManifold::kSameNormalCos && AddFacePoints( first.GetCapsule(), face, outManifold ) )
+		if( secondFace.normal.Dot( -normal ) > ContactManifold::kSameNormalCos && AddFacePoints( MakeRoundCapsule( first ), secondFace, outManifold ) )
 			return true;
 	}
-	if( second.GetRadius() > 0.0f && first.HasFaces() )
+	if( second.GetRadius() > 0.0f && bFirstFace )
 	{
-		const ShapeFace face = first.GetFaceToward( normal );
-		if( face.normal.Dot( normal ) > ContactManifold::kSameNormalCos && AddFacePoints( second.GetCapsule(), face, outManifold ) )
+		if( firstFace.normal.Dot( normal ) > ContactManifold::kSameNormalCos && AddFacePoints( MakeRoundCapsule( second ), firstFace, outManifold ) )
 		{
 			outManifold.Flip();
 			return true;
@@ -422,12 +447,10 @@ bool GetContact_ConvexConvex( const ConvexSolid& first, const ConvexSolid& secon
 	}
 
 	// Note: Two flat shapes, when the normal is a face's of either
-	if( first.HasFaces() && second.HasFaces() )
+	if( bFirstFace && bSecondFace )
 	{
-		const ShapeFace firstFace  = first.GetFaceToward( normal );
-		const ShapeFace secondFace = second.GetFaceToward( -normal );
-		const float     firstCos   = firstFace.normal.Dot( normal );
-		const float     secondCos  = -secondFace.normal.Dot( normal );
+		const float firstCos  = firstFace.normal.Dot( normal );
+		const float secondCos = -secondFace.normal.Dot( normal );
 		if( Max( firstCos, secondCos ) >= ContactManifold::kSameNormalCos )
 		{
 			// Note: The first's unless the other is better by more than rounding, or two lying flat would change every step
@@ -448,6 +471,7 @@ bool GetContact_ConvexConvex( const ConvexSolid& first, const ConvexSolid& secon
 	}
 
 	// Note: Edges or corners, where the one point they have is always the same one
+	// Todo: A capsule lying along an edge should get a point at each end
 	const Vec3 onFirst  = penetration.onFirst + normal * Scalar( first.GetRadius() );
 	const Vec3 onSecond = penetration.onSecond - normal * Scalar( second.GetRadius() );
 	outManifold.normal  = normal;

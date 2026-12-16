@@ -20,3 +20,6 @@ struct MassProperties
 
 // Note: Of all the pieces as one solid, where they overlap counts twice
 MassProperties GetMassProperties( const std::vector<ConvexHull>& pieces );
+
+// Note: How hard a solid box is to turn around each axis through its center
+Vec3 GetBoxInertia( const Vec3& halfSize, float mass );

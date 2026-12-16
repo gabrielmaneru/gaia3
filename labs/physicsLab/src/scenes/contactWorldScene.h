@@ -3,7 +3,7 @@
 #include "labScene.h"
 
 #include <core/types.h>
-#include <physics/collider.h>
+#include <physics/collider/collider.h>
 #include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
 
@@ -25,8 +25,8 @@ public:
 private:
 	struct Object
 	{
-		RigidBody body;
-		Collider  collider;
+		RigidBody        body;
+		unique<Collider> collider;
 	};
 
 	void Build();

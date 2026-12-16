@@ -244,13 +244,3 @@ bool ColliderAsset::SaveAsInternal( std::string_view path )
 	}
 	return true;
 }
-
-std::vector<ConvexHull> ColliderAsset::GetHulls() const
-{
-	std::vector<ConvexHull> hulls;
-	for( const ColliderPiece& piece : m_Pieces )
-	{
-		hulls.push_back( piece.hull );
-	}
-	return hulls;
-}

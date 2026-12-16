@@ -63,7 +63,6 @@ public:
 	bool SaveAsInternal( std::string_view path ) override;
 
 	const std::vector<ColliderPiece>& GetPieces() const { return m_Pieces; }
-	std::vector<ConvexHull>           GetHulls() const;
 
 private:
 	std::vector<ColliderPiece> m_Pieces;

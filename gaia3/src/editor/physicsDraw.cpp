@@ -4,7 +4,11 @@
 #include <math/conversions.h>
 #include <math/matrixTransforms.h>
 #include <math/spatial/bvh.h>
-#include <physics/collider.h>
+#include <physics/collider/boxCollider.h>
+#include <physics/collider/capsuleCollider.h>
+#include <physics/collider/hullCollider.h>
+#include <physics/collider/meshCollider.h>
+#include <physics/collider/sphereCollider.h>
 #include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
 #include <physics/shapes/collisionHull.h>
@@ -88,36 +92,35 @@ void DrawPhysicsWorld( EditorDebugDraw& draw, const PhysicsWorld& world, const P
 void DrawCollider( EditorDebugDraw& draw, const Collider& collider )
 {
 	const RigidTransform pose = collider.GetBody() != nullptr ? collider.GetBody()->GetInterpolatedPose() : collider.GetPose();
-	DrawColliderShape( draw, collider.GetShape(), pose, GetColliderColor( collider ), false );
+	DrawCollider( draw, collider, pose, GetColliderColor( collider ), false );
 }
 
-void DrawColliderShape( EditorDebugDraw& draw, const ColliderShape& shape, const RigidTransform& pose, const Color& color, bool bDepthTest )
+void DrawCollider( EditorDebugDraw& draw, const Collider& collider, const RigidTransform& pose, const Color& color, bool bDepthTest )
 {
-	switch( shape.type )
+	switch( collider.GetType() )
 	{
 	case ColliderType::Sphere:
-		draw.AddSphere( shape.GetSphere( pose ), pose.rotation, color, bDepthTest );
+		draw.AddSphere( static_cast<const SphereCollider&>( collider ).GetSphere( pose ), pose.rotation, color, bDepthTest );
 		break;
 	case ColliderType::Box:
-		draw.AddOrientedBox( shape.GetBox( pose ), color, bDepthTest );
+		draw.AddOrientedBox( static_cast<const BoxCollider&>( collider ).GetBox( pose ), color, bDepthTest );
 		break;
 	case ColliderType::Capsule:
-		draw.AddCapsule( shape.GetCapsule( pose ), pose.rotation, color, bDepthTest );
+		draw.AddCapsule( static_cast<const CapsuleCollider&>( collider ).GetCapsule( pose ), pose.rotation, color, bDepthTest );
 		break;
 	case ColliderType::Mesh:
-		if( shape.mesh != nullptr )
+		if( const CollisionMesh* mesh = static_cast<const MeshCollider&>( collider ).GetMesh() )
 		{
-			DrawMesh( draw, *shape.mesh, pose, color, bDepthTest );
+			DrawMesh( draw, *mesh, pose, color, bDepthTest );
 		}
 		break;
 	case ColliderType::Hull:
-		if( shape.hull != nullptr )
+		if( const CollisionHull* hull = static_cast<const HullCollider&>( collider ).GetHull() )
 		{
-			for( const ConvexHull& piece : shape.hull->GetPieces() )
-			{
-				DrawHull( draw, piece, pose, color, bDepthTest );
-			}
+			DrawHull( draw, hull->GetHull(), pose, color, bDepthTest );
 		}
+		break;
+	case ColliderType::Triangle:
 		break;
 	}
 }
