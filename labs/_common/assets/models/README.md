@@ -1,6 +1,6 @@
 # Lab models
 
-Models shared by the labs, for testing geometry and rendering on meshes larger than the engine's primitives. Each is an OBJ with one object, Y up and facing +Z, with normals and no UVs or materials. The colliders of the same names in `../colliders` are made from them with the Model Editor, so what follows applies to them too.
+Models shared by the labs, for testing geometry and rendering on meshes larger than the engine's primitives. Each is an OBJ with one object, Y up and facing +Z, with normals and no UVs or materials. The colliders in `../colliders` are made from them with the Model Editor, `*_hull.collider` is one hull around the model and `*_comp.collider` has it cut in pieces. So what follows applies to them too.
 
 | File | Triangles | Source |
 |---|---|---|

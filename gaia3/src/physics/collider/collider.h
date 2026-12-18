@@ -16,14 +16,16 @@
 class Collider;
 class RigidBody;
 
+// Note: Levels save its number, so a new one goes before Triangle
 enum class ColliderType : u8
 {
 	Sphere,
 	Box,
 	Capsule,
 	Mesh,
-	Hull,
+	Compound,
 	Cylinder,
+	Hull,    // Only a piece, or made by code
 	Triangle // Only for the contacts of a surface
 };
 
@@ -65,8 +67,8 @@ public:
 	// Note: The box along the world's axes around it
 	virtual BoundingBox GetBounds() const;
 
-	// Note: Of a solid one, in the space of its body
-	MassProperties GetMassProperties() const;
+	// Note: Of a solid one, in the space of its pose
+	virtual MassProperties GetMassProperties() const = 0;
 
 	// Note: Its center of mass, in the world
 	virtual Vec3 GetCentroid() const { return GetPose().position; }
@@ -74,18 +76,21 @@ public:
 	// Note: One that starts inside hits at its origin, unless it is a mesh, which is hollow and only has a front
 	virtual bool Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const = 0;
 
-	// Note: Of its shape, in the world. Its body's, or the one it was given without one, moved by its offset
+	// Note: In the world. Its body's, or the one it was given without one
 	RigidTransform GetPose() const;
 	RigidBody*     GetBody() const { return m_Body; }
-
-	// Note: The one it would have on a body placed there
-	RigidTransform GetPoseOn( const RigidTransform& bodyPose ) const;
 
 	// Note: Call PhysicsWorld::UpdateCollider after changing the pose or the size of one without a body
 	void SetPose( const RigidTransform& pose ) { m_Pose = pose; }
 
-	// Note: From its body, turning with it. It changes the body's mass properties
-	void SetOffset( const Vec3& offset ) { m_Offset = offset; }
+	// Note: Only a compound has others, the rest are their only piece
+	virtual u32             GetPieceCount() const { return 1; }
+	virtual const Collider& GetPiece( u32 index ) const { return *this; }
+	virtual BoundingBox     GetPieceBounds( u32 index ) const { return GetBounds(); }
+
+	// Note: Puts the pieces of a compound where it is now, as PhysicsWorld::UpdateCollider does
+	virtual void PlacePieces() {}
+
 	void SetBody( RigidBody* body ) { m_Body = body; }
 
 	// Note: Null when nothing has to be told
@@ -93,8 +98,7 @@ public:
 	void              SetListener( ColliderListener* listener ) { m_Listener = listener; }
 
 	const CollisionFlags& GetCollisionFlags() const { return m_CollisionFlags; }
-	CollisionFlags&       GetCollisionFlags() { return m_CollisionFlags; }
-	void                  SetCollisionFlags( const CollisionFlags& flags ) { m_CollisionFlags = flags; }
+	virtual void          SetCollisionFlags( const CollisionFlags& flags ) { m_CollisionFlags = flags; }
 
 	// Note: 0 slides like ice and 1 holds on a slope of up to 45 degrees, with another the same
 	float GetFriction() const { return m_Friction; }
@@ -107,17 +111,13 @@ public:
 	// Note: How far it can move in the step the PhysicsWorld takes, so a contact is found before it gets there
 	float GetReach() const { return m_Reach; }
 
-protected:
-	// Note: From the pose of its shape
-	virtual MassProperties GetShapeMassProperties() const = 0;
-
 private:
+	friend class CompoundCollider;
 	friend class PhysicsWorld;
 
 	static constexpr u32 kNoHandle = ~0u;
 
 	RigidTransform    m_Pose;
-	Vec3              m_Offset   = Vec3::V_Zero;
 	RigidBody*        m_Body     = nullptr;
 	ColliderListener* m_Listener = nullptr;
 

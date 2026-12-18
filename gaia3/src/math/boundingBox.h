@@ -26,6 +26,9 @@ struct BoundingBox
 	// Note: Half the diagonal
 	float GetRadius() const;
 
+	// Note: With margin more on every side
+	BoundingBox Grown( float margin ) const;
+
 	// Note: The box around its eight corners once transformed, empty stays empty
 	BoundingBox Transformed( const Matrix44& matrix ) const;
 };

@@ -38,6 +38,20 @@ private:
 	std::vector<std::string>& m_Calls;
 };
 
+void SetResponse( Collider& collider, u32 otherTypes, CollisionResponse response )
+{
+	CollisionFlags flags = collider.GetCollisionFlags();
+	flags.SetResponse( otherTypes, response );
+	collider.SetCollisionFlags( flags );
+}
+
+void SetTypes( Collider& collider, u32 types )
+{
+	CollisionFlags flags = collider.GetCollisionFlags();
+	flags.types          = types;
+	collider.SetCollisionFlags( flags );
+}
+
 class WorldQueriesTests : public testing::Test
 {
 protected:
@@ -76,7 +90,7 @@ protected:
 	Object& AddZone( const std::string& name, const Vec3& position, bool bBody = false )
 	{
 		Object& object = Add( name, position, bBody );
-		object.collider->GetCollisionFlags().SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
+		SetResponse( *object.collider, CollisionFlags::kAll, CollisionResponse::Detect );
 		return object;
 	}
 
@@ -117,9 +131,10 @@ TEST_F( WorldQueriesTests, MatchTestingEveryColliderWhileTheyMove )
 		Object& object = Add( "", makeVector() * Scalar( 5.0f ), i % 2 == 0, makeCollider( i ) );
 		object.body.SetType( BodyType::Kinematic );
 		object.body.SetLinearVelocity( makeVector() * Scalar( 8.0f ) );
-		CollisionFlags& flags = object.collider->GetCollisionFlags();
-		flags.types           = 1u << i % 3;
+		CollisionFlags flags;
+		flags.types = 1u << i % 3;
 		flags.SetResponse( CollisionFlags::kAll, i % 7 == 0 ? CollisionResponse::Detect : CollisionResponse::Resolve );
+		object.collider->SetCollisionFlags( flags );
 	}
 
 	u32 hitCount   = 0;
@@ -268,20 +283,20 @@ TEST_F( WorldQueriesTests, RemovingOneOrChangingItsFlagsEndsTheCollision )
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone + ball", "ball + zone" } ) );
 
 	// Note: From then on it pushes
-	zone.collider->GetCollisionFlags().SetResponse( CollisionFlags::kAll, CollisionResponse::Resolve );
+	SetResponse( *zone.collider, CollisionFlags::kAll, CollisionResponse::Resolve );
 	Step();
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone - ball", "ball - zone" } ) );
 	EXPECT_EQ( m_World.GetContacts().size(), 1u );
 
-	ball.collider->GetCollisionFlags().SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
+	SetResponse( *ball.collider, CollisionFlags::kAll, CollisionResponse::Detect );
 	Step();
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone + ball", "ball + zone" } ) );
 	EXPECT_TRUE( m_World.GetContacts().empty() );
-	ball.collider->GetCollisionFlags().SetResponse( CollisionFlags::kAll, CollisionResponse::Ignore );
+	SetResponse( *ball.collider, CollisionFlags::kAll, CollisionResponse::Ignore );
 	Step();
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone - ball", "ball - zone" } ) );
 
-	ball.collider->GetCollisionFlags().SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
+	SetResponse( *ball.collider, CollisionFlags::kAll, CollisionResponse::Detect );
 	Step();
 	TakeCalls();
 	Remove( ball );
@@ -323,11 +338,11 @@ TEST_F( WorldQueriesTests, OneColliderRespondsToEachTypeInItsOwnWay )
 	constexpr u32 kDebris = 1u << 3;
 
 	Object& bullet = Add( "bullet", Vec3::V_Zero );
-	bullet.collider->GetCollisionFlags().SetResponse( kPlayer, CollisionResponse::Detect );
-	bullet.collider->GetCollisionFlags().SetResponse( kDebris, CollisionResponse::Ignore );
-	Add( "wall", Vec3( 0.8f, 0.0f, 0.0f ), false ).collider->GetCollisionFlags().types   = kWall;
-	Add( "player", Vec3( 0.0f, 0.8f, 0.0f ), false ).collider->GetCollisionFlags().types = kPlayer;
-	Add( "debris", Vec3( 0.0f, 0.0f, 0.8f ), false ).collider->GetCollisionFlags().types = kDebris;
+	SetResponse( *bullet.collider, kPlayer, CollisionResponse::Detect );
+	SetResponse( *bullet.collider, kDebris, CollisionResponse::Ignore );
+	SetTypes( *Add( "wall", Vec3( 0.8f, 0.0f, 0.0f ), false ).collider, kWall );
+	SetTypes( *Add( "player", Vec3( 0.0f, 0.8f, 0.0f ), false ).collider, kPlayer );
+	SetTypes( *Add( "debris", Vec3( 0.0f, 0.0f, 0.8f ), false ).collider, kDebris );
 	Step();
 
 	EXPECT_EQ( TakeCalls(), ( Calls{ "bullet + player", "player + bullet" } ) );

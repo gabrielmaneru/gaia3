@@ -84,7 +84,7 @@ Vec3 HullCollider::GetCentroid() const
 	return m_Hull != nullptr ? TransformPoint( pose, m_Hull->GetMass().centroid ) : pose.position;
 }
 
-MassProperties HullCollider::GetShapeMassProperties() const
+MassProperties HullCollider::GetMassProperties() const
 {
 	if( m_Hull != nullptr )
 		return m_Hull->GetMass();

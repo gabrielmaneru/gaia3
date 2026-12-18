@@ -2,8 +2,10 @@
 
 #include <core/app.h>
 #include <math/mathHelpers.h>
+#include <physics/collisionFlags.h>
 
 #include <glad/glad.h>
+#include <math/conversions.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -283,6 +285,20 @@ bool Inspector::EditVec3( const char* label, Vec3& value, float speed )
 	return ImGui::DragFloat3( HiddenLabel( label ).c_str(), &value.x, speed );
 }
 
+bool Inspector::EditRotation( const char* label, Quat& rotation, ShownAngles& shown )
+{
+	if( !( rotation == shown.rotation ) )
+	{
+		shown = { rotation, GetEulerFromQuat( rotation ) };
+	}
+	if( !EditVec3( label, shown.degrees, 0.5f ) )
+		return false;
+
+	rotation       = GetQuatFromEuler( shown.degrees );
+	shown.rotation = rotation;
+	return true;
+}
+
 bool Inspector::EditBool( const char* label, bool& value )
 {
 	PropertyLabel( label );
@@ -357,6 +373,28 @@ bool Inspector::EditFlags( const char* label, u32& flags, const std::vector<std:
 		bChanged |= ImGui::CheckboxFlags( names[i].c_str(), &flags, 1u << i );
 	}
 	ImGui::EndCombo();
+	return bChanged;
+}
+
+bool Inspector::EditCollisionFlags( CollisionFlags& flags )
+{
+	std::vector<std::string> names;
+	for( u32 flag = 0; flag < CollisionFlags::kCount; ++flag )
+	{
+		names.push_back( std::to_string( flag ) );
+	}
+
+	bool bChanged = EditFlags( "Types", flags.types, names );
+	if( EditFlags( "Resolve", flags.resolve, names ) )
+	{
+		flags.detect &= ~flags.resolve;
+		bChanged = true;
+	}
+	if( EditFlags( "Detect", flags.detect, names ) )
+	{
+		flags.resolve &= ~flags.detect;
+		bChanged = true;
+	}
 	return bChanged;
 }
 

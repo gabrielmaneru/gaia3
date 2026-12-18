@@ -1,5 +1,6 @@
 #pragma once
 
+#include <editor/inspector.h>
 #include <math/rigidTransform.h>
 #include <physics/collider/boxCollider.h>
 #include <physics/collider/collider.h>
@@ -55,11 +56,15 @@ public:
 	// Note: The model's triangles, as built. For something that never moves, like a floor or a level's walls
 	void SetMesh( std::string_view modelName );
 
-	// Note: A .collider's, from the Model Editor. Solid, so it can also move
-	void SetHull( std::string_view colliderName );
+	// Note: A .collider's pieces, from the Model Editor. Solid, so it can also move
+	void SetCompound( std::string_view colliderName );
 
-	// Note: From the entity's position, before its scale
-	void SetCenter( const Vec3& center );
+	// Note: Where the collider and its body are from the entity, which is their pivot. Before the entity's scale
+	const RigidTransform& GetLocalPose() const { return m_LocalPose; }
+	void                  SetLocalPose( const RigidTransform& pose );
+
+	// Note: The entity's scale moves it, and never turns it
+	RigidTransform GetScaledLocalPose() const;
 
 	const CollisionFlags& GetCollisionFlags() const { return m_CollisionFlags; }
 	void                  SetCollisionFlags( const CollisionFlags& flags );
@@ -87,27 +92,30 @@ private:
 
 	void AddToWorld();
 
-	// Note: The type, the sizes and the center
+	// Note: The type, the sizes and where it is
 	void UpdateShape();
 
 	// Note: With the entity's scale. A sphere, a capsule and a cylinder stay round, growing with the largest one across
 	void UpdateSizes();
 	void UpdateMesh();
-	void UpdateHull();
+	void UpdateCompound();
 
-	// Note: The friction, the restitution and the flags
+	// Note: The friction, the restitution and the flags, of each piece that has none in its .collider
 	void UpdateSettings();
 
-	ColliderType m_Type   = ColliderType::Box;
-	Vec3         m_Center = Vec3::V_Zero;
-	Vec3         m_Size   = Vec3::V_One;
-	float        m_Radius = 0.5f;
-	float        m_Height = 2.0f;
+	ColliderType   m_Type = ColliderType::Box;
+	RigidTransform m_LocalPose;
+	Vec3           m_Size   = Vec3::V_One;
+	float          m_Radius = 0.5f;
+	float          m_Height = 2.0f;
+
+	// Note: Of the local pose in the inspector
+	Inspector::ShownAngles m_ShownAngles;
 
 	// Note: Of a mesh
 	ResourceRef<Model> m_Model;
 
-	// Note: Of a hull
+	// Note: Of a compound
 	ResourceRef<ColliderAsset> m_Collider;
 
 	float          m_Friction    = 0.5f;

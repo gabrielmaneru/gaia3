@@ -27,16 +27,24 @@ struct FarthestPoint
 };
 
 // Note: The corners of the hull around the meshes of those names, or around them all without any, in the model's space.
-// Nothing else of a model can stick out of a collider. Empty for a flat model
-std::vector<Vec3> GetModelPoints( const ModelAsset& asset, const std::vector<std::string>& meshes );
+// Nothing else of a model can stick out of a collider. Only of what is behind all the planes, with its faces cut there.
+// Empty for a flat model
+std::vector<Vec3> GetModelPoints( const ModelAsset& asset, const std::vector<std::string>& meshes, const std::vector<Plane>& planes = {} );
 
-// Note: The hull with the settings' corners, fitted and then cut. Empty for a flat model
+// Note: The hull with the settings' corners, fitted and then cut, also by its planes. Empty for a flat model
 ConvexHull Generate( const std::vector<Vec3>& points, const ColliderSettings& settings );
 
 FarthestPoint FindFarthestPoint( const ConvexHull& hull, const std::vector<Vec3>& points );
 
+// Note: Out of all the pieces, as what is out of one can be inside another
+FarthestPoint FindFarthestPoint( const std::vector<ColliderPiece>& pieces, const std::vector<Vec3>& points );
+
 // Note: What is behind the plane, with a flat face on it. Empty when nothing is
 ConvexHull Cut( const ConvexHull& hull, const Plane& plane );
+
+// Note: Each half is made again from the part of the model on its side, so it is closer to it than half of the piece. False
+// when one of them has nothing solid
+bool CutInTwo( const ColliderPiece& piece, const ModelAsset& asset, const Plane& plane, ColliderPiece& outBehind, ColliderPiece& outFront );
 
 // Note: One added or moved is pinned. False, changing nothing, when the point is inside or there is no room for more
 bool AddCorner( ColliderPiece& piece, const Vec3& point );
@@ -49,6 +57,6 @@ bool HasCorner( const ConvexHull& hull, const Vec3& corner );
 bool IsPinned( const ColliderPiece& piece, const Vec3& corner );
 void SetPinned( ColliderPiece& piece, const Vec3& corner, bool bPinned );
 
-// Note: With its pinned corners, and each cut on the side it goes to
+// Note: With its pinned corners and planes, and each cut on the side it goes to
 void Transform( ColliderPiece& piece, const Matrix44& matrix );
 } // namespace ColliderOperations

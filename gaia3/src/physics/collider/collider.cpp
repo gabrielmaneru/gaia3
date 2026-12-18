@@ -4,23 +4,7 @@
 
 RigidTransform Collider::GetPose() const
 {
-	return GetPoseOn( m_Body != nullptr ? m_Body->GetPose() : m_Pose );
-}
-
-RigidTransform Collider::GetPoseOn( const RigidTransform& bodyPose ) const
-{
-	// Note: Most have none, and support points ask for it all the time
-	if( m_Offset == Vec3::V_Zero )
-		return bodyPose;
-
-	return RigidTransform( bodyPose.position + bodyPose.rotation.Rotate( m_Offset ), bodyPose.rotation );
-}
-
-MassProperties Collider::GetMassProperties() const
-{
-	MassProperties properties = GetShapeMassProperties();
-	properties.centroid += m_Offset;
-	return properties;
+	return m_Body != nullptr ? m_Body->GetPose() : m_Pose;
 }
 
 BoundingBox Collider::GetBounds() const

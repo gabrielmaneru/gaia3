@@ -7,6 +7,8 @@
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
+#include <physics/collider/boxCollider.h>
+#include <physics/collider/compoundCollider.h>
 #include <physics/collider/meshCollider.h>
 #include <physics/shapes/collisionMesh.h>
 
@@ -15,6 +17,13 @@
 #include <algorithm>
 #include <chrono>
 #include <random>
+#include <utility>
+
+namespace
+{
+constexpr u32 kSimpleType   = 1u << 1;
+constexpr u32 kDetailedType = 1u << 2;
+} // namespace
 
 QueryScene::QueryScene()
 {
@@ -24,6 +33,7 @@ QueryScene::QueryScene()
 
 	m_World.SetGravity( Vec3::V_Zero );
 	AddObjects();
+	AddCompound();
 }
 
 QueryScene::~QueryScene()
@@ -32,6 +42,7 @@ QueryScene::~QueryScene()
 	{
 		m_World.RemoveCollider( m_Zone.get() );
 	}
+	m_World.RemoveCollider( m_Compound.get() );
 	for( const unique<Object>& object : m_Objects )
 	{
 		m_World.RemoveCollider( object->collider.get() );
@@ -71,6 +82,45 @@ void QueryScene::AddObjects()
 	}
 }
 
+void QueryScene::AddCompound()
+{
+	unique<HullCollider> detailed = MakeLabHull( LabModel::Dragon );
+	const BoundingBox    bounds   = detailed->GetBounds();
+
+	unique<CompoundCollider> compound = new_unique<CompoundCollider>();
+	compound->AddPiece( new_unique<BoxCollider>( bounds.GetSize() * Scalar( 0.5f ) ), RigidTransform( bounds.GetCenter(), Quat::V_Identity ) );
+	compound->AddPiece( std::move( detailed ) );
+
+	CollisionFlags flags;
+	flags.types = kSimpleType;
+	compound->SetPieceFlags( 0, flags );
+	flags.types = kDetailedType;
+	compound->SetPieceFlags( 1, flags );
+
+	m_Compound = std::move( compound );
+	m_Compound->SetPose( RigidTransform( Vec3( -3.0f, 1.0f, 1.2f ), Quat::V_Identity ) );
+	m_World.AddCollider( m_Compound.get() );
+}
+
+void QueryScene::DrawCompound() const
+{
+	for( u32 i = 0; i < m_Compound->GetPieceCount(); ++i )
+	{
+		const bool bTouched = IsTouched( *m_Compound ) && ( !m_bHit || m_Hit.piece == i );
+		DrawLabCollider( m_Compound->GetPiece( i ), bTouched ? Color::V_Orange : Color::V_LightBlue );
+	}
+}
+
+QueryFilter QueryScene::MakeFilter() const
+{
+	QueryFilter filter;
+	if( m_Pieces != Pieces::All )
+	{
+		filter.types &= ~( m_Pieces == Pieces::Simple ? kDetailedType : kSimpleType );
+	}
+	return filter;
+}
+
 RigidTransform QueryScene::GetStart() const
 {
 	return RigidTransform( GetHandles()[m_Start].transform );
@@ -105,7 +155,10 @@ void QueryScene::UpdateZone()
 		m_Zone        = MakeCollider();
 		m_ZoneScale   = scale;
 		m_ZoneCounter = CollisionCounter();
-		m_Zone->GetCollisionFlags().SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
+
+		CollisionFlags flags;
+		flags.SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
+		m_Zone->SetCollisionFlags( flags );
 		m_Zone->SetListener( &m_ZoneCounter );
 		m_World.AddCollider( m_Zone.get() );
 	}
@@ -125,10 +178,10 @@ void QueryScene::RunQuery()
 	switch( m_Query )
 	{
 	case Query::Raycast:
-		m_bHit = m_World.Raycast( Ray( start.position, direction ), move.Length(), m_Hit );
+		m_bHit = m_World.Raycast( Ray( start.position, direction ), move.Length(), m_Hit, MakeFilter() );
 		break;
 	case Query::Overlap:
-		for( const Collider* collider : m_World.Overlap( *MakeCollider() ) )
+		for( const Collider* collider : m_World.Overlap( *MakeCollider(), MakeFilter() ) )
 		{
 			m_Touched.push_back( collider );
 		}
@@ -173,6 +226,8 @@ void QueryScene::Update()
 		DrawLabCollider( *object->collider, IsTouched( *object->collider ) ? Color::V_Orange : Color::V_LightBlue );
 	}
 
+	DrawCompound();
+
 	const RigidTransform start = GetStart();
 	if( m_Query != Query::Raycast )
 	{
@@ -215,6 +270,14 @@ void QueryScene::DrawWindow()
 	if( m_Query != Query::Raycast )
 	{
 		EditLabColliderType( "Shape", m_Type );
+	}
+	if( m_Query != Query::Detect )
+	{
+		int pieces = static_cast<int>( m_Pieces );
+		ImGui::Combo( "Pieces", &pieces, "All\0Simple\0Detailed\0" );
+		m_Pieces = static_cast<Pieces>( pieces );
+		ImGui::TextWrapped( "The compound has two pieces with a type each, the dragon's hull and a simple box around it. The query can "
+		                    "look for only one of them." );
 	}
 	ImGui::Checkbox( "Paused", &m_bPaused );
 

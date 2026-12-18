@@ -24,8 +24,7 @@ public:
 	// Note: With its center at the pose
 	OrientedBox GetBox( const RigidTransform& pose ) const;
 
-protected:
-	MassProperties GetShapeMassProperties() const override;
+	MassProperties GetMassProperties() const override;
 
 private:
 	Vec3 m_HalfSize;

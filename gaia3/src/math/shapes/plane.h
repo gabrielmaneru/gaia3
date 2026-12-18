@@ -25,4 +25,6 @@ struct Plane
 
 	// Note: Asserts the matrix doesn't flatten space
 	Plane Transformed( const Matrix44& matrix ) const;
+
+	bool operator==( const Plane& rhs ) const = default;
 };

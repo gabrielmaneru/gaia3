@@ -333,33 +333,3 @@ TEST( ColliderTests, AMeshGivesItsTrianglesInTheWorld )
 	BoxCollider().AddTriangles( BoundingBox{ center - reach, center + reach }, triangles );
 	EXPECT_TRUE( triangles.empty() );
 }
-
-TEST( ColliderTests, AnOffsetMovesItWithTheTurnOfItsBody )
-{
-	const Vec3           offset( 2.0f, 0.0f, 0.0f );
-	const RigidTransform pose( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) );
-	const Vec3           place( 1.0f, 4.0f, 3.0f );
-	BoxCollider          box( Vec3( 0.5f, 0.5f, 0.5f ) );
-	HullCollider         hull( MakeBoxHull( Vec3( 0.5f, 0.5f, 0.5f ) ) );
-	for( Collider* collider : { static_cast<Collider*>( &box ), static_cast<Collider*>( &hull ) } )
-	{
-		RigidBody body;
-		body.Place( pose );
-		collider->SetOffset( offset );
-		collider->SetPose( pose );
-		EXPECT_TRUE( IsClose( collider->GetMassProperties().centroid, offset, 1e-5f ) );
-		for( RigidBody* owner : { static_cast<RigidBody*>( nullptr ), &body } )
-		{
-			collider->SetBody( owner );
-			EXPECT_TRUE( IsClose( collider->GetPose().position, place, 1e-5f ) );
-			EXPECT_TRUE( IsClose( collider->GetCentroid(), place, 1e-5f ) );
-			EXPECT_TRUE( IsClose( collider->GetBounds().GetCenter(), place, 1e-5f ) );
-			EXPECT_NEAR( GetSupport( *collider, Vec3::V_Up ).point.y, 4.5f, 1e-5f );
-
-			RayHit hit;
-			ASSERT_TRUE( collider->Raycast( Ray( Vec3( 1.0f, 10.0f, 3.0f ), Vec3::V_Down ), 10.0f, hit ) );
-			EXPECT_NEAR( hit.distance, 5.5f, 1e-4f );
-		}
-		collider->SetBody( nullptr );
-	}
-}

@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <math.h>
 #include <utility>
 
 RTTI_DEFINE_RESOURCE( ColliderAsset,
@@ -95,6 +96,13 @@ Json::Value MakePiece( const ColliderPiece& piece )
 		meshes.append( mesh );
 	}
 
+	Json::Value planes( Json::arrayValue );
+	for( const Plane& plane : piece.settings.planes )
+	{
+		Json::Value& value = planes.append( MakeArray( { plane.normal } )[0] );
+		value.append( plane.distance );
+	}
+
 	Json::Value value( Json::objectValue );
 	value["corners"]    = MakeArray( piece.hull.GetCorners() );
 	value["faces"]      = std::move( faces );
@@ -103,7 +111,36 @@ Json::Value MakePiece( const ColliderPiece& piece )
 	value["pinned"]     = MakeArray( piece.settings.pinned );
 	value["cuts"]       = std::move( cuts );
 	value["meshes"]     = std::move( meshes );
+	value["planes"]     = std::move( planes );
+	value["density"]    = piece.density;
+	if( piece.flags.has_value() )
+	{
+		rtti::Serialize( *piece.flags, value["flags"] );
+	}
 	return value;
+}
+
+// Note: A normal and its distance each
+bool ReadPlanes( const Json::Value& array, std::vector<Plane>& outPlanes )
+{
+	if( !array.isArray() )
+		return false;
+
+	for( const Json::Value& value : array )
+	{
+		if( !value.isArray() || value.size() != 4 || !value[0].isNumeric() || !value[1].isNumeric() || !value[2].isNumeric() || !value[3].isNumeric() )
+			return false;
+
+		const Vec3 normal( value[0].asFloat(), value[1].asFloat(), value[2].asFloat() );
+		if( fabsf( normal.Length() - 1.0f ) > 1e-3f )
+			return false;
+
+		// Note: As it was written, as making its length 1 again could change it a little
+		Plane& plane   = outPlanes.emplace_back();
+		plane.normal   = normal;
+		plane.distance = value[3].asFloat();
+	}
+	return true;
 }
 
 // Note: Without its settings, as from another program, it keeps the default ones
@@ -114,6 +151,7 @@ bool ReadSettings( const Json::Value& value, ColliderSettings& outSettings )
 	const Json::Value& pinned     = value["pinned"];
 	const Json::Value& cuts       = value["cuts"];
 	const Json::Value& meshes     = value["meshes"];
+	const Json::Value& planes     = value["planes"];
 	if( !maxCorners.isNull() && !maxCorners.isUInt() )
 		return false;
 	if( !fit.isNull() && !fit.isNumeric() )
@@ -123,6 +161,8 @@ bool ReadSettings( const Json::Value& value, ColliderSettings& outSettings )
 	if( !cuts.isNull() && !cuts.isArray() )
 		return false;
 	if( !meshes.isNull() && !meshes.isArray() )
+		return false;
+	if( !planes.isNull() && !ReadPlanes( planes, outSettings.planes ) )
 		return false;
 
 	outSettings.maxCorners = maxCorners.isNull() ? outSettings.maxCorners : maxCorners.asUInt();
@@ -144,6 +184,18 @@ bool ReadSettings( const Json::Value& value, ColliderSettings& outSettings )
 	return true;
 }
 
+// Note: Both can be missing
+bool ReadPhysics( const Json::Value& value, ColliderPiece& outPiece )
+{
+	const Json::Value& density = value["density"];
+	const Json::Value& flags   = value["flags"];
+	if( !density.isNull() && ( !density.isNumeric() || density.asFloat() < 0.0f ) )
+		return false;
+
+	outPiece.density = density.isNull() ? outPiece.density : density.asFloat();
+	return flags.isNull() || ( flags.isObject() && rtti::Deserialize( outPiece.flags.emplace(), flags ) );
+}
+
 bool ReadPiece( const Json::Value& value, ColliderPiece& outPiece )
 {
 	std::vector<Vec3>             corners;
@@ -152,7 +204,7 @@ bool ReadPiece( const Json::Value& value, ColliderPiece& outPiece )
 		return false;
 
 	outPiece.hull = ConvexHull::FromFaces( std::move( corners ), faces );
-	return !outPiece.hull.IsEmpty() && ReadSettings( value, outPiece.settings );
+	return !outPiece.hull.IsEmpty() && ReadSettings( value, outPiece.settings ) && ReadPhysics( value, outPiece );
 }
 } // namespace
 

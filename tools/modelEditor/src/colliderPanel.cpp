@@ -11,12 +11,17 @@
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
+#include <math/quaternionTransforms.h>
+#include <physics/collider/hullCollider.h>
+#include <physics/shapes/collisionHull.h>
 #include <system/resourceManager.h>
 
 #include <imgui.h>
 
+#include <cfloat>
 #include <cstring>
 #include <filesystem>
+#include <utility>
 
 using namespace EditorStyle;
 
@@ -60,10 +65,28 @@ std::string JoinNames( const std::vector<std::string>& names )
 }
 } // namespace
 
+const std::vector<ColliderPiece>& ColliderPanel::GetPieces() const
+{
+	return m_Model.GetAsset().collider;
+}
+
+u32 ColliderPanel::GetPieceIndex() const
+{
+	return GetPieces().empty() ? 0 : Min( m_PieceIndex, static_cast<u32>( GetPieces().size() ) - 1 );
+}
+
 const ColliderPiece* ColliderPanel::GetPiece() const
 {
-	const std::vector<ColliderPiece>& pieces = m_Model.GetAsset().collider;
-	return pieces.empty() ? nullptr : &pieces[0];
+	return GetPieces().empty() ? nullptr : &GetPieces()[GetPieceIndex()];
+}
+
+void ColliderPanel::SelectPiece( u32 index )
+{
+	m_Model.EndLiveEdit();
+	m_PieceIndex = index;
+	m_Corner.reset();
+	m_CutPose.reset();
+	m_Message.clear();
 }
 
 bool ColliderPanel::HasSelectedCorner() const
@@ -74,9 +97,9 @@ bool ColliderPanel::HasSelectedCorner() const
 bool ColliderPanel::Apply( const char* label, const ColliderPiece& piece )
 {
 	m_Message.clear();
-	return m_Model.ApplyToCollider( label, [&piece]( std::vector<ColliderPiece>& pieces ) {
+	return m_Model.ApplyToCollider( label, [this, &piece]( std::vector<ColliderPiece>& pieces ) {
 		pieces.resize( Max( pieces.size(), u64( 1 ) ) );
-		pieces[0] = piece;
+		pieces[GetPieceIndex()] = piece;
 		return true;
 	} );
 }
@@ -88,33 +111,104 @@ void ColliderPanel::ApplyLive( const char* label, const ColliderPiece& piece )
 	{
 		m_Model.BeginLiveEdit( label );
 	}
-	m_Model.UpdateLiveCollider( [&piece]( std::vector<ColliderPiece>& pieces ) { pieces[0] = piece; } );
+	m_Model.UpdateLiveCollider( [this, &piece]( std::vector<ColliderPiece>& pieces ) { pieces[GetPieceIndex()] = piece; } );
 }
 
-const std::vector<Vec3>& ColliderPanel::GetPoints()
+const std::vector<Vec3>& ColliderPanel::GetPoints( const ColliderSettings& settings )
 {
-	static const std::vector<std::string> kWholeModel;
-	const std::vector<std::string>&       meshes = GetPiece() != nullptr ? GetPiece()->settings.meshes : kWholeModel;
-	if( m_PointsRevision != m_Model.GetRevision() || m_PointsMeshes != meshes )
+	if( m_PointsRevision != m_Model.GetRevision() )
 	{
-		m_Points         = ColliderOperations::GetModelPoints( m_Model.GetAsset(), meshes );
-		m_PointsMeshes   = meshes;
+		m_Points.clear();
 		m_PointsRevision = m_Model.GetRevision();
 	}
-	return m_Points;
+	for( const PiecePoints& known : m_Points )
+	{
+		if( known.meshes == settings.meshes && known.planes == settings.planes )
+			return known.points;
+	}
+	return m_Points.emplace_back( PiecePoints{ settings.meshes, settings.planes, ColliderOperations::GetModelPoints( m_Model.GetAsset(), settings.meshes, settings.planes ) } ).points;
 }
 
 void ColliderPanel::Generate( const std::vector<std::string>& meshes )
 {
 	ColliderPiece piece   = GetPiece() != nullptr ? *GetPiece() : ColliderPiece();
 	piece.settings.meshes = meshes;
-	piece.hull            = ColliderOperations::Generate( ColliderOperations::GetModelPoints( m_Model.GetAsset(), meshes ), piece.settings );
+	piece.hull            = ColliderOperations::Generate( GetPoints( piece.settings ), piece.settings );
 	if( piece.hull.IsEmpty() )
 	{
-		m_Message = "What it is made from is flat, so there is no solid around it";
+		m_Message = "What it is made from is flat or out of its cuts, so there is no solid around it";
 		return;
 	}
 	Apply( "Generate Collider", piece );
+}
+
+void ColliderPanel::AddPiece( const std::vector<std::string>& meshes )
+{
+	ColliderPiece piece;
+	piece.settings.meshes = meshes;
+	piece.hull            = ColliderOperations::Generate( GetPoints( piece.settings ), piece.settings );
+	if( piece.hull.IsEmpty() )
+	{
+		m_Message = "The selected meshes are flat, so there is no solid around them";
+		return;
+	}
+
+	SelectPiece( static_cast<u32>( GetPieces().size() ) );
+	m_Model.ApplyToCollider( "Add Collider Piece", [&piece]( std::vector<ColliderPiece>& pieces ) {
+		pieces.push_back( piece );
+		return true;
+	} );
+}
+
+void ColliderPanel::DeletePiece()
+{
+	const u32 index = GetPieceIndex();
+	SelectPiece( index );
+	m_Model.ApplyToCollider( "Delete Collider Piece", [index]( std::vector<ColliderPiece>& pieces ) {
+		pieces.erase( pieces.begin() + index );
+		return true;
+	} );
+}
+
+void ColliderPanel::Uncut()
+{
+	ColliderPiece piece = *GetPiece();
+	piece.settings.planes.clear();
+	piece.hull = ColliderOperations::Generate( GetPoints( piece.settings ), piece.settings );
+	if( !piece.hull.IsEmpty() )
+	{
+		Apply( "Uncut Collider Piece", piece );
+	}
+}
+
+void ColliderPanel::StartCut()
+{
+	SelectPiece( GetPieceIndex() );
+	m_CutPose = RigidTransform( GetPiece()->hull.GetBounds().GetCenter(), Quat::V_Identity );
+}
+
+Plane ColliderPanel::GetCutPlane() const
+{
+	return Plane::FromPointAndNormal( m_CutPose->position, m_CutPose->rotation.Rotate( Vec3::V_Up ) );
+}
+
+void ColliderPanel::Cut()
+{
+	ColliderPiece behind;
+	ColliderPiece front;
+	if( !ColliderOperations::CutInTwo( *GetPiece(), m_Model.GetAsset(), GetCutPlane(), behind, front ) )
+	{
+		m_Message = "There has to be some of the piece on both sides of the plane";
+		return;
+	}
+
+	const u32 index = GetPieceIndex();
+	SelectPiece( index );
+	m_Model.ApplyToCollider( "Cut Collider Piece", [index, &behind, &front]( std::vector<ColliderPiece>& pieces ) {
+		pieces[index] = behind;
+		pieces.insert( pieces.begin() + index + 1, front );
+		return true;
+	} );
 }
 
 void ColliderPanel::Draw( const std::vector<std::string>& selectedMeshes )
@@ -139,31 +233,70 @@ void ColliderPanel::Draw( const std::vector<std::string>& selectedMeshes )
 		m_Corner.reset();
 	}
 
+	if( GetPiece() == nullptr )
+	{
+		m_CutPose.reset();
+	}
+
+	DrawPieces( selectedMeshes );
 	DrawGenerate( selectedMeshes );
 	if( GetPiece() != nullptr )
 	{
 		DrawSettings();
 		DrawCorners();
 		DrawCuts();
+		DrawPlaneCut();
+		DrawPhysics();
 		DrawStatistics();
 		DrawExport();
 	}
 	ImGui::End();
 }
 
+void ColliderPanel::DrawPieces( const std::vector<std::string>& selectedMeshes )
+{
+	if( GetPieces().empty() )
+		return;
+
+	ImGui::SeparatorText( "Pieces" );
+	for( u32 i = 0; i < GetPieces().size(); ++i )
+	{
+		const ColliderSettings& settings = GetPieces()[i].settings;
+		const std::string       source   = settings.meshes.empty() ? "Whole model" : JoinNames( settings.meshes );
+		const std::string       label    = std::to_string( i + 1 ) + "  " + source + ( settings.planes.empty() ? "" : ", cut" ) + "##Piece" + std::to_string( i );
+		if( ImGui::Selectable( label.c_str(), i == GetPieceIndex() ) )
+		{
+			SelectPiece( i );
+		}
+		ImGui::SetItemTooltip( "%.4g m3. What is below is only for the selected piece. A click on another one in the Viewport selects it too", GetPieces()[i].hull.GetVolume() );
+	}
+
+	ImGui::BeginDisabled( selectedMeshes.empty() );
+	if( ToolButton( "Add from the selected meshes", "One more piece, around the meshes selected in Object mode" ) )
+	{
+		AddPiece( selectedMeshes );
+	}
+	ImGui::EndDisabled();
+	if( ToolButton( "Delete piece", "Takes the selected piece off the collider. What it was around is left without one" ) )
+	{
+		DeletePiece();
+	}
+}
+
 void ColliderPanel::DrawGenerate( const std::vector<std::string>& selectedMeshes )
 {
 	if( GetPiece() == nullptr )
 	{
-		ShowWrappedNote( "A solid with few corners that physics uses instead of the model. It has no hollows" );
+		ShowWrappedNote( "A solid with few corners that physics uses instead of the model. It has no hollows, so one with them is cut in several pieces" );
 	}
 	else
 	{
 		const std::vector<std::string>& meshes = GetPiece()->settings.meshes;
-		ShowWrappedNote( meshes.empty() ? "Made from the whole model" : "Made from " + JoinNames( meshes ) );
+		ImGui::SeparatorText( "Made from" );
+		ShowWrappedNote( meshes.empty() ? "The whole model" : JoinNames( meshes ) );
 	}
 
-	if( ToolButton( "Generate from the model", "Makes it again around every mesh, with the corners, fit and flat ends below. Only the pinned corners are kept as they are" ) )
+	if( ToolButton( "Generate from the model", "Makes it again around every mesh, with the corners, fit and flat ends below. Only the pinned corners are kept as they are, and it stays on its side of where it was cut" ) )
 	{
 		Generate( {} );
 	}
@@ -207,10 +340,10 @@ void ColliderPanel::DrawSettings()
 void ColliderPanel::DrawCorners()
 {
 	ImGui::SeparatorText( "Corners" );
-	if( ToolButton( "Add where it sticks out most", "Adds the model's point farthest out of the collider, the red one in the Viewport. Press it again for more detail" ) )
+	if( ToolButton( "Add where it sticks out most", "Adds the point of its part of the model farthest out of the collider, the red one in the Viewport. Press it again for more detail" ) )
 	{
 		ColliderPiece piece = *GetPiece();
-		const Vec3    point = ColliderOperations::FindFarthestPoint( piece.hull, GetPoints() ).point;
+		const Vec3    point = FindFarthestPoint().point;
 		if( ColliderOperations::AddCorner( piece, point ) )
 		{
 			Apply( "Add Collider Corner", piece );
@@ -218,7 +351,7 @@ void ColliderPanel::DrawCorners()
 		}
 		else
 		{
-			m_Message = piece.hull.GetMesh().GetCornerCount() >= ColliderOperations::kMaxCorners ? "It already has as many corners as it can" : "The whole model is already inside";
+			m_Message = piece.hull.GetMesh().GetCornerCount() >= ColliderOperations::kMaxCorners ? "It already has as many corners as it can" : "All it is made from is already inside";
 		}
 	}
 
@@ -322,17 +455,97 @@ void ColliderPanel::DrawCuts()
 	}
 }
 
+void ColliderPanel::DrawPlaneCut()
+{
+	ImGui::SeparatorText( "Cut in two" );
+	if( !m_CutPose.has_value() )
+	{
+		if( ToolButton( "Cut with a plane", "Shows a plane to move and turn with the gizmo, where the piece will be cut" ) )
+		{
+			StartCut();
+		}
+		if( GetPiece() != nullptr && !GetPiece()->settings.planes.empty() && ToolButton( "Forget its cuts", "Makes the piece again from all of what it is made from. The other pieces stay as they are" ) )
+		{
+			Uncut();
+		}
+		return;
+	}
+
+	// Note: The plane faces up before it is turned
+	const std::pair<const char*, Vec3> kAxes[] = { { "Across X", Vec3( 0.0f, 0.0f, -90.0f ) }, { "Across Y", Vec3::V_Zero }, { "Across Z", Vec3( 90.0f, 0.0f, 0.0f ) } };
+	const float                        width   = ( ImGui::GetContentRegionAvail().x - 2.0f * ImGui::GetStyle().ItemSpacing.x ) / 3.0f;
+	for( const auto& [label, degrees] : kAxes )
+	{
+		if( ImGui::Button( label, ImVec2( width, 0.0f ) ) )
+		{
+			m_CutPose->rotation = GetQuatFromEuler( degrees );
+		}
+		ImGui::SetItemTooltip( "Turns the plane straight, with a half on each side of that axis" );
+		ImGui::SameLine();
+	}
+	ImGui::NewLine();
+	ShowWrappedNote( "Move the plane with W and turn it with E" );
+
+	if( ToolButton( "Cut", "Makes a piece from the model on each side, with the same corners and fit" ) )
+	{
+		Cut();
+	}
+	if( ToolButton( "Cancel", "Puts the plane away" ) )
+	{
+		m_CutPose.reset();
+	}
+}
+
+void ColliderPanel::DrawPhysics()
+{
+	ImGui::SeparatorText( "Physics" );
+	ColliderPiece piece = *GetPiece();
+	if( Inspector::EditFloat( "Density", piece.density, 0.01f ) )
+	{
+		piece.density = Max( piece.density, 0.0f );
+		ApplyLive( "Change Piece Density", piece );
+	}
+	ImGui::SetItemTooltip( "How heavy it is for its size next to the other pieces. 0 for one that is only there to be touched" );
+
+	bool bOwnFlags = piece.flags.has_value();
+	if( ImGui::Checkbox( "Its own flags", &bOwnFlags ) )
+	{
+		piece.flags = bOwnFlags ? std::optional<CollisionFlags>( CollisionFlags() ) : std::nullopt;
+		Apply( "Change Piece Flags", piece );
+	}
+	ImGui::SetItemTooltip( "What this piece touches. Without them it takes the ones of the ColliderComponent" );
+	if( piece.flags.has_value() && Inspector::EditCollisionFlags( *piece.flags ) )
+	{
+		Apply( "Change Piece Flags", piece );
+	}
+}
+
 void ColliderPanel::DrawStatistics()
 {
 	ImGui::SeparatorText( "Result" );
-	const ConvexHull&   hull     = GetPiece()->hull;
-	const Vec3          size     = hull.GetBounds().GetSize();
-	const float         farthest = ColliderOperations::FindFarthestPoint( hull, GetPoints() ).distance;
-	const HalfEdgeMesh& mesh     = hull.GetMesh();
+	const ConvexHull&   hull = GetPiece()->hull;
+	const HalfEdgeMesh& mesh = hull.GetMesh();
 	ImGui::Text( "%u corners, %u faces, %u edges", mesh.GetCornerCount(), mesh.GetFaceCount(), mesh.GetEdgeCount() );
 	ImGui::Text( "Volume %.4g m3", hull.GetVolume() );
+
+	BoundingBox bounds;
+	float       volume   = 0.0f;
+	float       farthest = 0.0f;
+	for( const ColliderPiece& piece : GetPieces() )
+	{
+		bounds.Add( piece.hull.GetBounds() );
+		volume += piece.hull.GetVolume();
+		farthest = Max( farthest, ColliderOperations::FindFarthestPoint( GetPieces(), GetPoints( piece.settings ) ).distance );
+	}
+	if( GetPieces().size() > 1 )
+	{
+		ImGui::Text( "Volume %.4g m3 with all its pieces", volume );
+		ImGui::SetItemTooltip( "Where two pieces overlap counts twice" );
+	}
+
+	const Vec3 size = bounds.GetSize();
 	ImGui::Text( "The model sticks out %.2f %%", 100.0f * farthest / Max( Max( size.x, size.y ), size.z ) );
-	ImGui::SetItemTooltip( "Of the collider's largest side, %.4g m at the red point", farthest );
+	ImGui::SetItemTooltip( "Of all the pieces together, %.4g m. It is a share of the collider's largest side", farthest );
 }
 
 void ColliderPanel::DrawExport()
@@ -349,7 +562,7 @@ void ColliderPanel::DrawExport()
 	AssetFolders::DrawPicker( m_ExportFolder );
 	Inspector::PropertyLabel( "Name" );
 	ImGui::InputText( "##Name", m_ExportName, sizeof( m_ExportName ) );
-	ImGui::SetItemTooltip( "The name a ColliderComponent of type Hull finds it by. Importing a model brings the collider with its name from the same folder" );
+	ImGui::SetItemTooltip( "The name a ColliderComponent of type Compound finds it by. Importing a model brings the collider with its name from the same folder" );
 	ImGui::BeginDisabled( m_ExportName[0] == '\0' );
 	if( ToolButton( "Export .collider", "Writes it in the folder's colliders, over the one with that name" ) )
 	{
@@ -357,7 +570,7 @@ void ColliderPanel::DrawExport()
 	}
 	ImGui::EndDisabled();
 
-	if( ToolButton( "Remove collider", "Takes it off the model. The exported file stays" ) )
+	if( ToolButton( "Remove collider", "Takes it off the model, with all its pieces. The exported file stays" ) )
 	{
 		m_Model.ApplyToCollider( "Remove Collider", []( std::vector<ColliderPiece>& pieces ) {
 			pieces.clear();
@@ -387,25 +600,20 @@ bool ColliderPanel::Export( std::string_view name, const std::string& folder )
 	return true;
 }
 
-void ColliderPanel::DrawShapes( const Matrix44& toWorld, const Vec3& eye )
+void ColliderPanel::DrawPiece( const ConvexHull& hull, const Vec3& eye, bool bSelected ) const
 {
-	if( !m_bShown || GetPiece() == nullptr )
-		return;
-
-	constexpr float kFaceAlpha = 0.18f;
-	constexpr float kBackAlpha = 0.25f;
-
-	const ColliderPiece& piece = *GetPiece();
-	const ConvexHull     hull  = piece.hull.Transformed( toWorld );
-	const HalfEdgeMesh&  mesh  = hull.GetMesh();
+	constexpr float kFaceAlpha  = 0.18f;
+	constexpr float kBackAlpha  = 0.25f;
+	constexpr float kOtherAlpha = 0.4f;
 
 	// Note: Only the faces toward the camera are filled, and what is behind them is fainter
-	std::vector<bool> bFront;
+	const HalfEdgeMesh& mesh = hull.GetMesh();
+	std::vector<bool>   bFront;
 	for( u32 face = 0; face < mesh.GetFaceCount(); ++face )
 	{
 		bFront.push_back( hull.GetPlanes()[face].GetSignedDistance( eye ) > 0.0f );
 		const std::vector<Vec3> points = mesh.GetFacePoints( face );
-		for( u64 i = 1; bFront[face] && i + 1 < points.size(); ++i )
+		for( u64 i = 1; bSelected && bFront[face] && i + 1 < points.size(); ++i )
 		{
 			debugDraw::DrawTriangle( points[0], points[i], points[i + 1], Color::V_Teal.WithAlpha( kFaceAlpha ), false );
 		}
@@ -415,15 +623,61 @@ void ColliderPanel::DrawShapes( const Matrix44& toWorld, const Vec3& eye )
 		const HalfEdgeMesh::HalfEdge& halfEdge = mesh.GetHalfEdge( i );
 		if( i < halfEdge.twin )
 		{
-			const bool bSeen = bFront[halfEdge.face] || bFront[mesh.GetHalfEdge( halfEdge.twin ).face];
-			debugDraw::DrawLine( mesh.GetCorner( halfEdge.corner ), mesh.GetCorner( mesh.GetEndCorner( i ) ), Color::V_Teal.WithAlpha( bSeen ? 1.0f : kBackAlpha ), false );
+			const bool  bSeen = bFront[halfEdge.face] || bFront[mesh.GetHalfEdge( halfEdge.twin ).face];
+			const float alpha = ( bSeen ? 1.0f : kBackAlpha ) * ( bSelected ? 1.0f : kOtherAlpha );
+			debugDraw::DrawLine( mesh.GetCorner( halfEdge.corner ), mesh.GetCorner( mesh.GetEndCorner( i ) ), Color::V_Teal.WithAlpha( alpha ), false );
 		}
 	}
+}
 
+void ColliderPanel::DrawCutPlane( const Matrix44& toWorld ) const
+{
+	constexpr float kSize = 0.8f;
+
+	// Note: As large as the piece, with the outline of the cut
+	const Plane      plane  = GetCutPlane();
+	const ConvexHull hull   = GetPiece()->hull.Transformed( toWorld );
+	const Plane      placed = plane.Transformed( toWorld );
+	const ConvexHull behind = ColliderOperations::Cut( hull, placed );
+	debugDraw::DrawPlane( placed, TransformPoint( toWorld, m_CutPose->position ), hull.GetBounds().GetSize().Length() * kSize, Color::V_Orange, false );
+	for( u32 face = 0; face < behind.GetMesh().GetFaceCount(); ++face )
+	{
+		constexpr float         kSameNormal = 0.9999f;
+		const std::vector<Vec3> points      = behind.GetMesh().GetFacePoints( face );
+		if( behind.GetPlanes()[face].normal.Dot( placed.normal ) < kSameNormal )
+			continue;
+
+		for( u64 i = 0; i < points.size(); ++i )
+		{
+			debugDraw::DrawLine( points[i], points[( i + 1 ) % points.size()], Color::V_White, false );
+		}
+	}
+}
+
+void ColliderPanel::DrawShapes( const Matrix44& toWorld, const Vec3& eye )
+{
+	if( !m_bShown || GetPiece() == nullptr )
+		return;
+
+	for( u32 i = 0; i < GetPieces().size(); ++i )
+	{
+		DrawPiece( GetPieces()[i].hull.Transformed( toWorld ), eye, i == GetPieceIndex() );
+	}
+	if( m_CutPose.has_value() )
+	{
+		DrawCutPlane( toWorld );
+		return;
+	}
+
+	constexpr float kBackAlpha = 0.25f;
+
+	const ColliderPiece& piece = *GetPiece();
+	const ConvexHull     hull  = piece.hull.Transformed( toWorld );
+	const HalfEdgeMesh&  mesh  = hull.GetMesh();
 	for( u32 i = 0; i < mesh.GetCornerCount(); ++i )
 	{
 		bool bSeen = false;
-		mesh.VisitCorner( i, [&]( u32 halfEdge ) { bSeen |= bFront[mesh.GetHalfEdge( halfEdge ).face]; } );
+		mesh.VisitCorner( i, [&]( u32 halfEdge ) { bSeen |= hull.GetPlanes()[mesh.GetHalfEdge( halfEdge ).face].GetSignedDistance( eye ) > 0.0f; } );
 
 		const Vec3&  corner    = piece.hull.GetCorners()[i];
 		const bool   bSelected = m_Corner.has_value() && corner == *m_Corner;
@@ -431,7 +685,7 @@ void ColliderPanel::DrawShapes( const Matrix44& toWorld, const Vec3& eye )
 		DrawCornerBox( mesh.GetCorner( i ), eye, color.WithAlpha( bSeen || bSelected ? 1.0f : kBackAlpha ) );
 	}
 
-	const ColliderOperations::FarthestPoint farthest = ColliderOperations::FindFarthestPoint( piece.hull, GetPoints() );
+	const ColliderOperations::FarthestPoint farthest = FindFarthestPoint();
 	if( farthest.distance > 0.0f )
 	{
 		DrawCornerBox( TransformPoint( toWorld, farthest.point ), eye, Color::V_Red );
@@ -440,7 +694,7 @@ void ColliderPanel::DrawShapes( const Matrix44& toWorld, const Vec3& eye )
 
 bool ColliderPanel::Pick( const ScreenProjection& projection, Vec2 pixel, float reach, const std::optional<Vec3>& surface )
 {
-	if( !m_bShown || GetPiece() == nullptr )
+	if( !m_bShown || GetPiece() == nullptr || m_CutPose.has_value() )
 		return false;
 
 	// Note: The nearest to the camera of those under the mouse
@@ -461,11 +715,11 @@ bool ColliderPanel::Pick( const ScreenProjection& projection, Vec2 pixel, float 
 		return true;
 
 	if( !m_bAddOnClick )
-		return false;
+		return PickPiece( projection, pixel );
 
 	// Note: The red point is picked through the model, as it is drawn
 	ColliderPiece                           piece    = *GetPiece();
-	const ColliderOperations::FarthestPoint farthest = ColliderOperations::FindFarthestPoint( piece.hull, GetPoints() );
+	const ColliderOperations::FarthestPoint farthest = FindFarthestPoint();
 	Vec2                                    place;
 	std::optional<Vec3>                     point = surface;
 	if( farthest.distance > 0.0f && projection.Project( farthest.point, place ) && ( place - pixel ).Length() < reach )
@@ -487,6 +741,31 @@ bool ColliderPanel::Pick( const ScreenProjection& projection, Vec2 pixel, float 
 	return true;
 }
 
+bool ColliderPanel::PickPiece( const ScreenProjection& projection, Vec2 pixel )
+{
+	Vec3 origin;
+	Vec3 direction;
+	if( !projection.GetPixelRay( pixel, origin, direction ) )
+		return false;
+
+	u32   picked  = GetPieceIndex();
+	float nearest = FLT_MAX;
+	for( u32 i = 0; i < GetPieces().size(); ++i )
+	{
+		RayHit hit;
+		if( HullCollider( new_shared<CollisionHull>( GetPieces()[i].hull ) ).Raycast( Ray( origin, direction ), nearest, hit ) )
+		{
+			picked  = i;
+			nearest = hit.distance;
+		}
+	}
+	if( picked == GetPieceIndex() )
+		return false;
+
+	SelectPiece( picked );
+	return true;
+}
+
 void ColliderPanel::DeleteSelectedCorner()
 {
 	if( !HasSelectedCorner() )
@@ -504,19 +783,32 @@ void ColliderPanel::DeleteSelectedCorner()
 	}
 }
 
+bool ColliderPanel::HasGizmoTarget() const
+{
+	return HasSelectedCorner() || ( m_bShown && GetPiece() != nullptr && m_CutPose.has_value() );
+}
+
 bool ColliderPanel::GetGizmoTarget( const Matrix44& toWorld, ScaledTransform& outTransform ) const
 {
-	if( !HasSelectedCorner() )
+	if( !HasGizmoTarget() )
 		return false;
 
-	outTransform = ScaledTransform( TransformPoint( toWorld, *m_Corner ), Quat(), Vec3::V_One );
+	const Quat rotation = m_CutPose.has_value() ? GetScaledTransformFromMatrix44( toWorld ).rotation * m_CutPose->rotation : Quat();
+	outTransform        = ScaledTransform( TransformPoint( toWorld, m_CutPose.has_value() ? m_CutPose->position : *m_Corner ), rotation, Vec3::V_One );
 	return true;
 }
 
 void ColliderPanel::SetGizmoTarget( const Matrix44& toWorld, const ScaledTransform& transform )
 {
-	if( !HasSelectedCorner() || !toWorld.IsInvertible() )
+	if( !HasGizmoTarget() || !toWorld.IsInvertible() )
 		return;
+
+	if( m_CutPose.has_value() )
+	{
+		const Quat turn = GetScaledTransformFromMatrix44( toWorld ).rotation;
+		*m_CutPose      = RigidTransform( TransformPoint( Inverse( toWorld ), transform.position ), Normalize( turn.Inverse() * transform.rotation ) );
+		return;
+	}
 
 	// Note: Each frame starts from the first one, so a corner that passes through the collider comes back out
 	if( !m_Model.IsLiveEditing() )

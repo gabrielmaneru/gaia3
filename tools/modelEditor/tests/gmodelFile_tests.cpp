@@ -51,6 +51,10 @@ TEST( GModelFileTests, ASavedModelLoadsBackWithWhatOnlyTheEditorKeeps )
 	piece.hull                = ConvexHull( saved.meshes[0].geometry.positions );
 	saved.collider.push_back( piece );
 
+	piece.settings.planes = { Plane( Vec3::V_Up, 0.25f ) };
+	piece.density         = 3.0f;
+	saved.collider.push_back( piece );
+
 	const std::string path = GetTestPath( "gmodelFile_tests.gmodel" );
 	ASSERT_TRUE( GModelFile::Save( path, saved ) );
 
@@ -83,7 +87,9 @@ TEST( GModelFileTests, ASavedModelLoadsBackWithWhatOnlyTheEditorKeeps )
 	EXPECT_TRUE( loaded.materialLibraries == std::vector<std::string>{ "props.mtl" } );
 	EXPECT_TRUE( loaded.meshes[0].geometry.GetMaterialSlots() == std::vector<std::string>{ "metal" } );
 
-	ASSERT_EQ( loaded.collider.size(), 1u );
+	ASSERT_EQ( loaded.collider.size(), 2u );
+	EXPECT_TRUE( loaded.collider[1].settings.planes == piece.settings.planes );
+	EXPECT_EQ( loaded.collider[1].density, 3.0f );
 	EXPECT_EQ( loaded.collider[0].settings.maxCorners, 12u );
 	ASSERT_EQ( loaded.collider[0].settings.cuts.size(), 1u );
 	EXPECT_EQ( loaded.collider[0].settings.cuts[0].side, 3u );

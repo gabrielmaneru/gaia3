@@ -10,8 +10,10 @@
 #include <math/matrixTransforms.h>
 #include <math/vectorTransforms.h>
 #include <physics/collider/boxCollider.h>
+#include <physics/collider/compoundCollider.h>
 #include <physics/collider/cylinderCollider.h>
 #include <physics/collider/meshCollider.h>
+#include <physics/collider/sphereCollider.h>
 #include <physics/shapes/collisionMesh.h>
 
 #include <imgui.h>
@@ -31,6 +33,43 @@ constexpr float kBounceDrop = 4.0f;
 unique<Collider> MakeBox( const Vec3& size )
 {
 	return new_unique<BoxCollider>( size * Scalar( 0.5f ) );
+}
+
+RigidTransform MakePlace( float x, float y, float z = 0.0f )
+{
+	return RigidTransform( Vec3( x, y, z ), Quat::V_Identity );
+}
+
+// Note: A table, an L, a dumbbell, a hammer with its weight in the head, and a box
+unique<Collider> MakeCompound( int shape )
+{
+	unique<CompoundCollider> compound = new_unique<CompoundCollider>();
+	switch( shape % 5 )
+	{
+	case 0:
+		compound->AddPiece( MakeBox( Vec3( 0.8f, 0.1f, 0.6f ) ), MakePlace( 0.0f, 0.25f ) );
+		for( int i = 0; i < 4; ++i )
+		{
+			compound->AddPiece( MakeBox( Vec3( 0.1f, 0.5f, 0.1f ) ), MakePlace( i % 2 == 0 ? -0.35f : 0.35f, -0.05f, i < 2 ? -0.25f : 0.25f ) );
+		}
+		break;
+	case 1:
+		compound->AddPiece( MakeBox( Vec3( 0.8f, 0.25f, 0.3f ) ), MakePlace( 0.0f, -0.25f ) );
+		compound->AddPiece( MakeBox( Vec3( 0.25f, 0.5f, 0.3f ) ), MakePlace( -0.275f, 0.125f ) );
+		break;
+	case 2:
+		compound->AddPiece( new_unique<SphereCollider>( 0.2f ), MakePlace( 0.0f, -0.35f ) );
+		compound->AddPiece( new_unique<CylinderCollider>( 0.07f, 0.35f ) );
+		compound->AddPiece( new_unique<SphereCollider>( 0.2f ), MakePlace( 0.0f, 0.35f ) );
+		break;
+	case 3:
+		compound->AddPiece( new_unique<CylinderCollider>( 0.06f, 0.4f ), RigidTransform::V_Identity, 0.3f );
+		compound->AddPiece( MakeBox( Vec3( 0.5f, 0.25f, 0.25f ) ), MakePlace( 0.0f, 0.45f ), 4.0f );
+		break;
+	default:
+		return MakeBox( Vec3( 0.6f, 0.5f, 0.5f ) );
+	}
+	return compound;
 }
 } // namespace
 
@@ -66,11 +105,11 @@ void SolverScene::Build()
 		break;
 	case Setup::Pile:
 		AddWalls();
-		AddShapes( m_PileCount, kFloorHeight + 1.0f );
+		AddShapes( m_PileCount, kFloorHeight + 1.0f, Shapes::Simple );
 		break;
 	case Setup::Hulls:
 		AddWalls();
-		AddShapes( m_PileCount, kFloorHeight + 1.0f, true );
+		AddShapes( m_PileCount, kFloorHeight + 1.0f, Shapes::Models );
 		break;
 	case Setup::Bounce:
 		// Note: The bouncier of two counts, so the floor doesn't bounce
@@ -103,7 +142,11 @@ void SolverScene::Build()
 		break;
 	case Setup::Mesh:
 		BuildMesh();
-		AddShapes( m_PileCount, 2.5f );
+		AddShapes( m_PileCount, 2.5f, Shapes::Simple );
+		break;
+	case Setup::Compounds:
+		BuildMesh();
+		AddShapes( m_PileCount, 2.5f, Shapes::Compounds );
 		break;
 	case Setup::Count:
 		break;
@@ -170,7 +213,7 @@ void SolverScene::BuildCylinders()
 	}
 }
 
-void SolverScene::AddShapes( int count, float height, bool bHulls )
+void SolverScene::AddShapes( int count, float height, Shapes shapes )
 {
 	constexpr int   kAcross  = 4;
 	constexpr float kSpacing = 1.1f;
@@ -185,8 +228,20 @@ void SolverScene::AddShapes( int count, float height, bool bHulls )
 		const Vec3 place( static_cast<float>( i % kAcross ) - 1.5f, static_cast<float>( i / ( kAcross * kAcross ) ), static_cast<float>( i / kAcross % kAcross ) - 1.5f );
 		const Vec3 euler = Vec3( unit( random ), unit( random ), unit( random ) ) * Scalar( 180.0f );
 
-		const Vec3       scale    = Vec3::V_One * Scalar( 0.6f );
-		unique<Collider> collider = bHulls ? MakeLabHull( kModels[i % 4], scale ) : MakeLabCollider( kTypes[( i + i / kAcross ) % 4], scale );
+		const Vec3       scale = Vec3::V_One * Scalar( 0.6f );
+		unique<Collider> collider;
+		switch( shapes )
+		{
+		case Shapes::Simple:
+			collider = MakeLabCollider( kTypes[( i + i / kAcross ) % 4], scale );
+			break;
+		case Shapes::Models:
+			collider = MakeLabCompound( kModels[i % 4], scale, m_bInPieces );
+			break;
+		case Shapes::Compounds:
+			collider = MakeCompound( i );
+			break;
+		}
 		AddObject( std::move( collider ), RigidTransform( Vec3( 0.0f, height, 0.0f ) + place * Scalar( kSpacing ), GetQuatFromEuler( euler ) ) );
 	}
 }
@@ -286,7 +341,7 @@ void SolverScene::Update()
 
 void SolverScene::DrawWindow()
 {
-	static const char* const kSetupNames[]    = { "Stack", "Tower hit", "Pile", "Models' hulls", "Bounces", "Friction on a slope", "Cylinders", "Shapes over a mesh" };
+	static const char* const kSetupNames[]    = { "Stack", "Tower hit", "Pile", "Models' hulls", "Bounces", "Friction on a slope", "Cylinders", "Shapes over a mesh", "Compounds" };
 	static const char* const kSetupComments[] = {
 	    "Each box carries all the ones above it. Up to about 15 stay still, and 20 sway until they fall. Without starting "
 	    "from the last impulses even 10 fall.",
@@ -304,6 +359,8 @@ void SolverScene::DrawWindow()
 	    "size, two thirds of what they would without friction, and go on straight over the floor.",
 	    "Shapes falling over a mesh that never moves. They touch its triangles, with a contact for each direction they are "
 	    "touched from.",
+	    "Tables, Ls, dumbbells and hammers made of several pieces, and boxes, falling on each other and over a mesh. Nothing touches "
+	    "the gaps between their pieces, and a hammer turns around its head, where its weight is.",
 	};
 
 	int setup = static_cast<int>( m_Setup );
@@ -326,10 +383,15 @@ void SolverScene::DrawWindow()
 		ImGui::SliderFloat( "Speed", &m_TowerSpeed, 0.0f, 20.0f, "%.1f" );
 		bStartAgain = ImGui::IsItemDeactivatedAfterEdit();
 	}
-	else if( m_Setup == Setup::Pile || m_Setup == Setup::Hulls || m_Setup == Setup::Mesh )
+	else if( m_Setup == Setup::Pile || m_Setup == Setup::Hulls || m_Setup == Setup::Mesh || m_Setup == Setup::Compounds )
 	{
 		ImGui::SliderInt( "Bodies", &m_PileCount, 1, 400 );
 		bStartAgain = ImGui::IsItemDeactivatedAfterEdit();
+		if( m_Setup == Setup::Hulls )
+		{
+			bStartAgain |= ImGui::Checkbox( "In pieces", &m_bInPieces );
+			ImGui::SetItemTooltip( "The teapot, Suzanne and the bunny cut in several hulls, closer to the model. The dragon has one" );
+		}
 	}
 
 	// Note: These change the bodies as they are. The slope and the bounces set their own

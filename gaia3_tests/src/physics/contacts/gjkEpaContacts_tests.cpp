@@ -73,8 +73,7 @@ public:
 	}
 	bool Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override { return false; }
 
-protected:
-	MassProperties GetShapeMassProperties() const override { return MassProperties(); }
+	MassProperties GetMassProperties() const override { return MassProperties(); }
 
 private:
 	std::vector<Vec3> m_Corners;

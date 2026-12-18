@@ -6,6 +6,7 @@ struct Vec4;
 struct Quat;
 struct Matrix33;
 struct Matrix44;
+struct RigidTransform;
 struct ScaledTransform;
 struct Color;
 namespace Json
@@ -33,6 +34,9 @@ bool ValueFromJson( const Json::Value& inValue, Matrix33& outValue );
 
 bool ValueToJson( const Matrix44& value, Json::Value& outValue );
 bool ValueFromJson( const Json::Value& inValue, Matrix44& outValue );
+
+bool ValueToJson( const RigidTransform& value, Json::Value& outValue );
+bool ValueFromJson( const Json::Value& inValue, RigidTransform& outValue );
 
 bool ValueToJson( const ScaledTransform& value, Json::Value& outValue );
 bool ValueFromJson( const Json::Value& inValue, ScaledTransform& outValue );

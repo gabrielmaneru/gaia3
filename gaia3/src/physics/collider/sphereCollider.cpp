@@ -2,7 +2,7 @@
 
 #include <numbers>
 
-MassProperties SphereCollider::GetShapeMassProperties() const
+MassProperties SphereCollider::GetMassProperties() const
 {
 	MassProperties result;
 	result.volume  = 4.0f / 3.0f * std::numbers::pi_v<float> * m_Radius * m_Radius * m_Radius;

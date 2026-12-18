@@ -7,6 +7,24 @@
 #include <math/shapes/convexHull.h>
 #include <math/vectorTransforms.h>
 
+namespace
+{
+// Note: The spread is how far from the centroid the mass is along each axis, and for every two
+MassProperties MakeMassProperties( float volume, const Vec3& centroid, const Matrix33& spread )
+{
+	Matrix33 axes;
+	Vec3     spreads;
+	GetEigenDecomposition( spread, axes, spreads );
+
+	MassProperties result;
+	result.volume   = volume;
+	result.centroid = centroid;
+	result.axes     = GetQuatFromMatrix33( axes );
+	result.inertia  = Vec3( spreads.y + spreads.z, spreads.x + spreads.z, spreads.x + spreads.y );
+	return result;
+}
+} // namespace
+
 MassProperties GetMassProperties( const std::vector<ConvexHull>& pieces )
 {
 	// Note: From a corner, as a float loses the small differences between corners far from the origin
@@ -49,11 +67,9 @@ MassProperties GetMassProperties( const std::vector<ConvexHull>& pieces )
 		}
 	}
 
-	MassProperties result;
 	if( volume <= 0.0 )
-		return result;
+		return MassProperties();
 
-	// Note: How far from the center the mass is along each axis, and for every two
 	const double center[3] = { sums[0] / volume, sums[1] / volume, sums[2] / volume };
 	Matrix33     spread;
 	for( int row = 0; row < 3; ++row )
@@ -64,15 +80,50 @@ MassProperties GetMassProperties( const std::vector<ConvexHull>& pieces )
 		}
 	}
 
-	Matrix33 axes;
-	Vec3     spreads;
-	GetEigenDecomposition( spread, axes, spreads );
+	const Vec3 centroid = origin + Vec3( static_cast<float>( center[0] ), static_cast<float>( center[1] ), static_cast<float>( center[2] ) );
+	return MakeMassProperties( static_cast<float>( volume ), centroid, spread );
+}
 
-	result.volume   = static_cast<float>( volume );
-	result.centroid = origin + Vec3( static_cast<float>( center[0] ), static_cast<float>( center[1] ), static_cast<float>( center[2] ) );
-	result.axes     = GetQuatFromMatrix33( axes );
-	result.inertia  = Vec3( spreads.y + spreads.z, spreads.x + spreads.z, spreads.x + spreads.y );
-	return result;
+MassProperties CombineMassProperties( const std::vector<MassProperties>& solids )
+{
+	// Note: Exactly as it is, as finding its axes again could give them in another order
+	if( solids.size() == 1 )
+		return solids[0];
+
+	float volume = 0.0f;
+	Vec3  sum    = Vec3::V_Zero;
+	for( const MassProperties& solid : solids )
+	{
+		volume += solid.volume;
+		sum += solid.centroid * Scalar( solid.volume );
+	}
+	if( volume <= 0.0f )
+		return MassProperties();
+
+	const Vec3 centroid = sum * Scalar( 1.0f / volume );
+	Matrix33   spread( Vec3::V_Zero, Vec3::V_Zero, Vec3::V_Zero );
+	for( const MassProperties& solid : solids )
+	{
+		// Note: How far its own mass is from its center along each of its axes, and its center from that of all
+		const Vec3& inertia     = solid.inertia;
+		const Vec3  ownSpread   = Vec3( inertia.y + inertia.z - inertia.x, inertia.x + inertia.z - inertia.y, inertia.x + inertia.y - inertia.z ) * Scalar( 0.5f );
+		const Vec3  ownAxes[3]  = { solid.axes.Rotate( Vec3::V_Right ), solid.axes.Rotate( Vec3::V_Up ), solid.axes.Rotate( Vec3::V_Back ) };
+		const Vec3  fromCenter  = solid.centroid - centroid;
+		const float volumeShare = solid.volume / volume;
+		for( int row = 0; row < 3; ++row )
+		{
+			for( int column = 0; column < 3; ++column )
+			{
+				float product = fromCenter[row] * fromCenter[column];
+				for( int axis = 0; axis < 3; ++axis )
+				{
+					product += ownSpread[axis] * ownAxes[axis][row] * ownAxes[axis][column];
+				}
+				spread.Set( column, row, spread.Get( column, row ) + product * volumeShare );
+			}
+		}
+	}
+	return MakeMassProperties( volume, centroid, spread );
 }
 
 MassProperties GetBoxMassProperties( const Vec3& halfSize )

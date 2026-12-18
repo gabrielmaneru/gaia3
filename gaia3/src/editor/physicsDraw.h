@@ -20,7 +20,7 @@ struct PhysicsDrawSettings
 void DrawPhysicsWorld( EditorDebugDraw& draw, const PhysicsWorld& world, const PhysicsDrawSettings& settings );
 
 // Note: Over everything, where its entity is drawn, as its body can be a step ahead. Static in blue, kinematic in pink,
-// dynamic in green, and orange when it resolves nothing
+// dynamic in green, and orange when it resolves nothing. Each piece of a compound by its own flags
 void DrawCollider( EditorDebugDraw& draw, const Collider& collider );
 
 // Note: With its center at another pose. A mesh with too many triangles to draw every frame is only its box

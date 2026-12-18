@@ -5,7 +5,7 @@
 #include <scene/componentFactory.h>
 #include <scene/entity.h>
 
-// Moves its entity as a rigid body of the level's PhysicsWorld, with the inertia of its ColliderComponent's shape
+// Moves its entity as a rigid body of the level's PhysicsWorld, with the place and the inertia of its ColliderComponent's shape
 class RigidBodyComponent : public Component, public RigidBody
 {
 	RTTI_DECLARE_COMP( RigidBodyComponent, Component )
@@ -34,6 +34,9 @@ private:
 
 	Vec3 m_InitialLinearVelocity;
 	Vec3 m_InitialAngularVelocity;
+
+	// Note: The body's place from the entity, its collider's with the scale
+	RigidTransform m_LocalPose;
 
 	// Note: While the body moves its entity, which would otherwise move the body back
 	bool m_bMovingEntity = false;

@@ -25,7 +25,7 @@ BoundingBox BoxCollider::GetBounds() const
 	return BoundingBox{ box.center - reach, box.center + reach };
 }
 
-MassProperties BoxCollider::GetShapeMassProperties() const
+MassProperties BoxCollider::GetMassProperties() const
 {
 	return GetBoxMassProperties( m_HalfSize );
 }

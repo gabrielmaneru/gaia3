@@ -35,6 +35,9 @@ public:
 	// Note: Sets the interpolated pose. The body stays ahead of it by as much as it was
 	void Place( const RigidTransform& pose );
 
+	// Note: From where it is now. Its points go on at the same velocity, as if it had always been there
+	void MovePose( const RigidTransform& offset );
+
 	// Note: The linear one is the centroid's, and the angular one is in radians per second around its direction
 	Vec3 GetLinearVelocity() const { return m_LinearVelocity; }
 	Vec3 GetAngularVelocity() const { return m_AngularVelocity; }

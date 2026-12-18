@@ -58,46 +58,16 @@ bool LiesOnBetter( const TriangleContact& contact, const std::vector<TriangleCon
 	return false;
 }
 
-bool HasPoint( const std::vector<ContactPoint>& points, const Vec3& position )
-{
-	constexpr float kSamePoint = 0.001f;
-	for( const ContactPoint& point : points )
-	{
-		if( point.position.DistanceSq( position ) < kSamePoint * kSamePoint )
-			return true;
-	}
-	return false;
-}
-
-// Note: Triangles that push the same way give one manifold, with the points they share only once
 void MergeContacts( const std::vector<TriangleContact>& contacts, std::vector<ContactManifold>& outManifolds )
 {
-	std::vector<bool> bMerged( contacts.size(), false );
-	for( u64 i = 0; i < contacts.size(); ++i )
+	std::vector<ContactManifold> manifolds;
+	std::vector<bool>            bCounted;
+	for( const TriangleContact& contact : contacts )
 	{
-		if( bMerged[i] || ( !contacts[i].bOnFace && LiesOnBetter( contacts[i], contacts ) ) )
-			continue;
-
-		ContactManifold           merged = contacts[i].manifold;
-		std::vector<ContactPoint> points;
-		for( u64 j = i; j < contacts.size(); ++j )
-		{
-			const ContactManifold& manifold = contacts[j].manifold;
-			if( bMerged[j] || manifold.normal.Dot( merged.normal ) < ContactManifold::kSameNormalCos )
-				continue;
-
-			bMerged[j] = true;
-			for( u32 k = 0; k < manifold.pointCount; ++k )
-			{
-				if( !HasPoint( points, manifold.points[k].position ) )
-				{
-					points.push_back( manifold.points[k] );
-				}
-			}
-		}
-		merged.SetPoints( points );
-		outManifolds.push_back( merged );
+		manifolds.push_back( contact.manifold );
+		bCounted.push_back( contact.bOnFace || !LiesOnBetter( contact, contacts ) );
 	}
+	AddMergedManifolds( manifolds, bCounted, outManifolds );
 }
 
 // Note: For one that is known to overlap the triangle, out of its front even when another way is shorter. False when nothing is
@@ -170,11 +140,8 @@ bool GetSolidContact( const Collider& solid, const Polytope* box, const SurfaceT
 
 void AddSurfaceContacts( const Collider& first, const Collider& surface, std::vector<ContactManifold>& outManifolds, float margin )
 {
-	BoundingBox bounds = first.GetBounds();
-	bounds.Add( bounds.min - Vec3( Scalar( margin ) ) );
-	bounds.Add( bounds.max + Vec3( Scalar( margin ) ) );
 	std::vector<SurfaceTriangle> triangles;
-	surface.AddTriangles( bounds, triangles );
+	surface.AddTriangles( first.GetBounds().Grown( margin ), triangles );
 
 	const Vec3              center = first.GetCentroid();
 	const bool              bRound = IsRound( first );

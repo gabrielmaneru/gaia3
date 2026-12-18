@@ -24,9 +24,8 @@ public:
 	const CollisionHull* GetHull() const { return m_Hull.get(); }
 	void                 SetHull( shared<const CollisionHull> hull ) { m_Hull = std::move( hull ); }
 
-protected:
 	// Note: Without a hull, a sphere's one unit across
-	MassProperties GetShapeMassProperties() const override;
+	MassProperties GetMassProperties() const override;
 
 private:
 	shared<const CollisionHull> m_Hull;

@@ -26,7 +26,7 @@ BoundingBox CapsuleCollider::GetBounds() const
 
 // Note: A cylinder and the two halves of a sphere, sharing the mass by their volumes. The halves are moved out to the
 // cylinder's ends, where they are harder to turn around X and Z
-MassProperties CapsuleCollider::GetShapeMassProperties() const
+MassProperties CapsuleCollider::GetMassProperties() const
 {
 	// Note: Both volumes over pi * radius^2
 	const float cylinderVolume = 2.0f * m_HalfHeight;

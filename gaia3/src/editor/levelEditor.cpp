@@ -8,7 +8,6 @@
 #include <editor/editorStyle.h>
 #include <editor/inspector.h>
 #include <gfx/renderer/renderer.h>
-#include <math/conversions.h>
 #include <math/rasterizer.h>
 #include <scene/component.h>
 
@@ -704,22 +703,14 @@ void LevelEditor::DrawEntityProperties( Entity& entity )
 
 	ScaledTransform transform = entity.GetTransform();
 
-	if( entity.GetId() != m_EulerEntityId || !( transform.rotation == m_EulerSource ) )
+	if( entity.GetId() != m_AnglesEntityId )
 	{
-		m_EulerEntityId = entity.GetId();
-		m_EulerSource   = transform.rotation;
-		m_EulerAngles   = GetEulerFromQuat( transform.rotation );
+		m_AnglesEntityId = entity.GetId();
+		m_Angles         = Inspector::ShownAngles();
 	}
 
 	bool bTransformChanged = Inspector::EditVec3( "Position", transform.position );
-
-	if( Inspector::EditVec3( "Rotation", m_EulerAngles, 0.5f ) )
-	{
-		transform.rotation = GetQuatFromEuler( m_EulerAngles );
-		m_EulerSource      = transform.rotation;
-		bTransformChanged  = true;
-	}
-
+	bTransformChanged |= Inspector::EditRotation( "Rotation", transform.rotation, m_Angles );
 	bTransformChanged |= Inspector::EditVec3( "Scale", transform.scale, 0.01f );
 
 	if( bTransformChanged )

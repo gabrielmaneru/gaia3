@@ -74,3 +74,7 @@ struct ContactManifold
 private:
 	void SetSpreadPoints( const std::vector<ContactPoint>& candidates );
 };
+
+// Note: Those that push the same way become one, with the points they share only once. One that doesn't count only gives its points
+// to another
+void AddMergedManifolds( const std::vector<ContactManifold>& manifolds, const std::vector<bool>& bCounted, std::vector<ContactManifold>& outManifolds );

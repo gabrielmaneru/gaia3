@@ -81,6 +81,7 @@ add_library(gaia3 STATIC
     src/physics/collider/boxCollider.cpp
     src/physics/collider/capsuleCollider.cpp
     src/physics/collider/collider.cpp
+    src/physics/collider/compoundCollider.cpp
     src/physics/collider/cylinderCollider.cpp
     src/physics/collider/hullCollider.cpp
     src/physics/collider/meshCollider.cpp

@@ -71,7 +71,7 @@ BoundingBox MeshCollider::GetBounds() const
 	return bounds.IsEmpty() ? BoundingBox{ pose.position, pose.position } : bounds.Transformed( GetMatrix44FromScaledTransform( ScaledTransform( pose ) ) );
 }
 
-MassProperties MeshCollider::GetShapeMassProperties() const
+MassProperties MeshCollider::GetMassProperties() const
 {
 	// Note: One of no size has no inertia
 	constexpr float kMinSize = 0.001f;

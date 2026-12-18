@@ -27,7 +27,7 @@ public:
 //     NoDeform: the bones that don't deform (int32 each)
 //     Mesh: its bone (int32), hidden (int32), then its primitive: shape (int32), size x y z, radius and depth
 //           (doubles), segments and rings (int32)
-//     Collider: what its .collider would have, only with one
+//     Collider: what its .collider would have, left out without pieces
 //
 // Meshes are matched by bone, FBX keeps the bones' order
 class GModelFile

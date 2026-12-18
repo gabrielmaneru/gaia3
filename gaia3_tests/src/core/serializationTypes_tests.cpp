@@ -2,6 +2,7 @@
 
 #include <math/matrix.h>
 #include <math/quaternion.h>
+#include <math/rigidTransform.h>
 #include <math/scaledTransform.h>
 #include <math/vector.h>
 #include <system/rtti.h>
@@ -131,6 +132,15 @@ TEST( SerializationTypesTests, Matrix44RoundTripKeepsRowOrder )
 	EXPECT_TRUE( result.GetRow( 3 ) == value.GetRow( 3 ) );
 	ExpectRejectsMissingMember( value, "row3" );
 	ExpectRejectsNonObject<Matrix44>();
+}
+
+TEST( SerializationTypesTests, RigidTransformRoundTrip )
+{
+	const RigidTransform value( Vec3( 1.0f, 2.0f, 3.0f ), Quat( 0.0f, 0.6f, 0.0f, 0.8f ) );
+	EXPECT_EQ( RoundTrip( value ), value );
+	ExpectRejectsMissingMember( value, "position" );
+	ExpectRejectsMissingMember( value, "rotation" );
+	ExpectRejectsNonObject<RigidTransform>();
 }
 
 TEST( SerializationTypesTests, TransformRoundTrip )

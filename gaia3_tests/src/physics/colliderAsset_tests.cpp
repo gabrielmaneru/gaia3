@@ -6,6 +6,7 @@
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/topology/box.h>
+#include <physics/collider/compoundCollider.h>
 #include <physics/collider/hullCollider.h>
 #include <physics/collider/sphereCollider.h>
 #include <physics/colliderAsset.h>
@@ -31,14 +32,17 @@ std::vector<ColliderPiece> MakePieces()
 	first.settings.fit        = 0.3f;
 	first.settings.pinned     = { Vec3( 0.1f, 0.2f, 0.3f ) };
 	first.settings.cuts       = { ColliderCut{ 3, 0.15f }, ColliderCut{ 0, 0.4f } };
+	first.settings.planes     = { Plane( Vec3( 1.0f, 2.0f, 3.0f ), 4.0f ), Plane( -Vec3::V_Up, 0.5f ) };
 	first.settings.meshes     = { "Body", "Left \"ear\"" };
 
 	ColliderPiece second;
-	second.hull = ConvexHull( { Vec3::V_Zero, Vec3::V_Right, Vec3::V_Up, Vec3::V_Back } );
+	second.hull    = ConvexHull( { Vec3::V_Zero, Vec3::V_Right, Vec3::V_Up, Vec3::V_Back } );
+	second.density = 2.5f;
+	second.flags   = CollisionFlags{ 4, 8, 3 };
 	return { first, second };
 }
 
-class HullColliderTests : public testing::Test
+class CompoundComponentTests : public testing::Test
 {
 protected:
 	void SetUp() override
@@ -50,12 +54,17 @@ protected:
 		ASSERT_TRUE( App::GetSession().Init( "", "", m_Directory.GetPath() ) );
 		m_Entity   = m_Level.CreateEntity( "Block" );
 		m_Collider = m_Entity->AddComponent<ColliderComponent>();
-		m_Collider->SetHull( "block" );
+		m_Collider->SetCompound( "block" );
 		ASSERT_NE( GetHull(), nullptr );
 	}
 	void TearDown() override { App::GetSession().Shutdown(); }
 
-	const CollisionHull* GetHull() const { return static_cast<const HullCollider&>( m_Collider->GetCollider() ).GetHull(); }
+	// Note: Of a piece, null without it
+	const CollisionHull* GetHull( u32 piece = 0 ) const
+	{
+		const Collider& compound = m_Collider->GetCollider();
+		return piece < compound.GetPieceCount() ? static_cast<const HullCollider&>( compound.GetPiece( piece ) ).GetHull() : nullptr;
+	}
 
 	// Note: Every corner is where the entity puts the box's
 	void ExpectAtEntity() const
@@ -110,6 +119,15 @@ TEST( ColliderAssetTests, LoadsAsItWasSaved )
 	EXPECT_EQ( settings.cuts[1].side, 0u );
 	EXPECT_EQ( settings.cuts[1].depth, 0.4f );
 	EXPECT_EQ( settings.meshes, saved[0].settings.meshes );
+	EXPECT_TRUE( settings.planes == saved[0].settings.planes );
+
+	EXPECT_EQ( loaded[0].density, 1.0f );
+	EXPECT_FALSE( loaded[0].flags.has_value() );
+	EXPECT_EQ( loaded[1].density, 2.5f );
+	ASSERT_TRUE( loaded[1].flags.has_value() );
+	EXPECT_EQ( loaded[1].flags->types, 4u );
+	EXPECT_EQ( loaded[1].flags->resolve, 8u );
+	EXPECT_EQ( loaded[1].flags->detect, 3u );
 }
 
 TEST( ColliderAssetTests, WhatIsNotAColliderIsRefused )
@@ -122,7 +140,22 @@ TEST( ColliderAssetTests, WhatIsNotAColliderIsRefused )
 	EXPECT_EQ( pieces.size(), 2u );
 	EXPECT_FALSE( ColliderAsset::ReadFile( "missing.collider", pieces ) );
 
-	std::string newer = ColliderAsset::WriteText( pieces );
+	const std::string text = ColliderAsset::WriteText( pieces );
+	for( const char* density : { "-1", "\"a\"" } )
+	{
+		std::string broken = text;
+		broken.replace( broken.find( "\"density\" : 2.5" ), 15, std::string( "\"density\" : " ) + density );
+		EXPECT_FALSE( ColliderAsset::ReadText( broken, pieces ) ) << density;
+	}
+	std::string broken = text;
+	broken.replace( broken.find( "\"flags\" :" ), 9, "\"flags\" : 3, \"other\" :" );
+	EXPECT_FALSE( ColliderAsset::ReadText( broken, pieces ) );
+
+	broken = text;
+	broken.replace( broken.find( "\"planes\" :" ), 10, "\"planes\" : [[0, 0, 0, 1]], \"other\" :" );
+	EXPECT_FALSE( ColliderAsset::ReadText( broken, pieces ) );
+
+	std::string newer = text;
 	newer.replace( newer.find( "\"version\" : 1" ), 13, "\"version\" : 9" );
 	EXPECT_FALSE( ColliderAsset::ReadText( newer, pieces ) );
 
@@ -142,6 +175,9 @@ TEST( ColliderAssetTests, WithoutSettingsItKeepsTheDefaultOnes )
 	ASSERT_EQ( pieces.size(), 1u );
 	EXPECT_EQ( pieces[0].settings.maxCorners, ColliderSettings().maxCorners );
 	EXPECT_EQ( pieces[0].settings.fit, ColliderSettings().fit );
+	EXPECT_TRUE( pieces[0].settings.planes.empty() );
+	EXPECT_EQ( pieces[0].density, 1.0f );
+	EXPECT_FALSE( pieces[0].flags.has_value() );
 }
 
 TEST( CollisionHullTests, KeepsTheSpaceItCameIn )
@@ -158,7 +194,7 @@ TEST( CollisionHullTests, KeepsTheSpaceItCameIn )
 	EXPECT_NEAR( scaled.GetMass().volume, 96.0f, 1e-2f );
 }
 
-TEST_F( HullColliderTests, ItsCornersAreWhereTheEntityPutsThem )
+TEST_F( CompoundComponentTests, ItsCornersAreWhereTheEntityPutsThem )
 {
 	ExpectAtEntity();
 	m_Entity->SetPosition( Vec3( 5.0f, 6.0f, 7.0f ) );
@@ -169,7 +205,7 @@ TEST_F( HullColliderTests, ItsCornersAreWhereTheEntityPutsThem )
 	EXPECT_NEAR( GetHull()->GetMass().volume, 36.0f, 1e-2f );
 }
 
-TEST_F( HullColliderTests, ABodyTurnsAroundItsCenterOfMass )
+TEST_F( CompoundComponentTests, ABodyTurnsAroundItsCenterOfMass )
 {
 	m_Entity->SetScale( Vec3( 1.0f, 2.0f, 1.0f ) );
 	m_Entity->SetRotation( GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) );
@@ -196,7 +232,7 @@ TEST_F( HullColliderTests, ABodyTurnsAroundItsCenterOfMass )
 	EXPECT_TRUE( IsClose( m_Entity->GetScale(), Vec3( 1.0f, 2.0f, 1.0f ), 1e-5f ) );
 }
 
-TEST_F( HullColliderTests, TheBodyStaysWhereTheEntityIsPut )
+TEST_F( CompoundComponentTests, TheBodyStaysWhereTheEntityIsPut )
 {
 	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
 	const Quat                 turn = GetQuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) );
@@ -207,10 +243,10 @@ TEST_F( HullColliderTests, TheBodyStaysWhereTheEntityIsPut )
 	EXPECT_NEAR( fabsf( m_Entity->GetRotation().Dot( turn ) ), 1.0f, 1e-5f );
 }
 
-TEST_F( HullColliderTests, AMissingColliderOnlyLogsIt )
+TEST_F( CompoundComponentTests, AMissingColliderOnlyLogsIt )
 {
 	LogCapture log;
-	m_Collider->SetHull( "missing" );
+	m_Collider->SetCompound( "missing" );
 	EXPECT_EQ( GetHull(), nullptr );
 	EXPECT_TRUE( log.Contains( "ColliderComponent: failed to load missing" ) );
 
@@ -218,16 +254,57 @@ TEST_F( HullColliderTests, AMissingColliderOnlyLogsIt )
 	EXPECT_GT( body->GetInertia().x, 0.0f );
 }
 
-TEST_F( HullColliderTests, OnlyTheFirstOfSeveralPiecesIsUsed )
+TEST_F( CompoundComponentTests, EveryPieceOfItsFileIsThere )
 {
 	LogCapture log;
-	m_Collider->SetHull( "pieces" );
-	ASSERT_NE( GetHull(), nullptr );
-	EXPECT_NEAR( GetHull()->GetMass().volume, MakePieces()[0].hull.GetVolume(), 1e-3f );
-	EXPECT_TRUE( log.Contains( "ColliderComponent: pieces has 2 pieces" ) );
+	m_Collider->SetCompound( "pieces" );
+	const std::vector<ColliderPiece> pieces = MakePieces();
+	ASSERT_EQ( m_Collider->GetCollider().GetPieceCount(), 2u );
+	for( u32 i = 0; i < 2; ++i )
+	{
+		EXPECT_NEAR( GetHull( i )->GetMass().volume, pieces[i].hull.GetVolume(), 1e-3f );
+	}
+	EXPECT_FALSE( log.Contains( "error" ) );
+
+	// Note: The center of mass counts their densities
+	const float firstMass  = pieces[0].hull.GetVolume();
+	const float secondMass = pieces[1].hull.GetVolume() * pieces[1].density;
+	const Vec3  expected   = ( CollisionHull( pieces[0].hull ).GetMass().centroid * Scalar( firstMass ) + CollisionHull( pieces[1].hull ).GetMass().centroid * Scalar( secondMass ) ) * Scalar( 1.0f / ( firstMass + secondMass ) );
+	EXPECT_TRUE( IsClose( m_Collider->GetCollider().GetCentroid(), expected, 1e-4f ) );
+
+	// Note: Again with fewer, when its file changes
+	m_Collider->SetCompound( "block" );
+	EXPECT_EQ( m_Collider->GetCollider().GetPieceCount(), 1u );
 }
 
-TEST_F( HullColliderTests, FallsOnAFloorOfItsLevel )
+TEST_F( CompoundComponentTests, APieceWithoutFlagsTakesTheComponents )
+{
+	m_Collider->SetCompound( "pieces" );
+	const Collider& compound = m_Collider->GetCollider();
+	EXPECT_EQ( compound.GetPiece( 0 ).GetCollisionFlags().types, 1u );
+	EXPECT_EQ( compound.GetPiece( 1 ).GetCollisionFlags().types, 4u );
+
+	m_Collider->SetCollisionFlags( CollisionFlags{ 2, 16, 0 } );
+	EXPECT_EQ( compound.GetPiece( 0 ).GetCollisionFlags().types, 2u );
+	EXPECT_EQ( compound.GetPiece( 0 ).GetCollisionFlags().resolve, 16u );
+	EXPECT_EQ( compound.GetPiece( 1 ).GetCollisionFlags().types, 4u );
+	EXPECT_EQ( compound.GetPiece( 1 ).GetCollisionFlags().resolve, 8u );
+	EXPECT_EQ( compound.GetCollisionFlags().types, 6u );
+
+	// Note: Also after its pieces are made again
+	m_Entity->SetScale( Vec3( 2.0f, 2.0f, 2.0f ) );
+	EXPECT_EQ( compound.GetPiece( 0 ).GetCollisionFlags().types, 2u );
+	EXPECT_EQ( compound.GetPiece( 1 ).GetCollisionFlags().types, 4u );
+}
+
+// Note: Levels save the number
+TEST_F( CompoundComponentTests, ALevelSavedWithAHullHasACompound )
+{
+	EXPECT_EQ( static_cast<int>( ColliderType::Compound ), 4 );
+	EXPECT_EQ( static_cast<int>( ColliderType::Cylinder ), 5 );
+}
+
+TEST_F( CompoundComponentTests, FallsOnAFloorOfItsLevel )
 {
 	m_Entity->SetPosition( Vec3( 0.0f, 0.5f, 0.0f ) );
 	m_Entity->AddComponent<RigidBodyComponent>();

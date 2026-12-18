@@ -21,5 +21,8 @@ struct MassProperties
 // Note: Of all the pieces as one solid, where they overlap counts twice
 MassProperties GetMassProperties( const std::vector<ConvexHull>& pieces );
 
+// Note: Of several solids as one, each with its own in the same space. Where they overlap counts twice too
+MassProperties CombineMassProperties( const std::vector<MassProperties>& solids );
+
 // Note: Of a solid box around its center
 MassProperties GetBoxMassProperties( const Vec3& halfSize );

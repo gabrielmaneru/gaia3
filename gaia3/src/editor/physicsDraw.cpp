@@ -6,6 +6,7 @@
 #include <math/spatial/bvh.h>
 #include <physics/collider/boxCollider.h>
 #include <physics/collider/capsuleCollider.h>
+#include <physics/collider/compoundCollider.h>
 #include <physics/collider/cylinderCollider.h>
 #include <physics/collider/hullCollider.h>
 #include <physics/collider/meshCollider.h>
@@ -19,12 +20,11 @@
 
 namespace
 {
-const Color& GetColliderColor( const Collider& collider )
+const Color& GetColliderColor( const CollisionFlags& flags, const RigidBody* body )
 {
-	if( collider.GetCollisionFlags().resolve == 0 )
+	if( flags.resolve == 0 )
 		return Color::V_Orange;
 
-	const RigidBody* body = collider.GetBody();
 	if( body == nullptr || body->GetType() == BodyType::Static )
 		return Color::V_SkyBlue;
 
@@ -92,8 +92,19 @@ void DrawPhysicsWorld( EditorDebugDraw& draw, const PhysicsWorld& world, const P
 
 void DrawCollider( EditorDebugDraw& draw, const Collider& collider )
 {
-	const RigidTransform pose = collider.GetBody() != nullptr ? collider.GetPoseOn( collider.GetBody()->GetInterpolatedPose() ) : collider.GetPose();
-	DrawCollider( draw, collider, pose, GetColliderColor( collider ), false );
+	const RigidTransform pose = collider.GetBody() != nullptr ? collider.GetBody()->GetInterpolatedPose() : collider.GetPose();
+	if( collider.GetType() != ColliderType::Compound )
+	{
+		DrawCollider( draw, collider, pose, GetColliderColor( collider.GetCollisionFlags(), collider.GetBody() ), false );
+		return;
+	}
+
+	const CompoundCollider& compound = static_cast<const CompoundCollider&>( collider );
+	for( u32 i = 0; i < compound.GetPieceCount(); ++i )
+	{
+		const Collider& piece = compound.GetPiece( i );
+		DrawCollider( draw, piece, pose * compound.GetPiecePose( i ), GetColliderColor( piece.GetCollisionFlags(), collider.GetBody() ), false );
+	}
 }
 
 void DrawCollider( EditorDebugDraw& draw, const Collider& collider, const RigidTransform& pose, const Color& color, bool bDepthTest )
@@ -124,6 +135,14 @@ void DrawCollider( EditorDebugDraw& draw, const Collider& collider, const RigidT
 	case ColliderType::Cylinder:
 		draw.AddCylinder( static_cast<const CylinderCollider&>( collider ).GetCylinder( pose ), pose.rotation, color, bDepthTest );
 		break;
+	case ColliderType::Compound: {
+		const CompoundCollider& compound = static_cast<const CompoundCollider&>( collider );
+		for( u32 i = 0; i < compound.GetPieceCount(); ++i )
+		{
+			DrawCollider( draw, compound.GetPiece( i ), pose * compound.GetPiecePose( i ), color, bDepthTest );
+		}
+		break;
+	}
 	case ColliderType::Triangle:
 		break;
 	}

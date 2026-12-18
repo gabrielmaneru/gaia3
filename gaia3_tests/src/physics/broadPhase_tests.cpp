@@ -142,10 +142,11 @@ TEST_F( BroadPhaseTests, MatchesTestingEveryPairWhileEverythingChanges )
 		{
 			collider = new_unique<CapsuleCollider>( size( random ), size( random ) );
 		}
-		TestObject&     object = Add( makeVector(), i % 4 != 0, std::move( collider ) );
-		CollisionFlags& flags  = object.collider->GetCollisionFlags();
-		flags.types            = 1u << ( i % 5 );
+		TestObject&    object = Add( makeVector(), i % 4 != 0, std::move( collider ) );
+		CollisionFlags flags;
+		flags.types = 1u << ( i % 5 );
 		flags.SetResponse( i % 7 == 0 ? 0b10010 : 0, i % 2 == 0 ? CollisionResponse::Ignore : CollisionResponse::Detect );
+		object.collider->SetCollisionFlags( flags );
 		object.body.SetType( static_cast<BodyType>( i % 11 % 3 ) );
 		object.body.SetLinearVelocity( makeVector() );
 		object.body.SetAngularVelocity( makeVector() );

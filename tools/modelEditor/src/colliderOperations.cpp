@@ -1,11 +1,15 @@
 #include "colliderOperations.h"
 
 #include <math/geometry/polygon.h>
+#include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
+#include <math/vectorTransforms.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <math.h>
+#include <numbers>
 
 namespace ColliderOperations
 {
@@ -112,13 +116,105 @@ Plane GetCutPlane( const BoundingBox& bounds, const ColliderCut& cut )
 	return Plane::FromPointAndNormal( corner - normal * Scalar( depth ), normal );
 }
 
+// Note: What is behind the plane. The sides along it of a hollow polygon touch, which a hull doesn't mind
+std::vector<Vec3> CutPolygon( const std::vector<Vec3>& points, const Plane& plane )
+{
+	// Note: One that only touches the plane is of what is on the other side
+	constexpr float kTouching = 1e-4f;
+	if( std::none_of( points.begin(), points.end(), [&plane]( const Vec3& point ) { return plane.GetSignedDistance( point ) < -kTouching; } ) )
+		return {};
+
+	std::vector<Vec3> behind;
+	for( u64 i = 0; i < points.size(); ++i )
+	{
+		const Vec3& from         = points[i];
+		const Vec3& to           = points[( i + 1 ) % points.size()];
+		const float fromDistance = plane.GetSignedDistance( from );
+		const float toDistance   = plane.GetSignedDistance( to );
+		if( fromDistance <= 0.0f )
+		{
+			behind.push_back( from );
+		}
+		if( ( fromDistance < 0.0f && toDistance > 0.0f ) || ( fromDistance > 0.0f && toDistance < 0.0f ) )
+		{
+			behind.push_back( from + ( to - from ) * Scalar( fromDistance / ( fromDistance - toDistance ) ) );
+		}
+	}
+	return behind;
+}
+
+// Note: How much of a sphere around the point the polygons cover, half of it is enough for a model with openings. The
+// solid angle of each triangle, from Van Oosterom and Strackee
+bool IsInside( const std::vector<std::vector<Vec3>>& polygons, const Vec3& point )
+{
+	float covered = 0.0f;
+	for( const std::vector<Vec3>& polygon : polygons )
+	{
+		for( u64 i = 1; i + 1 < polygon.size(); ++i )
+		{
+			const Vec3  a       = polygon[0] - point;
+			const Vec3  b       = polygon[i] - point;
+			const Vec3  c       = polygon[i + 1] - point;
+			const float lengthA = a.Length();
+			const float lengthB = b.Length();
+			const float lengthC = c.Length();
+			covered += 2.0f * atan2f( a.Dot( Cross( b, c ) ), lengthA * lengthB * lengthC + a.Dot( b ) * lengthC + b.Dot( c ) * lengthA + c.Dot( a ) * lengthB );
+		}
+	}
+
+	constexpr float kHalfSphere = 2.0f * std::numbers::pi_v<float>;
+	return fabsf( covered ) > kHalfSphere;
+}
+
+// Note: Where three planes meet inside the model, a corner of the piece that none of the model's faces has
+void AddInnerCorners( const std::vector<std::vector<Vec3>>& polygons, const std::vector<Plane>& planes, std::vector<Vec3>& outPoints )
+{
+	constexpr float kTouching = 1e-4f;
+	for( u64 i = 0; i < planes.size(); ++i )
+	{
+		for( u64 j = i + 1; j < planes.size(); ++j )
+		{
+			for( u64 k = j + 1; k < planes.size(); ++k )
+			{
+				const Vec3  crossI = Cross( planes[j].normal, planes[k].normal );
+				const Vec3  crossJ = Cross( planes[k].normal, planes[i].normal );
+				const Vec3  crossK = Cross( planes[i].normal, planes[j].normal );
+				const float volume = planes[i].normal.Dot( crossI );
+				if( fabsf( volume ) < eps_6 )
+					continue;
+
+				const Vec3 corner  = ( crossI * Scalar( planes[i].distance ) + crossJ * Scalar( planes[j].distance ) + crossK * Scalar( planes[k].distance ) ) * Scalar( 1.0f / volume );
+				const bool bBehind = std::all_of( planes.begin(), planes.end(), [&corner]( const Plane& plane ) { return plane.GetSignedDistance( corner ) < kTouching; } );
+				if( bBehind && IsInside( polygons, corner ) )
+				{
+					outPoints.push_back( corner );
+				}
+			}
+		}
+	}
+}
+
+ColliderPiece MakeHalf( const ColliderPiece& piece, const ModelAsset& asset, const Plane& plane )
+{
+	ColliderPiece half = piece;
+	half.settings.planes.push_back( plane );
+	std::erase_if( half.settings.pinned, [&plane]( const Vec3& corner ) { return plane.GetSignedDistance( corner ) > 0.0f; } );
+
+	// Note: A flat end stays in the half that has that side
+	constexpr float kSameWay = 0.7f;
+	std::erase_if( half.settings.cuts, [&plane]( const ColliderCut& cut ) { return GetSideNormal( cut.side ).Dot( plane.normal ) > kSameWay; } );
+
+	half.hull = Generate( GetModelPoints( asset, half.settings.meshes, half.settings.planes ), half.settings );
+	return half;
+}
+
 void Unpin( ColliderPiece& piece, const Vec3& corner )
 {
 	std::erase( piece.settings.pinned, corner );
 }
 } // namespace
 
-std::vector<Vec3> GetModelPoints( const ModelAsset& asset, const std::vector<std::string>& meshes )
+std::vector<Vec3> GetModelPoints( const ModelAsset& asset, const std::vector<std::string>& meshes, const std::vector<Plane>& planes )
 {
 	std::vector<Vec3> points;
 	for( u32 i = 0; i < asset.meshes.size(); ++i )
@@ -128,10 +224,33 @@ std::vector<Vec3> GetModelPoints( const ModelAsset& asset, const std::vector<std
 			continue;
 
 		const Matrix44 matrix = asset.GetMeshMatrix( i );
-		for( const Vec3& position : mesh.geometry.positions )
+		if( planes.empty() )
 		{
-			points.push_back( TransformPoint( matrix, position ) );
+			for( const Vec3& position : mesh.geometry.positions )
+			{
+				points.push_back( TransformPoint( matrix, position ) );
+			}
+			continue;
 		}
+
+		std::vector<std::vector<Vec3>> polygons;
+		for( const Polygon& polygon : mesh.geometry.polygons )
+		{
+			std::vector<Vec3>& corners = polygons.emplace_back();
+			for( u32 j = 0; j < polygon.vertexCount; ++j )
+			{
+				const PolygonVertex& vertex = mesh.geometry.vertices[polygon.firstVertex + j];
+				corners.push_back( TransformPoint( matrix, mesh.geometry.positions[vertex.position] ) );
+			}
+
+			std::vector<Vec3> rest = corners;
+			for( const Plane& plane : planes )
+			{
+				rest = CutPolygon( rest, plane );
+			}
+			points.insert( points.end(), rest.begin(), rest.end() );
+		}
+		AddInnerCorners( polygons, planes, points );
 	}
 	return ConvexHull( points ).GetCorners();
 }
@@ -145,7 +264,14 @@ ConvexHull Generate( const std::vector<Vec3>& points, const ColliderSettings& se
 	if( hull.IsEmpty() )
 		return hull;
 
-	hull                     = Fit( hull, points, settings );
+	hull = Fit( hull, points, settings );
+	for( const Plane& plane : settings.planes )
+	{
+		hull = Cut( hull, plane );
+	}
+	if( hull.IsEmpty() )
+		return hull;
+
 	const BoundingBox bounds = hull.GetBounds();
 	for( const ColliderCut& cut : settings.cuts )
 	{
@@ -164,6 +290,27 @@ FarthestPoint FindFarthestPoint( const ConvexHull& hull, const std::vector<Vec3>
 		if( distance > farthest.distance )
 		{
 			farthest = FarthestPoint{ point, distance };
+		}
+	}
+	return farthest;
+}
+
+FarthestPoint FindFarthestPoint( const std::vector<ColliderPiece>& pieces, const std::vector<Vec3>& points )
+{
+	FarthestPoint farthest;
+	if( pieces.empty() )
+		return farthest;
+
+	for( const Vec3& point : points )
+	{
+		float nearest = FLT_MAX;
+		for( u64 i = 0; i < pieces.size() && nearest > farthest.distance; ++i )
+		{
+			nearest = Min( nearest, pieces[i].hull.GetSignedDistance( point ) );
+		}
+		if( nearest > farthest.distance )
+		{
+			farthest = FarthestPoint{ point, nearest };
 		}
 	}
 	return farthest;
@@ -196,6 +343,13 @@ ConvexHull Cut( const ConvexHull& hull, const Plane& plane )
 		}
 	}
 	return ConvexHull( points );
+}
+
+bool CutInTwo( const ColliderPiece& piece, const ModelAsset& asset, const Plane& plane, ColliderPiece& outBehind, ColliderPiece& outFront )
+{
+	outBehind = MakeHalf( piece, asset, plane );
+	outFront  = MakeHalf( piece, asset, Plane( -plane.normal, -plane.distance ) );
+	return !outBehind.hull.IsEmpty() && !outFront.hull.IsEmpty();
 }
 
 bool AddCorner( ColliderPiece& piece, const Vec3& point )
@@ -268,6 +422,11 @@ void Transform( ColliderPiece& piece, const Matrix44& matrix )
 	for( Vec3& corner : piece.settings.pinned )
 	{
 		corner = TransformPoint( matrix, corner );
+	}
+
+	for( Plane& plane : piece.settings.planes )
+	{
+		plane = plane.Transformed( matrix );
 	}
 
 	for( ColliderCut& cut : piece.settings.cuts )

@@ -39,6 +39,12 @@ float BoundingBox::GetRadius() const
 	return GetSize().Length() * 0.5f;
 }
 
+BoundingBox BoundingBox::Grown( float margin ) const
+{
+	const Vec3 reach = Vec3( Scalar( margin ) );
+	return IsEmpty() ? *this : BoundingBox{ min - reach, max + reach };
+}
+
 BoundingBox BoundingBox::Transformed( const Matrix44& matrix ) const
 {
 	BoundingBox transformed;

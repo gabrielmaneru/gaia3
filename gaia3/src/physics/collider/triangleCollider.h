@@ -21,9 +21,8 @@ public:
 	void GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const override;
 	bool Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override;
 
-protected:
 	// Note: None, as it never moves
-	MassProperties GetShapeMassProperties() const override { return MassProperties(); }
+	MassProperties GetMassProperties() const override { return MassProperties(); }
 
 private:
 	Triangle m_Triangle;

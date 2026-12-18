@@ -30,9 +30,8 @@ public:
 	const CollisionMesh* GetMesh() const { return m_Mesh.get(); }
 	void                 SetMesh( shared<const CollisionMesh> mesh ) { m_Mesh = std::move( mesh ); }
 
-protected:
 	// Note: Its box's
-	MassProperties GetShapeMassProperties() const override;
+	MassProperties GetMassProperties() const override;
 
 private:
 	shared<const CollisionMesh> m_Mesh;

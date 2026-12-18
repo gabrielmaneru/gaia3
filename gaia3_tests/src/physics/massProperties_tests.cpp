@@ -1,5 +1,6 @@
 #include "testHelpers.h"
 
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
@@ -74,6 +75,30 @@ TEST( MassPropertiesTests, PiecesCountAsOneSolid )
 	EXPECT_TRUE( IsClose( pieces.inertia, whole.inertia, 1e-4f ) );
 }
 
+// Note: Turned each its own way and partly inside each other
+TEST( MassPropertiesTests, CombiningSolidsIsTheSameAsOneOfAllTheirPieces )
+{
+	std::vector<ConvexHull>     pieces;
+	std::vector<MassProperties> solids;
+	for( int i = 0; i < 4; ++i )
+	{
+		const float    turn     = static_cast<float>( i );
+		const Quat     rotation = GetQuatFromEuler( Vec3( turn * 35.0f, turn * 80.0f, 20.0f ) );
+		const Matrix44 place    = MakeTranslation( Vec3( turn * 0.8f, 3.0f - turn, turn * turn * 0.3f ) ) * MakeRotation( rotation );
+		pieces.push_back( MakeBox( Vec3( -0.2f, -0.5f, -1.0f ), Vec3( 0.3f + turn * 0.2f, 0.5f, 1.0f ) ).Transformed( place ) );
+		solids.push_back( GetMassProperties( { pieces.back() } ) );
+
+		const MassProperties whole    = GetMassProperties( pieces );
+		const MassProperties combined = CombineMassProperties( solids );
+		EXPECT_NEAR( combined.volume, whole.volume, 1e-4f );
+		EXPECT_TRUE( IsClose( combined.centroid, whole.centroid, 1e-4f ) );
+		for( const Vec3& direction : { Vec3::V_Right, Vec3::V_Up, Vec3::V_Back, Normalize( Vec3( 1.0f, 1.0f, 0.0f ) ), Normalize( Vec3( 1.0f, -2.0f, 3.0f ) ) } )
+		{
+			EXPECT_NEAR( GetInertiaAround( combined, direction ), GetInertiaAround( whole, direction ), 1e-3f ) << i;
+		}
+	}
+}
+
 TEST( MassPropertiesTests, NothingHasNoVolume )
 {
 	const MassProperties mass = GetMassProperties( { ConvexHull() } );
@@ -81,4 +106,5 @@ TEST( MassPropertiesTests, NothingHasNoVolume )
 	EXPECT_EQ( mass.volume, 0.0f );
 	EXPECT_TRUE( mass.centroid == Vec3::V_Zero );
 	EXPECT_GT( mass.inertia.x, 0.0f );
+	EXPECT_EQ( CombineMassProperties( {} ).volume, 0.0f );
 }

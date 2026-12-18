@@ -6,6 +6,7 @@
 #include <math/matrixTransforms.h>
 #include <math/topology/box.h>
 #include <physics/collider/boxCollider.h>
+#include <physics/collider/compoundCollider.h>
 #include <physics/collider/hullCollider.h>
 #include <physics/collider/meshCollider.h>
 #include <physics/physicsWorld.h>
@@ -106,11 +107,6 @@ TEST_F( PhysicsDrawTests, AColliderIsWhereItsEntityIsDrawn )
 	const float drawn = m_Body.GetInterpolatedPose().position.x;
 	EXPECT_LT( drawn, m_Body.GetCentroid().x - 0.1f );
 	EXPECT_NEAR( GetOverlayBounds().GetCenter().x, drawn, 1e-4f );
-
-	m_Draw.Clear();
-	m_Box.SetOffset( Vec3( 3.0f, 0.0f, 0.0f ) );
-	DrawCollider( m_Draw, m_Box );
-	EXPECT_NEAR( GetOverlayBounds().GetCenter().x, drawn + 3.0f, 1e-4f );
 }
 
 TEST_F( PhysicsDrawTests, TheColorSaysHowItMoves )
@@ -124,7 +120,9 @@ TEST_F( PhysicsDrawTests, TheColorSaysHowItMoves )
 
 	m_Box.SetBody( nullptr );
 	EXPECT_TRUE( GetColor() == isStatic );
-	m_Box.GetCollisionFlags().SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
+	CollisionFlags flags;
+	flags.SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
+	m_Box.SetCollisionFlags( flags );
 	const Color detector = GetColor();
 	EXPECT_TRUE( detector != dynamic && detector != kinematic && detector != isStatic );
 }
@@ -172,6 +170,39 @@ TEST_F( PhysicsDrawTests, AHullIsItsEdgesOnce )
 		EXPECT_LT( bounds.GetCenter().Distance( line.from ), 3.75f );
 		EXPECT_GT( bounds.GetCenter().Distance( line.from ), 3.73f );
 	}
+}
+
+TEST_F( PhysicsDrawTests, ACompoundIsItsPiecesWithAColorEach )
+{
+	CompoundCollider compound;
+	compound.AddPiece( new_unique<BoxCollider>(), RigidTransform( Vec3( 3.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
+	compound.AddPiece( new_unique<BoxCollider>(), RigidTransform( Vec3( -3.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
+	CollisionFlags flags;
+	flags.SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
+	compound.SetPieceFlags( 1, flags );
+
+	compound.SetPose( RigidTransform( Vec3( 0.0f, 0.0f, 5.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) );
+	compound.PlacePieces();
+	DrawCollider( m_Draw, compound );
+	const std::vector<EditorDebugDraw::Line>& lines = m_Draw.GetLines( false );
+	ASSERT_EQ( lines.size(), 2 * kBoxLines );
+	for( u32 i = 0; i < 2; ++i )
+	{
+		BoundingBox drawn;
+		for( u64 j = 0; j < kBoxLines; ++j )
+		{
+			const EditorDebugDraw::Line& line = lines[i * kBoxLines + j];
+			EXPECT_TRUE( line.color == lines[i * kBoxLines].color );
+			drawn.Add( line.from );
+			drawn.Add( line.to );
+		}
+		EXPECT_LT( drawn.min.Distance( compound.GetPiece( i ).GetBounds().min ), 1e-4f );
+		EXPECT_LT( drawn.max.Distance( compound.GetPiece( i ).GetBounds().max ), 1e-4f );
+	}
+	EXPECT_TRUE( lines[0].color != lines[kBoxLines].color );
+
+	DrawCollider( m_Draw, compound, RigidTransform::V_Identity, Color::V_White );
+	EXPECT_EQ( m_Draw.GetLines( true ).size(), 2 * kBoxLines );
 }
 
 TEST_F( PhysicsDrawTests, AContactHasAnArrowAlongItsNormal )

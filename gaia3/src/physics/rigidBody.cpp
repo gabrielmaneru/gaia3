@@ -36,6 +36,17 @@ void RigidBody::Place( const RigidTransform& pose )
 	UpdateMassPose();
 }
 
+void RigidBody::MovePose( const RigidTransform& offset )
+{
+	for( RigidTransform* pose : { &m_Pose, &m_PrevPose, &m_InterpolatedPose } )
+	{
+		*pose          = *pose * offset;
+		pose->rotation = NormalizeSafe( pose->rotation );
+	}
+	m_LinearVelocity = GetVelocityAt( GetCentroidAt( m_Pose ) );
+	UpdateMassPose();
+}
+
 Vec3 RigidBody::GetVelocityAt( const Vec3& point ) const
 {
 	return m_LinearVelocity + Cross( m_AngularVelocity, point - GetCentroid() );

@@ -22,10 +22,14 @@ struct ColliderPair
 
 struct QueryHit : RayHit
 {
+	// Note: Not of a compound
+	static constexpr u32 kNoPiece = ~0u;
+
 	Collider* collider = nullptr;
+	u32       piece    = kNoPiece;
 };
 
-// Which colliders a query finds
+// Which colliders a query finds, and which pieces of a compound, each by its own flags
 struct QueryFilter
 {
 	// Note: Those with any of these types that resolve something, as the rest isn't solid
@@ -61,15 +65,15 @@ public:
 	// with a body
 	void UpdateCollider( Collider* collider );
 
-	// Note: As the last step started. The boxes around them overlap, both resolve each other, and at least one is
-	// Dynamic, as nothing pushes the others
+	// Note: As the last step started. The boxes around them overlap, both resolve each other, or some piece of each, and at least
+	// one is Dynamic, as nothing pushes the others
 	const std::vector<ColliderPair>& GetPairs() const { return m_Pairs; }
 
 	// Note: Where those pairs touch, also as the last step started, and what that step pushed them apart with
 	const std::vector<Contact>& GetContacts() const { return m_Contacts; }
 
 	// Note: Those that touch and whose response is Detect, as the last step started. At least one has to move, so two
-	// Static ones are never found
+	// Static ones are never found. Compounds can also be in GetPairs, with other pieces
 	const std::vector<ColliderPair>& GetDetectedPairs() const { return m_DetectedPairs; }
 
 	// Note: The broad phase's, where each collider's handle is in a box a bit larger than it. Those without a Dynamic or

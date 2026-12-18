@@ -23,8 +23,7 @@ public:
 	// Note: With its center at the pose
 	Sphere GetSphere( const RigidTransform& pose ) const { return Sphere( pose.position, m_Radius ); }
 
-protected:
-	MassProperties GetShapeMassProperties() const override;
+	MassProperties GetMassProperties() const override;
 
 private:
 	float m_Radius = 0.5f;

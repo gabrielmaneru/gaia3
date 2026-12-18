@@ -709,7 +709,7 @@ std::vector<std::pair<int, std::vector<u32>>> ModelEditor::GetMovedPositions() c
 
 void ModelEditor::SetGizmoTarget( const ScaledTransform& transform )
 {
-	if( m_ColliderPanel.HasSelectedCorner() )
+	if( m_ColliderPanel.HasGizmoTarget() )
 	{
 		m_ColliderPanel.SetGizmoTarget( GetMatrix44FromScaledTransform( GetPendingTransform() ), transform );
 		return;

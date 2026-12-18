@@ -3,6 +3,7 @@
 #include <gfx/color.h>
 #include <math/matrix.h>
 #include <math/quaternion.h>
+#include <math/rigidTransform.h>
 #include <math/scaledTransform.h>
 #include <math/vector.h>
 #include <system/rtti.h>
@@ -196,6 +197,25 @@ bool ValueFromJson( const Json::Value& inValue, Matrix44& outValue )
 	outValue.SetRow( 2, row2 );
 	outValue.SetRow( 3, row3 );
 	return true;
+}
+
+bool ValueToJson( const RigidTransform& value, Json::Value& outValue )
+{
+	outValue = Json::Value( Json::objectValue );
+	return ValueToJson( value.position, outValue["position"] )
+	       && ValueToJson( value.rotation, outValue["rotation"] );
+}
+
+bool ValueFromJson( const Json::Value& inValue, RigidTransform& outValue )
+{
+	if( !inValue.isObject() )
+		return false;
+
+	if( !inValue.isMember( "position" ) || !inValue.isMember( "rotation" ) )
+		return false;
+
+	return ValueFromJson( inValue["position"], outValue.position )
+	       && ValueFromJson( inValue["rotation"], outValue.rotation );
 }
 
 bool ValueToJson( const ScaledTransform& value, Json::Value& outValue )

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <math/quaternion.h>
 #include <math/vector.h>
 #include <system/rtti.h>
 
@@ -7,6 +8,8 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+struct CollisionFlags;
 
 // Widgets for Component::DrawInspector, so components edit values without depending on ImGui. Each writes the
 // value's name before it, a widget drawn with ImGui directly does the same with PropertyLabel and a ## id
@@ -22,6 +25,14 @@ bool EditFloat( const char* label, float& value, float speed = 0.1f );
 // Note: format is printf style, like "%.1f deg"
 bool EditSlider( const char* label, float& value, float minValue, float maxValue, const char* format = "%.2f" );
 bool EditVec3( const char* label, Vec3& value, float speed = 0.1f );
+
+// Note: The degrees last shown for a rotation. A rotation has many, so finding them again would make them jump while editing
+struct ShownAngles
+{
+	Quat rotation;
+	Vec3 degrees = Vec3::V_Zero;
+};
+bool EditRotation( const char* label, Quat& rotation, ShownAngles& shown );
 bool EditString( const char* label, std::string& value );
 bool EditBool( const char* label, bool& value );
 
@@ -33,6 +44,9 @@ bool EditOption( const char* label, int& index, const std::vector<const char*>& 
 
 // Note: Any of names, one bit each, the first one the lowest
 bool EditFlags( const char* label, u32& flags, const std::vector<std::string>& names );
+
+// Note: A type moves from one response to the other, and is ignored in neither
+bool EditCollisionFlags( CollisionFlags& flags );
 
 // Note: Names isDisabledFn returns true for are grayed out
 bool EditResource( const char* label, u64 resourceTypeId, std::string& resourceName, const std::function<bool( std::string_view )>& isDisabledFn = nullptr );

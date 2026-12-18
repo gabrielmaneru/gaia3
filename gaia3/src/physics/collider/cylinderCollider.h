@@ -27,8 +27,7 @@ public:
 	// Note: With its center at the pose
 	Cylinder GetCylinder( const RigidTransform& pose ) const;
 
-protected:
-	MassProperties GetShapeMassProperties() const override;
+	MassProperties GetMassProperties() const override;
 
 private:
 	float m_Radius     = 0.5f;

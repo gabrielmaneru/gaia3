@@ -2,9 +2,12 @@
 
 #include <core/types.h>
 #include <math/shapes/convexHull.h>
+#include <math/shapes/plane.h>
 #include <math/vector.h>
+#include <physics/collisionFlags.h>
 #include <system/resource.h>
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -35,12 +38,21 @@ struct ColliderSettings
 
 	// Note: By name, empty for the whole model
 	std::vector<std::string> meshes;
+
+	// Note: Where it was cut from other pieces. It stays behind all of them
+	std::vector<Plane> planes;
 };
 
 struct ColliderPiece
 {
 	ColliderSettings settings;
 	ConvexHull       hull;
+
+	// Note: How heavy it is for its size next to the other pieces, 0 for one that is only there to be touched
+	float density = 1.0f;
+
+	// Note: Without them it takes the ColliderComponent's
+	std::optional<CollisionFlags> flags;
 };
 
 // The convex pieces of a collider made for physics, from a .collider

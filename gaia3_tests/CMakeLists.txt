@@ -69,8 +69,10 @@ add_executable(gaia3_tests
     src/physics/broadPhase_tests.cpp
     src/physics/collider/colliderRaycast_tests.cpp
     src/physics/collider/collider_tests.cpp
+    src/physics/collider/compoundCollider_tests.cpp
     src/physics/colliderAsset_tests.cpp
     src/physics/collisionFlags_tests.cpp
+    src/physics/contacts/compoundContacts_tests.cpp
     src/physics/contacts/contacts_tests.cpp
     src/physics/contacts/gjkEpaContacts_tests.cpp
     src/physics/contacts/hullContacts_tests.cpp

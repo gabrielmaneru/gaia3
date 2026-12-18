@@ -68,11 +68,11 @@ The rest is in the Viewport's right-click menu:
 
 ## A collider for physics
 
-Physics uses a simple solid instead of the model, with few corners and no hollows. Make it in the **Collider** tab, which draws it over the model while it is open:
+Physics uses a simple solid instead of the model, with few corners and no hollows. One model can have several, its pieces. Make it in the **Collider** tab, which draws it over the model while it is open:
 
 1. **Generate** makes it around the whole model, or only around the selected meshes.
 2. **Corners** and **Fit** shape it. A fit of 0 is inside the model and 1 is around all of it.
-3. **Export** writes the `.collider`. A `ColliderComponent` of type **Hull** takes its name.
+3. **Export** writes the `.collider`. A `ColliderComponent` of type **Compound** takes its name.
 
 To refine it by hand:
 
@@ -83,6 +83,17 @@ To refine it by hand:
 | Click a corner | Selects it, to move it with the gizmo or delete it |
 | **Pinned** | Keeps a corner when the shape changes. The ones you add or move are pinned, in orange |
 | **Add flat end** | Cuts one side flat, like the base of something that has to stand |
+
+A model with hollows, like a table or a teapot's handle, fits better in pieces. They are in a list, and everything above is for the selected one:
+
+| Tool | What it does |
+|---|---|
+| Click a piece, in the list or the Viewport | Selects it. The others are drawn fainter |
+| **Add from the selected meshes** | Makes one more piece around them |
+| **Cut with a plane** | Shows a plane to move and turn with the gizmo. **Cut** makes a piece from the model on each side |
+| **Forget its cuts** | Makes the piece from all of its model again |
+| **Density** | How heavy it is for its size next to the others, 0 for one that is only there to be touched |
+| **Its own flags** | What this piece touches, instead of the `ColliderComponent`'s |
 
 ## Bones and weights
 

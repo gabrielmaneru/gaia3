@@ -29,6 +29,14 @@ TEST( BoundingBoxTests, OnePointIsAnEmptySizedBox )
 	EXPECT_TRUE( box.GetSize() == Vec3::V_Zero );
 }
 
+TEST( BoundingBoxTests, GrownHasAMarginOnEverySide )
+{
+	const BoundingBox box{ Vec3( -1.0f, 0.0f, 2.0f ), Vec3( 1.0f, 3.0f, 4.0f ) };
+	EXPECT_TRUE( box.Grown( 0.5f ).min == Vec3( -1.5f, -0.5f, 1.5f ) );
+	EXPECT_TRUE( box.Grown( 0.5f ).max == Vec3( 1.5f, 3.5f, 4.5f ) );
+	EXPECT_TRUE( BoundingBox().Grown( 0.5f ).IsEmpty() );
+}
+
 TEST( BoundingBoxTests, GrowsAroundEveryPoint )
 {
 	BoundingBox box;

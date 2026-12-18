@@ -37,7 +37,15 @@ private:
 		Slope,
 		Cylinders,
 		Mesh,
+		Compounds,
 		Count
+	};
+
+	enum class Shapes : u8
+	{
+		Simple, // Spheres, boxes, capsules and cylinders
+		Models, // The models' colliders
+		Compounds
 	};
 
 	struct Object
@@ -53,8 +61,7 @@ private:
 	void BuildMesh();
 	void BuildCylinders();
 
-	// Note: Spheres, boxes, capsules and cylinders, or the models' hulls
-	void    AddShapes( int count, float height, bool bHulls = false );
+	void    AddShapes( int count, float height, Shapes shapes );
 	Object& AddObject( unique<Collider> collider, const RigidTransform& pose, BodyType type = BodyType::Dynamic );
 	void    ThrowBall();
 
@@ -66,6 +73,7 @@ private:
 	float          m_Restitution    = 0.0f;
 	bool           m_bPaused        = false;
 	bool           m_bShowCentroids = false;
+	bool           m_bInPieces      = false;
 	float          m_Push           = 5.0f;
 	SolverSettings m_SolverSettings = {};
 

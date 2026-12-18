@@ -86,7 +86,7 @@ void RigidBodyComponent::OnFirstStep()
 void RigidBodyComponent::OnInterpolatedPoseChanged()
 {
 	m_bMovingEntity = true;
-	GetOwner()->SetTransform( ScaledTransform( GetInterpolatedPose(), GetOwner()->GetScale() ) );
+	GetOwner()->SetTransform( ScaledTransform( GetInterpolatedPose() * Inverse( m_LocalPose ), GetOwner()->GetScale() ) );
 	m_bMovingEntity = false;
 }
 
@@ -101,6 +101,16 @@ void RigidBodyComponent::OnTransformChanged( const TransformChanged& event )
 
 void RigidBodyComponent::OnColliderChanged( const ColliderChanged& event )
 {
+	const RigidTransform localPose = event.collider != nullptr ? event.collider->GetScaledLocalPose() : RigidTransform();
+	if( localPose != m_LocalPose )
+	{
+		MovePose( Inverse( m_LocalPose ) * localPose );
+		m_LocalPose = localPose;
+
+		// Note: Again from the entity, so many small changes don't add up their rounding
+		PlaceAtEntity();
+	}
+
 	if( event.collider != nullptr )
 	{
 		event.collider->AttachBody( this );
@@ -122,7 +132,7 @@ void RigidBodyComponent::PlaceAtEntity()
 {
 	RigidTransform pose( GetOwner()->GetTransform() );
 	pose.rotation = NormalizeSafe( pose.rotation );
-	Place( pose );
+	Place( pose * m_LocalPose );
 
 	// Note: It moves with the body, unless it is being removed
 	ColliderComponent* collider = GetOwner()->GetComponent<ColliderComponent>();

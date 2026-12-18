@@ -8,6 +8,20 @@
 #include <cfloat>
 #include <utility>
 
+namespace
+{
+bool HasPoint( const std::vector<ContactPoint>& points, const Vec3& position )
+{
+	constexpr float kSamePoint = 0.001f;
+	for( const ContactPoint& point : points )
+	{
+		if( point.position.DistanceSq( position ) < kSamePoint * kSamePoint )
+			return true;
+	}
+	return false;
+}
+} // namespace
+
 void ContactManifold::AddPoint( const Vec3& onFirst, const Vec3& onSecond, const ContactFeature& feature )
 {
 	GAIA_ASSERT( pointCount < kMaxPoints );
@@ -143,4 +157,34 @@ float ContactManifold::GetDepth() const
 		depth = Max( depth, points[i].depth );
 	}
 	return depth;
+}
+
+void AddMergedManifolds( const std::vector<ContactManifold>& manifolds, const std::vector<bool>& bCounted, std::vector<ContactManifold>& outManifolds )
+{
+	std::vector<bool> bMerged( manifolds.size(), false );
+	for( u64 i = 0; i < manifolds.size(); ++i )
+	{
+		if( bMerged[i] || !bCounted[i] )
+			continue;
+
+		ContactManifold           merged = manifolds[i];
+		std::vector<ContactPoint> points;
+		for( u64 j = i; j < manifolds.size(); ++j )
+		{
+			const ContactManifold& manifold = manifolds[j];
+			if( bMerged[j] || manifold.normal.Dot( merged.normal ) < ContactManifold::kSameNormalCos )
+				continue;
+
+			bMerged[j] = true;
+			for( u32 k = 0; k < manifold.pointCount; ++k )
+			{
+				if( !HasPoint( points, manifold.points[k].position ) )
+				{
+					points.push_back( manifold.points[k] );
+				}
+			}
+		}
+		merged.SetPoints( points );
+		outManifolds.push_back( merged );
+	}
 }

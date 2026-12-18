@@ -2,8 +2,8 @@
 
 #include <editor/editorIcons.h>
 #include <editor/editorShell.h>
+#include <editor/inspector.h>
 #include <editor/physicsDraw.h>
-#include <math/quaternion.h>
 
 #include <string_view>
 #include <vector>
@@ -84,8 +84,7 @@ private:
 
 	PhysicsDrawSettings m_PhysicsDraw;
 
-	// Note: Euler angles are kept between frames, reading them back from the rotation makes them jump while dragging
-	u64  m_EulerEntityId = 0;
-	Quat m_EulerSource;
-	Vec3 m_EulerAngles;
+	// Note: Of the entity in the inspector
+	u64                    m_AnglesEntityId = 0;
+	Inspector::ShownAngles m_Angles;
 };

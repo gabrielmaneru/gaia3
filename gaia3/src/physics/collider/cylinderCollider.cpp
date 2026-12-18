@@ -49,7 +49,7 @@ BoundingBox CylinderCollider::GetBounds() const
 	return BoundingBox{ pose.position - reach, pose.position + reach };
 }
 
-MassProperties CylinderCollider::GetShapeMassProperties() const
+MassProperties CylinderCollider::GetMassProperties() const
 {
 	const float radiusSq = m_Radius * m_Radius;
 	const float across   = radiusSq * 0.25f + m_HalfHeight * m_HalfHeight / 3.0f;
