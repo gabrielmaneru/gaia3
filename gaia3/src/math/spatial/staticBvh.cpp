@@ -2,9 +2,7 @@
 
 #include <math/mathHelpers.h>
 
-#include <algorithm>
 #include <cfloat>
-#include <numeric>
 
 namespace
 {
@@ -78,9 +76,27 @@ u32 StaticBvh::SplitBySurfaceArea( const std::vector<BoundingBox>& bounds, const
 	if( bestAxis < 0 )
 		return count / 2;
 
-	const float scale  = static_cast<float>( kBinCount ) / extent[bestAxis];
-	const auto  middle = std::partition( order.begin() + first, order.begin() + first + count, [&]( u32 item ) { return GetBin( centers[item][bestAxis], centerBounds.min[bestAxis], scale ) < bestSplit; } );
-	return static_cast<u32>( middle - ( order.begin() + first ) );
+	const float scale         = static_cast<float>( kBinCount ) / extent[bestAxis];
+	auto        isBeforeSplit = [&]( u32 item ) { return GetBin( centers[item][bestAxis], centerBounds.min[bestAxis], scale ) < bestSplit; };
+
+	// Note: From both ends to the middle, swapping the items on the wrong side of the split
+	u32 left  = first;
+	u32 right = first + count;
+	while( true )
+	{
+		while( left < right && isBeforeSplit( order[left] ) )
+		{
+			++left;
+		}
+		while( left < right && !isBeforeSplit( order[right - 1] ) )
+		{
+			--right;
+		}
+		if( left == right )
+			return left - first;
+
+		std::swap( order[left], order[right - 1] );
+	}
 }
 
 void StaticBvh::Build( const std::vector<BoundingBox>& bounds )
@@ -90,13 +106,14 @@ void StaticBvh::Build( const std::vector<BoundingBox>& bounds )
 		return;
 
 	const u32         count = static_cast<u32>( bounds.size() );
-	std::vector<u32>  order( count );
+	std::vector<u32>  order;
 	std::vector<Vec3> centers;
+	order.reserve( count );
 	centers.reserve( count );
-	std::iota( order.begin(), order.end(), 0u );
-	for( const BoundingBox& box : bounds )
+	for( u32 i = 0; i < count; ++i )
 	{
-		centers.push_back( box.GetCenter() );
+		order.push_back( i );
+		centers.push_back( bounds[i].GetCenter() );
 	}
 
 	// Note: A node for its items from first in order, each leaf holding one, so 2 count - 1 nodes in all

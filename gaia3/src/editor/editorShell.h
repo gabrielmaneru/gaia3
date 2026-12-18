@@ -53,6 +53,9 @@ public:
 	// Note: Code outside the editor uses the debugDraw functions instead
 	EditorDebugDraw& GetDebugDraw() { return m_DebugDraw; }
 
+	// Note: The name's field and buttons, inside a popup. True once the name is confirmed
+	static bool DrawNamePrompt( const char* confirmLabel, char* name, u64 nameSize );
+
 protected:
 	// The menus of the menu bar, in order. An editor that overrides it draws the ones it wants, these two included
 	virtual void DrawMenus();
@@ -98,9 +101,6 @@ protected:
 	// Note: Where floating windows start, below the menu bar
 	float GetMenuBarHeight() const { return m_MenuBarHeight; }
 
-	// Note: True once the name is confirmed
-	static bool DrawNamePrompt( const char* confirmLabel, char* name, u64 nameSize );
-
 private:
 	void DrawMenuBar();
 	void DrawRenderSettings();
@@ -131,9 +131,9 @@ private:
 	bool            m_bBoxPressed        = false;
 	bool            m_bBoxDragged        = false;
 	Vec2            m_BoxStart;
-	bool            m_bContextPressed    = false;
+	bool            m_bContextPressed = false;
 	Vec2            m_ContextStart;
-	float           m_DisplayScale       = 1.0f;
-	float           m_MenuBarHeight      = 0.0f;
-	rect            m_ViewportSize       = { 1, 1 };
+	float           m_DisplayScale  = 1.0f;
+	float           m_MenuBarHeight = 0.0f;
+	rect            m_ViewportSize  = { 1, 1 };
 };

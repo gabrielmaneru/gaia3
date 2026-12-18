@@ -16,6 +16,7 @@
 #include <vector>
 
 class EditableModel;
+struct ResourceFile;
 
 // The Collider tab, which makes the model's collider for physics. While it is shown the Viewport draws the collider, and a
 // click there picks its corners, or another of its pieces
@@ -49,6 +50,9 @@ public:
 	// Note: A .collider in the colliders of that assets folder
 	bool Export( std::string_view name, const std::string& folder );
 
+	// Note: In place of the model's, and what is exported next goes over it
+	bool Open( const ResourceFile& file );
+
 private:
 	const std::vector<ColliderPiece>& GetPieces() const;
 
@@ -81,6 +85,8 @@ private:
 	void DrawPhysics();
 	void DrawStatistics();
 	void DrawExport();
+	void DrawOpen();
+	void SetExport( std::string_view name, const std::string& folder );
 
 	// Note: In the world. The ones that aren't selected are only their edges, fainter
 	void DrawPiece( const ConvexHull& hull, const Vec3& eye, bool bSelected ) const;

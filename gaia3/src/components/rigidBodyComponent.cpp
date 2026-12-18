@@ -11,7 +11,10 @@ RTTI_DEFINE_COMP( RigidBodyComponent,
                   RTTI_PROPERTY( m_Type ),
                   RTTI_PROPERTY( m_Mass ),
                   RTTI_PROPERTY( m_InitialLinearVelocity ),
-                  RTTI_PROPERTY( m_InitialAngularVelocity ) )
+                  RTTI_PROPERTY( m_InitialAngularVelocity ),
+                  RTTI_PROPERTY( m_bLockedX ),
+                  RTTI_PROPERTY( m_bLockedY ),
+                  RTTI_PROPERTY( m_bLockedZ ) )
 
 void RigidBodyComponent::OnAddComponent()
 {
@@ -35,6 +38,7 @@ void RigidBodyComponent::OnRemoveComponent()
 
 void RigidBodyComponent::OnPropertyChanged( std::string_view propertyName )
 {
+	SetLockedRotation( m_bLockedX, m_bLockedY, m_bLockedZ );
 	UpdateMass( GetOwner()->GetComponent<ColliderComponent>() );
 }
 
@@ -43,12 +47,17 @@ void RigidBodyComponent::DrawInspector()
 	int type = static_cast<int>( m_Type );
 	if( Inspector::EditOption( "Type", type, { "Static", "Kinematic", "Dynamic" } ) )
 	{
-		m_Type = static_cast<BodyType>( type );
+		SetType( static_cast<BodyType>( type ) );
 	}
 
 	if( m_Type == BodyType::Dynamic && Inspector::EditFloat( "Mass", m_Mass ) )
 	{
 		SetMass( m_Mass );
+	}
+
+	if( m_Type == BodyType::Dynamic && Inspector::EditAxes( "LockRotation", m_bLockedX, m_bLockedY, m_bLockedZ ) )
+	{
+		SetLockedRotation( m_bLockedX, m_bLockedY, m_bLockedZ );
 	}
 
 	if( m_Type == BodyType::Static )
@@ -63,6 +72,7 @@ void RigidBodyComponent::DrawInspector()
 	if( Inspector::EditVec3( "AngularVelocity", degrees, 1.0f ) )
 	{
 		angularVelocity = Vec3( ToRadians( degrees.x ), ToRadians( degrees.y ), ToRadians( degrees.z ) );
+		SetAngularVelocity( m_AngularVelocity );
 	}
 }
 
@@ -80,7 +90,7 @@ void RigidBodyComponent::SetMass( float mass )
 void RigidBodyComponent::OnFirstStep()
 {
 	m_LinearVelocity += m_InitialLinearVelocity;
-	m_AngularVelocity += m_InitialAngularVelocity;
+	SetAngularVelocity( m_AngularVelocity + m_InitialAngularVelocity );
 }
 
 void RigidBodyComponent::OnInterpolatedPoseChanged()

@@ -114,12 +114,18 @@ void OverlapScene::Update()
 		    else if constexpr( requires { GetPlaneSide( second, first ); } )
 		    {
 			    const PlaneSide side = GetPlaneSide( second, first );
-			    return side == PlaneSide::Front ? Outcome::Front : side == PlaneSide::Behind ? Outcome::Behind : Outcome::Crossing;
+			    if( side == PlaneSide::Crossing )
+				    return Outcome::Crossing;
+
+			    return side == PlaneSide::Front ? Outcome::Front : Outcome::Behind;
 		    }
 		    else if constexpr( requires { GetFrustumSide( second, first ); } )
 		    {
 			    const FrustumSide side = GetFrustumSide( second, first );
-			    return side == FrustumSide::Inside ? Outcome::Inside : side == FrustumSide::Outside ? Outcome::Outside : Outcome::Crossing;
+			    if( side == FrustumSide::Crossing )
+				    return Outcome::Crossing;
+
+			    return side == FrustumSide::Inside ? Outcome::Inside : Outcome::Outside;
 		    }
 		    else
 		    {

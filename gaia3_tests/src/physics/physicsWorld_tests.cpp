@@ -292,6 +292,85 @@ TEST_F( PhysicsWorldTests, TumblingKeepsTheAngularMomentumAndEnergy )
 	EXPECT_NEAR( momentum.Dot( m_Body.GetAngularVelocity() ), energy, energy * 0.01f );
 }
 
+TEST_F( PhysicsWorldTests, NothingTurnsItAroundALockedAxis )
+{
+	m_World.SetGravity( Vec3::V_Zero );
+	SetMassAndInertia( m_Body, 2.0f, Vec3( 1.0f, 2.0f, 3.0f ) );
+	m_Body.Place( RigidTransform( Vec3::V_Zero, GetQuatFromEuler( Vec3( 30.0f, 50.0f, 70.0f ) ) ) );
+	const Vec3 momentum( 3.0f, -2.0f, 4.0f );
+	const Quat axes = m_Body.GetInertiaAxes();
+	for( u32 locked = 1; locked < 8; ++locked )
+	{
+		SCOPED_TRACE( locked );
+		const bool bLocked[3] = { ( locked & 1 ) != 0, ( locked & 2 ) != 0, ( locked & 4 ) != 0 };
+		m_Body.SetLockedRotation( bLocked[0], bLocked[1], bLocked[2] );
+		const Vec3 turn     = m_Body.ApplyInverseInertia( momentum );
+		const Vec3 reached  = axes.Rotate( axes.Inverse().Rotate( turn ) * m_Body.GetInertia() );
+		const Vec3 asForced = m_Body.ApplyInverseInertia( momentum + Vec3( bLocked[0] ? 9.0f : 0.0f, bLocked[1] ? 9.0f : 0.0f, bLocked[2] ? 9.0f : 0.0f ) );
+		EXPECT_TRUE( turn == asForced );
+		for( u32 axis = 0; axis < 3; ++axis )
+		{
+			// Note: The turn it gets has all the momentum around the free axes
+			if( bLocked[axis] )
+			{
+				EXPECT_EQ( turn[axis], 0.0f );
+			}
+			else
+			{
+				EXPECT_NEAR( reached[axis], momentum[axis], 1e-4f );
+			}
+		}
+	}
+
+	// Note: An impulse off its center, a torque and a velocity
+	const Quat orientation = m_Body.GetOrientation();
+	m_Body.ApplyImpulseAt( Vec3( 0.0f, 4.0f, 0.0f ), Vec3( 1.0f, 0.0f, 1.0f ) );
+	m_Body.AddTorque( momentum );
+	m_Body.SetAngularVelocity( momentum );
+	RunFrames( 60, kStep );
+	EXPECT_TRUE( m_Body.GetOrientation() == orientation );
+	EXPECT_TRUE( IsClose( m_Body.GetLinearVelocity(), Vec3( 0.0f, 2.0f, 0.0f ), 1e-5f ) );
+}
+
+TEST_F( PhysicsWorldTests, TumblingWithALockedAxisKeepsTheEnergy )
+{
+	m_World.SetGravity( Vec3::V_Zero );
+	SetMassAndInertia( m_Body, 1.0f, Vec3( 1.0f, 2.0f, 3.0f ) );
+	m_Body.Place( RigidTransform( Vec3::V_Zero, GetQuatFromEuler( Vec3( 20.0f, 30.0f, 0.0f ) ) ) );
+	m_Body.SetLockedRotation( false, false, true );
+	m_Body.SetAngularVelocity( Vec3( 1.0f, 3.0f, 5.0f ) );
+	const Vec3  momentum = GetAngularMomentum( m_Body );
+	const float energy   = momentum.Dot( m_Body.GetAngularVelocity() );
+
+	RunFrames( 600, kStep );
+	const Vec3 after = GetAngularMomentum( m_Body );
+	EXPECT_EQ( m_Body.GetAngularVelocity().z, 0.0f );
+	EXPECT_NEAR( after.x, momentum.x, 0.02f );
+	EXPECT_NEAR( after.y, momentum.y, 0.02f );
+	EXPECT_NEAR( after.Dot( m_Body.GetAngularVelocity() ), energy, energy * 0.01f );
+}
+
+TEST_F( PhysicsWorldTests, LockingAnAxisStopsItsTurnButOnlyOfADynamicBody )
+{
+	m_World.SetGravity( Vec3::V_Zero );
+	m_Body.SetAngularVelocity( Vec3( 1.0f, 2.0f, 3.0f ) );
+	m_Body.SetLockedRotation( true, false, true );
+	EXPECT_TRUE( m_Body.GetAngularVelocity() == Vec3( 0.0f, 2.0f, 0.0f ) );
+
+	// Note: A Kinematic one turns as it is told
+	m_Body.SetType( BodyType::Kinematic );
+	m_Body.SetAngularVelocity( Vec3( 1.0f, 0.0f, 0.0f ) );
+	RunFrames( 60, kStep );
+	EXPECT_NEAR( fabsf( m_Body.GetOrientation().Dot( GetQuatFromRotationVector( Vec3( 1.0f, 0.0f, 0.0f ) ) ) ), 1.0f, 1e-4f );
+	m_Body.SetType( BodyType::Dynamic );
+	EXPECT_TRUE( m_Body.GetAngularVelocity() == Vec3::V_Zero );
+
+	// Note: Placing it turns it
+	const Quat turned = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 40.0f ) );
+	m_Body.Place( RigidTransform( Vec3::V_Zero, turned ) );
+	EXPECT_NEAR( fabsf( m_Body.GetInterpolatedPose().rotation.Dot( turned ) ), 1.0f, 1e-6f );
+}
+
 TEST_F( PhysicsWorldTests, TurnsAroundACentroidAwayFromIt )
 {
 	MassProperties properties;

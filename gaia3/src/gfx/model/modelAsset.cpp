@@ -6,6 +6,26 @@
 #include <algorithm>
 #include <array>
 
+bool ModelAsset::HasJoints() const
+{
+	for( const BoneDetails& details : bones )
+	{
+		if( details.bJoint )
+			return true;
+	}
+	return false;
+}
+
+bool ModelAsset::HasSkins() const
+{
+	for( const Mesh& mesh : meshes )
+	{
+		if( !mesh.skin.IsEmpty() )
+			return true;
+	}
+	return false;
+}
+
 bool ModelAsset::IsEmpty() const
 {
 	for( const Mesh& mesh : meshes )
@@ -105,7 +125,7 @@ void ModelAsset::BuildModelData( ModelData& outData, Lookups* outLookups ) const
 	}
 
 	// Note: Only models something can move get a skeleton, they need to know where each vertex came from
-	const bool bMoves = !animationLib.IsEmpty() || std::any_of( meshes.begin(), meshes.end(), []( const Mesh& mesh ) { return !mesh.skin.IsEmpty(); } );
+	const bool bMoves = !animationLib.IsEmpty() || HasSkins();
 	Lookups    movingLookups;
 	if( bMoves )
 	{

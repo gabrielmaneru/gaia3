@@ -10,6 +10,7 @@
 #include <math/matrixTransforms.h>
 #include <math/vectorTransforms.h>
 #include <physics/collider/boxCollider.h>
+#include <physics/collider/capsuleCollider.h>
 #include <physics/collider/compoundCollider.h>
 #include <physics/collider/cylinderCollider.h>
 #include <physics/collider/meshCollider.h>
@@ -148,6 +149,9 @@ void SolverScene::Build()
 		BuildMesh();
 		AddShapes( m_PileCount, 2.5f, Shapes::Compounds );
 		break;
+	case Setup::Locked:
+		BuildLocked();
+		break;
 	case Setup::Count:
 		break;
 	}
@@ -210,6 +214,31 @@ void SolverScene::BuildCylinders()
 	{
 		const float radius = 0.25f + static_cast<float>( i ) * 0.2f;
 		addCylinder( radius, 0.8f, center + slope.Rotate( Vec3( 3.0f, size.y * 0.5f + radius, ( static_cast<float>( i ) - 1.0f ) * 2.2f ) ), slope * lying );
+	}
+}
+
+void SolverScene::BuildLocked()
+{
+	constexpr float kRadius     = 0.35f;
+	constexpr float kHalfHeight = 0.55f;
+	constexpr float kBallRadius = 0.3f;
+	constexpr float kSpacing    = 2.0f;
+
+	// Note: A pair each with everything locked, with only Y free and with nothing locked, one straight and one leaning aside
+	for( int i = 0; i < 6; ++i )
+	{
+		const bool       bLeans  = i % 2 == 1;
+		const float      aside   = ( static_cast<float>( i ) - 2.5f ) * kSpacing;
+		const Quat       lean    = GetQuatFromEuler( Vec3( bLeans ? 30.0f : 0.0f, 0.0f, 0.0f ) );
+		unique<Collider> capsule = new_unique<CapsuleCollider>( kRadius, kHalfHeight );
+		const float      height  = kFloorHeight + kRadius + kHalfHeight * lean.Rotate( Vec3::V_Up ).y;
+		Object&          object  = AddObject( std::move( capsule ), RigidTransform( Vec3( 0.0f, height, aside ), lean ) );
+		object.body.SetLockedRotation( i < 4, i < 2, i < 4 );
+
+		// Note: At its upper end, so it turns whatever can
+		const Vec3 target = object.body.GetCentroid() + lean.Rotate( Vec3( 0.0f, kHalfHeight, 0.0f ) );
+		Object&    ball   = AddObject( new_unique<SphereCollider>( kBallRadius ), RigidTransform( target - Vec3( 5.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
+		ball.body.SetLinearVelocity( Vec3( 8.0f, 2.0f, 0.0f ) );
 	}
 }
 
@@ -341,7 +370,7 @@ void SolverScene::Update()
 
 void SolverScene::DrawWindow()
 {
-	static const char* const kSetupNames[]    = { "Stack", "Tower hit", "Pile", "Models' hulls", "Bounces", "Friction on a slope", "Cylinders", "Shapes over a mesh", "Compounds" };
+	static const char* const kSetupNames[]    = { "Stack", "Tower hit", "Pile", "Models' hulls", "Bounces", "Friction on a slope", "Cylinders", "Shapes over a mesh", "Compounds", "Locked rotation" };
 	static const char* const kSetupComments[] = {
 	    "Each box carries all the ones above it. Up to about 15 stay still, and 20 sway until they fall. Without starting "
 	    "from the last impulses even 10 fall.",
@@ -361,6 +390,8 @@ void SolverScene::DrawWindow()
 	    "touched from.",
 	    "Tables, Ls, dumbbells and hammers made of several pieces, and boxes, falling on each other and over a mesh. Nothing touches "
 	    "the gaps between their pieces, and a hammer turns around its head, where its weight is.",
+	    "The same ball hits the top of six capsules, in pairs of a straight and a leaning one. The first pair can't turn, the second "
+	    "only around Y, and the last one falls. What can't turn slides as far as the hit and its friction take it.",
 	};
 
 	int setup = static_cast<int>( m_Setup );

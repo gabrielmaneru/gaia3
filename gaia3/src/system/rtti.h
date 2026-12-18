@@ -84,29 +84,27 @@ concept IsResourceRef = requires( T& value, const T& constValue ) {
 template <typename T>
 bool ValueToJson( const T& value, Json::Value& outValue )
 {
-	using ValueType = std::remove_cvref_t<T>;
-
-	if constexpr( IsResourceRef<ValueType> )
+	if constexpr( IsResourceRef<T> )
 	{
 		outValue = Json::Value( value.GetName() );
 		return true;
 	}
-	else if constexpr( std::is_same_v<ValueType, bool> )
+	else if constexpr( std::is_same_v<T, bool> )
 	{
 		outValue = value;
 		return true;
 	}
-	else if constexpr( std::is_same_v<ValueType, std::string> )
+	else if constexpr( std::is_same_v<T, std::string> )
 	{
 		outValue = Json::Value( value );
 		return true;
 	}
-	else if constexpr( std::is_same_v<ValueType, Json::Value> )
+	else if constexpr( std::is_same_v<T, Json::Value> )
 	{
 		outValue = value;
 		return true;
 	}
-	else if constexpr( std::is_same_v<ValueType, const char*> )
+	else if constexpr( std::is_same_v<T, const char*> )
 	{
 		if( value == nullptr )
 		{
@@ -117,33 +115,33 @@ bool ValueToJson( const T& value, Json::Value& outValue )
 		outValue = Json::Value( value );
 		return true;
 	}
-	else if constexpr( std::is_enum_v<ValueType> )
+	else if constexpr( std::is_enum_v<T> )
 	{
-		using UnderlyingType = std::underlying_type_t<ValueType>;
+		using UnderlyingType = std::underlying_type_t<T>;
 		return ValueToJson( static_cast<UnderlyingType>( value ), outValue );
 	}
-	else if constexpr( std::is_integral_v<ValueType> && std::is_unsigned_v<ValueType> )
+	else if constexpr( std::is_integral_v<T> && std::is_unsigned_v<T> )
 	{
 		outValue = static_cast<Json::UInt64>( value );
 		return true;
 	}
-	else if constexpr( std::is_integral_v<ValueType> )
+	else if constexpr( std::is_integral_v<T> )
 	{
 		outValue = static_cast<Json::Int64>( value );
 		return true;
 	}
-	else if constexpr( std::is_floating_point_v<ValueType> )
+	else if constexpr( std::is_floating_point_v<T> )
 	{
 		outValue = static_cast<double>( value );
 		return true;
 	}
-	else if constexpr( HasStaticTypeInfo<ValueType>::value )
+	else if constexpr( HasStaticTypeInfo<T>::value )
 	{
-		return SerializeObject( &value, ValueType::StaticTypeInfo(), outValue );
+		return SerializeObject( &value, T::StaticTypeInfo(), outValue );
 	}
-	else if constexpr( IsVectorOfUnique<ValueType>::value )
+	else if constexpr( IsVectorOfUnique<T>::value )
 	{
-		using ElementType = typename IsVectorOfUnique<ValueType>::ElementType;
+		using ElementType = typename IsVectorOfUnique<T>::ElementType;
 
 		outValue = Json::Value( Json::arrayValue );
 		for( const unique<ElementType>& element : value )
@@ -167,9 +165,7 @@ bool ValueToJson( const T& value, Json::Value& outValue )
 template <typename T>
 bool ValueFromJson( const Json::Value& inValue, T& outValue )
 {
-	using ValueType = std::remove_cvref_t<T>;
-
-	if constexpr( IsResourceRef<ValueType> )
+	if constexpr( IsResourceRef<T> )
 	{
 		if( !inValue.isString() )
 			return false;
@@ -177,7 +173,7 @@ bool ValueFromJson( const Json::Value& inValue, T& outValue )
 		outValue.SetName( inValue.asString() );
 		return true;
 	}
-	else if constexpr( std::is_same_v<ValueType, bool> )
+	else if constexpr( std::is_same_v<T, bool> )
 	{
 		if( !inValue.isBool() )
 			return false;
@@ -185,7 +181,7 @@ bool ValueFromJson( const Json::Value& inValue, T& outValue )
 		outValue = inValue.asBool();
 		return true;
 	}
-	else if constexpr( std::is_same_v<ValueType, std::string> )
+	else if constexpr( std::is_same_v<T, std::string> )
 	{
 		if( !inValue.isString() )
 			return false;
@@ -193,63 +189,63 @@ bool ValueFromJson( const Json::Value& inValue, T& outValue )
 		outValue = inValue.asString();
 		return true;
 	}
-	else if constexpr( std::is_same_v<ValueType, Json::Value> )
+	else if constexpr( std::is_same_v<T, Json::Value> )
 	{
 		outValue = inValue;
 		return true;
 	}
-	else if constexpr( std::is_integral_v<ValueType> && std::is_unsigned_v<ValueType> )
+	else if constexpr( std::is_integral_v<T> && std::is_unsigned_v<T> )
 	{
 		if( !inValue.isUInt64() )
 			return false;
 
 		const Json::UInt64 parsedValue = inValue.asUInt64();
-		if( parsedValue > std::numeric_limits<ValueType>::max() )
+		if( parsedValue > std::numeric_limits<T>::max() )
 			return false;
 
-		outValue = static_cast<ValueType>( parsedValue );
+		outValue = static_cast<T>( parsedValue );
 		return true;
 	}
-	else if constexpr( std::is_integral_v<ValueType> )
+	else if constexpr( std::is_integral_v<T> )
 	{
 		if( !inValue.isInt64() )
 			return false;
 
 		const Json::Int64 parsedValue = inValue.asInt64();
-		if( parsedValue < std::numeric_limits<ValueType>::min() || parsedValue > std::numeric_limits<ValueType>::max() )
+		if( parsedValue < std::numeric_limits<T>::min() || parsedValue > std::numeric_limits<T>::max() )
 			return false;
 
-		outValue = static_cast<ValueType>( parsedValue );
+		outValue = static_cast<T>( parsedValue );
 		return true;
 	}
-	else if constexpr( std::is_floating_point_v<ValueType> )
+	else if constexpr( std::is_floating_point_v<T> )
 	{
 		if( !inValue.isNumeric() )
 			return false;
 
-		outValue = static_cast<ValueType>( inValue.asDouble() );
+		outValue = static_cast<T>( inValue.asDouble() );
 		return true;
 	}
-	else if constexpr( std::is_enum_v<ValueType> )
+	else if constexpr( std::is_enum_v<T> )
 	{
-		using UnderlyingType = std::underlying_type_t<ValueType>;
+		using UnderlyingType = std::underlying_type_t<T>;
 		UnderlyingType parsedValue{};
 		if( !ValueFromJson( inValue, parsedValue ) )
 			return false;
 
-		outValue = static_cast<ValueType>( parsedValue );
+		outValue = static_cast<T>( parsedValue );
 		return true;
 	}
-	else if constexpr( HasStaticTypeInfo<ValueType>::value )
+	else if constexpr( HasStaticTypeInfo<T>::value )
 	{
 		if( !inValue.isObject() )
 			return false;
 
-		return DeserializeObject( &outValue, ValueType::StaticTypeInfo(), inValue );
+		return DeserializeObject( &outValue, T::StaticTypeInfo(), inValue );
 	}
-	else if constexpr( IsVectorOfUnique<ValueType>::value )
+	else if constexpr( IsVectorOfUnique<T>::value )
 	{
-		using ElementType = typename IsVectorOfUnique<ValueType>::ElementType;
+		using ElementType = typename IsVectorOfUnique<T>::ElementType;
 
 		if( !inValue.isArray() )
 			return false;

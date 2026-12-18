@@ -4,6 +4,7 @@
 #include <core/log.h>
 #include <editor/editorShell.h>
 #include <gfx/shader.h>
+#include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/topology/box.h>
@@ -16,8 +17,7 @@
 
 namespace
 {
-constexpr float kHalfTurn = 3.14159265f;
-constexpr float kTurn     = 2.0f * kHalfTurn;
+constexpr float kTurn = 2.0f * kPi;
 
 // Note: The lines inside a round shape, fainter than its outline
 constexpr float kInsideAlpha = 0.4f;
@@ -98,7 +98,7 @@ void AddSphereOutline( EditorDebugDraw& draw, const Vec3& center, float radius, 
 	const float outside   = edgeCos * outward.Dot( direction );
 	Vec3        u;
 	Vec3        v;
-	float       halfAngle = outside >= 0.0f ? kHalfTurn : 0.0f;
+	float       halfAngle = outside >= 0.0f ? kPi : 0.0f;
 	if( across.LengthSq() > eps_12 )
 	{
 		u         = Normalize( across );
@@ -196,10 +196,10 @@ void EditorDebugDraw::AddCapsule( const Capsule& capsule, const Quat& rotation, 
 	const float radius = capsule.radius;
 	const Color inside = color.WithAlpha( color.a * kInsideAlpha );
 	AddTube( *this, capsule.segment, x, z, radius, inside, inside, bDepthTest );
-	AddArc( *this, b, x, y, radius, 0.0f, kHalfTurn, inside, bDepthTest );
-	AddArc( *this, b, z, y, radius, 0.0f, kHalfTurn, inside, bDepthTest );
-	AddArc( *this, a, x, -y, radius, 0.0f, kHalfTurn, inside, bDepthTest );
-	AddArc( *this, a, z, -y, radius, 0.0f, kHalfTurn, inside, bDepthTest );
+	AddArc( *this, b, x, y, radius, 0.0f, kPi, inside, bDepthTest );
+	AddArc( *this, b, z, y, radius, 0.0f, kPi, inside, bDepthTest );
+	AddArc( *this, a, x, -y, radius, 0.0f, kPi, inside, bDepthTest );
+	AddArc( *this, a, z, -y, radius, 0.0f, kPi, inside, bDepthTest );
 	m_Outlines.push_back( Outline{ capsule, color, bDepthTest } );
 }
 

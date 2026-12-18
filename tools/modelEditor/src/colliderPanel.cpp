@@ -2,6 +2,7 @@
 
 #include "assetFolders.h"
 #include "editableModel.h"
+#include "panelWidgets.h"
 
 #include <core/app.h>
 #include <core/log.h>
@@ -24,24 +25,11 @@
 #include <utility>
 
 using namespace EditorStyle;
+using namespace PanelWidgets;
 
 namespace
 {
 const std::vector<const char*> kSideNames = { "+X", "-X", "+Y", "-Y", "+Z", "-Z" };
-
-bool ToolButton( const char* label, const char* tooltip )
-{
-	const bool bPressed = ImGui::Button( label, ImVec2( -1.0f, 0.0f ) );
-	ImGui::SetItemTooltip( "%s", tooltip );
-	return bPressed;
-}
-
-void ShowWrappedNote( const std::string& text )
-{
-	ImGui::PushTextWrapPos( 0.0f );
-	ImGui::TextDisabled( "%s", text.c_str() );
-	ImGui::PopTextWrapPos();
-}
 
 // Note: The same size on the screen near or far
 void DrawCornerBox( const Vec3& corner, const Vec3& eye, const Color& color )
@@ -238,6 +226,7 @@ void ColliderPanel::Draw( const std::vector<std::string>& selectedMeshes )
 		m_CutPose.reset();
 	}
 
+	DrawOpen();
 	DrawPieces( selectedMeshes );
 	DrawGenerate( selectedMeshes );
 	if( GetPiece() != nullptr )
@@ -548,15 +537,79 @@ void ColliderPanel::DrawStatistics()
 	ImGui::SetItemTooltip( "Of all the pieces together, %.4g m. It is a share of the collider's largest side", farthest );
 }
 
+void ColliderPanel::DrawOpen()
+{
+	ImGui::SetNextItemWidth( -FLT_MIN );
+	const bool bOpen = ImGui::BeginCombo( "##Open", "Open .collider", ImGuiComboFlags_HeightLarge );
+	if( !bOpen )
+	{
+		ImGui::SetItemTooltip( "Puts an exported collider on this model, in place of the one it has. Undo brings that one back" );
+		return;
+	}
+
+	// Note: Every folder's, also those another one hides, the project's first
+	const ResourceManager&          manager = App::GetSession().GetResourceManager();
+	const std::vector<std::string>& folders = manager.GetFolders();
+	bool                            bAny    = false;
+	for( auto folder = folders.rbegin(); folder != folders.rend(); ++folder )
+	{
+		const std::vector<ResourceFile> files = manager.GetFiles<ColliderAsset>( *folder );
+		if( files.empty() )
+			continue;
+
+		bAny = true;
+		ImGui::SeparatorText( AssetFolders::GetName( *folder ).c_str() );
+		for( const ResourceFile& file : files )
+		{
+			ImGui::PushID( file.path.c_str() );
+			if( ImGui::Selectable( file.name.c_str() ) )
+			{
+				m_Message = Open( file ) ? "" : "It isn't a valid collider, the log says why";
+			}
+			ImGui::SetItemTooltip( "%s", file.path.c_str() );
+			ImGui::PopID();
+		}
+	}
+	if( !bAny )
+	{
+		ImGui::TextDisabled( "No folder has any" );
+	}
+	ImGui::EndCombo();
+}
+
+bool ColliderPanel::Open( const ResourceFile& file )
+{
+	std::vector<ColliderPiece> opened;
+	if( !ColliderAsset::ReadFile( file.path, opened ) )
+	{
+		GAIA_ERROR( "Model Editor: {} isn't a valid collider", file.path );
+		return false;
+	}
+
+	SelectPiece( 0 );
+	m_Model.ApplyToCollider( "Open Collider", [&opened]( std::vector<ColliderPiece>& pieces ) {
+		pieces = opened;
+		return true;
+	} );
+	SetExport( file.name, file.folder );
+	return true;
+}
+
+// Note: Until another model is opened
+void ColliderPanel::SetExport( std::string_view name, const std::string& folder )
+{
+	m_ExportModel       = m_Model.GetName();
+	m_ExportModelFolder = m_Model.GetFolder();
+	m_ExportFolder      = folder;
+	std::strncpy( m_ExportName, std::string( name ).c_str(), sizeof( m_ExportName ) - 1 );
+}
+
 void ColliderPanel::DrawExport()
 {
 	ImGui::SeparatorText( "Use it" );
 	if( m_ExportModel != m_Model.GetName() || m_ExportModelFolder != m_Model.GetFolder() )
 	{
-		m_ExportModel       = m_Model.GetName();
-		m_ExportModelFolder = m_Model.GetFolder();
-		m_ExportFolder      = m_ExportModelFolder;
-		std::strncpy( m_ExportName, m_ExportModel.c_str(), sizeof( m_ExportName ) - 1 );
+		SetExport( m_Model.GetName(), m_Model.GetFolder() );
 	}
 
 	AssetFolders::DrawPicker( m_ExportFolder );
@@ -679,9 +732,13 @@ void ColliderPanel::DrawShapes( const Matrix44& toWorld, const Vec3& eye )
 		bool bSeen = false;
 		mesh.VisitCorner( i, [&]( u32 halfEdge ) { bSeen |= hull.GetPlanes()[mesh.GetHalfEdge( halfEdge ).face].GetSignedDistance( eye ) > 0.0f; } );
 
-		const Vec3&  corner    = piece.hull.GetCorners()[i];
-		const bool   bSelected = m_Corner.has_value() && corner == *m_Corner;
-		const Color& color     = bSelected ? Color::V_White : ( ColliderOperations::IsPinned( piece, corner ) ? Color::V_Orange : Color::V_Teal );
+		const Vec3& corner    = piece.hull.GetCorners()[i];
+		const bool  bSelected = m_Corner.has_value() && corner == *m_Corner;
+		Color       color     = ColliderOperations::IsPinned( piece, corner ) ? Color::V_Orange : Color::V_Teal;
+		if( bSelected )
+		{
+			color = Color::V_White;
+		}
 		DrawCornerBox( mesh.GetCorner( i ), eye, color.WithAlpha( bSeen || bSelected ? 1.0f : kBackAlpha ) );
 	}
 

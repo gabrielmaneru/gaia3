@@ -79,6 +79,8 @@ struct ModelAsset
 	AnimationLibrary animationLib;
 
 	bool IsEmpty() const;
+	bool HasJoints() const;
+	bool HasSkins() const;
 
 	u64 GetBoneCount() const { return skeleton.GetBoneCount(); }
 

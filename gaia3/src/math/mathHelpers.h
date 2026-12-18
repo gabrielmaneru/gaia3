@@ -5,7 +5,6 @@
 
 float ToRadians( float degrees );
 float ToDegrees( float radians );
-float Clamp( float value, float minValue, float maxValue );
 
 // Note: 0 at minValue to 1 at maxValue, clamped, asserts maxValue is above minValue
 float Ramp( float value, float minValue, float maxValue );
@@ -21,6 +20,16 @@ template <typename T>
 constexpr T Max( const T& a, const T& b )
 {
 	return a < b ? b : a;
+}
+
+template <typename T>
+constexpr T Clamp( const T& value, const T& minValue, const T& maxValue )
+{
+	if( value < minValue )
+		return minValue;
+	if( value > maxValue )
+		return maxValue;
+	return value;
 }
 
 Vec2 Min( const Vec2& a, const Vec2& b );

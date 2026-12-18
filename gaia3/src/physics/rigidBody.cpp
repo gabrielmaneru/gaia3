@@ -14,6 +14,13 @@ Quat Turn( const Quat& orientation, const Vec3& angularVelocity, float time )
 }
 } // namespace
 
+void RigidBody::SetType( BodyType type )
+{
+	// Note: A Kinematic body can be turning around a locked axis
+	m_Type = type;
+	SetAngularVelocity( m_AngularVelocity );
+}
+
 void RigidBody::Place( const RigidTransform& pose )
 {
 	const RigidTransform placed( pose.position, NormalizeSafe( pose.rotation ) );
@@ -52,6 +59,14 @@ Vec3 RigidBody::GetVelocityAt( const Vec3& point ) const
 	return m_LinearVelocity + Cross( m_AngularVelocity, point - GetCentroid() );
 }
 
+void RigidBody::SetLockedRotation( bool bX, bool bY, bool bZ )
+{
+	m_bLockedX = bX;
+	m_bLockedY = bY;
+	m_bLockedZ = bZ;
+	SetAngularVelocity( m_AngularVelocity );
+}
+
 void RigidBody::SetMassProperties( float mass, const MassProperties& properties )
 {
 	GAIA_ASSERT( mass > 0.0f );
@@ -73,10 +88,54 @@ Vec3 RigidBody::ApplyInverseInertia( const Vec3& angularMomentum ) const
 {
 	if( m_Type != BodyType::Dynamic )
 		return Vec3::V_Zero;
+	if( HasLockedRotation() )
+		return ApplyLockedInverseInertia( angularMomentum );
 
 	const Quat axes  = GetInertiaAxes();
 	const Vec3 local = axes.Inverse().Rotate( angularMomentum );
 	return axes.Rotate( Vec3( local.x / m_Inertia.x, local.y / m_Inertia.y, local.z / m_Inertia.z ) );
+}
+
+Vec3 RigidBody::RemoveLocked( const Vec3& vector ) const
+{
+	if( m_Type != BodyType::Dynamic )
+		return vector;
+
+	return Vec3( m_bLockedX ? 0.0f : vector.x, m_bLockedY ? 0.0f : vector.y, m_bLockedZ ? 0.0f : vector.z );
+}
+
+Vec3 RigidBody::ApplyLockedInverseInertia( const Vec3& angularMomentum ) const
+{
+	// Note: The inertia around the axes of the world, a symmetric matrix by its columns
+	const Quat axes = GetInertiaAxes();
+	Vec3       columns[3];
+	for( u32 i = 0; i < 3; ++i )
+	{
+		Vec3 axis  = Vec3::V_Zero;
+		axis[i]    = 1.0f;
+		columns[i] = axes.Rotate( axes.Inverse().Rotate( axis ) * m_Inertia );
+	}
+
+	// Note: Only the rows and columns of the free axes count, so a locked one turns nothing, whatever the others do. Its own
+	// inertia is any that isn't 0
+	const float largest    = Max( Max( m_Inertia.x, m_Inertia.y ), m_Inertia.z );
+	const bool  bLocked[3] = { m_bLockedX, m_bLockedY, m_bLockedZ };
+	for( u32 i = 0; i < 3; ++i )
+	{
+		for( u32 j = 0; j < 3; ++j )
+		{
+			if( bLocked[i] || bLocked[j] )
+			{
+				columns[i][j] = i == j ? largest : 0.0f;
+			}
+		}
+	}
+
+	// Note: Cramer's rule
+	const Vec3  momentum    = RemoveLocked( angularMomentum );
+	const Vec3  cross       = Cross( columns[1], columns[2] );
+	const float determinant = columns[0].Dot( cross );
+	return Vec3( momentum.Dot( cross ), momentum.Dot( Cross( columns[2], columns[0] ) ), momentum.Dot( Cross( columns[0], columns[1] ) ) ) / Scalar( determinant );
 }
 
 void RigidBody::AddForceAt( const Vec3& force, const Vec3& point )
@@ -175,6 +234,10 @@ void RigidBody::UpdateOrientation( float stepTime )
 		SetOrientation( Turn( startOrientation, m_AngularVelocity, stepTime ) );
 		return;
 	}
+
+	// Note: Without rounding, so a locked body never leans
+	if( HasLockedRotation() && m_AngularVelocity == Vec3::V_Zero )
+		return;
 
 	// Note: A body left alone keeps its angular momentum, so its velocity changes as its axes turn, like a thrown racket
 	const Quat startAxes       = GetInertiaAxes();

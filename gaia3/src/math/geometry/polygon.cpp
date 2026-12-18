@@ -30,7 +30,7 @@ bool GetBarycentric( const Vec2& a, const Vec2& b, const Vec2& c, const Vec2& po
 	const Vec2  ac        = c - a;
 	const Vec2  ap        = point - a;
 	const float twiceArea = ab.x * ac.y - ab.y * ac.x;
-	if( std::fabs( twiceArea ) < eps_12 )
+	if( fabsf( twiceArea ) < eps_12 )
 		return false;
 
 	const float weightB = ( ap.x * ac.y - ap.y * ac.x ) / twiceArea;

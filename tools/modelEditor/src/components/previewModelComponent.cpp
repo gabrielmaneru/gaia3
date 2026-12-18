@@ -1,10 +1,9 @@
 #include "previewModelComponent.h"
 
+#include <core/containers.h>
 #include <gfx/model.h>
 #include <math/conversions.h>
 #include <scene/entity.h>
-
-#include <algorithm>
 
 RTTI_DEFINE_COMP( PreviewModelComponent )
 
@@ -45,7 +44,7 @@ void PreviewModelComponent::PrepareDraw()
 
 std::vector<const MaterialEntry*> PreviewModelComponent::GetShownMaterials() const
 {
-	if( std::find( m_bHiddenSubMeshes.begin(), m_bHiddenSubMeshes.end(), true ) == m_bHiddenSubMeshes.end() )
+	if( !Contains( m_bHiddenSubMeshes, true ) )
 		return {};
 
 	std::vector<const MaterialEntry*> materials = m_Model->GetMaterials();

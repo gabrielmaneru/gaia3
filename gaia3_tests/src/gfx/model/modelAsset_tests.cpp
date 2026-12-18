@@ -42,10 +42,10 @@ AnimationClip MakeSlide( u32 bone, const Vec3& rest )
 ModelAsset MakeSkinnedTriangle()
 {
 	ModelAsset asset;
-	asset.skeleton.rootMatrix                     = Matrix44( Vec4( 0.5f, 0.0f, 0.0f, 0.0f ), Vec4( 0.0f, 0.5f, 0.0f, 0.0f ), Vec4( 0.0f, 0.0f, 0.5f, 0.0f ), Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
-	const u32 mesh                                = asset.AddMesh( "root", MakeTriangle() );
-	asset.skeleton.bones[0].defaultTransform      = ScaledTransform( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ), Vec3::V_One );
-	const u32 bone                                = asset.AddBone( "bone", ModelAsset::kNoIndex, ScaledTransform( Vec3( 0.0f, 5.0f, 0.0f ), Quat(), Vec3::V_One ), true );
+	asset.skeleton.rootMatrix                = Matrix44( Vec4( 0.5f, 0.0f, 0.0f, 0.0f ), Vec4( 0.0f, 0.5f, 0.0f, 0.0f ), Vec4( 0.0f, 0.0f, 0.5f, 0.0f ), Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
+	const u32 mesh                           = asset.AddMesh( "root", MakeTriangle() );
+	asset.skeleton.bones[0].defaultTransform = ScaledTransform( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ), Vec3::V_One );
+	const u32 bone                           = asset.AddBone( "bone", ModelAsset::kNoIndex, ScaledTransform( Vec3( 0.0f, 5.0f, 0.0f ), Quat(), Vec3::V_One ), true );
 
 	const Matrix44 modelToFile = Inverse( asset.skeleton.rootMatrix );
 	const Matrix44 boneBind    = modelToFile * asset.GetBoneMatrix( bone );
@@ -64,8 +64,7 @@ std::vector<Vec3> GetPosedPositions( const ModelData& data, const SkeletonPose& 
 		Vec3 posed = Vec3::V_Zero;
 		for( int i = 0; i < 4; ++i )
 		{
-			const float weight = i == 0 ? data.boneWeights[vertex].x : ( i == 1 ? data.boneWeights[vertex].y : ( i == 2 ? data.boneWeights[vertex].z : data.boneWeights[vertex].w ) );
-			posed += TransformPoint( pose.matrices[data.boneIndices[vertex][i]], data.positions[vertex] ) * Scalar( weight );
+			posed += TransformPoint( pose.matrices[data.boneIndices[vertex][i]], data.positions[vertex] ) * Scalar( data.boneWeights[vertex][i] );
 		}
 		positions.push_back( posed );
 	}

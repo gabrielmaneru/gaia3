@@ -1,6 +1,7 @@
 #include "material.h"
 
 #include <core/app.h>
+#include <core/containers.h>
 #include <core/log.h>
 #include <gfx/shader.h>
 #include <gfx/texture.h>
@@ -184,6 +185,119 @@ const MaterialData* FindData( const std::vector<MaterialData>& materials, std::s
 			return &material;
 	}
 	return nullptr;
+}
+
+// The lines of a .mtl file, those before its first material and those of each one
+struct MtlLines
+{
+	std::vector<std::string>              header;
+	std::vector<std::vector<std::string>> blocks;
+};
+
+// Note: Empty past the last one
+std::string GetWord( const std::string& line, u32 index )
+{
+	std::istringstream stream( line );
+	std::string        word;
+	for( u32 i = 0; i <= index; ++i )
+	{
+		word.clear();
+		stream >> word;
+	}
+	return word;
+}
+
+MtlLines ReadLines( std::string_view path )
+{
+	MtlLines      result;
+	std::ifstream file{ std::string( path ) };
+	std::string   line;
+	while( std::getline( file, line ) )
+	{
+		if( !line.empty() && line.back() == '\r' )
+		{
+			line.pop_back();
+		}
+
+		if( GetWord( line, 0 ) == "newmtl" )
+		{
+			result.blocks.emplace_back();
+		}
+		( result.blocks.empty() ? result.header : result.blocks.back() ).push_back( line );
+	}
+	return result;
+}
+
+std::string JoinLines( const std::vector<std::string>& lines )
+{
+	std::string text;
+	for( const std::string& line : lines )
+	{
+		text += line + "\n";
+	}
+	return text;
+}
+
+// Note: A material's lines with its new values. Those of unchanged values stay word for word
+std::vector<std::string> UpdateLines( const std::vector<std::string>& block, const MaterialData& original, const MaterialData& after )
+{
+	const std::vector<std::pair<std::string, std::string>> valueLines = GetValueLines( after );
+	std::vector<std::string>                               lines;
+	std::vector<std::string>                               doneKeys;
+	for( const std::string& line : block )
+	{
+		const std::string key = GetValueKey( GetWord( line, 0 ) );
+		if( key.empty() || HaveSameValue( key, original, after ) )
+		{
+			lines.push_back( line );
+			continue;
+		}
+
+		if( Contains( doneKeys, key ) )
+			continue;
+		doneKeys.push_back( key );
+
+		for( const auto& [valueKey, valueLine] : valueLines )
+		{
+			if( valueKey == key )
+			{
+				lines.push_back( valueLine );
+			}
+		}
+	}
+
+	// Note: After the material's last line, before any blank ones
+	u64 insertAt = lines.size();
+	while( insertAt > 1 && lines[insertAt - 1].find_first_not_of( " \t" ) == std::string::npos )
+	{
+		--insertAt;
+	}
+	for( const auto& [valueKey, valueLine] : valueLines )
+	{
+		if( !HaveSameValue( valueKey, original, after ) && !Contains( doneKeys, valueKey ) )
+		{
+			lines.insert( lines.begin() + static_cast<i64>( insertAt++ ), valueLine );
+		}
+	}
+	return lines;
+}
+
+bool WriteText( std::string_view path, const std::string& text )
+{
+	std::ofstream file( std::string( path ), std::ios::binary );
+	if( !file.is_open() )
+	{
+		GAIA_ERROR( "Material: failed to open {} for writing", path );
+		return false;
+	}
+
+	file << text;
+	if( !file.good() )
+	{
+		GAIA_ERROR( "Material: failed to write {}", path );
+		return false;
+	}
+	return true;
 }
 
 // Note: Options like "-s 1 1 1" come before the file name
@@ -403,8 +517,16 @@ bool Material::ParseMtl( std::string_view text, std::vector<MaterialData>& outMa
 		else if( keyword == "Ns" || keyword == "Pr" || keyword == "Pm" )
 		{
 			MaterialData& material = currentMaterial();
-			float&        value    = keyword == "Ns" ? material.shininess : ( keyword == "Pr" ? material.roughness : material.metallic );
-			if( !ParseFloat( lineStream, value ) )
+			float*        value    = &material.metallic;
+			if( keyword == "Ns" )
+			{
+				value = &material.shininess;
+			}
+			else if( keyword == "Pr" )
+			{
+				value = &material.roughness;
+			}
+			if( !ParseFloat( lineStream, *value ) )
 			{
 				GAIA_ERROR( "Material: invalid {} at {}:{}", keyword, path, lineNumber );
 				return false;
@@ -448,106 +570,28 @@ std::string Material::ToMtl( const std::vector<MaterialData>& materials )
 
 bool Material::WriteMtl( std::string_view path, const std::vector<MaterialData>& materials )
 {
-	std::vector<std::string>              header;
-	std::vector<std::vector<std::string>> blocks;
-	std::vector<MaterialData>             before;
+	MtlLines                  fileLines;
+	std::vector<MaterialData> before;
 	if( std::filesystem::exists( std::string( path ) ) )
 	{
 		if( !ReadMtl( path, before ) )
 			return false;
 
-		std::ifstream file{ std::string( path ) };
-		std::string   line;
-		while( std::getline( file, line ) )
-		{
-			if( !line.empty() && line.back() == '\r' )
-			{
-				line.pop_back();
-			}
-
-			std::istringstream lineStream( line );
-			std::string        keyword;
-			lineStream >> keyword;
-			if( keyword == "newmtl" )
-			{
-				blocks.emplace_back();
-			}
-			( blocks.empty() ? header : blocks.back() ).push_back( line );
-		}
+		fileLines = ReadLines( path );
 	}
 
-	std::string              text;
+	std::string              text = JoinLines( fileLines.header );
 	std::vector<std::string> written;
-	for( const std::string& line : header )
+	for( const std::vector<std::string>& block : fileLines.blocks )
 	{
-		text += line + "\n";
-	}
-
-	for( const std::vector<std::string>& block : blocks )
-	{
-		std::istringstream nameStream( block[0] );
-		std::string        keyword;
-		std::string        name;
-		nameStream >> keyword >> name;
-
+		const std::string   name     = GetWord( block[0], 1 );
 		const MaterialData* after    = FindData( materials, name );
 		const MaterialData* original = FindData( before, name );
-		if( after == nullptr || original == nullptr || std::find( written.begin(), written.end(), name ) != written.end() )
+		const bool          bUpdated = after != nullptr && original != nullptr && !Contains( written, name );
+		text += JoinLines( bUpdated ? UpdateLines( block, *original, *after ) : block );
+		if( bUpdated )
 		{
-			for( const std::string& line : block )
-			{
-				text += line + "\n";
-			}
-			continue;
-		}
-		written.push_back( name );
-
-		// Note: Lines of unchanged values stay word for word
-		const std::vector<std::pair<std::string, std::string>> valueLines = GetValueLines( *after );
-		std::vector<std::string>                               lines;
-		std::vector<std::string>                               doneKeys;
-		for( const std::string& line : block )
-		{
-			std::istringstream lineStream( line );
-			std::string        lineKeyword;
-			lineStream >> lineKeyword;
-			const std::string key = GetValueKey( lineKeyword );
-			if( key.empty() || HaveSameValue( key, *original, *after ) )
-			{
-				lines.push_back( line );
-				continue;
-			}
-
-			if( std::find( doneKeys.begin(), doneKeys.end(), key ) != doneKeys.end() )
-				continue;
-			doneKeys.push_back( key );
-
-			for( const auto& [valueKey, valueLine] : valueLines )
-			{
-				if( valueKey == key )
-				{
-					lines.push_back( valueLine );
-				}
-			}
-		}
-
-		// Note: After the material's last line, before any blank ones
-		u64 insertAt = lines.size();
-		while( insertAt > 1 && lines[insertAt - 1].find_first_not_of( " \t" ) == std::string::npos )
-		{
-			--insertAt;
-		}
-		for( const auto& [valueKey, valueLine] : valueLines )
-		{
-			if( !HaveSameValue( valueKey, *original, *after ) && std::find( doneKeys.begin(), doneKeys.end(), valueKey ) == doneKeys.end() )
-			{
-				lines.insert( lines.begin() + static_cast<i64>( insertAt++ ), valueLine );
-			}
-		}
-
-		for( const std::string& line : lines )
-		{
-			text += line + "\n";
+			written.push_back( name );
 		}
 	}
 
@@ -562,20 +606,7 @@ bool Material::WriteMtl( std::string_view path, const std::vector<MaterialData>&
 	const std::string addedText = ToMtl( added );
 	text += ( text.empty() || addedText.empty() || text.ends_with( "\n\n" ) ? "" : "\n" ) + addedText;
 
-	std::ofstream file( std::string( path ), std::ios::binary );
-	if( !file.is_open() )
-	{
-		GAIA_ERROR( "Material: failed to open {} for writing", path );
-		return false;
-	}
-
-	file << text;
-	if( !file.good() )
-	{
-		GAIA_ERROR( "Material: failed to write {}", path );
-		return false;
-	}
-	return true;
+	return WriteText( path, text );
 }
 
 shared<Material> Material::FindOrError( std::string_view libraryName, std::string_view requester )

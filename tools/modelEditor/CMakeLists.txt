@@ -1,15 +1,18 @@
 # Create modelEditor executable
 add_executable(modelEditor
     src/main.cpp
+    src/animationPanel.cpp
     src/assetFolders.cpp
     src/colliderOperations.cpp
     src/colliderPanel.cpp
     src/editableModel.cpp
     src/editableModelAsset.cpp
     src/gmodelFile.cpp
+    src/materialPanel.cpp
     src/modelEditor.cpp
     src/modelOperations.cpp
     src/modelSelection.cpp
+    src/panelWidgets.cpp
     src/viewPresets.cpp
     src/components/previewModelComponent.cpp
 )

@@ -176,6 +176,34 @@ TEST_F( RigidBodyComponentTests, ALeaningColliderLeavesItsEntityUpright )
 	EXPECT_TRUE( IsClose( body->GetInterpolatedPose().position, position, 1e-5f ) );
 }
 
+TEST_F( RigidBodyComponentTests, ItsLockedRotationIsSavedAndKeepsItsEntityUpright )
+{
+	shared<ColliderComponent> collider = m_Entity->AddComponent<ColliderComponent>();
+	collider->SetCapsule( 0.3f, 1.8f );
+	collider->SetLocalPose( RigidTransform( Vec3( 0.0f, 0.9f, 0.0f ), GetQuatFromEuler( Vec3( 30.0f, 0.0f, 0.0f ) ) ) );
+	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
+	body->SetLockedRotation( true, false, true );
+	body->SetInitialAngularVelocity( Vec3( 1.0f, 0.0f, 1.0f ) );
+
+	LevelSnapshot snapshot;
+	ASSERT_TRUE( m_Level.TakeSnapshot( snapshot ) );
+	ASSERT_TRUE( m_Level.RestoreSnapshot( snapshot ) );
+	RigidBody& restored = *m_Level.GetPhysicsWorld().GetBodies()[0];
+	EXPECT_TRUE( restored.HasLockedRotation() );
+	restored.ApplyImpulseAt( Vec3( 2.0f, 0.0f, 0.0f ), restored.GetCentroid() + Vec3( 0.0f, 0.5f, 0.0f ) );
+	for( int i = 0; i < 60; ++i )
+	{
+		Step();
+	}
+	const Entity& entity = *m_Level.GetEntities()[0];
+	EXPECT_GT( entity.GetPosition().x, 1.0f );
+	EXPECT_NEAR( fabsf( entity.GetRotation().Dot( Quat::V_Identity ) ), 1.0f, 1e-6f );
+
+	// Note: Y was left free
+	restored.ApplyImpulseAt( Vec3( 1.0f, 0.0f, 0.0f ), restored.GetCentroid() + Vec3( 0.0f, 0.0f, 0.5f ) );
+	EXPECT_GT( fabsf( restored.GetAngularVelocity().y ), 0.1f );
+}
+
 TEST_F( RigidBodyComponentTests, ASnapshotKeepsWhereTheColliderIs )
 {
 	shared<ColliderComponent> collider = m_Entity->AddComponent<ColliderComponent>();

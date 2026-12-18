@@ -219,9 +219,11 @@ void BvhScene::Update()
 		}
 		for( u32 i = 0; i < m_Spheres.size(); ++i )
 		{
-			const bool   bHit  = m_bHit && m_Query == Query::Ray && i == m_HitItem;
-			const Color& color = bHit ? Color::V_Yellow : found[i] ? Color::V_Green
-			                                                       : Color::V_LightBlue;
+			Color color = found[i] ? Color::V_Green : Color::V_LightBlue;
+			if( m_bHit && m_Query == Query::Ray && i == m_HitItem )
+			{
+				color = Color::V_Yellow;
+			}
 			debugDraw::DrawSphere( m_Spheres[i], color );
 		}
 	}

@@ -3,6 +3,7 @@
 #include <components/modelComponent.h>
 #include <editor/inspector.h>
 #include <gfx/model.h>
+#include <math/mathHelpers.h>
 #include <scene/entity.h>
 
 #include <cmath>
@@ -54,7 +55,7 @@ void AnimationComponent::Update( float deltaTime )
 		}
 		else
 		{
-			m_AnimationTime = m_AnimationTime < 0.0 ? 0.0 : ( m_AnimationTime > length ? length : m_AnimationTime );
+			m_AnimationTime = Clamp( m_AnimationTime, 0.0, length );
 		}
 	}
 

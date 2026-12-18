@@ -2,11 +2,11 @@
 
 #include "modelOperations.h"
 
+#include <core/containers.h>
 #include <math/geometry/polygon.h>
 #include <math/mathHelpers.h>
 
 #include <algorithm>
-#include <cmath>
 #include <string>
 #include <vector>
 
@@ -29,7 +29,7 @@ u32 ModelSelection::GetSubMeshIndex( const PolygonMesh& mesh, u32 polygonIndex )
 {
 	const Polygon&                 polygon = mesh.polygons[polygonIndex];
 	const std::vector<std::string> slots   = mesh.GetMaterialSlots();
-	return static_cast<u32>( std::find( slots.begin(), slots.end(), polygon.materialSlot ) - slots.begin() );
+	return static_cast<u32>( IndexOf( slots, polygon.materialSlot ) );
 }
 
 u32 ModelSelection::FindNearestVertex( const PolygonMesh& mesh, u32 polygonIndex, const ScreenProjection& projection, Vec2 pixel )
@@ -90,7 +90,7 @@ std::vector<u32> ModelSelection::GetPolygonPositions( const PolygonMesh& mesh, u
 	for( u32 i = 0; i < polygon.vertexCount; ++i )
 	{
 		const u32 position = mesh.vertices[polygon.firstVertex + i].position;
-		if( std::find( positions.begin(), positions.end(), position ) == positions.end() )
+		if( !Contains( positions, position ) )
 		{
 			positions.push_back( position );
 		}

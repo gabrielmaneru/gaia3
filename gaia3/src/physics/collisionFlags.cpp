@@ -1,6 +1,6 @@
 #include "collisionFlags.h"
 
-#include <algorithm>
+#include <math/mathHelpers.h>
 
 RTTI_DEFINE_TYPE( CollisionFlags,
                   RTTI_PROPERTY( types ),
@@ -26,5 +26,5 @@ void CollisionFlags::SetResponse( u32 otherTypes, CollisionResponse response )
 
 CollisionResponse CollisionFlags::GetResponse( const CollisionFlags& other ) const
 {
-	return std::min( GetResponseTo( *this, other.types ), GetResponseTo( other, types ) );
+	return Min( GetResponseTo( *this, other.types ), GetResponseTo( other, types ) );
 }

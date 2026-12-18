@@ -1,5 +1,6 @@
 #include "colliderOperations.h"
 
+#include <core/containers.h>
 #include <math/geometry/polygon.h>
 #include <math/mathDefines.h>
 #include <math/mathHelpers.h>
@@ -9,7 +10,6 @@
 #include <algorithm>
 #include <cfloat>
 #include <math.h>
-#include <numbers>
 
 namespace ColliderOperations
 {
@@ -87,7 +87,7 @@ ConvexHull Fit( ConvexHull hull, const std::vector<Vec3>& points, const Collider
 		std::vector<Vec3>        corners = hull.GetCorners();
 		for( u32 corner = 0; corner < corners.size(); ++corner )
 		{
-			if( std::find( settings.pinned.begin(), settings.pinned.end(), corners[corner] ) == settings.pinned.end() )
+			if( !Contains( settings.pinned, corners[corner] ) )
 			{
 				corners[corner] += GetCornerMove( hull, corner, moves );
 			}
@@ -162,7 +162,7 @@ bool IsInside( const std::vector<std::vector<Vec3>>& polygons, const Vec3& point
 		}
 	}
 
-	constexpr float kHalfSphere = 2.0f * std::numbers::pi_v<float>;
+	constexpr float kHalfSphere = 2.0f * kPi;
 	return fabsf( covered ) > kHalfSphere;
 }
 
@@ -220,7 +220,7 @@ std::vector<Vec3> GetModelPoints( const ModelAsset& asset, const std::vector<std
 	for( u32 i = 0; i < asset.meshes.size(); ++i )
 	{
 		const ModelAsset::Mesh& mesh = asset.meshes[i];
-		if( !meshes.empty() && std::find( meshes.begin(), meshes.end(), mesh.name ) == meshes.end() )
+		if( !meshes.empty() && !Contains( meshes, mesh.name ) )
 			continue;
 
 		const Matrix44 matrix = asset.GetMeshMatrix( i );
@@ -371,7 +371,13 @@ bool AddCorner( ColliderPiece& piece, const Vec3& point )
 bool MoveCorner( ColliderPiece& piece, const Vec3& corner, const Vec3& position )
 {
 	std::vector<Vec3> corners = piece.hull.GetCorners();
-	std::replace( corners.begin(), corners.end(), corner, position );
+	for( Vec3& other : corners )
+	{
+		if( other == corner )
+		{
+			other = position;
+		}
+	}
 	const ConvexHull hull( corners );
 	if( hull.IsEmpty() )
 		return false;
@@ -399,12 +405,12 @@ bool DeleteCorner( ColliderPiece& piece, const Vec3& corner )
 
 bool HasCorner( const ConvexHull& hull, const Vec3& corner )
 {
-	return std::find( hull.GetCorners().begin(), hull.GetCorners().end(), corner ) != hull.GetCorners().end();
+	return Contains( hull.GetCorners(), corner );
 }
 
 bool IsPinned( const ColliderPiece& piece, const Vec3& corner )
 {
-	return std::find( piece.settings.pinned.begin(), piece.settings.pinned.end(), corner ) != piece.settings.pinned.end();
+	return Contains( piece.settings.pinned, corner );
 }
 
 void SetPinned( ColliderPiece& piece, const Vec3& corner, bool bPinned )

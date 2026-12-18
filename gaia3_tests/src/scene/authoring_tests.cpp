@@ -5,6 +5,8 @@
 #include <core/app.h>
 #include <editor/levelEditor.h>
 
+#include <algorithm>
+
 namespace
 {
 class AuthoringTests : public testing::Test

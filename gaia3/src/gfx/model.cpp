@@ -1,7 +1,9 @@
 #include "model.h"
 
 #include <core/app.h>
+#include <core/containers.h>
 #include <core/log.h>
+#include <core/text.h>
 #include <gfx/material.h>
 #include <gfx/model/matrixPalette.h>
 #include <gfx/model/poseBuffer.h>
@@ -12,9 +14,7 @@
 
 #include <glad/glad.h>
 
-#include <algorithm>
 #include <array>
-#include <cctype>
 #include <filesystem>
 #include <unordered_map>
 
@@ -56,8 +56,7 @@ u32 CreateIndexAttributeBuffer( u32 attribute, const std::vector<std::array<u32,
 
 bool ImportModel( std::string_view path, ModelData& outData )
 {
-	std::string extension = std::filesystem::path( path ).extension().string();
-	std::transform( extension.begin(), extension.end(), extension.begin(), []( unsigned char c ) { return static_cast<char>( std::tolower( c ) ); } );
+	const std::string extension = ToLower( std::filesystem::path( path ).extension().string() );
 	if( extension == ".obj" )
 		return ObjFile::Import( path, outData );
 	if( extension == ".fbx" )
@@ -270,7 +269,7 @@ bool Model::UsesMaterialLibrary( std::string_view libraryName ) const
 {
 	// Note: "models/sponza" and "sponza" are the same library when they are the same file
 	const shared<Material> library = App::GetSession().GetResourceManager().FindResource<Material>( libraryName );
-	return library != nullptr && std::find( m_Libraries.begin(), m_Libraries.end(), library ) != m_Libraries.end();
+	return library != nullptr && Contains( m_Libraries, library );
 }
 
 std::vector<const MaterialEntry*> Model::FindMaterials( const Material& library ) const

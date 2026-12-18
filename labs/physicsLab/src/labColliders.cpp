@@ -1,6 +1,7 @@
 #include "labColliders.h"
 
 #include <core/app.h>
+#include <core/containers.h>
 #include <editor/editorShell.h>
 #include <editor/physicsDraw.h>
 #include <math/mathHelpers.h>
@@ -15,7 +16,6 @@
 
 #include <imgui.h>
 
-#include <algorithm>
 #include <cfloat>
 #include <iterator>
 #include <string>
@@ -130,10 +130,12 @@ void DrawLabContactsText( const std::vector<ContactManifold>& manifolds )
 
 bool EditLabColliderType( const char* label, ColliderType& type )
 {
-	constexpr ColliderType kTypes[] = { ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule, ColliderType::Cylinder };
+	const std::vector<ColliderType> types = { ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule, ColliderType::Cylinder };
 
-	int        index    = static_cast<int>( std::find( std::begin( kTypes ), std::end( kTypes ), type ) - std::begin( kTypes ) );
-	const bool bChanged = ImGui::Combo( label, &index, "Sphere\0Box\0Capsule\0Cylinder\0" );
-	type                = kTypes[index];
-	return bChanged;
+	int index = IndexOf( types, type );
+	if( !ImGui::Combo( label, &index, "Sphere\0Box\0Capsule\0Cylinder\0" ) )
+		return false;
+
+	type = types[index];
+	return true;
 }

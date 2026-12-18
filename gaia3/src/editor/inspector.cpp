@@ -305,6 +305,19 @@ bool Inspector::EditBool( const char* label, bool& value )
 	return ImGui::Checkbox( HiddenLabel( label ).c_str(), &value );
 }
 
+bool Inspector::EditAxes( const char* label, bool& bX, bool& bY, bool& bZ )
+{
+	PropertyLabel( label );
+	ImGui::PushID( label );
+	bool bChanged = ImGui::Checkbox( "X", &bX );
+	ImGui::SameLine();
+	bChanged |= ImGui::Checkbox( "Y", &bY );
+	ImGui::SameLine();
+	bChanged |= ImGui::Checkbox( "Z", &bZ );
+	ImGui::PopID();
+	return bChanged;
+}
+
 bool Inspector::EditChoice( const char* label, std::string& value, const std::vector<std::string>& choices )
 {
 	const std::string current = value;
@@ -350,7 +363,15 @@ bool Inspector::EditFlags( const char* label, u32& flags, const std::vector<std:
 		all |= flag;
 		count += ( flags & flag ) != 0 ? 1 : 0;
 	}
-	const std::string preview = ( flags & all ) == all ? "All" : count == 0 ? "None" : std::to_string( count ) + " of " + std::to_string( names.size() );
+	std::string preview = std::to_string( count ) + " of " + std::to_string( names.size() );
+	if( ( flags & all ) == all )
+	{
+		preview = "All";
+	}
+	else if( count == 0 )
+	{
+		preview = "None";
+	}
 
 	PropertyLabel( label );
 	if( !ImGui::BeginCombo( HiddenLabel( label ).c_str(), preview.c_str() ) )

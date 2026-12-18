@@ -1,17 +1,15 @@
 #include "physicsWorld.h"
 
+#include <core/containers.h>
 #include <core/log.h>
 #include <math/geometry/intersection.h>
 #include <math/mathHelpers.h>
 #include <physics/collider/collider.h>
 #include <physics/contacts/contacts.h>
 #include <physics/rigidBody.h>
+#include <physics/solver/lastImpulses.h>
 
 #include <algorithm>
-#include <iterator>
-#include <map>
-#include <tuple>
-#include <unordered_map>
 
 namespace
 {
@@ -45,6 +43,7 @@ void SendCollisionEnded( const Collider& collider, Collider& other )
 		collider.GetListener()->OnCollisionEnded( other );
 	}
 }
+
 // Note: Two colliders this near already have a contact, also as far as they can move toward each other in a step
 float GetContactMargin( const Collider& first, const Collider& second )
 {
@@ -73,7 +72,7 @@ bool HasPieces( const Collider& first, const Collider& second, const ContactFilt
 
 void PhysicsWorld::AddBody( RigidBody* body )
 {
-	GAIA_ASSERT( std::find( m_Bodies.begin(), m_Bodies.end(), body ) == m_Bodies.end() );
+	GAIA_ASSERT( !Contains( m_Bodies, body ) );
 	m_Bodies.push_back( body );
 }
 
@@ -305,58 +304,22 @@ void PhysicsWorld::FindPairs()
 
 void PhysicsWorld::FindContacts()
 {
-	auto getPairKey = []( const Collider& first, const Collider& second ) { return static_cast<u64>( first.m_Handle ) << 32 | second.m_Handle; };
-
-	using PointKey = std::tuple<u32, u32, ContactFeature>;
-	std::map<PointKey, ContactImpulse> lastImpulses;
-	std::unordered_map<u64, float>     lastPushes;
-	for( const Contact& contact : m_Contacts )
-	{
-		for( u32 i = 0; i < contact.manifold.pointCount; ++i )
-		{
-			lastImpulses[PointKey( contact.first->m_Handle, contact.second->m_Handle, contact.manifold.points[i].feature )] = contact.impulses[i];
-			lastPushes[getPairKey( *contact.first, *contact.second )] += contact.impulses[i].normal;
-		}
-	}
-
+	const LastImpulses lastImpulses( m_Contacts );
 	m_Contacts.clear();
+
 	const ContactFilterFn        resolvesFn = MakeResponseFilter( CollisionResponse::Resolve );
 	std::vector<ContactManifold> manifolds;
 	for( const ColliderPair& pair : m_Pairs )
 	{
 		manifolds.clear();
 		AddContacts( *pair.first, *pair.second, manifolds, GetContactMargin( *pair.first, *pair.second ), resolvesFn );
-		const u64        firstContact = m_Contacts.size();
-		float            pushLeft     = 0.0f;
-		std::vector<u32> newPoints;
-		const auto       lastPush = lastPushes.find( getPairKey( *pair.first, *pair.second ) );
-		if( lastPush != lastPushes.end() )
-		{
-			pushLeft = lastPush->second;
-		}
+
+		const u64 firstContact = m_Contacts.size();
 		for( const ContactManifold& manifold : manifolds )
 		{
-			Contact& contact = m_Contacts.emplace_back( Contact{ pair.first, pair.second, manifold } );
-			for( u32 i = 0; i < manifold.pointCount; ++i )
-			{
-				const auto last = lastImpulses.find( PointKey( pair.first->m_Handle, pair.second->m_Handle, manifold.points[i].feature ) );
-				if( last != lastImpulses.end() )
-				{
-					contact.impulses[i] = last->second;
-					pushLeft -= last->second.normal;
-				}
-				else if( manifold.points[i].depth >= 0.0f )
-				{
-					newPoints.push_back( static_cast<u32>( ( m_Contacts.size() - 1 - firstContact ) * ContactManifold::kMaxPoints + i ) );
-				}
-			}
+			m_Contacts.push_back( Contact{ pair.first, pair.second, manifold } );
 		}
-
-		// Note: Parts that are new, as a round edge gives other corners while it turns, share what the ones gone pushed with
-		for( const u32 point : newPoints )
-		{
-			m_Contacts[firstContact + point / ContactManifold::kMaxPoints].impulses[point % ContactManifold::kMaxPoints].normal = Max( pushLeft, 0.0f ) / static_cast<float>( newPoints.size() );
-		}
+		lastImpulses.Restore( m_Contacts, firstContact );
 	}
 }
 
@@ -374,14 +337,29 @@ void PhysicsWorld::UpdateDetections()
 
 	// Note: By handle, as the trees give them in their own order
 	auto isBefore = []( const ColliderPair& a, const ColliderPair& b ) {
-		return std::tie( a.first->m_Handle, a.second->m_Handle ) < std::tie( b.first->m_Handle, b.second->m_Handle );
+		if( a.first->m_Handle != b.first->m_Handle )
+			return a.first->m_Handle < b.first->m_Handle;
+
+		return a.second->m_Handle < b.second->m_Handle;
 	};
 	std::sort( touching.begin(), touching.end(), isBefore );
 
 	std::vector<ColliderPair> ended;
 	std::vector<ColliderPair> started;
-	std::set_difference( m_DetectedPairs.begin(), m_DetectedPairs.end(), touching.begin(), touching.end(), std::back_inserter( ended ), isBefore );
-	std::set_difference( touching.begin(), touching.end(), m_DetectedPairs.begin(), m_DetectedPairs.end(), std::back_inserter( started ), isBefore );
+	for( const ColliderPair& pair : m_DetectedPairs )
+	{
+		if( !std::binary_search( touching.begin(), touching.end(), pair, isBefore ) )
+		{
+			ended.push_back( pair );
+		}
+	}
+	for( const ColliderPair& pair : touching )
+	{
+		if( !std::binary_search( m_DetectedPairs.begin(), m_DetectedPairs.end(), pair, isBefore ) )
+		{
+			started.push_back( pair );
+		}
+	}
 	m_DetectedPairs = std::move( touching );
 
 	for( const ColliderPair& pair : ended )

@@ -74,6 +74,8 @@ Physics uses a simple solid instead of the model, with few corners and no hollow
 2. **Corners** and **Fit** shape it. A fit of 0 is inside the model and 1 is around all of it.
 3. **Export** writes the `.collider`. A `ColliderComponent` of type **Compound** takes its name.
 
+**Open .collider**, at the top, puts an exported one back on the model to keep editing it. A model opens with the one of its same name by itself.
+
 To refine it by hand:
 
 | Tool | What it does |

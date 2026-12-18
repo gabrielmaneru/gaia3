@@ -4,22 +4,19 @@
 
 #include <core/app.h>
 #include <core/log.h>
+#include <core/text.h>
 #include <gfx/material.h>
 #include <gfx/model.h>
 #include <gfx/model/utils/fbxFile.h>
 #include <gfx/model/utils/objFile.h>
 
-#include <algorithm>
-#include <cctype>
 #include <filesystem>
 
 namespace
 {
 std::string GetLowerExtension( std::string_view path )
 {
-	std::string extension = std::filesystem::path( path ).extension().string();
-	std::transform( extension.begin(), extension.end(), extension.begin(), []( unsigned char c ) { return static_cast<char>( std::tolower( c ) ); } );
-	return extension;
+	return ToLower( std::filesystem::path( path ).extension().string() );
 }
 
 // Note: FBX can't point at .mtl libraries, so the library materials the meshes use are copied into the asset
@@ -52,7 +49,7 @@ void EditableModel::WarnAboutObjLosses() const
 		bonesWithoutMesh += GetBoneMesh( static_cast<int>( bone ) ) < 0 ? 1 : 0;
 	}
 
-	const bool bHasSkinOrAnimation = !m_Asset.animationLib.IsEmpty() || std::any_of( m_Asset.meshes.begin(), m_Asset.meshes.end(), []( const ModelAsset::Mesh& mesh ) { return !mesh.skin.IsEmpty(); } );
+	const bool bHasSkinOrAnimation = !m_Asset.animationLib.IsEmpty() || m_Asset.HasSkins();
 	if( bonesWithoutMesh > 0 || bHasSkinOrAnimation || !m_Asset.materials.empty() )
 	{
 		GAIA_WARN( "Model Editor: OBJ can't keep {} bones without a mesh, the hierarchy{}{}, they are left out of the saved file", bonesWithoutMesh, bHasSkinOrAnimation ? ", skins and animation" : "", !m_Asset.materials.empty() ? ", and the materials stored in the model, which only keep their names" : "" );

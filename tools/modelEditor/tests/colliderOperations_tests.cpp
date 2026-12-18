@@ -276,6 +276,7 @@ TEST( ColliderOperationsTests, CuttingInsideTheModelLeavesNoHole )
 	// Note: The corner where the three cuts meet is on none of the cube's faces
 	ModelAsset asset;
 	asset.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ) );
+	const Vec3 axes[3] = { Vec3::V_Right, Vec3::V_Up, Cross( Vec3::V_Right, Vec3::V_Up ) };
 	for( u32 octant = 0; octant < 8; ++octant )
 	{
 		std::vector<Plane> planes;
@@ -283,7 +284,7 @@ TEST( ColliderOperationsTests, CuttingInsideTheModelLeavesNoHole )
 		for( u32 axis = 0; axis < 3; ++axis )
 		{
 			const bool bFront = ( octant >> axis ) % 2 == 1;
-			const Vec3 normal = axis == 0 ? Vec3::V_Right : axis == 1 ? Vec3::V_Up : Cross( Vec3::V_Right, Vec3::V_Up );
+			const Vec3 normal = axes[axis];
 			planes.push_back( bFront ? Plane( -normal, -0.25f ) : Plane( normal, 0.25f ) );
 			size[axis] = bFront ? 0.75f : 1.25f;
 		}

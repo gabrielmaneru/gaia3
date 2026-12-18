@@ -1,5 +1,6 @@
 #include "fbxFile.h"
 
+#include <core/containers.h>
 #include <core/log.h>
 #include <gfx/model/utils/fbxDocument.h>
 #include <gfx/model/utils/fbxTransformParts.h>
@@ -127,7 +128,7 @@ TransformParts ReadTransformParts( const PropertyReader& properties )
 	parts.translation    = properties.GetVec3( "Lcl Translation", Vec3::V_Zero );
 	parts.rotation       = properties.GetVec3( "Lcl Rotation", Vec3::V_Zero );
 	parts.scaling        = properties.GetVec3( "Lcl Scaling", Vec3::V_One );
-	parts.rotationOrder  = static_cast<EulerOrder>( std::clamp( static_cast<int>( properties.GetNumber( "RotationOrder", 0.0 ) ), 0, 5 ) );
+	parts.rotationOrder  = static_cast<EulerOrder>( Clamp( static_cast<int>( properties.GetNumber( "RotationOrder", 0.0 ) ), 0, 5 ) );
 	parts.preRotation    = properties.GetVec3( "PreRotation", Vec3::V_Zero );
 	parts.postRotation   = properties.GetVec3( "PostRotation", Vec3::V_Zero );
 	parts.rotationOffset = properties.GetVec3( "RotationOffset", Vec3::V_Zero );
@@ -386,7 +387,62 @@ std::vector<Connection> ReadConnections( const FbxDocument& document )
 	return connections;
 }
 
-MaterialData ReadMaterial( const FbxNode& object, const FbxNode* objectTemplate, const std::vector<Connection>& connections, const std::unordered_map<i64, const FbxNode*>& objects )
+// A model, which becomes the bone at the same place
+struct FbxModel
+{
+	TransformParts parts;
+
+	// Note: Moves only the geometry
+	Matrix44 geometricMatrix;
+
+	// Note: The geometry's material indices count these
+	std::vector<std::string> materialSlots;
+	const FbxNode*           geometry = nullptr;
+};
+
+// The objects of a document and how they are connected
+struct ImportedScene
+{
+	// Note: nullptr when it isn't there or is of another type
+	const FbxNode* FindObject( i64 id, std::string_view type ) const
+	{
+		const auto object = objects.find( id );
+		return object != objects.end() && object->second->name == type ? object->second : nullptr;
+	}
+
+	std::vector<const FbxNode*> FindChildren( const FbxNode& parent, std::string_view type ) const
+	{
+		std::vector<const FbxNode*> children;
+		for( const Connection& connection : connections )
+		{
+			const FbxNode* child = connection.parent == GetObjectId( parent ) && connection.kind == "OO" ? FindObject( connection.child, type ) : nullptr;
+			if( child != nullptr )
+			{
+				children.push_back( child );
+			}
+		}
+		return children;
+	}
+
+	// Note: kNoIndex for an object that isn't a model
+	u32 FindBone( i64 modelId ) const
+	{
+		const auto bone = boneOfModel.find( modelId );
+		return bone != boneOfModel.end() ? bone->second : ModelAsset::kNoIndex;
+	}
+
+	const FbxDocument*                      document   = nullptr;
+	const FbxNode*                          objectList = nullptr;
+	std::unordered_map<i64, const FbxNode*> objects;
+	std::vector<Connection>                 connections;
+
+	// Note: Filled as they are read
+	std::vector<FbxModel>        models;
+	std::unordered_map<i64, u32> boneOfModel;
+	std::unordered_map<i64, u32> meshOfGeometry;
+};
+
+MaterialData ReadMaterial( const ImportedScene& scene, const FbxNode& object, const FbxNode* objectTemplate )
 {
 	const PropertyReader properties( object, objectTemplate );
 	const i64            id = GetObjectId( object );
@@ -396,16 +452,13 @@ MaterialData ReadMaterial( const FbxNode& object, const FbxNode* objectTemplate,
 	material.shininess = static_cast<float>( properties.GetNumber( "ShininessExponent", 0.0 ) );
 
 	// Note: Textures connected to a color replace it
-	for( const Connection& connection : connections )
+	for( const Connection& connection : scene.connections )
 	{
-		if( connection.parent != id || connection.kind != "OP" )
+		const FbxNode* texture = connection.parent == id && connection.kind == "OP" ? scene.FindObject( connection.child, "Texture" ) : nullptr;
+		if( texture == nullptr )
 			continue;
 
-		const auto textureIt = objects.find( connection.child );
-		if( textureIt == objects.end() || textureIt->second->name != "Texture" )
-			continue;
-
-		const std::string fileName = GetTextureFileName( *textureIt->second );
+		const std::string fileName = GetTextureFileName( *texture );
 		if( connection.property == "DiffuseColor" )
 		{
 			material.diffuseTexture = fileName;
@@ -453,85 +506,75 @@ Matrix44 ReadMatrix( const FbxNode* node, std::string_view childName )
 	return matrix;
 }
 
-std::vector<i64> FindChildren( const std::vector<Connection>& connections, i64 parent, std::string_view kind = "OO" )
+// Note: A cluster is one bone, its positions and weights go into the geometry's weights
+void ReadCluster( const ImportedScene& scene, const FbxNode& cluster, ModelAsset::Skin& skin, PolygonMesh& mesh )
 {
-	std::vector<i64> children;
-	for( const Connection& connection : connections )
+	ModelAsset::SkinBone bone;
+	for( const FbxNode* model : scene.FindChildren( cluster, "Model" ) )
 	{
-		if( connection.parent == parent && connection.kind == kind )
+		bone.bone = scene.FindBone( GetObjectId( *model ) );
+	}
+	bone.meshBindMatrix = ReadMatrix( &cluster, "Transform" );
+	bone.boneBindMatrix = ReadMatrix( &cluster, "TransformLink" );
+
+	const u32 boneIndex = static_cast<u32>( skin.bones.size() );
+	skin.bones.push_back( bone );
+
+	const std::vector<i32>*    indices = GetInt32s( &cluster, "Indexes" );
+	const std::vector<double>* weights = GetDoubles( &cluster, "Weights" );
+	if( indices == nullptr || weights == nullptr )
+		return;
+
+	for( u64 i = 0; i < indices->size() && i < weights->size(); ++i )
+	{
+		const i32 position = ( *indices )[i];
+		if( position >= 0 && static_cast<u64>( position ) < mesh.weights.size() )
 		{
-			children.push_back( connection.child );
+			mesh.weights[position].push_back( VertexWeight{ boneIndex, static_cast<float>( ( *weights )[i] ) } );
 		}
 	}
-	return children;
 }
 
-// Note: Each cluster is one bone, its positions and weights go into the geometry's weights
-void ReadSkins( const FbxNode& objectList, const std::unordered_map<i64, const FbxNode*>& objects, const std::vector<Connection>& connections, const std::unordered_map<i64, u32>& boneOfModel, const std::unordered_map<i64, u32>& meshOfGeometry, ModelAsset& asset )
+u32 FindSkinMesh( const ImportedScene& scene, const FbxNode& skin )
 {
-	for( const FbxNode& object : objectList.children )
+	u32 mesh = ModelAsset::kNoIndex;
+	for( const Connection& connection : scene.connections )
+	{
+		const auto found = scene.meshOfGeometry.find( connection.parent );
+		if( connection.child == GetObjectId( skin ) && connection.kind == "OO" && found != scene.meshOfGeometry.end() )
+		{
+			mesh = found->second;
+		}
+	}
+	return mesh;
+}
+
+void ReadSkins( const ImportedScene& scene, ModelAsset& asset )
+{
+	for( const FbxNode& object : scene.objectList->children )
 	{
 		if( object.name != "Deformer" || object.properties.size() < 3 || object.properties[2].bytes != "Skin" )
 			continue;
 
-		const i64 skinId    = GetObjectId( object );
-		u32       meshIndex = ModelAsset::kNoIndex;
-		for( const Connection& connection : connections )
-		{
-			const auto meshIt = meshOfGeometry.find( connection.parent );
-			if( connection.child == skinId && connection.kind == "OO" && meshIt != meshOfGeometry.end() )
-			{
-				meshIndex = meshIt->second;
-			}
-		}
+		const u32 meshIndex = FindSkinMesh( scene, object );
 		if( meshIndex >= asset.meshes.size() )
 			continue;
 
 		ModelAsset::Skin skin;
 		PolygonMesh&     mesh = asset.meshes[meshIndex].geometry;
 		mesh.weights.assign( mesh.positions.size(), {} );
-		for( const i64 clusterId : FindChildren( connections, skinId ) )
+		for( const FbxNode* cluster : scene.FindChildren( object, "Deformer" ) )
 		{
-			const auto clusterIt = objects.find( clusterId );
-			if( clusterIt == objects.end() || clusterIt->second->name != "Deformer" )
-				continue;
-
-			ModelAsset::SkinBone bone;
-			for( const i64 modelId : FindChildren( connections, clusterId ) )
-			{
-				const auto boneIt = boneOfModel.find( modelId );
-				if( boneIt != boneOfModel.end() )
-				{
-					bone.bone = boneIt->second;
-				}
-			}
-			bone.meshBindMatrix = ReadMatrix( clusterIt->second, "Transform" );
-			bone.boneBindMatrix = ReadMatrix( clusterIt->second, "TransformLink" );
-
-			const u32                  boneIndex = static_cast<u32>( skin.bones.size() );
-			const std::vector<i32>*    indices   = GetInt32s( clusterIt->second, "Indexes" );
-			const std::vector<double>* weights   = GetDoubles( clusterIt->second, "Weights" );
-			if( indices != nullptr && weights != nullptr )
-			{
-				for( u64 i = 0; i < indices->size() && i < weights->size(); ++i )
-				{
-					const i32 position = ( *indices )[i];
-					if( position >= 0 && static_cast<u64>( position ) < mesh.weights.size() )
-					{
-						mesh.weights[position].push_back( VertexWeight{ boneIndex, static_cast<float>( ( *weights )[i] ) } );
-					}
-				}
-			}
-			skin.bones.push_back( bone );
+			ReadCluster( scene, *cluster, skin, mesh );
 		}
 		asset.meshes[meshIndex].skin = std::move( skin );
 	}
 }
 
 // Note: Only the first bind pose of the file is read
-void ReadBindPose( const FbxNode& objectList, const std::unordered_map<i64, u32>& boneOfModel, ModelAsset& asset )
+void ReadBindPose( const ImportedScene& scene, ModelAsset& asset )
 {
-	for( const FbxNode& object : objectList.children )
+	for( const FbxNode& object : scene.objectList->children )
 	{
 		if( object.name != "Pose" || object.properties.size() < 3 || object.properties[2].bytes != "BindPose" )
 			continue;
@@ -542,11 +585,11 @@ void ReadBindPose( const FbxNode& objectList, const std::unordered_map<i64, u32>
 			if( entry.name != "PoseNode" || nodeId == nullptr || nodeId->properties.empty() )
 				continue;
 
-			const auto boneIt = boneOfModel.find( nodeId->properties[0].integer );
-			if( boneIt != boneOfModel.end() )
+			const u32 bone = scene.FindBone( nodeId->properties[0].integer );
+			if( bone != ModelAsset::kNoIndex )
 			{
-				asset.bones[boneIt->second].bBound     = true;
-				asset.bones[boneIt->second].bindMatrix = ReadMatrix( &entry, "Matrix" );
+				asset.bones[bone].bBound     = true;
+				asset.bones[bone].bindMatrix = ReadMatrix( &entry, "Matrix" );
 			}
 		}
 		return;
@@ -632,7 +675,7 @@ bool GetTarget( std::string_view property, AnimationClip::Target& outTarget )
 // Note: Sampled through FBX's formula once a frame from start to stop, one linear key each for position, rotation and scale
 void BakeBone( u32 bone, const TransformParts& parts, const std::vector<const FbxChannel*>& channels, i64 start, i64 stop, double frameRate, AnimationClip::Layer& outLayer )
 {
-	AnimationClip::Channel baked[3];
+	AnimationClip::Channel      baked[3];
 	const AnimationClip::Target targets[3] = { AnimationClip::Target::Position, AnimationClip::Target::Rotation, AnimationClip::Target::Scale };
 	for( int i = 0; i < 3; ++i )
 	{
@@ -644,10 +687,10 @@ void BakeBone( u32 bone, const TransformParts& parts, const std::vector<const Fb
 		}
 	}
 
-	const i64 ticksPerFrame = std::max<i64>( 1, static_cast<i64>( std::llround( static_cast<double>( AnimationClip::kTicksPerSecond ) / std::max( frameRate, 1.0 ) ) ) );
+	const i64 ticksPerFrame = Max<i64>( 1, static_cast<i64>( std::llround( static_cast<double>( AnimationClip::kTicksPerSecond ) / Max( frameRate, 1.0 ) ) ) );
 	Vec3      previousDegrees;
 	bool      bFirst = true;
-	for( i64 time = start;; time = std::min( time + ticksPerFrame, stop ) )
+	for( i64 time = start;; time = Min( time + ticksPerFrame, stop ) )
 	{
 		TransformParts posed = parts;
 		for( const FbxChannel* channel : channels )
@@ -682,7 +725,7 @@ void BakeBone( u32 bone, const TransformParts& parts, const std::vector<const Fb
 }
 
 // Note: A bone with plain parts keeps its curves as they are, any other is baked
-AnimationClip::Layer ConvertLayer( const FbxLayer& fbxLayer, const std::vector<TransformParts>& boneParts, i64 start, i64 stop, double frameRate )
+AnimationClip::Layer ConvertLayer( const FbxLayer& fbxLayer, const std::vector<FbxModel>& models, i64 start, i64 stop, double frameRate )
 {
 	AnimationClip::Layer layer;
 	layer.name = fbxLayer.name;
@@ -691,7 +734,7 @@ AnimationClip::Layer ConvertLayer( const FbxLayer& fbxLayer, const std::vector<T
 	for( const FbxChannel& channel : fbxLayer.channels )
 	{
 		AnimationClip::Target target;
-		if( channel.curves.bone < boneParts.size() && GetTarget( channel.property, target ) )
+		if( channel.curves.bone < models.size() && GetTarget( channel.property, target ) )
 		{
 			channelsOfBone[channel.curves.bone].push_back( &channel );
 		}
@@ -699,7 +742,7 @@ AnimationClip::Layer ConvertLayer( const FbxLayer& fbxLayer, const std::vector<T
 
 	for( const auto& [bone, channels] : channelsOfBone )
 	{
-		const TransformParts& parts = boneParts[bone];
+		const TransformParts& parts = models[bone].parts;
 		if( !parts.IsPlain() )
 		{
 			BakeBone( bone, parts, channels, start, stop, frameRate, layer );
@@ -717,11 +760,54 @@ AnimationClip::Layer ConvertLayer( const FbxLayer& fbxLayer, const std::vector<T
 	return layer;
 }
 
-// Note: Curves on anything but a model's translation, rotation or scaling are dropped
-void ReadAnimations( const FbxDocument& document, const FbxNode& objectList, const std::unordered_map<i64, const FbxNode*>& objects, const std::vector<Connection>& connections, const std::unordered_map<i64, u32>& boneOfModel, const std::vector<TransformParts>& boneParts, ModelAsset& asset )
+// Note: -1 for any other
+int GetCurveAxis( std::string_view property )
 {
-	const FbxNode* stackTemplate = FindTemplate( document, "AnimationStack" );
-	for( const FbxNode& object : objectList.children )
+	if( property == "d|X" )
+		return 0;
+	if( property == "d|Y" )
+		return 1;
+	if( property == "d|Z" )
+		return 2;
+	return -1;
+}
+
+// Note: False when it doesn't move a model
+bool ReadChannel( const ImportedScene& scene, const FbxNode& curveNode, FbxChannel& outChannel )
+{
+	const i64 id = GetObjectId( curveNode );
+	for( const Connection& connection : scene.connections )
+	{
+		if( connection.child == id && connection.kind == "OP" && scene.FindBone( connection.parent ) != ModelAsset::kNoIndex )
+		{
+			outChannel.curves.bone = scene.FindBone( connection.parent );
+			outChannel.property    = connection.property;
+		}
+	}
+	if( outChannel.curves.bone == AnimationClip::Channel::kNoBone )
+		return false;
+
+	const PropertyReader properties( curveNode, nullptr );
+	outChannel.curves.defaultValue.x = static_cast<float>( properties.GetNumber( "d|X", 0.0 ) );
+	outChannel.curves.defaultValue.y = static_cast<float>( properties.GetNumber( "d|Y", 0.0 ) );
+	outChannel.curves.defaultValue.z = static_cast<float>( properties.GetNumber( "d|Z", 0.0 ) );
+	for( const Connection& connection : scene.connections )
+	{
+		const FbxNode* curve = connection.parent == id && connection.kind == "OP" ? scene.FindObject( connection.child, "AnimationCurve" ) : nullptr;
+		const int      axis  = GetCurveAxis( connection.property );
+		if( curve != nullptr && axis >= 0 )
+		{
+			outChannel.curves.curves[axis] = ReadCurve( *curve );
+		}
+	}
+	return true;
+}
+
+// Note: Curves on anything but a model's translation, rotation or scaling are dropped
+void ReadAnimations( const ImportedScene& scene, ModelAsset& asset )
+{
+	const FbxNode* stackTemplate = FindTemplate( *scene.document, "AnimationStack" );
+	for( const FbxNode& object : scene.objectList->children )
 	{
 		if( object.name != "AnimationStack" )
 			continue;
@@ -732,52 +818,104 @@ void ReadAnimations( const FbxDocument& document, const FbxNode& objectList, con
 		clip.start = properties.GetInteger( "LocalStart", 0 );
 		clip.stop  = properties.GetInteger( "LocalStop", 0 );
 
-		for( const i64 layerId : FindChildren( connections, GetObjectId( object ) ) )
+		for( const FbxNode* layer : scene.FindChildren( object, "AnimationLayer" ) )
 		{
-			const auto layerIt = objects.find( layerId );
-			if( layerIt == objects.end() || layerIt->second->name != "AnimationLayer" )
-				continue;
-
 			FbxLayer fbxLayer;
-			fbxLayer.name = GetObjectName( *layerIt->second );
-			for( const i64 curveNodeId : FindChildren( connections, layerId ) )
+			fbxLayer.name = GetObjectName( *layer );
+			for( const FbxNode* curveNode : scene.FindChildren( *layer, "AnimationCurveNode" ) )
 			{
-				const auto curveNodeIt = objects.find( curveNodeId );
-				if( curveNodeIt == objects.end() || curveNodeIt->second->name != "AnimationCurveNode" )
-					continue;
-
 				FbxChannel channel;
-				for( const Connection& connection : connections )
+				if( ReadChannel( scene, *curveNode, channel ) )
 				{
-					if( connection.child == curveNodeId && connection.kind == "OP" && boneOfModel.contains( connection.parent ) )
-					{
-						channel.curves.bone = boneOfModel.at( connection.parent );
-						channel.property    = connection.property;
-					}
+					fbxLayer.channels.push_back( std::move( channel ) );
 				}
-				if( channel.curves.bone == AnimationClip::Channel::kNoBone )
-					continue;
-
-				const PropertyReader curveNodeProperties( *curveNodeIt->second, nullptr );
-				channel.curves.defaultValue = Vec3( static_cast<float>( curveNodeProperties.GetNumber( "d|X", 0.0 ) ), static_cast<float>( curveNodeProperties.GetNumber( "d|Y", 0.0 ) ), static_cast<float>( curveNodeProperties.GetNumber( "d|Z", 0.0 ) ) );
-				for( const Connection& connection : connections )
-				{
-					const auto curveIt = objects.find( connection.child );
-					if( connection.parent != curveNodeId || connection.kind != "OP" || curveIt == objects.end() || curveIt->second->name != "AnimationCurve" )
-						continue;
-
-					const int axis = connection.property == "d|X" ? 0 : ( connection.property == "d|Y" ? 1 : ( connection.property == "d|Z" ? 2 : -1 ) );
-					if( axis >= 0 )
-					{
-						channel.curves.curves[axis] = ReadCurve( *curveIt->second );
-					}
-				}
-				fbxLayer.channels.push_back( std::move( channel ) );
 			}
-			clip.layers.push_back( ConvertLayer( fbxLayer, boneParts, clip.start, clip.stop, asset.animationLib.frameRate ) );
+			clip.layers.push_back( ConvertLayer( fbxLayer, scene.models, clip.start, clip.stop, asset.animationLib.frameRate ) );
 		}
 		asset.animationLib.clips.push_back( std::move( clip ) );
 	}
+}
+
+void ReadMaterials( const ImportedScene& scene, ModelAsset& asset )
+{
+	const FbxNode* materialTemplate = FindTemplate( *scene.document, "Material" );
+	for( const FbxNode& object : scene.objectList->children )
+	{
+		if( object.name == "Material" )
+		{
+			asset.materials.push_back( ReadMaterial( scene, object, materialTemplate ) );
+		}
+	}
+}
+
+// Note: Every model becomes a bone, its parent found once all of them are
+void ReadModels( ImportedScene& scene, ModelAsset& asset )
+{
+	const FbxNode* modelTemplate = FindTemplate( *scene.document, "Model" );
+	for( const FbxNode& object : scene.objectList->children )
+	{
+		if( object.name != "Model" )
+			continue;
+
+		const PropertyReader properties( object, modelTemplate );
+		FbxModel&            model = scene.models.emplace_back();
+		model.parts                = ReadTransformParts( properties );
+		model.geometricMatrix      = GetGeometricMatrix( properties );
+
+		const bool bJoint                        = object.properties.size() > 2 && object.properties[2].bytes == "LimbNode";
+		scene.boneOfModel[GetObjectId( object )] = asset.AddBone( GetObjectName( object ), ModelAsset::kNoIndex, GetScaledTransformFromMatrix44( model.parts.ToMatrix44() ), bJoint );
+	}
+
+	for( const Connection& connection : scene.connections )
+	{
+		const auto child  = scene.objects.find( connection.child );
+		const u32  parent = scene.FindBone( connection.parent );
+		if( connection.kind != "OO" || child == scene.objects.end() || parent == ModelAsset::kNoIndex )
+			continue;
+
+		const FbxNode& object = *child->second;
+		if( object.name == "Model" )
+		{
+			asset.skeleton.bones[scene.FindBone( connection.child )].parent = parent;
+		}
+		else if( object.name == "Material" )
+		{
+			scene.models[parent].materialSlots.push_back( GetObjectName( object ) );
+		}
+		else if( object.name == "Geometry" )
+		{
+			scene.models[parent].geometry = &object;
+		}
+	}
+}
+
+// Note: The geometric transform is baked into the geometry, in its bone's space
+bool ReadMeshes( ImportedScene& scene, ModelAsset& asset, std::string_view path )
+{
+	for( u32 bone = 0; bone < scene.models.size(); ++bone )
+	{
+		const FbxModel& model = scene.models[bone];
+		if( model.geometry == nullptr || model.geometry->properties.size() < 3 || model.geometry->properties[2].bytes != "Mesh" )
+			continue;
+
+		ModelAsset::Mesh mesh;
+		mesh.name = asset.skeleton.bones[bone].name;
+		mesh.bone = bone;
+		std::string error;
+		if( !ReadGeometry( *model.geometry, model.materialSlots, mesh.geometry, error ) )
+		{
+			GAIA_ERROR( "FbxFile: {}: the geometry of {} can't be read, {}", path, mesh.name, error );
+			return false;
+		}
+		if( !model.geometricMatrix.IsIdentity() )
+		{
+			mesh.geometry.Transform( model.geometricMatrix );
+		}
+
+		scene.meshOfGeometry[GetObjectId( *model.geometry )] = static_cast<u32>( asset.meshes.size() );
+		asset.meshes.push_back( std::move( mesh ) );
+	}
+	return true;
 }
 } // namespace
 
@@ -800,101 +938,22 @@ bool FbxFile::FromDocument( const FbxDocument& document, ModelAsset& outAsset, s
 		return false;
 	}
 
-	std::unordered_map<i64, const FbxNode*> objects;
+	ImportedScene scene;
+	scene.document    = &document;
+	scene.objectList  = objectList;
+	scene.connections = ReadConnections( document );
 	for( const FbxNode& object : objectList->children )
 	{
-		objects[GetObjectId( object )] = &object;
+		scene.objects[GetObjectId( object )] = &object;
 	}
-	const std::vector<Connection> connections      = ReadConnections( document );
-	const FbxNode*                modelTemplate    = FindTemplate( document, "Model" );
-	const FbxNode*                materialTemplate = FindTemplate( document, "Material" );
 
 	ModelAsset asset;
 	asset.skeleton.rootMatrix    = GetFileToModel( document );
 	asset.animationLib.frameRate = GetFrameRate( document );
-
-	for( const FbxNode& object : objectList->children )
-	{
-		if( object.name == "Material" )
-		{
-			asset.materials.push_back( ReadMaterial( object, materialTemplate, connections, objects ) );
-		}
-	}
-
-	// Note: Every model becomes a bone, its parent found once all of them are
-	std::unordered_map<i64, u32> boneOfModel;
-	std::vector<TransformParts>  boneParts;
-	std::vector<Matrix44>        geometricMatrices;
-	std::vector<i64>             modelIds;
-	for( const FbxNode& object : objectList->children )
-	{
-		if( object.name != "Model" )
-			continue;
-
-		const PropertyReader properties( object, modelTemplate );
-		const TransformParts parts  = ReadTransformParts( properties );
-		const bool           bJoint = object.properties.size() > 2 && object.properties[2].bytes == "LimbNode";
-		const u32            bone   = asset.AddBone( GetObjectName( object ), ModelAsset::kNoIndex, GetScaledTransformFromMatrix44( parts.ToMatrix44() ), bJoint );
-		boneOfModel[GetObjectId( object )] = bone;
-		boneParts.push_back( parts );
-		geometricMatrices.push_back( GetGeometricMatrix( properties ) );
-		modelIds.push_back( GetObjectId( object ) );
-	}
-
-	// Note: The geometry's material indices count the model's material connections in order
-	std::unordered_map<i64, std::vector<std::string>> slotsOfModel;
-	std::unordered_map<i64, i64>                      geometryOfModel;
-	for( const Connection& connection : connections )
-	{
-		const auto childIt  = objects.find( connection.child );
-		const auto parentIt = boneOfModel.find( connection.parent );
-		if( connection.kind != "OO" || childIt == objects.end() || parentIt == boneOfModel.end() )
-			continue;
-
-		const std::string& kind = childIt->second->name;
-		if( kind == "Model" && boneOfModel.contains( connection.child ) )
-		{
-			asset.skeleton.bones[boneOfModel[connection.child]].parent = parentIt->second;
-		}
-		else if( kind == "Material" )
-		{
-			slotsOfModel[connection.parent].push_back( GetObjectName( *childIt->second ) );
-		}
-		else if( kind == "Geometry" )
-		{
-			geometryOfModel[connection.parent] = connection.child;
-		}
-	}
-
-	// Note: The geometric transform moves only the geometry, so it is baked into it, in its bone's space
-	std::unordered_map<i64, u32> meshOfGeometry;
-	for( u32 bone = 0; bone < modelIds.size(); ++bone )
-	{
-		const auto geometryIt = geometryOfModel.find( modelIds[bone] );
-		if( geometryIt == geometryOfModel.end() )
-			continue;
-
-		const FbxNode& object = *objects[geometryIt->second];
-		if( object.properties.size() < 3 || object.properties[2].bytes != "Mesh" )
-			continue;
-
-		ModelAsset::Mesh mesh;
-		mesh.name = asset.skeleton.bones[bone].name;
-		mesh.bone = bone;
-		std::string error;
-		if( !ReadGeometry( object, slotsOfModel[modelIds[bone]], mesh.geometry, error ) )
-		{
-			GAIA_ERROR( "FbxFile: {}: the geometry of {} can't be read, {}", path, mesh.name, error );
-			return false;
-		}
-		if( !geometricMatrices[bone].IsIdentity() )
-		{
-			mesh.geometry.Transform( geometricMatrices[bone] );
-		}
-
-		meshOfGeometry[geometryIt->second] = static_cast<u32>( asset.meshes.size() );
-		asset.meshes.push_back( std::move( mesh ) );
-	}
+	ReadMaterials( scene, asset );
+	ReadModels( scene, asset );
+	if( !ReadMeshes( scene, asset, path ) )
+		return false;
 
 	if( asset.IsEmpty() )
 	{
@@ -902,9 +961,9 @@ bool FbxFile::FromDocument( const FbxDocument& document, ModelAsset& outAsset, s
 		return false;
 	}
 
-	ReadSkins( *objectList, objects, connections, boneOfModel, meshOfGeometry, asset );
-	ReadBindPose( *objectList, boneOfModel, asset );
-	ReadAnimations( document, *objectList, objects, connections, boneOfModel, boneParts, asset );
+	ReadSkins( scene, asset );
+	ReadBindPose( scene, asset );
+	ReadAnimations( scene, asset );
 
 	outAsset = std::move( asset );
 	return true;
@@ -1043,23 +1102,23 @@ FbxNode MakeGlobalSettings( const ModelAsset& asset )
 		fileAxes[row] = 0;
 		for( int column = 1; column < 3; ++column )
 		{
-			fileAxes[row] = std::fabs( root.Get( column, row ) ) > std::fabs( root.Get( fileAxes[row], row ) ) ? column : fileAxes[row];
+			fileAxes[row] = fabsf( root.Get( column, row ) ) > fabsf( root.Get( fileAxes[row], row ) ) ? column : fileAxes[row];
 		}
 		const float value = root.Get( fileAxes[row], row );
 		signs[row]        = value < 0.0f ? -1.0f : 1.0f;
-		sizes[row]        = std::fabs( value );
+		sizes[row]        = fabsf( value );
 	}
 
 	// Note: Two engine axes on one file axis keep the file's own axes
-	const bool bSwap  = fileAxes[0] != fileAxes[1] && fileAxes[1] != fileAxes[2] && fileAxes[0] != fileAxes[2];
+	const bool  bSwap  = fileAxes[0] != fileAxes[1] && fileAxes[1] != fileAxes[2] && fileAxes[0] != fileAxes[2];
 	const float meters = ( sizes[0] + sizes[1] + sizes[2] ) / 3.0f;
 	bool        bExact = bSwap && meters > 0.0f && root.col[3] == Vec4( 0.0f, 0.0f, 0.0f, 1.0f );
 	for( int row = 0; row < 3 && bExact; ++row )
 	{
-		bExact = std::fabs( sizes[row] - meters ) <= meters * 1e-5f;
+		bExact = fabsf( sizes[row] - meters ) <= meters * 1e-5f;
 		for( int column = 0; column < 3 && bExact; ++column )
 		{
-			bExact = column == fileAxes[row] || std::fabs( root.Get( column, row ) ) <= meters * 1e-5f;
+			bExact = column == fileAxes[row] || fabsf( root.Get( column, row ) ) <= meters * 1e-5f;
 		}
 	}
 	if( !bExact )
@@ -1089,19 +1148,19 @@ FbxNode MakeGlobalSettings( const ModelAsset& asset )
 	auto                              axis  = []( std::string_view name, i32 value ) { return MakeP( name, "int", "Integer", "", { FbxProperty::MakeInt32( value ) } ); };
 
 	std::vector<FbxNode> properties = { axis( "UpAxis", fileAxes[1] ),
-		                                axis( "UpAxisSign", static_cast<i32>( signs[1] ) ),
-		                                axis( "FrontAxis", fileAxes[2] ),
-		                                axis( "FrontAxisSign", static_cast<i32>( signs[2] ) ),
-		                                axis( "CoordAxis", fileAxes[0] ),
-		                                axis( "CoordAxisSign", static_cast<i32>( signs[0] ) ),
-		                                axis( "OriginalUpAxis", fileAxes[1] ),
-		                                axis( "OriginalUpAxisSign", static_cast<i32>( signs[1] ) ),
-		                                MakeP( "UnitScaleFactor", "double", "Number", "", { FbxProperty::MakeDouble( unitScale ) } ),
-		                                MakeP( "OriginalUnitScaleFactor", "double", "Number", "", { FbxProperty::MakeDouble( unitScale ) } ),
-		                                MakeP( "TimeMode", "enum", "", "", { FbxProperty::MakeInt32( timeMode ) } ),
-		                                MakeP( "TimeSpanStart", "KTime", "Time", "", { FbxProperty::MakeInt64( start ) } ),
-		                                MakeP( "TimeSpanStop", "KTime", "Time", "", { FbxProperty::MakeInt64( stop ) } ),
-		                                MakeP( "CustomFrameRate", "double", "Number", "", { FbxProperty::MakeDouble( timeMode == 14 ? frameRate : -1.0 ) } ) };
+	                                    axis( "UpAxisSign", static_cast<i32>( signs[1] ) ),
+	                                    axis( "FrontAxis", fileAxes[2] ),
+	                                    axis( "FrontAxisSign", static_cast<i32>( signs[2] ) ),
+	                                    axis( "CoordAxis", fileAxes[0] ),
+	                                    axis( "CoordAxisSign", static_cast<i32>( signs[0] ) ),
+	                                    axis( "OriginalUpAxis", fileAxes[1] ),
+	                                    axis( "OriginalUpAxisSign", static_cast<i32>( signs[1] ) ),
+	                                    MakeP( "UnitScaleFactor", "double", "Number", "", { FbxProperty::MakeDouble( unitScale ) } ),
+	                                    MakeP( "OriginalUnitScaleFactor", "double", "Number", "", { FbxProperty::MakeDouble( unitScale ) } ),
+	                                    MakeP( "TimeMode", "enum", "", "", { FbxProperty::MakeInt32( timeMode ) } ),
+	                                    MakeP( "TimeSpanStart", "KTime", "Time", "", { FbxProperty::MakeInt64( start ) } ),
+	                                    MakeP( "TimeSpanStop", "KTime", "Time", "", { FbxProperty::MakeInt64( stop ) } ),
+	                                    MakeP( "CustomFrameRate", "double", "Number", "", { FbxProperty::MakeDouble( timeMode == 14 ? frameRate : -1.0 ) } ) };
 	return MakeBlock( "GlobalSettings", {}, { MakeNode( "Version", { FbxProperty::MakeInt32( 1000 ) } ), MakeBlock( "Properties70", {}, std::move( properties ) ) } );
 }
 
@@ -1153,7 +1212,15 @@ std::vector<i64> WriteModels( const ModelAsset& asset, const std::vector<EulerOr
 		properties.push_back( MakeVec3P( "Lcl Rotation", "Lcl Rotation", "", "A", GetEulerFromQuat( data.defaultTransform.rotation, order ) ) );
 		properties.push_back( MakeVec3P( "Lcl Scaling", "Lcl Scaling", "", "A", data.defaultTransform.scale ) );
 
-		const char* subClass = bJoint ? "LimbNode" : ( bMesh ? "Mesh" : "Null" );
+		const char* subClass = "Null";
+		if( bJoint )
+		{
+			subClass = "LimbNode";
+		}
+		else if( bMesh )
+		{
+			subClass = "Mesh";
+		}
 		modelIds.push_back( scene.Add( "Model", data.name, "Model", subClass, { MakeNode( "Version", { FbxProperty::MakeInt32( 232 ) } ), MakeBlock( "Properties70", {}, std::move( properties ) ) } ) );
 
 		// Note: Tools like Blender look for the attribute to tell bones from groups
@@ -1206,11 +1273,11 @@ i64 WriteMaterial( const ModelAsset& asset, const std::string& name, std::unorde
 	const double emissiveFactor = bTexture ? ( emissive.r + emissive.g + emissive.b ) / 3.0 : 1.0;
 
 	std::vector<FbxNode> properties = { MakeP( "ShadingModel", "KString", "", "", { FbxProperty::MakeString( "phong" ) } ),
-		                                MakeVec3P( "DiffuseColor", "Color", "", "A", Vec3( material.diffuseColor.r, material.diffuseColor.g, material.diffuseColor.b ) ),
-		                                MakeP( "DiffuseFactor", "Number", "", "A", { FbxProperty::MakeDouble( 1.0 ) } ),
-		                                MakeVec3P( "EmissiveColor", "Color", "", "A", emissiveColor ),
-		                                MakeP( "EmissiveFactor", "Number", "", "A", { FbxProperty::MakeDouble( emissiveFactor ) } ),
-		                                MakeP( "ShininessExponent", "Number", "", "A", { FbxProperty::MakeDouble( material.shininess ) } ) };
+	                                    MakeVec3P( "DiffuseColor", "Color", "", "A", Vec3( material.diffuseColor.r, material.diffuseColor.g, material.diffuseColor.b ) ),
+	                                    MakeP( "DiffuseFactor", "Number", "", "A", { FbxProperty::MakeDouble( 1.0 ) } ),
+	                                    MakeVec3P( "EmissiveColor", "Color", "", "A", emissiveColor ),
+	                                    MakeP( "EmissiveFactor", "Number", "", "A", { FbxProperty::MakeDouble( emissiveFactor ) } ),
+	                                    MakeP( "ShininessExponent", "Number", "", "A", { FbxProperty::MakeDouble( material.shininess ) } ) };
 	const i64            id         = scene.Add( "Material", name, "Material", "", { MakeNode( "Version", { FbxProperty::MakeInt32( 102 ) } ), MakeNode( "ShadingModel", { FbxProperty::MakeString( "phong" ) } ), MakeNode( "MultiLayer", { FbxProperty::MakeInt32( 0 ) } ), MakeBlock( "Properties70", {}, std::move( properties ) ) } );
 
 	const std::pair<const std::string*, const char*> textures[] = { { &material.diffuseTexture, "DiffuseColor" }, { &material.opacityTexture, "TransparentColor" }, { &material.emissiveTexture, "EmissiveColor" }, { &material.normalTexture, "NormalMap" } };
@@ -1306,7 +1373,7 @@ std::vector<FbxNode> WriteGeometry( const PolygonMesh& mesh, const std::vector<i
 		{
 			const u32 from = mesh.vertices[polygon.firstVertex + i].position;
 			const u32 to   = mesh.vertices[polygon.firstVertex + ( i + 1 ) % polygon.vertexCount].position;
-			if( seen.insert( ( static_cast<u64>( std::min( from, to ) ) << 32 ) | std::max( from, to ) ).second )
+			if( seen.insert( ( static_cast<u64>( Min( from, to ) ) << 32 ) | Max( from, to ) ).second )
 			{
 				edges.push_back( static_cast<i32>( indices.size() ) );
 			}
@@ -1357,8 +1424,7 @@ std::vector<i64> WriteMeshes( const ModelAsset& asset, const std::vector<i64>& m
 		std::vector<i32> materialIndices;
 		for( const Polygon& polygon : slots.empty() ? std::vector<Polygon>() : mesh.geometry.polygons )
 		{
-			const auto slotIt = std::find( slots.begin(), slots.end(), polygon.materialSlot );
-			materialIndices.push_back( slotIt != slots.end() ? static_cast<i32>( slotIt - slots.begin() ) : -1 );
+			materialIndices.push_back( IndexOf( slots, polygon.materialSlot ) );
 		}
 
 		geometryIds.push_back( scene.Add( "Geometry", "", "Geometry", "Mesh", WriteGeometry( mesh.geometry, materialIndices ) ) );
@@ -1447,12 +1513,12 @@ AnimationClip::Channel TurnRotation( const AnimationClip::Channel& channel, Eule
 		curve = AnimationClip::Curve();
 	}
 
-	const i64 ticksPerFrame = std::max<i64>( 1, static_cast<i64>( std::llround( static_cast<double>( AnimationClip::kTicksPerSecond ) / std::max( frameRate, 1.0 ) ) ) );
+	const i64 ticksPerFrame = Max<i64>( 1, static_cast<i64>( std::llround( static_cast<double>( AnimationClip::kTicksPerSecond ) / Max( frameRate, 1.0 ) ) ) );
 	Vec3      previous;
-	for( i64 time = start;; time = std::min( time + ticksPerFrame, stop ) )
+	for( i64 time = start;; time = Min( time + ticksPerFrame, stop ) )
 	{
-		const Vec3 degrees = time == start ? turn( channel.Sample( time ) ) : GetNearestTurn( turn( channel.Sample( time ) ), previous );
-		previous           = degrees;
+		const Vec3 degrees  = time == start ? turn( channel.Sample( time ) ) : GetNearestTurn( turn( channel.Sample( time ) ), previous );
+		previous            = degrees;
 		const float axes[3] = { degrees.x, degrees.y, degrees.z };
 		for( int axis = 0; axis < 3; ++axis )
 		{
@@ -1498,7 +1564,7 @@ i64 WriteCurve( const AnimationClip::Curve& curve, FbxScene& scene )
 		values.push_back( key.value );
 	}
 
-	std::vector<FbxNode> children = { MakeNode( "Default", { FbxProperty::MakeDouble( curve.defaultValue ) } ), MakeNode( "KeyVer", { FbxProperty::MakeInt32( 4009 ) } ), MakeArrayNode( "KeyTime", MakeInt64Array( std::move( times ) ) ), MakeArrayNode( "KeyValueFloat", MakeFloatArray( std::move( values ) ) ) };
+	std::vector<FbxNode> children  = { MakeNode( "Default", { FbxProperty::MakeDouble( curve.defaultValue ) } ), MakeNode( "KeyVer", { FbxProperty::MakeInt32( 4009 ) } ), MakeArrayNode( "KeyTime", MakeInt64Array( std::move( times ) ) ), MakeArrayNode( "KeyValueFloat", MakeFloatArray( std::move( values ) ) ) };
 	FbxNode              refCounts = MakeCurveRuns( curve, children );
 	children.push_back( std::move( refCounts ) );
 	return scene.Add( "AnimationCurve", "", "AnimCurve", "", std::move( children ) );
@@ -1620,15 +1686,15 @@ FbxDocument FbxFile::ToDocument( const ModelAsset& asset )
 	file.version    = 7400;
 	file.footerCode = kFooterCode;
 	file.nodes      = { MakeHeaderExtension(),
-		                MakeNode( "FileId", { fileId } ),
-		                MakeNode( "CreationTime", { FbxProperty::MakeString( kCreationTime ) } ),
-		                MakeNode( "Creator", { FbxProperty::MakeString( "gaia3" ) } ),
-		                MakeGlobalSettings( asset ),
-		                MakeBlock( "Documents", {}, { MakeNode( "Count", { FbxProperty::MakeInt32( 1 ) } ), MakeBlock( "Document", { FbxProperty::MakeInt64( scene.nextId++ ), FbxProperty::MakeString( "" ), FbxProperty::MakeString( "Scene" ) }, document ) } ),
-		                MakeBlock( "References", {}, {} ),
-		                MakeDefinitions( scene.objects ),
-		                MakeBlock( "Objects", {}, std::move( scene.objects ) ),
-		                MakeBlock( "Connections", {}, std::move( scene.connections ) ),
-		                MakeTakes( asset ) };
+	                    MakeNode( "FileId", { fileId } ),
+	                    MakeNode( "CreationTime", { FbxProperty::MakeString( kCreationTime ) } ),
+	                    MakeNode( "Creator", { FbxProperty::MakeString( "gaia3" ) } ),
+	                    MakeGlobalSettings( asset ),
+	                    MakeBlock( "Documents", {}, { MakeNode( "Count", { FbxProperty::MakeInt32( 1 ) } ), MakeBlock( "Document", { FbxProperty::MakeInt64( scene.nextId++ ), FbxProperty::MakeString( "" ), FbxProperty::MakeString( "Scene" ) }, document ) } ),
+	                    MakeBlock( "References", {}, {} ),
+	                    MakeDefinitions( scene.objects ),
+	                    MakeBlock( "Objects", {}, std::move( scene.objects ) ),
+	                    MakeBlock( "Connections", {}, std::move( scene.connections ) ),
+	                    MakeTakes( asset ) };
 	return file;
 }

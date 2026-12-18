@@ -1,6 +1,7 @@
 #include "assetFolders.h"
 
 #include <core/app.h>
+#include <core/containers.h>
 #include <editor/inspector.h>
 #include <gfx/material.h>
 #include <gfx/model/modelAsset.h>
@@ -22,6 +23,24 @@ const MaterialData* FindMaterial( const std::vector<MaterialData>& materials, st
 	const auto material = std::find_if( materials.begin(), materials.end(), [name]( const MaterialData& data ) { return data.name == name; } );
 	return material != materials.end() ? &*material : nullptr;
 }
+
+// Note: What the editor can't find either is missing everywhere, so it isn't because of the folder
+template <typename TResource>
+void AddIfMissing( ResourceManager& manager, const std::string& name, std::string_view folder, std::vector<MissingFile>& outMissing )
+{
+	if( name.empty() || !manager.FindFile<TResource>( name, folder ).empty() || !manager.FindFile<TResource>( name, manager.GetCommonPath() ).empty() )
+		return;
+
+	const shared<TResource> resource = manager.FindResource<TResource>( name );
+	if( resource == nullptr )
+		return;
+
+	const std::string file = std::filesystem::path( resource->GetPath() ).filename().string();
+	if( std::none_of( outMissing.begin(), outMissing.end(), [&file]( const MissingFile& other ) { return other.name == file; } ) )
+	{
+		outMissing.push_back( MissingFile{ file, manager.FindFolder( resource->GetPath() ) } );
+	}
+}
 } // namespace
 
 std::string GetName( std::string_view folder )
@@ -39,30 +58,13 @@ std::vector<MissingFile> FindMissingFiles( ResourceManager& manager, const Model
 {
 	std::vector<MissingFile> missing;
 
-	// Note: What the editor can't find either is missing everywhere, so it isn't because of the folder
-	const auto check = [&]<typename TResource>( const std::string& name ) {
-		if( name.empty() || !manager.FindFile<TResource>( name, folder ).empty() || !manager.FindFile<TResource>( name, manager.GetCommonPath() ).empty() )
-			return;
-
-		const shared<TResource> resource = manager.FindResource<TResource>( name );
-		if( resource == nullptr )
-			return;
-
-		const std::string file = std::filesystem::path( resource->GetPath() ).filename().string();
-		if( std::none_of( missing.begin(), missing.end(), [&file]( const MissingFile& other ) { return other.name == file; } ) )
-		{
-			missing.push_back( MissingFile{ file, manager.FindFolder( resource->GetPath() ) } );
-		}
-	};
-
 	std::vector<std::string> slots;
 	for( const ModelAsset::Mesh& mesh : asset.meshes )
 	{
 		const std::vector<std::string> meshSlots = mesh.geometry.GetMaterialSlots();
 		slots.insert( slots.end(), meshSlots.begin(), meshSlots.end() );
 	}
-	std::sort( slots.begin(), slots.end() );
-	slots.erase( std::unique( slots.begin(), slots.end() ), slots.end() );
+	SortUnique( slots );
 
 	std::vector<MaterialData> used;
 	for( const std::string& slot : slots )
@@ -93,7 +95,7 @@ std::vector<MissingFile> FindMissingFiles( ResourceManager& manager, const Model
 		}
 		if( bUsed && bObj )
 		{
-			check.template operator()<Material>( std::filesystem::path( libraryFile ).stem().string() );
+			AddIfMissing<Material>( manager, std::filesystem::path( libraryFile ).stem().string(), folder, missing );
 		}
 	}
 
@@ -101,9 +103,9 @@ std::vector<MissingFile> FindMissingFiles( ResourceManager& manager, const Model
 	{
 		for( const std::string& texture : { material.diffuseTexture, material.opacityTexture, material.normalTexture, material.roughnessTexture, material.metallicTexture, material.emissiveTexture } )
 		{
-			check.template operator()<Texture>( texture );
+			AddIfMissing<Texture>( manager, texture, folder, missing );
 		}
-		check.template operator()<Shader>( material.shader );
+		AddIfMissing<Shader>( manager, material.shader, folder, missing );
 	}
 	return missing;
 }

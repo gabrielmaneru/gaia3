@@ -44,8 +44,7 @@ ScaledTransform GetScaledTransformFromMatrix44( const Matrix44& matrix )
 
 	for( int i = 0; i < 3; ++i )
 	{
-		const float length = i == 0 ? scale.x : ( i == 1 ? scale.y : scale.z );
-		columns[i]         = fabsf( length ) > eps_6 ? columns[i] * Scalar( 1.0f / length ) : Vec3::V_Zero;
+		columns[i] = fabsf( scale[i] ) > eps_6 ? columns[i] * Scalar( 1.0f / scale[i] ) : Vec3::V_Zero;
 	}
 
 	return ScaledTransform( Vec3( matrix.col[3] ), GetQuatFromMatrix33( Matrix33( columns[0], columns[1], columns[2] ) ), scale );

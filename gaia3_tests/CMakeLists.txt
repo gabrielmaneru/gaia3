@@ -3,10 +3,12 @@ add_executable(gaia3_tests
     src/components/components_tests.cpp
     src/components/light_tests.cpp
     src/components/rigidBodyComponent_tests.cpp
+    src/core/containers_tests.cpp
     src/core/logPolicy_tests.cpp
     src/core/log_tests.cpp
     src/core/serializationTypes_tests.cpp
     src/core/session_tests.cpp
+    src/core/text_tests.cpp
     src/core/time_tests.cpp
     src/editor/debugDraw_tests.cpp
     src/editor/editorGizmo_tests.cpp

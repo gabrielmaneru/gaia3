@@ -1,8 +1,7 @@
 #include "capsuleCollider.h"
 
+#include <math/mathDefines.h>
 #include <math/mathHelpers.h>
-
-#include <numbers>
 
 void CapsuleCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const
 {
@@ -41,7 +40,7 @@ MassProperties CapsuleCollider::GetMassProperties() const
 	const float across = cylinderMass * ( radiusSq * 0.25f + halfHeightSq / 3.0f ) + sphereMass * ( radiusSq * 0.4f + halfHeightSq + m_Radius * m_HalfHeight * 0.75f );
 
 	MassProperties result;
-	result.volume  = std::numbers::pi_v<float> * radiusSq * ( cylinderVolume + sphereVolume );
+	result.volume  = kPi * radiusSq * ( cylinderVolume + sphereVolume );
 	result.inertia = Vec3( across, along, across );
 	return result;
 }

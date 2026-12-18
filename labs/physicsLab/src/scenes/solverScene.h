@@ -38,6 +38,7 @@ private:
 		Cylinders,
 		Mesh,
 		Compounds,
+		Locked,
 		Count
 	};
 
@@ -60,6 +61,7 @@ private:
 	void AddWalls();
 	void BuildMesh();
 	void BuildCylinders();
+	void BuildLocked();
 
 	void    AddShapes( int count, float height, Shapes shapes );
 	Object& AddObject( unique<Collider> collider, const RigidTransform& pose, BodyType type = BodyType::Dynamic );

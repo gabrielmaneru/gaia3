@@ -1,12 +1,12 @@
 #include "sunComponent.h"
 
 #include <editor/inspector.h>
+#include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 #include <math/quaternionTransforms.h>
 #include <math/vectorTransforms.h>
 #include <scene/entity.h>
 
-#define _USE_MATH_DEFINES
 #include <math.h>
 #include <string>
 
@@ -119,7 +119,7 @@ Vec3 SunComponent::ComputeSunDirection( float latitude, float dayOfYear, float t
 {
 	// Note: The Earth's tilt moves the sun north and south over the year, furthest north around 21 June
 	constexpr float kEarthTilt  = 23.44f; // deg
-	const float     declination = ToRadians( -kEarthTilt * cosf( 2.0f * static_cast<float>( M_PI ) / kDaysPerYear * ( dayOfYear + 10.0f ) ) );
+	const float     declination = ToRadians( -kEarthTilt * cosf( 2.0f * kPi / kDaysPerYear * ( dayOfYear + 10.0f ) ) );
 
 	// Note: The Earth turns 15 degrees an hour, the sun is due south (north of the equator) at noon
 	const float hourAngle   = ToRadians( 15.0f * ( time - 12.0f ) );

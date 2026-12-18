@@ -1,10 +1,9 @@
 #include "session.h"
 
 #include <components/cameraComponent.h>
+#include <core/containers.h>
 #include <core/log.h>
 #include <core/time.h>
-
-#include <algorithm>
 
 bool Session::Init( std::string_view startLevel, std::string_view commonPath, std::string_view appPath, const std::vector<std::string>& extraPaths )
 {
@@ -103,12 +102,11 @@ void Session::KeepCameras( LevelSnapshot& snapshot )
 
 	for( size_t i = 0; i < current.entityIds.size(); ++i )
 	{
-		const u64  id = current.entityIds[i];
-		const auto it = std::find( snapshot.entityIds.begin(), snapshot.entityIds.end(), id );
-		if( it == snapshot.entityIds.end() || m_CurrentLevel->FindEntity( id )->GetComponent<CameraComponent>() == nullptr )
+		const u64 id    = current.entityIds[i];
+		const int index = IndexOf( snapshot.entityIds, id );
+		if( index < 0 || m_CurrentLevel->FindEntity( id )->GetComponent<CameraComponent>() == nullptr )
 			continue;
 
-		const auto index                        = static_cast<Json::ArrayIndex>( it - snapshot.entityIds.begin() );
 		snapshot.levelJson["m_Entities"][index] = current.levelJson["m_Entities"][static_cast<Json::ArrayIndex>( i )];
 	}
 }

@@ -3,6 +3,7 @@
 #include "labColliders.h"
 #include "labModels.h"
 
+#include <core/containers.h>
 #include <editor/debugDraw.h>
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
@@ -14,7 +15,6 @@
 
 #include <imgui.h>
 
-#include <algorithm>
 #include <chrono>
 #include <random>
 #include <utility>
@@ -135,7 +135,7 @@ unique<Collider> QueryScene::MakeCollider() const
 
 bool QueryScene::IsTouched( const Collider& collider ) const
 {
-	return std::find( m_Touched.begin(), m_Touched.end(), &collider ) != m_Touched.end();
+	return Contains( m_Touched, &collider );
 }
 
 void QueryScene::UpdateZone()

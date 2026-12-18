@@ -1,8 +1,10 @@
 #pragma once
 
+#include "animationPanel.h"
 #include "assetFolders.h"
 #include "colliderPanel.h"
 #include "editableModel.h"
+#include "materialPanel.h"
 #include "modelOperations.h"
 #include "modelSelection.h"
 #include "viewPresets.h"
@@ -29,25 +31,6 @@ enum class CameraMode
 {
 	Orbit,
 	Free
-};
-
-// Note: -1 for none
-struct CurveRef
-{
-	int layer   = -1;
-	int channel = -1;
-	int axis    = -1;
-
-	bool operator==( const CurveRef& rhs ) const = default;
-};
-
-enum class CurveDrag
-{
-	None,
-	Key,
-	ArrivingHandle,
-	LeavingHandle,
-	Time
 };
 
 // An editor for one model at a time, drawn in a hidden preview level with a camera, a sun and a ground
@@ -129,6 +112,9 @@ private:
 
 	// Note: Makes the bone the only one selected, -1 for none
 	void SelectBone( int bone );
+
+	// Note: With nothing else, a sub-mesh of it when it is not -1
+	void SelectOnly( int bone, int subMeshIndex = -1 );
 	void ToggleBone( int bone );
 	bool IsBoneSelected( int bone ) const;
 
@@ -152,7 +138,7 @@ private:
 	ScreenProjection GetModelProjection( const Matrix44& matrix ) const;
 
 	// Note: Of the whole model as drawn at rest, to tell what a rectangle sees
-	DepthMap BuildViewDepthMap( const BoundingBox2D& area ) const;
+	DepthMap         BuildViewDepthMap( const BoundingBox2D& area ) const;
 	std::vector<u32> FindSeenPolygons( const DepthMap& depthMap ) const;
 
 	// Note: A hidden mesh isn't drawn or selectable, its row's eye shows it again
@@ -181,7 +167,11 @@ private:
 
 	// Note: After the pending transform
 	BoundingBox GetShownBoundingVolume() const;
-	void ClampSelection();
+	void        ClampSelection();
+
+	// Note: The selection kept on what is left, and the edited model shown
+	void OnModelEdited();
+
 	struct ElementSelection
 	{
 		std::vector<u32>         vertices;
@@ -261,9 +251,38 @@ private:
 	bool DrawBoneContextMenu( int bone );
 	bool DrawSubMeshContextMenu( int bone, int subMeshIndex );
 
-	void DrawBoneRow( int bone, bool& bEdited, bool bSkeleton );
 	void DrawModelPanel();
+	void DrawModelContents();
+	void DrawSkeletonButtons();
+
+	// Note: The meshes', or the skeleton's. True once an edit was made, then the rest wait for the next frame
+	bool DrawRows( bool bSkeleton );
+	bool DrawBoneRow( int bone, bool bSkeleton );
+	bool DrawSubMeshRows( int bone );
+
+	std::vector<int> GetRowChildren( int bone, bool bSkeleton ) const;
+	std::string      GetRowName( int bone ) const;
+	std::string      GetRowLabel( int bone ) const;
+
+	// Note: Empty for anything but a primitive whose sizes can still change
+	const char* GetShapeName( int bone ) const;
+
+	bool IsRowSelected( int bone ) const;
+	bool IsSelectionInside( int bone ) const;
+
+	// Note: Like Explorer, Ctrl adds the row or takes it off and Shift selects the rows from the last one clicked
+	void OnRowClicked( int bone );
+
+	// Note: While Shift is held, the rows from the last one clicked as shown last frame, bone last as it becomes active
+	std::vector<int> GetRowRange( int bone ) const;
+
+	// Note: Around the shape's name in the row just drawn, like a tag
+	void DrawShapeFrame( int bone ) const;
+	void DrawRowEye( int bone );
+
 	void DrawStatistics();
+	void DrawCounts() const;
+
 	// Note: Save As and Export share it, each asking for a name
 	void DrawNamePopup();
 
@@ -280,8 +299,8 @@ private:
 	// Note: In the shown model's space, empty without one
 	std::vector<Vec3> GetContextFaceCorners() const;
 	void              DrawContextFace( const Matrix44& transform );
-	void DrawHelpMenu();
-	void DrawShortcuts();
+	void              DrawHelpMenu();
+	void              DrawShortcuts();
 
 	// Note: On the plane through the origin facing the view most, like the grid in an orthographic view, in the shown
 	// model's space. The origin when the plane is behind the camera or seen edge on
@@ -305,24 +324,26 @@ private:
 	void SubdivideSelection();
 	void DrawRenamePopup();
 
-	// Note: The engine's default and error materials can't be edited
-	void RequestMaterialEdit( const std::string& materialName );
-	void DrawMaterialEditor();
-
-	// Note: Library materials are written to their .mtl straight away, model ones are an undo step
-	bool ApplyMaterialEdit();
-
-	// Note: In a .mtl of its own in the materials of the model's folder
-	void RequestNewMaterial( int bone, int subMeshIndex );
-	void DrawNewMaterialPopup();
-	bool CreateMaterial( const std::string& name, int bone, int subMeshIndex );
-
-	bool DrawTexturePicker( const char* label, std::string& textureName, const char* tooltip );
-
 	void DrawInspector();
+	void DrawInspectorContents();
 	void DrawSelectionProperties();
+	void DrawElementProperties();
+	void DrawVertexProperties( u32 vertex ) const;
+	void DrawFaceProperties( u32 face );
+	void DrawSubMeshProperties();
+	void DrawBoneProperties();
+	void DrawNameField( int bone );
 	void DrawTransformTools();
 	void DrawSelectionOperations();
+	void DrawFaceOperations( const std::vector<std::pair<int, ElementSelection>>& elementMeshes );
+	void DrawSmoothingOperations();
+	void DrawBoneOperations( int bone );
+	void DrawFlatAngle();
+
+	// Note: The active mesh's selected faces, what they become stays selected
+	void MergeFlatFacesInMesh();
+	void TriangulateInMesh();
+
 	void DrawAssetPanel();
 	void DrawColliderPanel();
 
@@ -330,38 +351,24 @@ private:
 	std::optional<Vec3> GetSurfacePoint( const PickResult& result, Vec2 pixel ) const;
 
 	void DrawAssetTools();
-	void DrawAnimationTools();
 
+	// Note: Plays the shown clip and gives the preview its pose
 	void UpdateAnimation();
 
-	void DrawTimeline();
-	void DrawKeyTrack( const AnimationClip& clip, u32 keyBone );
+	// Note: The Timeline and the material popups, which edit the model themselves
+	void DrawEditingPanels();
 
-	void DrawTimeHandle( float top, float bottom, float x ) const;
-
-	void DrawCurvesTab( const AnimationClip& shownClip );
-	void DrawCurveList( const AnimationClip& clip, u32 bone );
-	void DrawSelectedKeyTools( const AnimationClip& clip );
-	void DrawCurveGraph( const AnimationClip& clip, u32 bone );
-
-	// Note: One live edit while a field or handle is dragged, otherwise one undo step
-	void EditSelectedCurve( const char* label, bool bLive, const std::function<bool( AnimationClip::Curve& )>& edit );
-
-	double GetTicksPerFrame() const;
-	int    GetCurrentFrame() const;
-	i64    GetCurrentKeyTime() const;
-
-	// Note: nullptr at rest
-	const AnimationClip* GetShownClip() const;
-
-	// Note: Like Blender's Pose Position, bones posed only to test the weights, while no clip is shown. Not an edit
 	bool IsTestPosing() const;
-	void PoseTestSkeleton();
-	void ResetTestPose();
 	void SetTestPose( bool bOn );
 
 	// Note: Each bone to its matrix in the model, keyed at the current frame while a clip is shown
 	void MoveBones( const std::vector<u32>& bones, const std::vector<Matrix44>& modelMatrices, const char* verb );
+
+	// Note: "Mesh", "Bone" or "Group"
+	const char* GetBoneKind( int bone ) const;
+
+	// Note: For the undo step, like "Bones"
+	std::string GetMovedName( const std::vector<u32>& bones ) const;
 
 	void DrawBoneTransformTools();
 
@@ -379,6 +386,9 @@ private:
 	void ParentToActive();
 	bool CanClearParent() const;
 	void ClearParent();
+
+	// Note: Besides the active one
+	bool IsOtherMeshSelected() const;
 
 	// Note: The other selected meshes into the active one. Weld also merges the vertices they share and takes out the
 	// faces left doubled on them, like two caps where cylinders meet
@@ -407,10 +417,6 @@ private:
 	// Note: The selected mesh's sizes while it is still a primitive
 	void DrawPrimitiveProperties( int bone );
 
-	// Note: In the shown clip's pose, or where it was bound at rest
-	Matrix44        GetPosedObjectMatrix( u32 bone ) const;
-	ScaledTransform GetPosedLocal( u32 bone ) const;
-
 	void DrawDebugShapes();
 	void DrawMeshDebug( const Matrix44& transform );
 
@@ -422,8 +428,10 @@ private:
 	void DrawElementHighlight( const Matrix44& transform );
 	void DrawNormals( const Matrix44& transform );
 
-	EditableModel m_Model;
-	ColliderPanel m_ColliderPanel{ m_Model };
+	EditableModel  m_Model;
+	AnimationPanel m_AnimationPanel{ m_Model };
+	ColliderPanel  m_ColliderPanel{ m_Model };
+	MaterialPanel  m_MaterialPanel{ m_Model };
 
 	// Note: The orbit's distance is kept while flying
 	CameraMode m_CameraMode        = CameraMode::Orbit;
@@ -484,7 +492,6 @@ private:
 	bool m_bShowGround         = true;
 	bool m_bShowGrid           = true;
 	bool m_bAffectPivotOnly    = false;
-	bool m_bTestPose           = false;
 	bool m_bPoseDragging       = false;
 	bool m_bShowBoundingVolume = false;
 	bool m_bShowNormals        = false;
@@ -503,48 +510,24 @@ private:
 	PolygonMesh              m_BoneShape;
 	std::vector<PolygonEdge> m_BoneShapeEdges;
 
-	// Note: -1 shows the model at rest as it is edited
-	int      m_AnimationClip   = -1;
-	bool     m_bAnimationPlays = false;
-	bool     m_bLoopAnimation  = true;
-	double   m_AnimationTime   = 0.0;
-
-	// Note: Each bone's place in its parent while test posing
-	std::vector<ScaledTransform> m_TestPose;
-	Skeleton m_Skeleton;
-
-	bool m_bAutoKey       = true;
-	bool m_bDraggingKey   = false;
-	i64  m_DraggedKeyTime = 0;
-	int  m_DragFrame      = 0;
-
-	bool      m_ShowCurves[3][3] = { { true, true, true }, { true, true, true }, { true, true, true } };
-	CurveRef  m_SelectedCurve;
-	int       m_SelectedKey   = -1;
-	CurveDrag m_CurveDrag     = CurveDrag::None;
-	float     m_CurveRangeMin = 0.0f;
-	float     m_CurveRangeMax = 1.0f;
-
-	bool  m_bEditingEndFrame = false;
-	int   m_EndFrameEdit     = 0;
-	bool  m_bFrameOnOpen     = true;
-	float m_NormalLength     = 0.02f; // share of the model's size
+	bool  m_bFrameOnOpen = true;
+	float m_NormalLength = 0.02f; // share of the model's size
 	enum class NameAction
 	{
 		None,
 		SaveAs,
 		Export,
 	};
-	NameAction m_NameRequest   = NameAction::None;
-	NameAction m_NameAction    = NameAction::None;
-	char       m_FileName[256] = {};
+	NameAction  m_NameRequest   = NameAction::None;
+	NameAction  m_NameAction    = NameAction::None;
+	char        m_FileName[256] = {};
 	std::string m_FileFolder;
 
 	// Note: Worked out again only when the file to export changes
 	std::string                            m_MissingFilesOf;
 	std::vector<AssetFolders::MissingFile> m_MissingFiles;
-	bool  m_bRenameRequested = false;
-	int   m_RenameBone       = -1;
+	bool                                   m_bRenameRequested = false;
+	int                                    m_RenameBone       = -1;
 
 	// Note: Where the right click was, on screen, as a place to add at and the face it was on
 	bool m_bContextMenuRequested = false;
@@ -563,23 +546,13 @@ private:
 
 	bool m_bShowShortcuts = false;
 
-	// Note: The model's material, or the library named here
-	bool         m_bMaterialEditRequested = false;
-	MaterialData m_EditedMaterial;
-	bool         m_bEditingModelMaterial = false;
-	std::string  m_EditedLibrary;
-
-	bool  m_bNewMaterialRequested = false;
-	char  m_NewMaterialName[64]   = {};
-	int   m_NewMaterialBone       = -1;
-	int   m_NewMaterialSubMesh    = -1;
-	bool  m_bShowInspectorTab     = true;
-	char  m_RenameName[128]       = {};
-	char  m_BoneName[128]         = {};
-	int   m_BoneNameIndex         = -1;
-	float m_AutoSmoothAngle       = 30.0f; // deg
-	float m_MergeDistance         = 0.0001f;
-	float m_FlatAngle             = 1.0f; // deg
+	bool  m_bShowInspectorTab = true;
+	char  m_RenameName[128]   = {};
+	char  m_BoneName[128]     = {};
+	int   m_BoneNameIndex     = -1;
+	float m_AutoSmoothAngle   = 30.0f; // deg
+	float m_MergeDistance     = 0.0001f;
+	float m_FlatAngle         = 1.0f; // deg
 
 	// Note: Euler angles are kept between frames, reading them back from the rotation makes them jump while dragging
 	Quat m_EulerSource;

@@ -65,6 +65,7 @@ private:
 	// Note: Centered at centerX on screen. True while the mouse is over the buttons
 	bool DrawPlayButtons( float centerX, float top );
 	void DrawFloatingPlayBar();
+	void DrawLevelMenu();
 	void DrawPhysicsMenu();
 
 	// Note: What the Physics menu shows, and the selected entity's collider unless the game plays, to fit it by eye
@@ -72,8 +73,23 @@ private:
 	void DrawSaveAsPopup();
 	void DrawRenamePopup();
 	void DrawHierarchy();
+	void DrawEntityList();
+
+	// Note: What was picked in an entity's menu, done once the list is drawn
+	enum class EntityAction
+	{
+		None,
+		Clone,
+		Drop,
+		Delete
+	};
+	EntityAction DrawEntityMenu( const Entity& entity );
+
 	void DrawInspector();
+	void DrawSelectedEntity();
 	void DrawEntityProperties( Entity& entity );
+	void DrawComponents( Entity& entity );
+	void DrawAddComponentMenu( Entity& entity );
 
 	bool m_bSaveAsRequested = false;
 	bool m_bRenameRequested = false;

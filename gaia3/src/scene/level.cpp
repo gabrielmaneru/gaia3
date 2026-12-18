@@ -68,7 +68,8 @@ void Level::QueueEvent( u64 entityId, std::function<void( Entity& )> sendFn )
 
 void Level::SendQueuedEvents()
 {
-	std::vector<QueuedEvent> events = std::exchange( m_QueuedEvents, {} );
+	std::vector<QueuedEvent> events = std::move( m_QueuedEvents );
+	m_QueuedEvents.clear();
 	std::stable_sort( events.begin(), events.end(), []( const QueuedEvent& a, const QueuedEvent& b ) { return a.entityId < b.entityId; } );
 	for( const QueuedEvent& event : events )
 	{

@@ -36,6 +36,9 @@ bool EditRotation( const char* label, Quat& rotation, ShownAngles& shown );
 bool EditString( const char* label, std::string& value );
 bool EditBool( const char* label, bool& value );
 
+// Note: A checkbox for each axis of the world, in one line
+bool EditAxes( const char* label, bool& bX, bool& bY, bool& bZ );
+
 // Note: None is an empty value
 bool EditChoice( const char* label, std::string& value, const std::vector<std::string>& choices );
 

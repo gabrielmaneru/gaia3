@@ -97,7 +97,15 @@ PolygonMesh PolygonPrimitives::MakeUVSphere( float radius, u32 segments, u32 rin
 
 	const u32 bottom   = static_cast<u32>( mesh.positions.size() - 1 );
 	auto      vertexAt = [segments, rings, bottom]( u32 ring, u32 column ) {
-		const u32 position = ring == 0 ? 0 : ( ring == rings ? bottom : 1 + ( ring - 1 ) * segments + column % segments );
+		u32 position = 0;
+		if( ring == rings )
+		{
+			position = bottom;
+		}
+		else if( ring > 0 )
+		{
+			position = 1 + ( ring - 1 ) * segments + column % segments;
+		}
 		return PolygonVertex{ position, ring * ( segments + 1 ) + column, position };
 	};
 

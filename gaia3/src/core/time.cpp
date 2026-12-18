@@ -1,6 +1,6 @@
 #include "time.h"
 
-#include <algorithm>
+#include <math/mathHelpers.h>
 
 std::chrono::steady_clock::time_point Time::m_LastFrame;
 
@@ -34,7 +34,7 @@ void Time::Update()
 
 void Time::Advance( float seconds )
 {
-	m_FrameTime = std::clamp( seconds, 0.0f, kMaxFrameTime );
+	m_FrameTime = Clamp( seconds, 0.0f, kMaxFrameTime );
 	m_Time += static_cast<double>( m_FrameTime );
 	++m_FrameCount;
 

@@ -4,7 +4,6 @@
 
 #include <map>
 #include <math.h>
-#include <tuple>
 #include <unordered_map>
 #include <utility>
 
@@ -20,18 +19,32 @@ u64 MakeEdgeKey( u32 from, u32 to )
 {
 	return static_cast<u64>( from ) << 32 | to;
 }
+
+// Note: Any order does, for a map to find the same position again
+struct PositionOrder
+{
+	bool operator()( const Vec3& a, const Vec3& b ) const
+	{
+		if( a.x != b.x )
+			return a.x < b.x;
+		if( a.y != b.y )
+			return a.y < b.y;
+
+		return a.z < b.z;
+	}
+};
 } // namespace
 
 CollisionMesh::CollisionMesh( const std::vector<Vec3>& positions, const std::vector<u32>& indices, const Vec3& scale )
 {
 	// Note: Models repeat a position for each normal and UV, and triangles only share an edge once those are one
-	std::map<std::tuple<float, float, float>, u32> merged;
-	std::vector<Vec3>                              mergedPositions;
-	std::vector<u32>                               mergedIndices;
+	std::map<Vec3, u32, PositionOrder> merged;
+	std::vector<Vec3>                  mergedPositions;
+	std::vector<u32>                   mergedIndices;
 	for( const Vec3& position : positions )
 	{
 		const Vec3 scaled          = position * scale;
-		const auto [entry, bAdded] = merged.try_emplace( std::make_tuple( scaled.x, scaled.y, scaled.z ), static_cast<u32>( mergedPositions.size() ) );
+		const auto [entry, bAdded] = merged.try_emplace( scaled, static_cast<u32>( mergedPositions.size() ) );
 		if( bAdded )
 		{
 			mergedPositions.push_back( scaled );

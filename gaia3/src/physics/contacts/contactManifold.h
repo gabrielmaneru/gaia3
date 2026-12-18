@@ -3,7 +3,6 @@
 #include <core/types.h>
 #include <math/vector.h>
 
-#include <compare>
 #include <vector>
 
 // What gave the normal of a contact
@@ -24,7 +23,8 @@ struct ContactFeature
 	u32 first  = kWhole;
 	u32 second = kWhole;
 
-	auto operator<=>( const ContactFeature& other ) const = default;
+	bool operator==( const ContactFeature& rhs ) const = default;
+	bool operator<( const ContactFeature& rhs ) const { return first != rhs.first ? first < rhs.first : second < rhs.second; }
 };
 
 struct ContactPoint

@@ -10,6 +10,7 @@ add_library(gaia3 STATIC
     src/core/log.cpp
     src/core/serializationTypes.cpp
     src/core/session.cpp
+    src/core/text.cpp
     src/core/time.cpp
     src/editor/debugDraw.cpp
     src/editor/editorGizmo.cpp
@@ -107,6 +108,7 @@ add_library(gaia3 STATIC
     src/physics/solver/constraintAxis.cpp
     src/physics/solver/constraintSpring.cpp
     src/physics/solver/contactConstraintSolver.cpp
+    src/physics/solver/lastImpulses.cpp
     src/physics/solver/solver.cpp
     src/platform/input.cpp
     src/platform/window.cpp

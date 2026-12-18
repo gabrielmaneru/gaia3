@@ -370,8 +370,15 @@ private:
 
 			corners.push_back( current.corner );
 		}
+
+		// Note: Sorted, so a corner it goes through twice is next to itself
 		std::sort( corners.begin(), corners.end() );
-		return corners.size() >= 3 && std::adjacent_find( corners.begin(), corners.end() ) == corners.end();
+		for( u64 i = 1; i < corners.size(); ++i )
+		{
+			if( corners[i] == corners[i - 1] )
+				return false;
+		}
+		return corners.size() >= 3;
 	}
 
 	// Note: The face's farthest point. False when it is left out
@@ -430,9 +437,10 @@ private:
 	void LeaveOut( u32 point, u32 fromFace )
 	{
 		Face&                  face    = m_Faces[fromFace];
-		const std::vector<u32> outside = std::exchange( face.outside, {} );
-		face.farthest                  = kNoIndex;
-		face.farthestPriority          = 0.0;
+		const std::vector<u32> outside = std::move( face.outside );
+		face.outside.clear();
+		face.farthest         = kNoIndex;
+		face.farthestPriority = 0.0;
 		for( const u32 other : outside )
 		{
 			if( other != point )

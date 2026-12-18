@@ -136,50 +136,50 @@ void LevelEditor::DrawMenus()
 {
 	if( ImGui::BeginMenu( "Level" ) )
 	{
-		if( ImGui::MenuItem( "New" ) )
-		{
-			NewLevel();
-		}
-
-		const std::vector<std::string> levelNames = App::GetSession().GetResourceManager().GetResourceNames<Level>();
-		if( ImGui::BeginMenu( "Open", !levelNames.empty() ) )
-		{
-			for( const std::string& levelName : levelNames )
-			{
-				if( ImGui::MenuItem( levelName.c_str() ) )
-				{
-					OpenLevel( levelName );
-				}
-			}
-
-			ImGui::EndMenu();
-		}
-
-		const Level* level    = GetLevel();
-		const bool   bCanSave = level != nullptr && App::GetSession().GetPlayState() == PlayState::Stopped;
-		if( ImGui::MenuItem( "Save", nullptr, false, bCanSave ) )
-		{
-			if( level->IsNew() )
-			{
-				m_bSaveAsRequested = true;
-			}
-			else
-			{
-				SaveLevel();
-			}
-		}
-
-		if( ImGui::MenuItem( "Save As...", nullptr, false, bCanSave ) )
-		{
-			m_bSaveAsRequested = true;
-		}
-
+		DrawLevelMenu();
 		ImGui::EndMenu();
 	}
 
 	DrawPhysicsMenu();
 	DrawGizmoMenu();
 	DrawSettingsMenu();
+}
+
+void LevelEditor::DrawLevelMenu()
+{
+	if( ImGui::MenuItem( "New" ) )
+	{
+		NewLevel();
+	}
+
+	const std::vector<std::string> levelNames = App::GetSession().GetResourceManager().GetResourceNames<Level>();
+	if( ImGui::BeginMenu( "Open", !levelNames.empty() ) )
+	{
+		for( const std::string& levelName : levelNames )
+		{
+			if( ImGui::MenuItem( levelName.c_str() ) )
+			{
+				OpenLevel( levelName );
+			}
+		}
+
+		ImGui::EndMenu();
+	}
+
+	const Level* level    = GetLevel();
+	const bool   bCanSave = level != nullptr && App::GetSession().GetPlayState() == PlayState::Stopped;
+	const bool   bSave    = ImGui::MenuItem( "Save", nullptr, false, bCanSave );
+	const bool   bSaveAs  = ImGui::MenuItem( "Save As...", nullptr, false, bCanSave );
+
+	// Note: A new level has no name to save it with yet
+	if( bSaveAs || ( bSave && level->IsNew() ) )
+	{
+		m_bSaveAsRequested = true;
+	}
+	else if( bSave )
+	{
+		SaveLevel();
+	}
 }
 
 void LevelEditor::DrawPhysicsMenu()
@@ -527,91 +527,96 @@ void LevelEditor::DrawHierarchy()
 
 	if( ImGui::Begin( kHierarchyWindow ) )
 	{
-		const Level* level = GetLevel();
-		if( level != nullptr )
-		{
-			ImGui::Text( "Level: %s", level->IsNew() ? "New" : std::string( level->GetName() ).c_str() );
-			ImGui::Separator();
-
-			// Note: Changes to the entity list wait until the loop ends, they would invalidate it
-			u64 entityToClone  = 0;
-			u64 entityToDelete = 0;
-			u64 entityToDrop   = 0;
-
-			const Entity* selectedEntity = GetSelectedEntity();
-			for( const unique<Entity>& entity : level->GetEntities() )
-			{
-				if( entity == nullptr )
-					continue;
-
-				ImGui::PushID( static_cast<int>( entity->GetId() ) );
-				if( ImGui::Selectable( std::string( entity->GetName() ).c_str(), entity.get() == selectedEntity ) )
-				{
-					SelectEntity( entity.get() );
-				}
-
-				if( ImGui::BeginPopupContextItem() )
-				{
-					SelectEntity( entity.get() );
-
-					if( ImGui::MenuItem( "Rename..." ) )
-					{
-						m_RenameEntityId   = entity->GetId();
-						m_bRenameRequested = true;
-
-						const std::string name( entity->GetName() );
-						std::strncpy( m_RenameName, name.c_str(), sizeof( m_RenameName ) - 1 );
-					}
-
-					if( ImGui::MenuItem( "Clone" ) )
-					{
-						entityToClone = entity->GetId();
-					}
-
-					if( ImGui::MenuItem( "Drop to Surface" ) )
-					{
-						entityToDrop = entity->GetId();
-					}
-
-					if( ImGui::MenuItem( "Delete" ) )
-					{
-						entityToDelete = entity->GetId();
-					}
-
-					ImGui::EndPopup();
-				}
-				ImGui::PopID();
-			}
-
-			if( ImGui::BeginPopupContextWindow( "HierarchyContextMenu", kEmptySpaceContextMenu ) )
-			{
-				if( ImGui::MenuItem( "Create Entity" ) )
-				{
-					CreateEntity( "Entity" );
-				}
-
-				ImGui::EndPopup();
-			}
-
-			if( entityToClone != 0 )
-			{
-				CloneEntity( entityToClone );
-			}
-
-			if( entityToDelete != 0 )
-			{
-				DeleteEntity( entityToDelete );
-			}
-
-			if( entityToDrop != 0 && !DropToSurface( entityToDrop ) )
-			{
-				GAIA_WARN( "Level Editor: nothing below entity {} to drop it on", entityToDrop );
-			}
-		}
-
+		DrawEntityList();
 		DrawRenamePopup();
 	}
 	ImGui::End();
+}
+
+void LevelEditor::DrawEntityList()
+{
+	const Level* level = GetLevel();
+	if( level == nullptr )
+		return;
+
+	ImGui::Text( "Level: %s", level->IsNew() ? "New" : std::string( level->GetName() ).c_str() );
+	ImGui::Separator();
+
+	// Note: Changes to the entity list wait until the loop ends, they would invalidate it
+	EntityAction action   = EntityAction::None;
+	u64          actionId = 0;
+
+	const Entity* selectedEntity = GetSelectedEntity();
+	for( const unique<Entity>& entity : level->GetEntities() )
+	{
+		if( entity == nullptr )
+			continue;
+
+		ImGui::PushID( static_cast<int>( entity->GetId() ) );
+		if( ImGui::Selectable( std::string( entity->GetName() ).c_str(), entity.get() == selectedEntity ) )
+		{
+			SelectEntity( entity.get() );
+		}
+
+		if( ImGui::BeginPopupContextItem() )
+		{
+			SelectEntity( entity.get() );
+
+			action   = DrawEntityMenu( *entity );
+			actionId = entity->GetId();
+			ImGui::EndPopup();
+		}
+		ImGui::PopID();
+	}
+
+	if( ImGui::BeginPopupContextWindow( "HierarchyContextMenu", kEmptySpaceContextMenu ) )
+	{
+		if( ImGui::MenuItem( "Create Entity" ) )
+		{
+			CreateEntity( "Entity" );
+		}
+
+		ImGui::EndPopup();
+	}
+
+	if( action == EntityAction::Clone )
+	{
+		CloneEntity( actionId );
+	}
+	else if( action == EntityAction::Delete )
+	{
+		DeleteEntity( actionId );
+	}
+	else if( action == EntityAction::Drop && !DropToSurface( actionId ) )
+	{
+		GAIA_WARN( "Level Editor: nothing below entity {} to drop it on", actionId );
+	}
+}
+
+LevelEditor::EntityAction LevelEditor::DrawEntityMenu( const Entity& entity )
+{
+	EntityAction action = EntityAction::None;
+	if( ImGui::MenuItem( "Rename..." ) )
+	{
+		m_RenameEntityId   = entity.GetId();
+		m_bRenameRequested = true;
+
+		const std::string name( entity.GetName() );
+		std::strncpy( m_RenameName, name.c_str(), sizeof( m_RenameName ) - 1 );
+	}
+	if( ImGui::MenuItem( "Clone" ) )
+	{
+		action = EntityAction::Clone;
+	}
+	if( ImGui::MenuItem( "Drop to Surface" ) )
+	{
+		action = EntityAction::Drop;
+	}
+	if( ImGui::MenuItem( "Delete" ) )
+	{
+		action = EntityAction::Delete;
+	}
+	return action;
 }
 
 void LevelEditor::DrawInspector()
@@ -622,73 +627,85 @@ void LevelEditor::DrawInspector()
 
 	if( ImGui::Begin( kInspectorWindow ) )
 	{
-		Entity* entity = GetSelectedEntity();
-		if( entity == nullptr )
-		{
-			ImGui::TextDisabled( "No entity selected" );
-		}
-		else
-		{
-			DrawEntityProperties( *entity );
-
-			// Note: Removing waits until the loop ends, it would invalidate the component list
-			Component* componentToRemove = nullptr;
-
-			int componentIndex = 0;
-			for( const shared<Component>& component : entity->GetComponents() )
-			{
-				if( component == nullptr )
-					continue;
-
-				ImGui::PushID( componentIndex++ );
-
-				PushGrayHeaders();
-				const bool bOpen = ImGui::CollapsingHeader( component->GetTypeInfo().Name, ImGuiTreeNodeFlags_DefaultOpen );
-				PopGrayHeaders();
-
-				if( ImGui::BeginPopupContextItem() )
-				{
-					if( ImGui::MenuItem( "Remove Component" ) )
-					{
-						componentToRemove = component.get();
-					}
-
-					ImGui::EndPopup();
-				}
-
-				if( bOpen )
-				{
-					component->DrawInspector();
-				}
-
-				ImGui::PopID();
-			}
-
-			if( ImGui::BeginPopupContextWindow( "InspectorContextMenu", kEmptySpaceContextMenu ) )
-			{
-				if( ImGui::BeginMenu( "Add Component" ) )
-				{
-					for( const std::string& typeName : ComponentFactory::GetRegisteredTypeNames() )
-					{
-						if( ImGui::MenuItem( typeName.c_str(), nullptr, false, !entity->HasComponent( typeName ) ) )
-						{
-							entity->AddComponentByName( typeName );
-						}
-					}
-
-					ImGui::EndMenu();
-				}
-
-				ImGui::EndPopup();
-			}
-
-			if( componentToRemove != nullptr )
-			{
-				entity->RemoveComponent( componentToRemove );
-			}
-		}
+		DrawSelectedEntity();
 	}
 	ImGui::End();
+}
+
+void LevelEditor::DrawSelectedEntity()
+{
+	Entity* entity = GetSelectedEntity();
+	if( entity == nullptr )
+	{
+		ImGui::TextDisabled( "No entity selected" );
+		return;
+	}
+
+	DrawEntityProperties( *entity );
+	DrawComponents( *entity );
+
+	if( ImGui::BeginPopupContextWindow( "InspectorContextMenu", kEmptySpaceContextMenu ) )
+	{
+		if( ImGui::BeginMenu( "Add Component" ) )
+		{
+			DrawAddComponentMenu( *entity );
+			ImGui::EndMenu();
+		}
+
+		ImGui::EndPopup();
+	}
+}
+
+void LevelEditor::DrawComponents( Entity& entity )
+{
+	// Note: Removing waits until the loop ends, it would invalidate the component list
+	Component* componentToRemove = nullptr;
+
+	int componentIndex = 0;
+	for( const shared<Component>& component : entity.GetComponents() )
+	{
+		if( component == nullptr )
+			continue;
+
+		ImGui::PushID( componentIndex++ );
+
+		PushGrayHeaders();
+		const bool bOpen = ImGui::CollapsingHeader( component->GetTypeInfo().Name, ImGuiTreeNodeFlags_DefaultOpen );
+		PopGrayHeaders();
+
+		if( ImGui::BeginPopupContextItem() )
+		{
+			if( ImGui::MenuItem( "Remove Component" ) )
+			{
+				componentToRemove = component.get();
+			}
+
+			ImGui::EndPopup();
+		}
+
+		if( bOpen )
+		{
+			component->DrawInspector();
+		}
+
+		ImGui::PopID();
+	}
+
+	if( componentToRemove != nullptr )
+	{
+		entity.RemoveComponent( componentToRemove );
+	}
+}
+
+void LevelEditor::DrawAddComponentMenu( Entity& entity )
+{
+	for( const std::string& typeName : ComponentFactory::GetRegisteredTypeNames() )
+	{
+		if( ImGui::MenuItem( typeName.c_str(), nullptr, false, !entity.HasComponent( typeName ) ) )
+		{
+			entity.AddComponentByName( typeName );
+		}
+	}
 }
 
 void LevelEditor::DrawEntityProperties( Entity& entity )

@@ -3,26 +3,16 @@
 #include <core/log.h>
 #include <math/mathDefines.h>
 
-#define _USE_MATH_DEFINES
 #include <math.h>
 
 float ToRadians( float degrees )
 {
-	return degrees * ( static_cast<float>( M_PI ) / 180.0f );
+	return degrees * ( kPi / 180.0f );
 }
 
 float ToDegrees( float radians )
 {
-	return radians * ( 180.0f / static_cast<float>( M_PI ) );
-}
-
-float Clamp( float value, float minValue, float maxValue )
-{
-	if( value < minValue )
-		return minValue;
-	if( value > maxValue )
-		return maxValue;
-	return value;
+	return radians * ( 180.0f / kPi );
 }
 
 float Ramp( float value, float minValue, float maxValue )

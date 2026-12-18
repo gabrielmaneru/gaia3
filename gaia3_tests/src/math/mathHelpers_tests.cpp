@@ -30,6 +30,13 @@ TEST( MathHelpersTests, ClampLimitsToTheRange )
 	EXPECT_FLOAT_EQ( Clamp( 0.25f, 0.0f, 1.0f ), 0.25f );
 }
 
+TEST( MathHelpersTests, ClampTakesOtherTypes )
+{
+	EXPECT_EQ( Clamp( -3, 0, 5 ), 0 );
+	EXPECT_EQ( Clamp( 8, 0, 5 ), 5 );
+	EXPECT_DOUBLE_EQ( Clamp( 0.1, 0.0, 1.0 ), 0.1 );
+}
+
 TEST( MathHelpersTests, ClampKeepsValuesOnTheBounds )
 {
 	EXPECT_FLOAT_EQ( Clamp( 0.0f, 0.0f, 1.0f ), 0.0f );

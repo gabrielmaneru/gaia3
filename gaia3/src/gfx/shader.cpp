@@ -1,11 +1,11 @@
 #include "shader.h"
 
 #include <core/app.h>
+#include <core/containers.h>
 #include <core/log.h>
 
 #include <glad/glad.h>
 
-#include <algorithm>
 #include <fstream>
 #include <sstream>
 
@@ -75,7 +75,7 @@ bool PasteIncludes( std::string_view source, int sourceIndex, const Shader::Incl
 		}
 
 		// Note: Already pasted, an empty line keeps the line count
-		if( std::find( outSourceNames.begin(), outSourceNames.end(), includeName ) != outSourceNames.end() )
+		if( Contains( outSourceNames, includeName ) )
 		{
 			outSource.push_back( '\n' );
 			continue;

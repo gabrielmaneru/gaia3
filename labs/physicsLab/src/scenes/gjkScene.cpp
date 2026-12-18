@@ -347,9 +347,10 @@ void GjkScene::DrawWindow()
 
 	for( u32 i = 0; i < stepCount; ++i )
 	{
-		const Step&       step = m_Steps[i];
-		const std::string name = std::string( step.bEpa ? "EPA, " : "GJK, " ) + std::to_string( step.count ) + ( step.bEpa ? " faces" : step.count == 1 ? " point"
-		                                                                                                                                                : " points" );
+		const Step&       step   = m_Steps[i];
+		const std::string count  = std::to_string( step.count );
+		const std::string points = step.count == 1 ? " point" : " points";
+		const std::string name   = step.bEpa ? "EPA, " + count + " faces" : "GJK, " + count + points;
 		ImGui::PushID( static_cast<int>( i ) );
 		if( ImGui::Selectable( name.c_str(), i == m_Selected ) )
 		{

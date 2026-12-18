@@ -1,14 +1,14 @@
 #include "cylinderCollider.h"
 
+#include <math/mathDefines.h>
 #include <math/mathHelpers.h>
 
 #include <math.h>
-#include <numbers>
 
 void CylinderCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const
 {
 	constexpr int   kRimPoints = 16;
-	constexpr float kRimAngle  = 2.0f * std::numbers::pi_v<float> / kRimPoints;
+	constexpr float kRimAngle  = 2.0f * kPi / kRimPoints;
 
 	// Note: The sine of about 6 degrees, more than GetRestingPoints tilts it
 	constexpr float kStraightSin = 0.1f;
@@ -55,7 +55,7 @@ MassProperties CylinderCollider::GetMassProperties() const
 	const float across   = radiusSq * 0.25f + m_HalfHeight * m_HalfHeight / 3.0f;
 
 	MassProperties result;
-	result.volume  = std::numbers::pi_v<float> * radiusSq * 2.0f * m_HalfHeight;
+	result.volume  = kPi * radiusSq * 2.0f * m_HalfHeight;
 	result.inertia = Vec3( across, radiusSq * 0.5f, across );
 	return result;
 }

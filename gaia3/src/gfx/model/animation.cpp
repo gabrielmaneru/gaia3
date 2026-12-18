@@ -4,7 +4,6 @@
 #include <math/mathHelpers.h>
 
 #include <algorithm>
-#include <cmath>
 
 namespace
 {
@@ -140,7 +139,10 @@ i32 AnimationClip::Curve::GetInterpolation( u64 index ) const
 		return AnimationClip::Key::kCubic;
 
 	const i32 flags = keys[index].flags;
-	return ( flags & AnimationClip::Key::kConstant ) != 0 ? AnimationClip::Key::kConstant : ( ( flags & AnimationClip::Key::kCubic ) != 0 ? AnimationClip::Key::kCubic : AnimationClip::Key::kLinear );
+	if( ( flags & AnimationClip::Key::kConstant ) != 0 )
+		return AnimationClip::Key::kConstant;
+
+	return ( flags & AnimationClip::Key::kCubic ) != 0 ? AnimationClip::Key::kCubic : AnimationClip::Key::kLinear;
 }
 
 void AnimationClip::Curve::SetInterpolation( u64 index, i32 interpolation )
@@ -168,11 +170,11 @@ bool AnimationClip::Curve::MoveKey( u64 index, i64 time, float value )
 
 	if( index > 0 )
 	{
-		time = std::max( time, keys[index - 1].time + 1 );
+		time = Max( time, keys[index - 1].time + 1 );
 	}
 	if( index + 1 < keys.size() )
 	{
-		time = std::min( time, keys[index + 1].time - 1 );
+		time = Min( time, keys[index + 1].time - 1 );
 	}
 	keys[index].time  = time;
 	keys[index].value = value;
@@ -199,7 +201,7 @@ u64 AnimationClip::Curve::InsertKey( i64 time )
 	}
 
 	// Note: Auto slopes depend on the keys around, so both neighbors keep theirs as their own first, keeping the shape
-	const i64    step  = std::max<i64>( ( keys[index].time - keys[index - 1].time ) / 1000, 1 );
+	const i64    step  = Max<i64>( ( keys[index].time - keys[index - 1].time ) / 1000, 1 );
 	const double slope = static_cast<double>( Sample( time + step ) - Sample( time - step ) ) / ( 2.0 * static_cast<double>( step ) ) * static_cast<double>( AnimationClip::kTicksPerSecond );
 	SetSlopes( index - 1, GetArrivingSlope( index - 1 ), GetLeavingSlope( index - 1 ) );
 	SetSlopes( index, GetArrivingSlope( index ), GetLeavingSlope( index ) );

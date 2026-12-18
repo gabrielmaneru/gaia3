@@ -18,7 +18,6 @@
 #include <functional>
 #include <map>
 #include <set>
-#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -300,8 +299,11 @@ void CollapseRepeatedVertices( PolygonMesh& mesh )
 			vertices.pop_back();
 		}
 
-		std::copy( vertices.begin(), vertices.end(), mesh.vertices.begin() + polygon.firstVertex );
 		polygon.vertexCount = static_cast<u32>( vertices.size() );
+		for( u32 i = 0; i < polygon.vertexCount; ++i )
+		{
+			mesh.vertices[polygon.firstVertex + i] = vertices[i];
+		}
 	}
 
 	KeepPolygons( mesh, []( const Polygon& polygon ) { return polygon.vertexCount >= 3; } );
@@ -886,8 +888,8 @@ bool ModelOperations::DeleteEdges( PolygonMesh& mesh, const std::vector<PolygonE
 		const Polygon& polygon = mesh.polygons[polygonIndex];
 		for( u32 i = 0; i < polygon.vertexCount && !bDelete[polygonIndex]; ++i )
 		{
-			const u32 from         = mesh.vertices[polygon.firstVertex + i].position;
-			const u32 to           = mesh.vertices[polygon.firstVertex + ( i + 1 ) % polygon.vertexCount].position;
+			const u32 from        = mesh.vertices[polygon.firstVertex + i].position;
+			const u32 to          = mesh.vertices[polygon.firstVertex + ( i + 1 ) % polygon.vertexCount].position;
 			bDelete[polygonIndex] = deleted.contains( { Min( from, to ), Max( from, to ) } );
 		}
 	}
@@ -1027,18 +1029,18 @@ bool ModelOperations::ExtrudeFaces( PolygonMesh& mesh, const std::vector<u32>& p
 	}
 
 	// Note: Each selected face gets copies of its positions to move, shared across the region unless individual
-	const u64                         oldCount = mesh.positions.size();
-	std::vector<bool>                 bOld( oldCount, false );
-	std::unordered_map<u32, u32>      regionCopies;
-	std::vector<Polygon>              sides;
-	std::vector<PolygonVertex>        sideVertices;
-	const u32                         firstSideVertex = static_cast<u32>( mesh.vertices.size() );
+	const u64                    oldCount = mesh.positions.size();
+	std::vector<bool>            bOld( oldCount, false );
+	std::unordered_map<u32, u32> regionCopies;
+	std::vector<Polygon>         sides;
+	std::vector<PolygonVertex>   sideVertices;
+	const u32                    firstSideVertex = static_cast<u32>( mesh.vertices.size() );
 	for( u32 polygonIndex = 0; polygonIndex < mesh.polygons.size(); ++polygonIndex )
 	{
 		if( !bSelected[polygonIndex] )
 			continue;
 
-		std::unordered_map<u32, u32> faceCopies;
+		std::unordered_map<u32, u32>  faceCopies;
 		std::unordered_map<u32, u32>& copies = bIndividual ? faceCopies : regionCopies;
 		auto                          copyOf = [&]( u32 position ) {
 			const auto [copyIt, bNew] = copies.try_emplace( position, static_cast<u32>( mesh.positions.size() ) );
@@ -1152,6 +1154,24 @@ u32 PickCutSides( const PolygonMesh& mesh, const Polygon& polygon, ModelOperatio
 	auto alignment = [index]( const Vec3& direction ) { return fabsf( direction[index] ) / Max( direction.Length(), eps_6 ); };
 	return alignment( along[1] ) > alignment( along[0] ) ? 1 : 0;
 }
+
+// Note: One of the new points along a cut UV side, counted from a
+struct CutPoint
+{
+	u32 a    = 0;
+	u32 b    = 0;
+	u32 step = 0;
+
+	bool operator<( const CutPoint& rhs ) const
+	{
+		if( a != rhs.a )
+			return a < rhs.a;
+		if( b != rhs.b )
+			return b < rhs.b;
+
+		return step < rhs.step;
+	}
+};
 } // namespace
 
 bool ModelOperations::SubdivideFaces( PolygonMesh& mesh, const std::vector<u32>& polygonIndices, u32 cuts, CutAxis axis, float smoothingAngle, std::vector<u32>& outPolygons )
@@ -1166,7 +1186,7 @@ bool ModelOperations::SubdivideFaces( PolygonMesh& mesh, const std::vector<u32>&
 		}
 	}
 
-	using Side   = std::pair<u32, u32>;
+	using Side  = std::pair<u32, u32>;
 	auto sideOf = [&mesh]( u32 polygonIndex, u32 side ) {
 		const Polygon& polygon = mesh.polygons[polygonIndex];
 		const u32      a       = mesh.vertices[polygon.firstVertex + side % polygon.vertexCount].position;
@@ -1192,7 +1212,7 @@ bool ModelOperations::SubdivideFaces( PolygonMesh& mesh, const std::vector<u32>&
 		if( !isCutQuad( seed ) || cutSides[seed] >= 0 )
 			continue;
 
-		cutSides[seed] = static_cast<int>( PickCutSides( mesh, mesh.polygons[seed], axis ) );
+		cutSides[seed]         = static_cast<int>( PickCutSides( mesh, mesh.polygons[seed], axis ) );
 		std::vector<u32> queue = { seed };
 		while( axis == CutAxis::Auto && !queue.empty() )
 		{
@@ -1240,8 +1260,8 @@ bool ModelOperations::SubdivideFaces( PolygonMesh& mesh, const std::vector<u32>&
 		return false;
 
 	// Note: The vertex k of cuts + 1 steps from a to b along a cut side, its UV shared by the faces sharing a and b's
-	std::map<std::tuple<u32, u32, u32>, u32> uvPoints;
-	auto                                     pointOn = [&]( const PolygonVertex& a, const PolygonVertex& b, u32 k ) {
+	std::map<CutPoint, u32> uvPoints;
+	auto                    pointOn = [&]( const PolygonVertex& a, const PolygonVertex& b, u32 k ) {
 		if( k == 0 || k == cuts + 1 )
 			return k == 0 ? a : b;
 
@@ -1250,7 +1270,7 @@ bool ModelOperations::SubdivideFaces( PolygonMesh& mesh, const std::vector<u32>&
 		vertex.position = points[a.position < b.position ? k - 1 : cuts - k];
 		if( a.uv != PolygonVertex::kNoIndex && b.uv != PolygonVertex::kNoIndex )
 		{
-			const auto key       = a.uv <= b.uv ? std::make_tuple( a.uv, b.uv, k ) : std::make_tuple( b.uv, a.uv, cuts + 1 - k );
+			const auto key        = a.uv <= b.uv ? CutPoint{ a.uv, b.uv, k } : CutPoint{ b.uv, a.uv, cuts + 1 - k };
 			const auto [it, bNew] = uvPoints.try_emplace( key, static_cast<u32>( mesh.uvs.size() ) );
 			if( bNew )
 			{
@@ -1293,7 +1313,7 @@ bool ModelOperations::SubdivideFaces( PolygonMesh& mesh, const std::vector<u32>&
 	{
 		const Polygon              polygon = mesh.polygons[polygonIndex];
 		std::vector<PolygonVertex> corners( mesh.vertices.begin() + polygon.firstVertex, mesh.vertices.begin() + polygon.firstVertex + polygon.vertexCount );
-		const u32                  first   = static_cast<u32>( polygons.size() );
+		const u32                  first = static_cast<u32>( polygons.size() );
 		if( cutSides[polygonIndex] < 0 )
 		{
 			if( emit( corners, polygon.materialSlot ) )
@@ -1304,11 +1324,15 @@ bool ModelOperations::SubdivideFaces( PolygonMesh& mesh, const std::vector<u32>&
 		else
 		{
 			// Note: Band by band from the first cut side's start, counter-clockwise like the quad
-			std::rotate( corners.begin(), corners.begin() + cutSides[polygonIndex], corners.end() );
+			PolygonVertex quad[4];
+			for( u32 i = 0; i < 4; ++i )
+			{
+				quad[i] = corners[( static_cast<u32>( cutSides[polygonIndex] ) + i ) % 4];
+			}
 			for( u32 band = 0; band <= cuts; ++band )
 			{
 				touched.push_back( static_cast<u32>( polygons.size() ) );
-				emit( { pointOn( corners[0], corners[1], band ), pointOn( corners[0], corners[1], band + 1 ), pointOn( corners[2], corners[3], cuts - band ), pointOn( corners[2], corners[3], cuts + 1 - band ) }, polygon.materialSlot );
+				emit( { pointOn( quad[0], quad[1], band ), pointOn( quad[0], quad[1], band + 1 ), pointOn( quad[2], quad[3], cuts - band ), pointOn( quad[2], quad[3], cuts + 1 - band ) }, polygon.materialSlot );
 			}
 		}
 		for( u32 added = first; bSelected[polygonIndex] && added < polygons.size(); ++added )
@@ -1349,6 +1373,19 @@ u64 ModelOperations::RemoveDoubledFaces( PolygonMesh& mesh )
 	return DeleteFaces( mesh, doubled ) ? doubled.size() : 0;
 }
 
+namespace
+{
+float GetHeight( const PrimitiveParameters& parameters )
+{
+	if( parameters.shape == PrimitiveShape::Cube )
+		return parameters.size.y;
+	if( parameters.shape == PrimitiveShape::Cylinder )
+		return parameters.depth;
+
+	return parameters.radius * 2.0f;
+}
+} // namespace
+
 Matrix44 ModelOperations::PlaceOnFace( const std::vector<Vec3>& corners, PrimitiveParameters& inOutParameters )
 {
 	const Vec3 center = GetCentroid( corners );
@@ -1367,13 +1404,26 @@ Matrix44 ModelOperations::PlaceOnFace( const std::vector<Vec3>& corners, Primiti
 	Vec3        axes[3];
 	for( int i = 0; i < 3; ++i )
 	{
-		axes[i] = cosine < -1.0f + 1e-6f ? basis[i] * Scalar( i == 0 ? 1.0f : -1.0f ) : basis[i] * Scalar( cosine ) + Cross( turn, basis[i] ) + turn * Scalar( Dot( turn, basis[i] ) / ( 1.0f + cosine ) );
+		if( cosine < -1.0f + 1e-6f )
+		{
+			axes[i] = basis[i] * Scalar( i == 0 ? 1.0f : -1.0f );
+		}
+		else
+		{
+			axes[i] = basis[i] * Scalar( cosine ) + Cross( turn, basis[i] ) + turn * Scalar( Dot( turn, basis[i] ) / ( 1.0f + cosine ) );
+		}
 	}
 
 	// Note: Within a thousandth of the longest
 	auto isEven = []( const std::vector<float>& lengths ) {
-		const auto [shortest, longest] = std::minmax_element( lengths.begin(), lengths.end() );
-		return *longest > 0.0f && *longest - *shortest <= *longest * 1e-3f;
+		float shortest = lengths[0];
+		float longest  = lengths[0];
+		for( const float length : lengths )
+		{
+			shortest = Min( shortest, length );
+			longest  = Max( longest, length );
+		}
+		return longest > 0.0f && longest - shortest <= longest * 1e-3f;
 	};
 	const u64          count = corners.size();
 	std::vector<float> sides;
@@ -1406,8 +1456,8 @@ Matrix44 ModelOperations::PlaceOnFace( const std::vector<Vec3>& corners, Primiti
 	}
 
 	const bool  bOnEquator = p.shape == PrimitiveShape::UVSphere && p.segments == count && isEven( spokes ) && count >= 5;
-	const float height     = bOnEquator ? 0.0f : p.shape == PrimitiveShape::Cube ? p.size.y : p.shape == PrimitiveShape::Cylinder ? p.depth : p.radius * 2.0f;
-	Matrix44    placement = MakeTranslation( center + normal * Scalar( height * 0.5f ) );
+	const float height     = bOnEquator ? 0.0f : GetHeight( p );
+	Matrix44    placement  = MakeTranslation( center + normal * Scalar( height * 0.5f ) );
 	for( int i = 0; i < 3; ++i )
 	{
 		placement.col[i] = Vec4( axes[i], 0.0f );
@@ -1547,12 +1597,12 @@ bool SetCurveKey( AnimationClip::Curve& curve, i64 time, float value )
 		return bChanged;
 	}
 
-	AnimationClip::Key        key{ time, value, AnimationClip::Key::kCubic | AnimationClip::Key::kTangentAuto };
-	const AnimationClip::Key* neighbor = keyIt != curve.keys.begin() ? &*( keyIt - 1 ) : ( keyIt != curve.keys.end() ? &*keyIt : nullptr );
-	if( neighbor != nullptr )
+	AnimationClip::Key key{ time, value, AnimationClip::Key::kCubic | AnimationClip::Key::kTangentAuto };
+	if( !curve.keys.empty() )
 	{
-		key.flags = neighbor->flags;
-		key.data  = neighbor->data;
+		const AnimationClip::Key& neighbor = keyIt != curve.keys.begin() ? *( keyIt - 1 ) : *keyIt;
+		key.flags                          = neighbor.flags;
+		key.data                           = neighbor.data;
 	}
 	curve.keys.insert( keyIt, key );
 	return true;
@@ -1634,8 +1684,8 @@ bool IsUnder( const ModelAsset& asset, u32 bone, u32 ancestor )
 // Note: Like Blender's, Arm.L to Arm.R, L_Arm to R_Arm, LeftArm to RightArm. Empty for a name without a side
 std::string GetMirroredName( const std::string& name )
 {
-	constexpr std::pair<const char*, const char*> kEnds[]    = { { ".L", ".R" }, { "_L", "_R" }, { ".l", ".r" }, { "_l", "_r" } };
-	constexpr std::pair<const char*, const char*> kStarts[]  = { { "L_", "R_" }, { "l_", "r_" } };
+	constexpr std::pair<const char*, const char*> kEnds[]     = { { ".L", ".R" }, { "_L", "_R" }, { ".l", ".r" }, { "_l", "_r" } };
+	constexpr std::pair<const char*, const char*> kStarts[]   = { { "L_", "R_" }, { "l_", "r_" } };
 	constexpr std::pair<const char*, const char*> kAnywhere[] = { { "Left", "Right" }, { "left", "right" }, { "LEFT", "RIGHT" } };
 	for( const auto& [left, right] : kEnds )
 	{
@@ -1744,10 +1794,10 @@ u32 ModelOperations::JoinMeshes( ModelAsset& asset, u32 target, const std::vecto
 		Transform( moved, Inverse( targetMatrix ) * asset.GetMeshMatrix( source ) );
 
 		// Note: Each weight names a bone of the source's skin, it gets the target's for the same bone
-		ModelAsset::Mesh&               into     = asset.meshes[target];
-		const ModelAsset::Skin          skin     = asset.meshes[source].skin;
-		PolygonMesh&                    geometry = into.geometry;
-		std::vector<std::vector<VertexWeight>> weights = moved.weights;
+		ModelAsset::Mesh&                      into     = asset.meshes[target];
+		const ModelAsset::Skin                 skin     = asset.meshes[source].skin;
+		PolygonMesh&                           geometry = into.geometry;
+		std::vector<std::vector<VertexWeight>> weights  = moved.weights;
 		for( std::vector<VertexWeight>& positionWeights : weights )
 		{
 			for( VertexWeight& weight : positionWeights )
@@ -1873,8 +1923,9 @@ bool ModelOperations::DeleteBone( ModelAsset& asset, u32 bone )
 	std::vector<u32> newIndex( asset.GetBoneCount() );
 	for( u32 i = 0; i < newIndex.size(); ++i )
 	{
-		newIndex[i] = i < bone ? i : ( i == bone ? ModelAsset::kNoIndex : i - 1 );
+		newIndex[i] = i < bone ? i : i - 1;
 	}
+	newIndex[bone] = ModelAsset::kNoIndex;
 
 	// Note: A child takes over its parent's transform, so it stays where it was
 	std::vector<BoneData>& bones   = asset.skeleton.bones;
@@ -2211,7 +2262,7 @@ bool ModelOperations::SetAutomaticWeights( ModelAsset& asset, u32 meshIndex, flo
 u64 ModelOperations::SymmetrizeBones( ModelAsset& asset, const std::vector<u32>& bones )
 {
 	// Note: Parents first, so a new bone finds its parent's mirror already there
-	const u64                          count = asset.GetBoneCount();
+	const u64                        count = asset.GetBoneCount();
 	std::vector<std::pair<u64, u32>> order;
 	for( const u32 bone : bones )
 	{

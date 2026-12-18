@@ -1,9 +1,8 @@
 #include "rendererTypes.h"
 
 #include <core/app.h>
+#include <core/containers.h>
 #include <gfx/renderer/renderer.h>
-
-#include <algorithm>
 
 void Renderable::Register()
 {
@@ -46,7 +45,7 @@ void RenderCamera::Register()
 {
 	std::vector<RenderCamera*>& vecCameras = App::GetRenderer().m_Cameras;
 
-	if( std::find( vecCameras.begin(), vecCameras.end(), this ) == vecCameras.end() )
+	if( !Contains( vecCameras, this ) )
 		vecCameras.push_back( this );
 }
 
@@ -54,16 +53,14 @@ void RenderCamera::Unregister()
 {
 	std::vector<RenderCamera*>& vecCameras = App::GetRenderer().m_Cameras;
 
-	auto it = std::find( vecCameras.begin(), vecCameras.end(), this );
-	if( it != vecCameras.end() )
-		vecCameras.erase( it );
+	std::erase( vecCameras, this );
 }
 
 void RenderLight::Register()
 {
 	std::vector<RenderLight*>& vecLights = App::GetRenderer().m_Lights;
 
-	if( std::find( vecLights.begin(), vecLights.end(), this ) == vecLights.end() )
+	if( !Contains( vecLights, this ) )
 		vecLights.push_back( this );
 }
 
@@ -71,7 +68,5 @@ void RenderLight::Unregister()
 {
 	std::vector<RenderLight*>& vecLights = App::GetRenderer().m_Lights;
 
-	auto it = std::find( vecLights.begin(), vecLights.end(), this );
-	if( it != vecLights.end() )
-		vecLights.erase( it );
+	std::erase( vecLights, this );
 }

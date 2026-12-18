@@ -42,6 +42,7 @@ struct PolygonEdge
 	u32 b = 0;
 
 	bool operator==( const PolygonEdge& rhs ) const = default;
+	bool operator<( const PolygonEdge& rhs ) const { return a != rhs.a ? a < rhs.a : b < rhs.b; }
 };
 
 struct PolygonMeshLookups

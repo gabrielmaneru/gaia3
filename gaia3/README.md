@@ -45,7 +45,7 @@ An entity has one component of each type.
 | `AnimationComponent` | Plays a clip on the entity's model, looping or once, at any speed |
 | `FreeCameraComponent`, `OrbitCameraComponent` | The camera, flying or around a target |
 | `DirectionalLightComponent`, `PointLightComponent` | Lights. A directional one can cast shadows |
-| `RigidBodyComponent` | Moves the entity as a static, kinematic or dynamic body |
+| `RigidBodyComponent` | Moves the entity as a static, kinematic or dynamic body. A dynamic one can have its rotation around X, Y or Z locked, like a character that stays upright |
 | `ColliderComponent` | Its shape for physics: sphere, box, capsule, cylinder, a model's triangles for what never moves, or a compound, the solid pieces of a `.collider` made around a model in the [Model Editor](../tools/modelEditor/README.md#a-collider-for-physics). It can be moved and turned from its entity. Also its friction and restitution, and which types it resolves, detects or ignores |
 
 To write one, override what it needs:

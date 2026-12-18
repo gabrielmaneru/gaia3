@@ -239,6 +239,91 @@ TEST_F( ContactConstraintSolverTests, FrictionHoldsABoxOnASlopeUntilItIsTooSteep
 	}
 }
 
+TEST_F( ContactConstraintSolverTests, ALockedCapsuleLandsAndIsHitWithoutTurning )
+{
+	AddFloor();
+	const Vec3 euler( 30.0f, 0.0f, 0.0f );
+	RigidBody& capsule = AddObject( new_unique<CapsuleCollider>( 0.3f, 0.6f ), Vec3( 0.0f, 2.0f, 0.0f ), euler ).body;
+	capsule.SetLockedRotation( true, true, true );
+	const Quat orientation = capsule.GetOrientation();
+	RunSeconds( 2.0f );
+	EXPECT_TRUE( capsule.GetOrientation() == orientation );
+	EXPECT_NEAR( capsule.GetCentroid().y, 0.3f + 0.6f * cosf( ToRadians( 30.0f ) ), 0.01f );
+	EXPECT_LT( capsule.GetLinearVelocity().Length(), 1e-3f );
+
+	const float before = capsule.GetCentroid().x;
+	AddObject( MakeSphere( 0.3f ), capsule.GetCentroid() + Vec3( -2.0f, 0.4f, 0.1f ) ).body.SetLinearVelocity( Vec3( 10.0f, 0.0f, 0.0f ) );
+	RunSeconds( 2.0f );
+	EXPECT_TRUE( capsule.GetOrientation() == orientation );
+	EXPECT_GT( capsule.GetCentroid().x, before + 0.1f );
+}
+
+TEST_F( ContactConstraintSolverTests, AHitOnlyTurnsItAroundItsFreeAxis )
+{
+	m_World.SetGravity( Vec3::V_Zero );
+	RigidBody& box = AddObject( MakeBox( Vec3::V_One ), Vec3::V_Zero ).body;
+	box.SetLockedRotation( true, false, true );
+	AddObject( MakeSphere( 0.2f ), Vec3( -2.0f, 0.3f, 0.3f ) ).body.SetLinearVelocity( Vec3( 8.0f, 0.0f, 0.0f ) );
+	RunSeconds( 2.0f );
+	EXPECT_GT( fabsf( box.GetAngularVelocity().y ), 0.5f );
+	EXPECT_EQ( box.GetAngularVelocity().x, 0.0f );
+	EXPECT_EQ( box.GetAngularVelocity().z, 0.0f );
+	EXPECT_TRUE( IsClose( box.GetOrientation().Rotate( Vec3::V_Up ), Vec3::V_Up, 1e-5f ) );
+}
+
+TEST_F( ContactConstraintSolverTests, AHitOffTheCenterOfALockedBoxMovesItAsMuch )
+{
+	m_World.SetGravity( Vec3::V_Zero );
+	float speeds[3];
+	for( u32 i = 0; i < 3; ++i )
+	{
+		// Note: At its center, off it, and off it without locking
+		const Vec3 place( 0.0f, static_cast<float>( i ) * 10.0f, 0.0f );
+		RigidBody& box = AddObject( MakeBox( Vec3::V_One ), place ).body;
+		box.SetLockedRotation( i < 2, i < 2, i < 2 );
+		AddObject( MakeSphere( 0.2f ), place + Vec3( -2.0f, i == 0 ? 0.0f : 0.4f, 0.0f ) ).body.SetLinearVelocity( Vec3( 8.0f, 0.0f, 0.0f ) );
+		RunSeconds( 1.0f );
+		speeds[i] = box.GetLinearVelocity().x;
+	}
+	EXPECT_NEAR( speeds[0], 4.0f, 0.01f );
+	EXPECT_NEAR( speeds[1], speeds[0], 0.01f );
+	EXPECT_LT( speeds[2], speeds[0] - 0.5f );
+}
+
+TEST_F( ContactConstraintSolverTests, LockedBoxesStillSlideRestAndStack )
+{
+	// Note: As much as the angle and its friction say
+	constexpr float kDegrees = 30.0f;
+	const Quat      slope    = GetQuatFromEuler( Vec3( 0.0f, 0.0f, kDegrees ) );
+	const Vec3      up       = slope.Rotate( Vec3::V_Up );
+	const Vec3      place( 0.0f, 0.0f, 100.0f );
+	AddStatic( MakeBox( Vec3( 80.0f, 1.0f, 5.0f ) ), place - up * Scalar( 0.5f ), Vec3( 0.0f, 0.0f, kDegrees ) );
+	RigidBody& sliding = AddObject( MakeBox( Vec3( 1.0f, 0.5f, 1.0f ) ), place + up * Scalar( 0.249f ), Vec3( 0.0f, 0.0f, kDegrees ) ).body;
+	sliding.SetLockedRotation( true, true, true );
+
+	AddFloor();
+	std::vector<RigidBody*> stack;
+	for( u32 i = 0; i < 8; ++i )
+	{
+		stack.push_back( &AddObject( MakeBox( Vec3::V_One ), Vec3( 0.0f, 0.5f + static_cast<float>( i ), 0.0f ) ).body );
+		stack.back()->SetLockedRotation( true, i % 2 == 0, true );
+	}
+
+	m_World.SetGravity( Vec3( 0.0f, -10.0f, 0.0f ) );
+	RunSeconds( 2.0f );
+	constexpr float kFriction = 0.5f;
+	const float     angle     = ToRadians( kDegrees );
+	const float     expected  = 2.0f * 10.0f * ( sinf( angle ) - kFriction * cosf( angle ) );
+	EXPECT_NEAR( sliding.GetLinearVelocity().Dot( slope.Rotate( Vec3::V_Left ) ), expected, 0.05f + expected * 0.05f );
+
+	RunSeconds( 5.0f );
+	for( u32 i = 0; i < stack.size(); ++i )
+	{
+		EXPECT_TRUE( IsClose( stack[i]->GetCentroid(), Vec3( 0.0f, 0.5f + static_cast<float>( i ), 0.0f ), 0.02f ) ) << i;
+		EXPECT_LT( stack[i]->GetLinearVelocity().Length(), 1e-2f );
+	}
+}
+
 TEST_F( ContactConstraintSolverTests, AStackOfBoxesStaysStanding )
 {
 	AddFloor();

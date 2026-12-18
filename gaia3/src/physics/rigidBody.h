@@ -18,7 +18,7 @@ public:
 	virtual ~RigidBody() = default;
 
 	BodyType GetType() const { return m_Type; }
-	void     SetType( BodyType type ) { m_Type = type; }
+	void     SetType( BodyType type );
 
 	const RigidTransform& GetPose() const { return m_Pose; }
 	Quat                  GetOrientation() const { return m_Pose.rotation; }
@@ -42,7 +42,12 @@ public:
 	Vec3 GetLinearVelocity() const { return m_LinearVelocity; }
 	Vec3 GetAngularVelocity() const { return m_AngularVelocity; }
 	void SetLinearVelocity( const Vec3& velocity ) { m_LinearVelocity = velocity; }
-	void SetAngularVelocity( const Vec3& velocity ) { m_AngularVelocity = velocity; }
+	void SetAngularVelocity( const Vec3& velocity ) { m_AngularVelocity = HasLockedRotation() ? RemoveLocked( velocity ) : velocity; }
+
+	// Note: Around those axes of the world nothing turns it while it is Dynamic, and it stops turning around them. Placing
+	// it still does
+	void SetLockedRotation( bool bX, bool bY, bool bZ );
+	bool HasLockedRotation() const { return m_bLockedX || m_bLockedY || m_bLockedZ; }
 
 	// Note: How fast the point of the body at a place in the world moves
 	Vec3 GetVelocityAt( const Vec3& point ) const;
@@ -56,7 +61,7 @@ public:
 	Vec3 GetInertia() const { return m_Inertia; }
 	Quat GetInertiaAxes() const { return m_MassPose.rotation; }
 
-	// Note: 0 unless Dynamic, as if the others had endless mass
+	// Note: 0 unless Dynamic, as if the others had endless mass. The same around a locked axis
 	float GetInverseMass() const;
 	Vec3  ApplyInverseInertia( const Vec3& angularMomentum ) const;
 
@@ -80,10 +85,16 @@ protected:
 	float    m_Mass = 1.0f;
 	Vec3     m_LinearVelocity;
 	Vec3     m_AngularVelocity;
+	bool     m_bLockedX = false;
+	bool     m_bLockedY = false;
+	bool     m_bLockedZ = false;
 
 private:
 	friend class PhysicsWorld;
 	friend class Solver;
+
+	Vec3 RemoveLocked( const Vec3& vector ) const;
+	Vec3 ApplyLockedInverseInertia( const Vec3& angularMomentum ) const;
 
 	void SetOrientation( const Quat& orientation );
 	void UpdateMassPose();

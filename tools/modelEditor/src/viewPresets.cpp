@@ -33,7 +33,7 @@ ViewPreset ViewPresets::Find( float yaw, float pitch )
 {
 	for( int i = 1; i < kViewPresetCount; ++i )
 	{
-		if( IsSameAngle( yaw, kViews[i].yaw, 1e-3f ) && std::fabs( pitch - kViews[i].pitch ) < 1e-3f )
+		if( IsSameAngle( yaw, kViews[i].yaw, 1e-3f ) && fabsf( pitch - kViews[i].pitch ) < 1e-3f )
 			return static_cast<ViewPreset>( i );
 	}
 	return ViewPreset::User;

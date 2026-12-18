@@ -3,7 +3,6 @@
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
 
-#include <algorithm>
 #include <cfloat>
 
 Polytope::Polytope( const OrientedBox& box )
@@ -19,7 +18,10 @@ Polytope::Polytope( const OrientedBox& box )
 		const Vec3 axis      = box.axes[kFaceAxes[i]];
 		faces[i].normal      = i % 2 == 0 ? -axis : axis;
 		faces[i].cornerCount = 4;
-		std::copy_n( BoxTopology::kQuads[i], 4, faces[i].corners );
+		for( u32 corner = 0; corner < 4; ++corner )
+		{
+			faces[i].corners[corner] = BoxTopology::kQuads[i][corner];
+		}
 	}
 
 	// Note: And its edges go x, y, x, y around both z faces, then the four along z

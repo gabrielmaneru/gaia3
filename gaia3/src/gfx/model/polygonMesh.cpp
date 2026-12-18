@@ -1,11 +1,11 @@
 #include "polygonMesh.h"
 
+#include <core/containers.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/vectorTransforms.h>
 
 #include <algorithm>
-#include <cmath>
 
 #include <unordered_map>
 #include <unordered_set>
@@ -73,7 +73,7 @@ std::vector<std::string> PolygonMesh::GetMaterialSlots() const
 	std::vector<std::string> slots;
 	for( const Polygon& polygon : polygons )
 	{
-		if( std::find( slots.begin(), slots.end(), polygon.materialSlot ) == slots.end() )
+		if( !Contains( slots, polygon.materialSlot ) )
 		{
 			slots.push_back( polygon.materialSlot );
 		}
@@ -121,8 +121,7 @@ void PolygonMesh::AppendModelData( ModelData& outData, const std::string& meshNa
 		if( polygon.vertexCount < 3 )
 			continue;
 
-		const u64 slot = std::find( slots.begin(), slots.end(), polygon.materialSlot ) - slots.begin();
-		polygonsBySlot[slot].push_back( polygonIndex );
+		polygonsBySlot[IndexOf( slots, polygon.materialSlot )].push_back( polygonIndex );
 	}
 
 	std::unordered_map<PolygonVertex, u32, VertexHasher, VertexEqual> vertexLookup;

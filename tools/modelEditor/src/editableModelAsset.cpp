@@ -1,9 +1,10 @@
 #include "editableModelAsset.h"
 
+#include <core/containers.h>
+
 #include "colliderOperations.h"
 #include "modelOperations.h"
 
-#include <algorithm>
 #include <string>
 #include <utility>
 
@@ -66,8 +67,8 @@ bool EditableModelAsset::RenameBone( u32 bone, std::string_view name )
 	{
 		for( std::string& source : piece.settings.meshes )
 		{
-			const auto mesh = std::find( before.begin(), before.end(), source );
-			source          = mesh != before.end() ? meshes[static_cast<u64>( mesh - before.begin() )].name : source;
+			const int mesh = IndexOf( before, source );
+			source         = mesh >= 0 ? meshes[mesh].name : source;
 		}
 	}
 	return true;
@@ -89,7 +90,7 @@ u32 EditableModelAsset::JoinMeshes( u32 target, const std::vector<u32>& sources 
 	std::vector<MeshState> kept;
 	for( u32 meshIndex = 0; meshIndex < meshes.size(); ++meshIndex )
 	{
-		if( meshIndex == target || std::find( sources.begin(), sources.end(), meshIndex ) == sources.end() )
+		if( meshIndex == target || !Contains( sources, meshIndex ) )
 		{
 			kept.push_back( meshStates[meshIndex] );
 		}

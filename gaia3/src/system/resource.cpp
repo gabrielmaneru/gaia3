@@ -1,9 +1,8 @@
 #include "resource.h"
 
 #include <core/log.h>
+#include <core/text.h>
 
-#include <algorithm>
-#include <cctype>
 #include <filesystem>
 
 Resource::Resource( std::string_view path, ResourceState state )
@@ -86,9 +85,7 @@ bool Resource::RegisterResourceType( const TypeDescriptor& descriptor )
 	TypeDescriptor normalizedDescriptor = descriptor;
 	for( std::string& extension : normalizedDescriptor.Extensions )
 	{
-		std::transform( extension.begin(), extension.end(), extension.begin(), []( unsigned char c ) {
-			return static_cast<char>( std::tolower( c ) );
-		} );
+		extension = ToLower( extension );
 	}
 
 	GetTypeDescriptorsRef().push_back( std::move( normalizedDescriptor ) );
@@ -97,10 +94,7 @@ bool Resource::RegisterResourceType( const TypeDescriptor& descriptor )
 
 const Resource::TypeDescriptor* Resource::FindResourceTypeByExtension( std::string_view extension )
 {
-	std::string normalizedExtension( extension );
-	std::transform( normalizedExtension.begin(), normalizedExtension.end(), normalizedExtension.begin(), []( unsigned char c ) {
-		return static_cast<char>( std::tolower( c ) );
-	} );
+	const std::string normalizedExtension = ToLower( std::string( extension ) );
 
 	const std::vector<TypeDescriptor>& typeDescriptors = GetTypeDescriptorsRef();
 	for( const TypeDescriptor& descriptor : typeDescriptors )
