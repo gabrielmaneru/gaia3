@@ -3,6 +3,7 @@
 #include <core/types.h>
 #include <math/vector.h>
 
+#include <compare>
 #include <vector>
 
 // What gave the normal of a contact
@@ -13,15 +14,18 @@ enum class AxisSource : u8
 	Edges
 };
 
-// Note: Where a surface's triangle goes in a feature, after what MakeContactFeature puts
-constexpr u32 kTriangleFeatureShift = 34;
-
-// Note: What made a contact point, to find it again a step later. Past 256 faces or sides numbers repeat, which at worst
-// starts a point from another's impulse
-constexpr u64 MakeContactFeature( AxisSource source, u32 first, u32 second, u32 sideBefore = 0, u32 sideAfter = 0 )
+// What made a contact point, to find it again a step later: the part of each collider that is there. Only the type of each one
+// knows what its own means, the rest just checks whether they are the same
+struct ContactFeature
 {
-	return static_cast<u64>( source ) | static_cast<u64>( first & 0xff ) << 2 | static_cast<u64>( second & 0xff ) << 10 | static_cast<u64>( sideBefore & 0xff ) << 18 | static_cast<u64>( sideAfter & 0xff ) << 26;
-}
+	// Note: Not a part that has a number, like the middle of a face
+	static constexpr u32 kWhole = ~0u;
+
+	u32 first  = kWhole;
+	u32 second = kWhole;
+
+	auto operator<=>( const ContactFeature& other ) const = default;
+};
 
 struct ContactPoint
 {
@@ -31,8 +35,8 @@ struct ContactPoint
 	// Note: How far the shapes overlap there, along the normal
 	float depth = 0.0f;
 
-	// Note: Which faces, edges or triangles made it, the same a step later while they still touch there
-	u64 feature = 0;
+	// Note: The same a step later while they still touch there
+	ContactFeature feature;
 };
 
 // Where two shapes touch, up to four points with the same normal
@@ -43,20 +47,30 @@ struct ContactManifold
 	// Note: The cosine of a few degrees, normals this near count as the same
 	static constexpr float kSameNormalCos = 0.999f;
 
+	// Note: Bodies this near already have a contact, with the gap as a negative depth, so one pushed out keeps touching
+	static constexpr float kMargin = 0.01f;
+
 	// Note: From the first shape to the second, unit length. Moving the second along it parts them
 	Vec3         normal = Vec3::V_Up;
 	ContactPoint points[kMaxPoints];
 	u32          pointCount = 0;
 
 	// Note: From a point on each surface
-	void AddPoint( const Vec3& onFirst, const Vec3& onSecond, u64 feature );
+	void AddPoint( const Vec3& onFirst, const Vec3& onSecond, const ContactFeature& feature );
 
-	// Note: Keeps a deep one and the ones that spread the widest from it when there are more than fit
+	// Note: When there are more than fit, those that touch come first, as they hold the bodies, and the nearest of those still apart
+	// fill what is left. A deep one and the ones that spread the widest from it when they don't all fit
 	void SetPoints( const std::vector<ContactPoint>& candidates );
 
 	// Note: As if the shapes came in the other order
-	void Flip() { normal = -normal; }
+	void Flip();
 
-	// Note: Its deepest point's, 0 without any
+	// Note: Its deepest point's, negative when they are still apart, 0 without any
 	float GetDepth() const;
+
+	// Note: Some point overlaps or just touches, not all are still apart
+	bool IsTouching() const { return pointCount > 0 && GetDepth() >= 0.0f; }
+
+private:
+	void SetSpreadPoints( const std::vector<ContactPoint>& candidates );
 };

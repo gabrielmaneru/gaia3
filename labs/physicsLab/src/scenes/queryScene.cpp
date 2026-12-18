@@ -159,7 +159,7 @@ void QueryScene::Update()
 		const Vec3 turn( 0.0f, ToRadians( 20.0f ), 0.0f );
 		for( const unique<Object>& object : m_Objects )
 		{
-			object->body.SetLinearVelocity( Cross( turn, object->body.GetCenter() ) );
+			object->body.SetLinearVelocity( Cross( turn, object->body.GetCentroid() ) );
 			object->body.SetAngularVelocity( turn );
 		}
 		m_World.Update( m_World.GetStepTime() );

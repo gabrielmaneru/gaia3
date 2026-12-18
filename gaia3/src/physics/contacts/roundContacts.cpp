@@ -4,6 +4,8 @@
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
 
+#include <math.h>
+
 namespace
 {
 Vec3 GetPerpendicular( const Vec3& direction )
@@ -15,21 +17,21 @@ Vec3 GetPerpendicular( const Vec3& direction )
 }
 } // namespace
 
-bool GetContact_SphereSphere( const Sphere& first, const Sphere& second, ContactManifold& outManifold )
+bool GetContact_SphereSphere( const Sphere& first, const Sphere& second, ContactManifold& outManifold, float margin )
 {
 	outManifold        = ContactManifold();
 	const Vec3  offset = second.center - first.center;
-	const float reach  = first.radius + second.radius;
+	const float reach  = first.radius + second.radius + margin;
 	if( offset.LengthSq() > reach * reach )
 		return false;
 
 	// Note: With the same center any direction will do
 	outManifold.normal = NormalizeSafe( offset, Vec3::V_Up );
-	outManifold.AddPoint( first.center + outManifold.normal * Scalar( first.radius ), second.center - outManifold.normal * Scalar( second.radius ), 0 );
+	outManifold.AddPoint( first.center + outManifold.normal * Scalar( first.radius ), second.center - outManifold.normal * Scalar( second.radius ), ContactFeature() );
 	return true;
 }
 
-bool GetContact_CapsuleCapsule( const Capsule& first, const Capsule& second, ContactManifold& outManifold )
+bool GetContact_CapsuleCapsule( const Capsule& first, const Capsule& second, ContactManifold& outManifold, float margin )
 {
 	outManifold = ContactManifold();
 
@@ -37,7 +39,7 @@ bool GetContact_CapsuleCapsule( const Capsule& first, const Capsule& second, Con
 	Vec3 onSecond;
 	GetClosestPoints( first.segment, second.segment, onFirst, onSecond );
 	const float distance = onFirst.Distance( onSecond );
-	if( distance > first.radius + second.radius )
+	if( distance > first.radius + second.radius + margin )
 		return false;
 
 	const Vec3 firstAlong  = NormalizeSafe( first.segment.b - first.segment.a );
@@ -74,9 +76,9 @@ bool GetContact_CapsuleCapsule( const Capsule& first, const Capsule& second, Con
 				const Vec3 inSecond      = GetClosestPoint( second.segment, inFirst );
 				const Vec3 firstSurface  = inFirst + outManifold.normal * Scalar( first.radius );
 				const Vec3 secondSurface = inSecond - outManifold.normal * Scalar( second.radius );
-				if( ( firstSurface - secondSurface ).Dot( outManifold.normal ) >= 0.0f )
+				if( ( firstSurface - secondSurface ).Dot( outManifold.normal ) >= -margin )
 				{
-					outManifold.AddPoint( firstSurface, secondSurface, end + 1 );
+					outManifold.AddPoint( firstSurface, secondSurface, { end, ContactFeature::kWhole } );
 				}
 			}
 		}
@@ -84,7 +86,42 @@ bool GetContact_CapsuleCapsule( const Capsule& first, const Capsule& second, Con
 
 	if( outManifold.pointCount == 0 )
 	{
-		outManifold.AddPoint( onFirst + outManifold.normal * Scalar( first.radius ), onSecond - outManifold.normal * Scalar( second.radius ), 0 );
+		outManifold.AddPoint( onFirst + outManifold.normal * Scalar( first.radius ), onSecond - outManifold.normal * Scalar( second.radius ), ContactFeature() );
 	}
+	return true;
+}
+
+bool GetContact_CylinderSphere( const Cylinder& cylinder, const Sphere& sphere, ContactManifold& outManifold, float margin )
+{
+	outManifold            = ContactManifold();
+	const Vec3  center     = cylinder.segment.GetPoint( 0.5f );
+	const Vec3  along      = NormalizeSafe( cylinder.segment.b - cylinder.segment.a, Vec3::V_Up );
+	const float halfHeight = cylinder.segment.GetLength() * 0.5f;
+	const float height     = ( sphere.center - center ).Dot( along );
+	const Vec3  fromAxis   = sphere.center - center - along * Scalar( height );
+	const float across     = fromAxis.Length();
+	const Vec3  outward    = NormalizeSafe( fromAxis, GetPerpendicular( along ) );
+	Vec3        onCylinder = center + along * Scalar( Clamp( height, -halfHeight, halfHeight ) ) + outward * Scalar( Min( across, cylinder.radius ) );
+	const float distance   = onCylinder.Distance( sphere.center );
+	if( distance > sphere.radius + margin )
+		return false;
+
+	// Note: Closer than this, two points give no direction to trust
+	constexpr float kMinDistance = 1e-4f;
+	if( distance > kMinDistance )
+	{
+		outManifold.normal = Normalize( sphere.center - onCylinder );
+	}
+	else if( halfHeight - fabsf( height ) < cylinder.radius - across )
+	{
+		outManifold.normal = height < 0.0f ? -along : along;
+		onCylinder += outManifold.normal * Scalar( halfHeight - fabsf( height ) );
+	}
+	else
+	{
+		outManifold.normal = outward;
+		onCylinder += outward * Scalar( cylinder.radius - across );
+	}
+	outManifold.AddPoint( onCylinder, sphere.center - outManifold.normal * Scalar( sphere.radius ), ContactFeature() );
 	return true;
 }

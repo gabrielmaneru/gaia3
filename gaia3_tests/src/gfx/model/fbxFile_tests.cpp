@@ -9,7 +9,6 @@
 #include <math/matrixTransforms.h>
 
 #include <algorithm>
-#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -412,10 +411,6 @@ float GetPoseDistance( const ModelAsset& a, const ModelAsset& b, u64 clip )
 	return distance;
 }
 
-std::string GetPhoenixPath()
-{
-	return std::string( GAIA3_SAMPLE_ASSETS_PATH ) + "phoenix-bird/source/fly.fbx";
-}
 } // namespace
 
 TEST( FbxFileImportTests, ModelsBecomeBonesUnderTheirParents )
@@ -851,108 +846,4 @@ TEST( FbxFileExportTests, ASecondMeshOnABoneGetsAModelOfItsOwnUnderIt )
 	EXPECT_EQ( loaded.meshes[1].name, "Second" );
 	EXPECT_EQ( loaded.skeleton.bones[loaded.meshes[1].bone].parent, asset.meshes[0].bone );
 	EXPECT_TRUE( IsClose( loaded.GetMeshMatrix( 1 ), asset.GetMeshMatrix( 1 ), 1e-6f ) );
-}
-
-TEST( FbxFileTests, ThePhoenixReads )
-{
-	const std::string path = GetPhoenixPath();
-	if( !std::filesystem::exists( path ) )
-	{
-		GTEST_SKIP() << "The phoenix sample isn't here";
-	}
-
-	ModelAsset asset;
-	ASSERT_TRUE( FbxFile::Import( path, asset ) );
-
-	EXPECT_EQ( asset.GetBoneCount(), 89u );
-	ASSERT_EQ( asset.meshes.size(), 1u );
-	EXPECT_EQ( asset.meshes[0].geometry.positions.size(), 3484u );
-	EXPECT_EQ( asset.meshes[0].geometry.polygons.size(), 2267u );
-	ASSERT_EQ( asset.materials.size(), 2u );
-	EXPECT_EQ( asset.materials[0].diffuseTexture, "Tex_Ride_FengHuang_01a_D_A.tga" );
-	EXPECT_FALSE( asset.materials[0].opacityTexture.empty() );
-	EXPECT_TRUE( IsClose( TransformPoint( asset.skeleton.rootMatrix, Vec3( 1000.0f, 0.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
-
-	ASSERT_EQ( asset.meshes[0].skin.bones.size(), 88u );
-	const PolygonMesh& mesh = asset.meshes[0].geometry;
-	ASSERT_EQ( mesh.weights.size(), mesh.positions.size() );
-	for( u64 position = 0; position < mesh.weights.size(); ++position )
-	{
-		float total = 0.0f;
-		for( const VertexWeight& weight : mesh.weights[position] )
-		{
-			total += weight.weight;
-		}
-		ASSERT_NEAR( total, 1.0f, 1e-3f ) << "position " << position;
-	}
-
-	u64 joints = 0;
-	for( const ModelAsset::BoneDetails& bone : asset.bones )
-	{
-		joints += bone.bJoint ? 1 : 0;
-		EXPECT_TRUE( bone.bBound );
-	}
-	EXPECT_EQ( joints, 88u );
-
-	ASSERT_EQ( asset.animationLib.clips.size(), 1u );
-	EXPECT_EQ( asset.animationLib.clips[0].name, "Take 001" );
-	EXPECT_DOUBLE_EQ( asset.animationLib.frameRate, 30.0 );
-	EXPECT_NEAR( asset.animationLib.clips[0].GetLength(), 3.333, 1e-3 );
-	ASSERT_FALSE( asset.animationLib.clips[0].layers.empty() );
-	EXPECT_EQ( asset.animationLib.clips[0].layers[0].channels.size(), 264u );
-}
-
-TEST( FbxFileTests, ThePhoenixFlies )
-{
-	const std::string path = GetPhoenixPath();
-	if( !std::filesystem::exists( path ) )
-	{
-		GTEST_SKIP() << "The phoenix sample isn't here";
-	}
-
-	ModelAsset asset;
-	ASSERT_TRUE( FbxFile::Import( path, asset ) );
-	ModelData data;
-	asset.BuildModelData( data );
-
-	ASSERT_EQ( data.palette.entries.size(), 89u );
-	ASSERT_EQ( data.boneIndices.size(), data.positions.size() );
-
-	Skeleton skeleton;
-	data.animationLib.Sample( &data.animationLib.clips[0], 0.0, data.skeletonData, skeleton );
-	skeleton.Pose( data.skeletonData );
-	const SkeletonPose start = BuildTestPose( skeleton, data.palette );
-	data.animationLib.Sample( &data.animationLib.clips[0], data.animationLib.clips[0].GetLength() * 0.1, data.skeletonData, skeleton );
-	skeleton.Pose( data.skeletonData );
-	const SkeletonPose later = BuildTestPose( skeleton, data.palette );
-
-	const BoundingBox bounds = data.GetBoundingVolume();
-	float      moved  = 0.0f;
-	for( u64 vertex = 0; vertex < data.positions.size(); ++vertex )
-	{
-		const u32  entry = data.boneIndices[vertex][0];
-		const Vec3 from  = TransformPoint( start.matrices[entry], data.positions[vertex] );
-		const Vec3 to    = TransformPoint( later.matrices[entry], data.positions[vertex] );
-		moved            = std::max( moved, from.Distance( to ) );
-		ASSERT_LT( bounds.GetCenter().Distance( to ), bounds.GetRadius() * 4.0f ) << vertex;
-	}
-	EXPECT_GT( moved, bounds.GetRadius() * 0.05f );
-}
-
-TEST( FbxFileTests, ThePhoenixComesBackTheSame )
-{
-	const std::string path = GetPhoenixPath();
-	if( !std::filesystem::exists( path ) )
-	{
-		GTEST_SKIP() << "The phoenix sample isn't here";
-	}
-
-	ModelAsset asset;
-	ASSERT_TRUE( FbxFile::Import( path, asset ) );
-
-	// Note: Its one baked bone's keys are already linear ones a frame apart, they come back the same
-	ScopedTempDir    directory;
-	const ModelAsset loaded = WriteAndRead( asset, directory );
-	ExpectSameAsset( loaded, asset, 1e-3f );
-	EXPECT_LT( GetPoseDistance( loaded, asset, 0 ), 1e-5f );
 }

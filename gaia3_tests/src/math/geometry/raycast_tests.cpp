@@ -15,6 +15,16 @@
 
 namespace
 {
+Vec3 GetClosestPoint( const Cylinder& cylinder, const Vec3& point )
+{
+	const Segment& segment = cylinder.segment;
+	const Vec3     along   = Normalize( segment.b - segment.a );
+	const float    height  = ( point - segment.a ).Dot( along );
+	const Vec3     outward = point - segment.a - along * Scalar( height );
+	const float    across  = outward.Length();
+	return segment.a + along * Scalar( Clamp( height, 0.0f, segment.GetLength() ) ) + outward * Scalar( across > cylinder.radius ? cylinder.radius / across : 1.0f );
+}
+
 // Note: Spread values from -1 to 1, the same for the same i
 float GetSample( int i )
 {
@@ -181,6 +191,35 @@ TEST( RaycastTests, ACapsuleIsHitOnItsSideOrItsEnds )
 	EXPECT_NEAR( hit.distance, 4.0f, 1e-5f );
 
 	ExpectHitsWhereTheRayEnters( Capsule( Segment( Vec3( -0.8f, -0.4f, 0.2f ), Vec3( 0.6f, 0.9f, -0.3f ) ), 0.6f ) );
+}
+
+TEST( RaycastTests, ACylinderIsHitOnItsSideOrItsCaps )
+{
+	const Cylinder cylinder( Segment( Vec3( 0.0f, -1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) ), 0.5f );
+	RayHit         hit;
+
+	ASSERT_TRUE( Raycast( Ray( Vec3( 5.0f, 0.9f, 0.0f ), Vec3::V_Left ), cylinder, hit ) );
+	EXPECT_NEAR( hit.distance, 4.5f, 1e-5f );
+	EXPECT_TRUE( IsClose( hit.normal, Vec3::V_Right, 1e-5f ) );
+	EXPECT_FALSE( Raycast( Ray( Vec3( 5.0f, 1.1f, 0.0f ), Vec3::V_Left ), cylinder, hit ) );
+
+	ASSERT_TRUE( Raycast( Ray( Vec3( 0.4f, 5.0f, 0.0f ), Vec3::V_Down ), cylinder, hit ) );
+	EXPECT_NEAR( hit.distance, 4.0f, 1e-5f );
+	EXPECT_TRUE( IsClose( hit.normal, Vec3::V_Up, 1e-5f ) );
+	ASSERT_TRUE( Raycast( Ray( Vec3( 0.4f, -5.0f, 0.0f ), Vec3::V_Up ), cylinder, hit ) );
+	EXPECT_TRUE( IsClose( hit.normal, Vec3::V_Down, 1e-5f ) );
+	EXPECT_FALSE( Raycast( Ray( Vec3( 0.6f, 5.0f, 0.0f ), Vec3::V_Down ), cylinder, hit ) );
+	EXPECT_FALSE( Raycast( Ray( Vec3( 0.0f, 5.0f, 0.0f ), Vec3::V_Up ), cylinder, hit ) );
+
+	// Note: From past an end and past its side, in through the side
+	ASSERT_TRUE( Raycast( Ray( Vec3( 1.5f, 1.5f, 0.0f ), Normalize( Vec3( -1.0f, -1.0f, 0.0f ) ) ), cylinder, hit ) );
+	EXPECT_TRUE( IsClose( hit.point, Vec3( 0.5f, 0.5f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( hit.normal, Vec3::V_Right, 1e-5f ) );
+
+	ASSERT_TRUE( Raycast( Ray( Vec3( 0.2f, 0.9f, 0.0f ), Vec3::V_Up ), cylinder, hit ) );
+	EXPECT_EQ( hit.distance, 0.0f );
+
+	ExpectHitsWhereTheRayEnters( Cylinder( Segment( Vec3( -0.8f, -0.4f, 0.2f ), Vec3( 0.6f, 0.9f, -0.3f ) ), 0.6f ) );
 }
 
 TEST( RaycastTests, ATriangleIsHitFromEitherSideWithinItsEdges )

@@ -1,26 +1,47 @@
 #include "triangleCollider.h"
 
+#include <math/mathHelpers.h>
+
+namespace
+{
+// Note: For its 3 corners, then its 3 edges, and the last one for all of it
+constexpr u32 kFeatureBits  = 3;
+constexpr u32 kWholeFeature = ( 1u << kFeatureBits ) - 1;
+} // namespace
+
 TriangleCollider::TriangleCollider( const Triangle& triangle )
     : m_Triangle( triangle )
 {
 	SetPose( RigidTransform( ( triangle.a + triangle.b + triangle.c ) * Scalar( 1.0f / 3.0f ), Quat::V_Identity ) );
 }
 
-Vec3 TriangleCollider::GetSupportPoint( const Vec3& direction ) const
+u32 TriangleCollider::MakeSurfaceFeature( u32 number, u32 feature )
+{
+	return number << kFeatureBits | Min( feature, kWholeFeature );
+}
+
+u32 TriangleCollider::GetSurfaceTriangle( u32 surfaceFeature )
+{
+	return surfaceFeature >> kFeatureBits;
+}
+
+void TriangleCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const
 {
 	const float a = m_Triangle.a.Dot( direction );
 	const float b = m_Triangle.b.Dot( direction );
 	const float c = m_Triangle.c.Dot( direction );
 	if( a >= b && a >= c )
-		return m_Triangle.a;
-
-	return b >= c ? m_Triangle.b : m_Triangle.c;
-}
-
-bool TriangleCollider::GetFaceToward( const Vec3& direction, ShapeFace& outFace ) const
-{
-	outFace = ShapeFace{ { m_Triangle.a, m_Triangle.b, m_Triangle.c }, m_Triangle.GetNormal() };
-	return true;
+	{
+		outSupport = { m_Triangle.a, 0 };
+	}
+	else if( b >= c )
+	{
+		outSupport = { m_Triangle.b, 1 };
+	}
+	else
+	{
+		outSupport = { m_Triangle.c, 2 };
+	}
 }
 
 bool TriangleCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const

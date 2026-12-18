@@ -12,15 +12,19 @@ public:
 	}
 
 	ColliderType GetType() const override { return ColliderType::Sphere; }
-	Vec3         GetSupportPoint( const Vec3& direction ) const override { return GetPose().position; }
-	float        GetRadius() const override { return m_Radius; }
-	Vec3         GetInertia( float mass ) const override;
-	bool         Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override;
+
+	// Note: Always its center, so it has a single feature
+	void  GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const override { outSupport = { GetPose().position }; }
+	float GetRadius() const override { return m_Radius; }
+	bool  Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override;
 
 	void SetRadius( float radius ) { m_Radius = radius; }
 
 	// Note: With its center at the pose
 	Sphere GetSphere( const RigidTransform& pose ) const { return Sphere( pose.position, m_Radius ); }
+
+protected:
+	MassProperties GetShapeMassProperties() const override;
 
 private:
 	float m_Radius = 0.5f;

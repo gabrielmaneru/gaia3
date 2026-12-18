@@ -32,7 +32,7 @@ TEST( MassPropertiesTests, ABoxMatchesTheKnownOnes )
 	const MassProperties mass = GetMassProperties( { MakeBox( Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 2.0f, 4.0f, 6.0f ) ) } );
 
 	EXPECT_NEAR( mass.volume, 6.0f, 1e-4f );
-	EXPECT_TRUE( IsClose( mass.center, Vec3( 1.5f, 3.0f, 4.5f ), 1e-4f ) );
+	EXPECT_TRUE( IsClose( mass.centroid, Vec3( 1.5f, 3.0f, 4.5f ), 1e-4f ) );
 	EXPECT_NEAR( GetInertiaAround( mass, Vec3::V_Right ), ( 4.0f + 9.0f ) / 12.0f, 1e-4f );
 	EXPECT_NEAR( GetInertiaAround( mass, Vec3::V_Up ), ( 1.0f + 9.0f ) / 12.0f, 1e-4f );
 	EXPECT_NEAR( GetInertiaAround( mass, Vec3::V_Back ), ( 1.0f + 4.0f ) / 12.0f, 1e-4f );
@@ -44,7 +44,7 @@ TEST( MassPropertiesTests, ATetrahedronMatchesTheKnownOnes )
 	const MassProperties mass = GetMassProperties( { ConvexHull( { Vec3::V_Zero, Vec3::V_Right, Vec3::V_Up, Vec3::V_Back } ) } );
 
 	EXPECT_NEAR( mass.volume, 1.0f / 6.0f, 1e-5f );
-	EXPECT_TRUE( IsClose( mass.center, Vec3( 0.25f, 0.25f, 0.25f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( mass.centroid, Vec3( 0.25f, 0.25f, 0.25f ), 1e-5f ) );
 	EXPECT_NEAR( GetInertiaAround( mass, Vec3::V_Up ), 0.075f, 1e-5f );
 }
 
@@ -56,7 +56,7 @@ TEST( MassPropertiesTests, TurningASolidOnlyTurnsItsAxes )
 	const MassProperties turned   = GetMassProperties( { box.Transformed( MakeTranslation( Vec3( 40.0f, 5.0f, 0.0f ) ) * MakeRotation( rotation ) ) } );
 
 	EXPECT_NEAR( turned.volume, straight.volume, 1e-4f );
-	EXPECT_TRUE( IsClose( turned.center, Vec3( 40.0f, 5.0f, 0.0f ), 1e-4f ) );
+	EXPECT_TRUE( IsClose( turned.centroid, Vec3( 40.0f, 5.0f, 0.0f ), 1e-4f ) );
 	EXPECT_TRUE( IsClose( turned.inertia, straight.inertia, 1e-3f ) );
 	for( const Vec3& axis : { Vec3::V_Right, Vec3::V_Up, Vec3::V_Back } )
 	{
@@ -70,7 +70,7 @@ TEST( MassPropertiesTests, PiecesCountAsOneSolid )
 	const MassProperties pieces = GetMassProperties( { MakeBox( Vec3::V_Zero, Vec3( 1.0f, 1.0f, 2.0f ) ), MakeBox( Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 3.0f, 1.0f, 2.0f ) ) } );
 
 	EXPECT_NEAR( pieces.volume, whole.volume, 1e-4f );
-	EXPECT_TRUE( IsClose( pieces.center, whole.center, 1e-4f ) );
+	EXPECT_TRUE( IsClose( pieces.centroid, whole.centroid, 1e-4f ) );
 	EXPECT_TRUE( IsClose( pieces.inertia, whole.inertia, 1e-4f ) );
 }
 
@@ -79,6 +79,6 @@ TEST( MassPropertiesTests, NothingHasNoVolume )
 	const MassProperties mass = GetMassProperties( { ConvexHull() } );
 
 	EXPECT_EQ( mass.volume, 0.0f );
-	EXPECT_TRUE( mass.center == Vec3::V_Zero );
+	EXPECT_TRUE( mass.centroid == Vec3::V_Zero );
 	EXPECT_GT( mass.inertia.x, 0.0f );
 }

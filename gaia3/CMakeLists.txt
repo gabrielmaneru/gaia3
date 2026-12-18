@@ -81,6 +81,7 @@ add_library(gaia3 STATIC
     src/physics/collider/boxCollider.cpp
     src/physics/collider/capsuleCollider.cpp
     src/physics/collider/collider.cpp
+    src/physics/collider/cylinderCollider.cpp
     src/physics/collider/hullCollider.cpp
     src/physics/collider/meshCollider.cpp
     src/physics/collider/sphereCollider.cpp
@@ -91,6 +92,7 @@ add_library(gaia3 STATIC
     src/physics/contacts/contacts.cpp
     src/physics/contacts/faceClipping.cpp
     src/physics/contacts/gjkEpaContacts.cpp
+    src/physics/contacts/restingPoints.cpp
     src/physics/contacts/roundContacts.cpp
     src/physics/contacts/satContacts.cpp
     src/physics/contacts/surfaceContacts.cpp

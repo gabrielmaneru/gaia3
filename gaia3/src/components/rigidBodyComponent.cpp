@@ -7,18 +7,18 @@
 #include <physics/collider/sphereCollider.h>
 #include <scene/level.h>
 
-// Note: The velocities are the ones it starts playing with
 RTTI_DEFINE_COMP( RigidBodyComponent,
                   RTTI_PROPERTY( m_Type ),
                   RTTI_PROPERTY( m_Mass ),
-                  RTTI_PROPERTY( m_LinearVelocity ),
-                  RTTI_PROPERTY( m_AngularVelocity ) )
+                  RTTI_PROPERTY( m_InitialLinearVelocity ),
+                  RTTI_PROPERTY( m_InitialAngularVelocity ) )
 
 void RigidBodyComponent::OnAddComponent()
 {
 	Subscribe( GetOwner(), &RigidBodyComponent::OnTransformChanged );
 	Subscribe( GetOwner(), &RigidBodyComponent::OnColliderChanged );
 
+	PlaceAtEntity();
 	GetOwner()->GetLevel()->GetPhysicsWorld().AddBody( this );
 
 	OnColliderChanged( ColliderChanged{ GetOwner()->GetComponent<ColliderComponent>() } );
@@ -35,7 +35,7 @@ void RigidBodyComponent::OnRemoveComponent()
 
 void RigidBodyComponent::OnPropertyChanged( std::string_view propertyName )
 {
-	UpdateShape( GetOwner()->GetComponent<ColliderComponent>() );
+	UpdateMass( GetOwner()->GetComponent<ColliderComponent>() );
 }
 
 void RigidBodyComponent::DrawInspector()
@@ -54,12 +54,15 @@ void RigidBodyComponent::DrawInspector()
 	if( m_Type == BodyType::Static )
 		return;
 
-	Inspector::EditVec3( "LinearVelocity", m_LinearVelocity );
+	// Note: The ones it starts with, and once it is simulated the ones it has
+	Vec3& linearVelocity  = HasSimulated() ? m_LinearVelocity : m_InitialLinearVelocity;
+	Vec3& angularVelocity = HasSimulated() ? m_AngularVelocity : m_InitialAngularVelocity;
+	Inspector::EditVec3( "LinearVelocity", linearVelocity );
 
-	Vec3 degrees( ToDegrees( m_AngularVelocity.x ), ToDegrees( m_AngularVelocity.y ), ToDegrees( m_AngularVelocity.z ) );
+	Vec3 degrees( ToDegrees( angularVelocity.x ), ToDegrees( angularVelocity.y ), ToDegrees( angularVelocity.z ) );
 	if( Inspector::EditVec3( "AngularVelocity", degrees, 1.0f ) )
 	{
-		m_AngularVelocity = Vec3( ToRadians( degrees.x ), ToRadians( degrees.y ), ToRadians( degrees.z ) );
+		angularVelocity = Vec3( ToRadians( degrees.x ), ToRadians( degrees.y ), ToRadians( degrees.z ) );
 	}
 }
 
@@ -70,16 +73,20 @@ void RigidBodyComponent::SetMass( float mass )
 	// Note: Before the component is on an entity, OnAddComponent does it instead
 	if( HasOwner() )
 	{
-		UpdateShape( GetOwner()->GetComponent<ColliderComponent>() );
+		UpdateMass( GetOwner()->GetComponent<ColliderComponent>() );
 	}
+}
+
+void RigidBodyComponent::OnFirstStep()
+{
+	m_LinearVelocity += m_InitialLinearVelocity;
+	m_AngularVelocity += m_InitialAngularVelocity;
 }
 
 void RigidBodyComponent::OnInterpolatedPoseChanged()
 {
-	const RigidTransform pose = GetInterpolatedPose() * Inverse( m_LocalPose );
-
 	m_bMovingEntity = true;
-	GetOwner()->SetTransform( ScaledTransform( pose, GetOwner()->GetScale() ) );
+	GetOwner()->SetTransform( ScaledTransform( GetInterpolatedPose(), GetOwner()->GetScale() ) );
 	m_bMovingEntity = false;
 }
 
@@ -98,27 +105,24 @@ void RigidBodyComponent::OnColliderChanged( const ColliderChanged& event )
 	{
 		event.collider->AttachBody( this );
 	}
-	UpdateShape( event.collider );
+	UpdateMass( event.collider );
 }
 
-void RigidBodyComponent::UpdateShape( const ColliderComponent* collider )
+void RigidBodyComponent::UpdateMass( const ColliderComponent* collider )
 {
 	constexpr float kMinMass = 0.001f;
 	const float     mass     = Max( m_Mass, kMinMass );
 
 	// Note: Without a collider it turns like a sphere one unit across
 	const SphereCollider sphere;
-	SetMassAndInertia( mass, collider != nullptr ? collider->GetCollider().GetInertia( mass ) : sphere.GetInertia( mass ) );
-
-	m_LocalPose = collider != nullptr ? collider->GetLocalPose() : RigidTransform();
-	PlaceAtEntity();
+	SetMassProperties( mass, collider != nullptr ? collider->GetCollider().GetMassProperties() : sphere.GetMassProperties() );
 }
 
 void RigidBodyComponent::PlaceAtEntity()
 {
 	RigidTransform pose( GetOwner()->GetTransform() );
 	pose.rotation = NormalizeSafe( pose.rotation );
-	Place( pose * m_LocalPose );
+	Place( pose );
 
 	// Note: It moves with the body, unless it is being removed
 	ColliderComponent* collider = GetOwner()->GetComponent<ColliderComponent>();

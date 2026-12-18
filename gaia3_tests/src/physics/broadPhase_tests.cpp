@@ -6,6 +6,7 @@
 #include <physics/collider/boxCollider.h>
 #include <physics/collider/capsuleCollider.h>
 #include <physics/collider/sphereCollider.h>
+#include <physics/contacts/contactManifold.h>
 #include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
 
@@ -76,8 +77,18 @@ protected:
 		return pairs;
 	}
 
-	PairList TestEveryPair() const
+	// Note: Nearer than the contact margin and as far as they can move in the step is a pair already. The world works out how far
+	// when the step starts, the same as it does here
+	PairList TestEveryPair()
 	{
+		for( const std::unique_ptr<TestObject>& object : m_Objects )
+		{
+			if( object->bAdded )
+			{
+				m_World.UpdateCollider( object->collider.get() );
+			}
+		}
+
 		auto isDynamic = []( const Collider& collider ) { return collider.GetBody() != nullptr && collider.GetBody()->GetType() == BodyType::Dynamic; };
 
 		PairList pairs;
@@ -89,8 +100,9 @@ protected:
 				const Collider&   second       = *m_Objects[j]->collider;
 				const BoundingBox firstBounds  = first.GetBounds();
 				const BoundingBox secondBounds = second.GetBounds();
+				const float       margin       = ContactManifold::kMargin + first.GetReach() + second.GetReach();
 				const Vec3        low          = Max( firstBounds.min, secondBounds.min );
-				const Vec3        gap          = Max( low - firstBounds.max, low - secondBounds.max );
+				const Vec3        gap          = Max( low - firstBounds.max, low - secondBounds.max ) - Vec3( Scalar( margin ) );
 				if( m_Objects[i]->bAdded && m_Objects[j]->bAdded && first.GetCollisionFlags().GetResponse( second.GetCollisionFlags() ) == CollisionResponse::Resolve && ( isDynamic( first ) || isDynamic( second ) )
 				    && gap.x <= 0.0f && gap.y <= 0.0f && gap.z <= 0.0f )
 				{
@@ -169,7 +181,7 @@ TEST_F( BroadPhaseTests, MatchesTestingEveryPairWhileEverythingChanges )
 		// Note: Back inside, or they would soon be too far apart to meet
 		for( const std::unique_ptr<TestObject>& object : m_Objects )
 		{
-			const Vec3 center = object->body.GetCenter();
+			const Vec3 center = object->body.GetCentroid();
 			if( center.Length() > 10.0f )
 			{
 				object->body.SetLinearVelocity( -center );

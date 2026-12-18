@@ -7,6 +7,7 @@
 #include <physics/contacts/faceClipping.h>
 
 #include <cfloat>
+#include <math.h>
 
 namespace
 {
@@ -54,13 +55,20 @@ void AddEdgePoint( const Polytope& first, const Polytope& second, const LeastOve
 	Vec3 onSecond;
 	GetClosestPoints( firstSegment, secondSegment, onFirst, onSecond );
 
+	// Note: Apart, two edges that don't cross are nearest some other way than along the normal
+	constexpr float kMaxAside = 0.001f;
+	const Vec3      between   = onFirst - onSecond;
+	const Vec3      aside     = between - overlap.normal * Scalar( between.Dot( overlap.normal ) );
+	if( overlap.depth < 0.0f && aside.LengthSq() > kMaxAside * kMaxAside )
+		return;
+
 	const Vec3 middle    = ( onFirst + onSecond ) * Scalar( 0.5f );
 	const Vec3 halfDepth = overlap.normal * Scalar( overlap.depth * 0.5f );
-	outManifold.AddPoint( middle + halfDepth, middle - halfDepth, MakeContactFeature( AxisSource::Edges, firstEdge, secondEdge ) );
+	outManifold.AddPoint( middle + halfDepth, middle - halfDepth, { first.GetEdgeFeature( firstEdge ), second.GetEdgeFeature( secondEdge ) } );
 }
 
 // Note: Where they touch, from their least overlap
-void MakeManifoldSAT( const Polytope& first, const Polytope& second, const LeastOverlap& overlap, ContactManifold& outManifold )
+void MakeManifoldSAT( const Polytope& first, const Polytope& second, const LeastOverlap& overlap, float margin, ContactManifold& outManifold )
 {
 	outManifold        = ContactManifold();
 	outManifold.normal = overlap.normal;
@@ -75,25 +83,32 @@ void MakeManifoldSAT( const Polytope& first, const Polytope& second, const Least
 	const Polytope& incident          = bFirstIsReference ? second : first;
 	const ShapeFace referenceFace     = bFirstIsReference ? MakeShapeFace( first, overlap.firstIndex ) : MakeShapeFace( second, overlap.secondIndex );
 	const ShapeFace incidentFace      = MakeShapeFace( incident, incident.GetFaceToward( -referenceFace.normal ) );
-	AddFacePoints( referenceFace, incidentFace, overlap.source, outManifold );
-	if( outManifold.pointCount > 0 )
+	AddClippedPoints( referenceFace, incidentFace, overlap.source, outManifold, margin );
+	if( outManifold.pointCount > 0 || overlap.depth < 0.0f )
 		return;
 
 	// Note: Nothing is left of the incident's face, so its deepest corner
-	const Vec3 inward  = bFirstIsReference ? -overlap.normal : overlap.normal;
-	Vec3       deepest = incident.vertices[0];
+	const Vec3 inward = bFirstIsReference ? -overlap.normal : overlap.normal;
+	u32        corner = 0;
 	for( u32 i = 1; i < incident.vertexCount; ++i )
 	{
-		deepest = incident.vertices[i].Dot( inward ) > deepest.Dot( inward ) ? incident.vertices[i] : deepest;
+		corner = incident.vertices[i].Dot( inward ) > incident.vertices[corner].Dot( inward ) ? i : corner;
 	}
 
+	const Vec3 deepest     = incident.vertices[corner];
 	const Vec3 onReference = deepest - inward * Scalar( overlap.depth );
-	const u64  feature     = MakeContactFeature( overlap.source, overlap.firstIndex, overlap.secondIndex );
-	outManifold.AddPoint( bFirstIsReference ? onReference : deepest, bFirstIsReference ? deepest : onReference, feature );
+	if( bFirstIsReference )
+	{
+		outManifold.AddPoint( onReference, deepest, { ContactFeature::kWhole, corner } );
+	}
+	else
+	{
+		outManifold.AddPoint( deepest, onReference, { corner, ContactFeature::kWhole } );
+	}
 }
 } // namespace
 
-bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOverlap& outOverlap )
+bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOverlap& outOverlap, float margin )
 {
 	// Note: The least of the first's faces
 	LeastOverlap firstFace{ AxisSource::FirstFace, Vec3::V_Up, FLT_MAX };
@@ -101,7 +116,7 @@ bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOve
 	{
 		const Vec3  normal = first.faces[i].normal;
 		const float depth  = GetDepth( first, second, normal );
-		if( depth < 0.0f )
+		if( depth < -margin )
 			return false;
 
 		if( depth < firstFace.depth && !IsFromBehind( second, normal ) )
@@ -118,7 +133,7 @@ bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOve
 	{
 		const Vec3  normal = -second.faces[i].normal;
 		const float depth  = GetDepth( first, second, normal );
-		if( depth < 0.0f )
+		if( depth < -margin )
 			return false;
 
 		if( depth < secondFace.depth )
@@ -145,7 +160,7 @@ bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOve
 			{
 				const Vec3  normal = side == 0 ? axis : -axis;
 				const float depth  = GetDepth( first, second, normal );
-				if( depth < 0.0f )
+				if( depth < -margin )
 					return false;
 
 				if( depth < edges.depth && !IsFromBehind( second, normal ) )
@@ -159,28 +174,29 @@ bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOve
 		}
 	}
 
-	// Note: Another kind has to win by more than rounding, or a box lying flat would change between them every step
-	constexpr float kRelativeGain = 0.95f;
+	// Note: Another kind has to win by more than rounding, or a box lying flat would change between them every step. Also by
+	// the size of a gap, while they are still apart
+	constexpr float kRelativeGain = 0.05f;
 	constexpr float kGain         = 0.001f;
 	outOverlap                    = firstFace;
-	if( secondFace.depth < outOverlap.depth * kRelativeGain - kGain )
+	if( secondFace.depth < outOverlap.depth - fabsf( outOverlap.depth ) * kRelativeGain - kGain )
 	{
 		outOverlap = secondFace;
 	}
-	if( edges.depth < outOverlap.depth * kRelativeGain - kGain )
+	if( edges.depth < outOverlap.depth - fabsf( outOverlap.depth ) * kRelativeGain - kGain )
 	{
 		outOverlap = edges;
 	}
 	return true;
 }
 
-bool GetContact_PolytopePolytope( const Polytope& first, const Polytope& second, ContactManifold& outManifold )
+bool GetContact_PolytopePolytope( const Polytope& first, const Polytope& second, ContactManifold& outManifold, float margin )
 {
 	outManifold = ContactManifold();
 	LeastOverlap overlap;
-	if( !GetLeastOverlapSAT( first, second, overlap ) )
+	if( !GetLeastOverlapSAT( first, second, overlap, margin ) )
 		return false;
 
-	MakeManifoldSAT( first, second, overlap, outManifold );
+	MakeManifoldSAT( first, second, overlap, margin, outManifold );
 	return true;
 }

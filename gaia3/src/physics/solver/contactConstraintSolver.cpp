@@ -40,8 +40,8 @@ void ContactConstraintSolver::Prepare( std::vector<Contact>& contacts, float sub
 			point.normal              = ConstraintAxis( first, second, position, normal );
 			point.tangents[0]         = ConstraintAxis( first, second, position, tangents[0] );
 			point.tangents[1]         = ConstraintAxis( first, second, position, tangents[1] );
-			point.onFirst             = first.GetOrientation().Inverse().Rotate( position - first.GetCenter() );
-			point.onSecond            = second.GetOrientation().Inverse().Rotate( position - second.GetCenter() );
+			point.onFirst             = first.GetOrientation().Inverse().Rotate( position - first.GetPose().position );
+			point.onSecond            = second.GetOrientation().Inverse().Rotate( position - second.GetPose().position );
 			point.hitSpeed            = -point.normal.GetSpeed( first, second );
 		}
 	}
@@ -145,9 +145,6 @@ void ContactConstraintSolver::SolveFriction( ContactConstraint& constraint, u32 
 
 void ContactConstraintSolver::SolveNormal( ContactConstraint& constraint, u32 pointIndex, bool bPushOut ) const
 {
-	// Note: A little overlap is left, so bodies at rest keep touching
-	constexpr float kOverlapLeft = 0.005f;
-
 	const float      depth = GetDepth( constraint, pointIndex );
 	ConstraintSpring spring;
 	if( depth < 0.0f )
@@ -155,13 +152,13 @@ void ContactConstraintSolver::SolveNormal( ContactConstraint& constraint, u32 po
 		// Note: Apart, they can still get closer by the gap between them
 		spring.speed = depth / m_SubstepTime;
 	}
-	else if( bPushOut && depth > kOverlapLeft )
+	else if( bPushOut && depth > 0.0f )
 	{
 		// Note: Damped so much it only creeps out, as a stiff push shakes tall stacks
-		constexpr float kMaxFrequency = 190.0f;
+		constexpr float kMaxFrequency = 360.0f;
 		constexpr float kDamping      = 10.0f;
 		constexpr float kMaxSpeed     = 3.0f;
-		spring                        = ConstraintSpring( depth - kOverlapLeft, Min( kMaxFrequency, 1.5f / m_SubstepTime ), kDamping, m_SubstepTime );
+		spring                        = ConstraintSpring( depth, Min( kMaxFrequency, 1.5f / m_SubstepTime ), kDamping, m_SubstepTime );
 		spring.speed                  = Min( spring.speed, kMaxSpeed );
 	}
 	PushApart( constraint, pointIndex, spring );
@@ -183,7 +180,7 @@ void ContactConstraintSolver::PushApart( ContactConstraint& constraint, u32 poin
 float ContactConstraintSolver::GetDepth( const ContactConstraint& constraint, u32 pointIndex )
 {
 	const PointConstraint& point    = constraint.points[pointIndex];
-	const Vec3             onFirst  = constraint.first->GetCenter() + constraint.first->GetOrientation().Rotate( point.onFirst );
-	const Vec3             onSecond = constraint.second->GetCenter() + constraint.second->GetOrientation().Rotate( point.onSecond );
+	const Vec3             onFirst  = constraint.first->GetPose().position + constraint.first->GetOrientation().Rotate( point.onFirst );
+	const Vec3             onSecond = constraint.second->GetPose().position + constraint.second->GetOrientation().Rotate( point.onSecond );
 	return constraint.contact->manifold.points[pointIndex].depth - ( onSecond - onFirst ).Dot( point.normal.direction );
 }

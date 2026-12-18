@@ -85,7 +85,7 @@ void ContactWorldScene::KeepInside()
 {
 	for( const unique<Object>& object : m_Objects )
 	{
-		const Vec3 center   = object->body.GetCenter();
+		const Vec3 center   = object->body.GetCentroid();
 		Vec3       velocity = object->body.GetLinearVelocity();
 		for( int axis = 0; axis < 3; ++axis )
 		{
@@ -114,7 +114,7 @@ void ContactWorldScene::Update()
 
 	auto isTouching = [this]( const Collider& collider ) {
 		const std::vector<Contact>& contacts = m_World.GetContacts();
-		return std::any_of( contacts.begin(), contacts.end(), [&collider]( const Contact& contact ) { return contact.first == &collider || contact.second == &collider; } );
+		return std::any_of( contacts.begin(), contacts.end(), [&collider]( const Contact& contact ) { return ( contact.first == &collider || contact.second == &collider ) && contact.manifold.IsTouching(); } );
 	};
 	for( const unique<Object>& object : m_Objects )
 	{
@@ -144,6 +144,8 @@ void ContactWorldScene::DrawWindow()
 	ImGui::SameLine();
 	ImGui::Checkbox( "Show pairs", &m_bShowPairs );
 
-	ImGui::Text( "%llu pairs near, %llu contacts", m_World.GetPairs().size(), m_World.GetContacts().size() );
+	const std::vector<Contact>& contacts      = m_World.GetContacts();
+	const u64                   touchingCount = std::count_if( contacts.begin(), contacts.end(), []( const Contact& contact ) { return contact.manifold.IsTouching(); } );
+	ImGui::Text( "%llu pairs near, %llu contacts, %llu touching", m_World.GetPairs().size(), contacts.size(), touchingCount );
 	ImGui::Text( "Step %.3f ms", m_StepTime );
 }

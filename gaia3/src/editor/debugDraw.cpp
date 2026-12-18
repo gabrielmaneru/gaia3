@@ -53,6 +53,27 @@ void AddArc( EditorDebugDraw& draw, const Vec3& center, const Vec3& u, const Vec
 	}
 }
 
+// Note: y runs along the segment, x and z go round it. The rotation's own x, unless it runs along the segment
+void GetAxesAround( const Segment& segment, const Quat& rotation, Vec3& outX, Vec3& outY, Vec3& outZ )
+{
+	outY = Normalize( segment.b - segment.a );
+	GetPerpendicularAxes( outY, outX, outZ );
+	const Vec3 right = rotation.Rotate( Vec3::V_Right );
+	outX             = NormalizeSafe( right - outY * Scalar( right.Dot( outY ) ), outX );
+	outZ             = Cross( outX, outY );
+}
+
+// Note: A circle at each end and the four lines between them
+void AddTube( EditorDebugDraw& draw, const Segment& segment, const Vec3& x, const Vec3& z, float radius, const Color& circleColor, const Color& lineColor, bool bDepthTest )
+{
+	AddArc( draw, segment.a, x, z, radius, 0.0f, kTurn, circleColor, bDepthTest );
+	AddArc( draw, segment.b, x, z, radius, 0.0f, kTurn, circleColor, bDepthTest );
+	for( const Vec3& side : { x, -x, z, -z } )
+	{
+		draw.AddLine( segment.a + side * Scalar( radius ), segment.b + side * Scalar( radius ), lineColor, bDepthTest );
+	}
+}
+
 // Note: From center to the eye, not unit length. An orthographic eye has no w, and is just a direction
 Vec3 GetToEye( const Vec4& eye, const Vec3& center )
 {
@@ -167,28 +188,29 @@ void EditorDebugDraw::AddCapsule( const Capsule& capsule, const Quat& rotation, 
 		return;
 	}
 
-	// Note: y runs from a to b, x and z go round it. The rotation's own x, unless it runs along the segment
-	const Vec3 y = Normalize( b - a );
-	Vec3       x;
-	Vec3       z;
-	GetPerpendicularAxes( y, x, z );
-	const Vec3 right = rotation.Rotate( Vec3::V_Right );
-	x                = NormalizeSafe( right - y * Scalar( right.Dot( y ) ), x );
-	z                = Cross( x, y );
+	Vec3 x;
+	Vec3 y;
+	Vec3 z;
+	GetAxesAround( capsule.segment, rotation, x, y, z );
 
 	const float radius = capsule.radius;
 	const Color inside = color.WithAlpha( color.a * kInsideAlpha );
-	AddArc( *this, a, x, z, radius, 0.0f, kTurn, inside, bDepthTest );
-	AddArc( *this, b, x, z, radius, 0.0f, kTurn, inside, bDepthTest );
-	for( const Vec3& side : { x, -x, z, -z } )
-	{
-		AddLine( a + side * Scalar( radius ), b + side * Scalar( radius ), inside, bDepthTest );
-	}
+	AddTube( *this, capsule.segment, x, z, radius, inside, inside, bDepthTest );
 	AddArc( *this, b, x, y, radius, 0.0f, kHalfTurn, inside, bDepthTest );
 	AddArc( *this, b, z, y, radius, 0.0f, kHalfTurn, inside, bDepthTest );
 	AddArc( *this, a, x, -y, radius, 0.0f, kHalfTurn, inside, bDepthTest );
 	AddArc( *this, a, z, -y, radius, 0.0f, kHalfTurn, inside, bDepthTest );
 	m_Outlines.push_back( Outline{ capsule, color, bDepthTest } );
+}
+
+void EditorDebugDraw::AddCylinder( const Cylinder& cylinder, const Quat& rotation, const Color& color, bool bDepthTest )
+{
+	Vec3 x;
+	Vec3 y;
+	Vec3 z;
+	GetAxesAround( cylinder.segment, rotation, x, y, z );
+	AddTube( *this, cylinder.segment, x, z, cylinder.radius, color, color.WithAlpha( color.a * kInsideAlpha ), bDepthTest );
+	m_Outlines.push_back( Outline{ Capsule( cylinder.segment, cylinder.radius ), color, bDepthTest, false } );
 }
 
 void EditorDebugDraw::AddOutlines( const Matrix44& viewProjection )
@@ -207,11 +229,16 @@ void EditorDebugDraw::AddOutlines( const Matrix44& viewProjection )
 		const Vec3& b      = outline.capsule.segment.b;
 		const float radius = outline.capsule.radius;
 		const Vec3  y      = NormalizeSafe( b - a );
-		AddSphereOutline( *this, a, radius, -y, eye, outline.color, outline.bDepthTest );
+		if( outline.bRoundEnds )
+		{
+			AddSphereOutline( *this, a, radius, -y, eye, outline.color, outline.bDepthTest );
+			if( y != Vec3::V_Zero )
+			{
+				AddSphereOutline( *this, b, radius, y, eye, outline.color, outline.bDepthTest );
+			}
+		}
 		if( y == Vec3::V_Zero )
 			continue;
-
-		AddSphereOutline( *this, b, radius, y, eye, outline.color, outline.bDepthTest );
 
 		// Note: The two sides between the ends, none when looking along it
 		const Vec3  toEye   = GetToEye( eye, a );

@@ -202,6 +202,25 @@ TEST_F( WorldQueriesTests, AnEmptyWorldHasNothing )
 	EXPECT_TRUE( m_World.Overlap( SphereCollider( 1.0f ) ).empty() );
 }
 
+// Note: Two that push each other already have a contact a little before they meet, which doesn't make them touch
+TEST_F( WorldQueriesTests, OnesJustApartAreNotTouching )
+{
+	AddZone( "zone", Vec3::V_Zero );
+	Object& ball  = Add( "ball", Vec3( 1.005f, 0.0f, 0.0f ) );
+	Object& other = Add( "other", Vec3( 2.01f, 0.0f, 0.0f ) );
+	Step();
+	EXPECT_TRUE( TakeCalls().empty() );
+	EXPECT_TRUE( m_World.GetDetectedPairs().empty() );
+	ASSERT_EQ( m_World.GetContacts().size(), 1u );
+	EXPECT_FALSE( m_World.GetContacts()[0].manifold.IsTouching() );
+	EXPECT_TRUE( ball.body.GetLinearVelocity() == Vec3::V_Zero );
+	EXPECT_TRUE( other.body.GetLinearVelocity() == Vec3::V_Zero );
+
+	SphereCollider asking( 0.5f );
+	asking.SetPose( RigidTransform( Vec3( -1.005f, 0.0f, 0.0f ), Quat::V_Identity ) );
+	EXPECT_TRUE( m_World.Overlap( asking ).empty() );
+}
+
 TEST_F( WorldQueriesTests, BothAreToldOnceWhenTheyStartAndStopTouching )
 {
 	Object& zone = AddZone( "zone", Vec3::V_Zero );

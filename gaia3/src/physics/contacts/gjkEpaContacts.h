@@ -92,6 +92,7 @@ public:
 		u32   points[3] = {};
 		Vec3  normal    = Vec3::V_Up;
 		float distance  = 0.0f;
+		bool  bRemoved  = false;
 	};
 
 	// Note: From GJK's last simplex, adding points to the ones with less than 4
@@ -111,7 +112,10 @@ private:
 	// Note: Adds the farthest points from the ones it has, until they are a tetrahedron
 	void CompleteSimplex();
 
-	// Note: The new point takes the place of every face it is in front of
+	// Note: That face, and those the new point is in front of from side to side
+	void RemoveFrom( u64 index, const DifferencePoint& added );
+
+	// Note: The new point takes the place of the nearest face and of those around it
 	void Expand( const DifferencePoint& added );
 	void AddFace( u32 a, u32 b, u32 c );
 
@@ -120,10 +124,13 @@ private:
 	std::vector<DifferencePoint> m_Points;
 	std::vector<Face>            m_Faces;
 
+	// Note: From before the last step, in case rounding breaks it
+	std::vector<Face> m_PreviousFaces;
+
 	// Note: How far rounding can have a point from its face
 	float m_Tolerance = 0.0f;
 };
 
 // Note: Where two convex colliders touch, by GJK, and by EPA when their middles overlap. One of the two needs some volume without its
-// radius. False when they are apart
-bool GetContact_ConvexConvex( const Collider& first, const Collider& second, ContactManifold& outManifold );
+// radius. False when they are farther apart than the margin
+bool GetContact_ConvexConvex( const Collider& first, const Collider& second, ContactManifold& outManifold, float margin = 0.0f );

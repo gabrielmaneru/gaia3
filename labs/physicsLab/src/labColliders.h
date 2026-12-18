@@ -22,8 +22,8 @@ bool RaycastLabCollider( const Collider& collider, const Ray& ray, RayHit& outHi
 // Note: See DrawContacts in editor/physicsDraw.h
 void DrawLabContacts( const ContactManifold& manifold );
 
-// Note: Each manifold's normal, and the depth and feature of its points
+// Note: Each manifold's normal, and the depth and features of its points
 void DrawLabContactsText( const std::vector<ContactManifold>& manifolds );
 
-// Note: Sphere, box and capsule. True when it changed
+// Note: Sphere, box, capsule and cylinder. True when it changed
 bool EditLabColliderType( const char* label, ColliderType& type );

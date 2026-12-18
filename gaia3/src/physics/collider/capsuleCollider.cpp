@@ -2,10 +2,19 @@
 
 #include <math/mathHelpers.h>
 
-Vec3 CapsuleCollider::GetSupportPoint( const Vec3& direction ) const
+#include <numbers>
+
+void CapsuleCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const
 {
 	const Segment middle = GetCapsule( GetPose() ).segment;
-	return direction.Dot( middle.b - middle.a ) < 0.0f ? middle.a : middle.b;
+	if( direction.Dot( middle.b - middle.a ) < 0.0f )
+	{
+		outSupport = { middle.a, 0 };
+	}
+	else
+	{
+		outSupport = { middle.b, 1 };
+	}
 }
 
 BoundingBox CapsuleCollider::GetBounds() const
@@ -17,20 +26,24 @@ BoundingBox CapsuleCollider::GetBounds() const
 
 // Note: A cylinder and the two halves of a sphere, sharing the mass by their volumes. The halves are moved out to the
 // cylinder's ends, where they are harder to turn around X and Z
-Vec3 CapsuleCollider::GetInertia( float mass ) const
+MassProperties CapsuleCollider::GetShapeMassProperties() const
 {
 	// Note: Both volumes over pi * radius^2
 	const float cylinderVolume = 2.0f * m_HalfHeight;
 	const float sphereVolume   = 4.0f / 3.0f * m_Radius;
 
-	const float cylinderMass = mass * cylinderVolume / ( cylinderVolume + sphereVolume );
-	const float sphereMass   = mass - cylinderMass;
+	const float cylinderMass = cylinderVolume / ( cylinderVolume + sphereVolume );
+	const float sphereMass   = 1.0f - cylinderMass;
 	const float radiusSq     = m_Radius * m_Radius;
 	const float halfHeightSq = m_HalfHeight * m_HalfHeight;
 
 	const float along  = cylinderMass * radiusSq * 0.5f + sphereMass * radiusSq * 0.4f;
 	const float across = cylinderMass * ( radiusSq * 0.25f + halfHeightSq / 3.0f ) + sphereMass * ( radiusSq * 0.4f + halfHeightSq + m_Radius * m_HalfHeight * 0.75f );
-	return Vec3( across, along, across );
+
+	MassProperties result;
+	result.volume  = std::numbers::pi_v<float> * radiusSq * ( cylinderVolume + sphereVolume );
+	result.inertia = Vec3( across, along, across );
+	return result;
 }
 
 bool CapsuleCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const

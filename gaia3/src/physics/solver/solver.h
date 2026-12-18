@@ -13,6 +13,13 @@ struct SolverSettings
 	// Note: More hold taller stacks and heavier weights, and cost more
 	u32 substeps = 4;
 
+	// Note: In each substep. With a single one, a body landing on several corners at once stops unevenly and tips in
+	u32 pushIterations = 2;
+
+	// Note: In each substep, to take back the speed that pushing out gave. A single one leaves a twentieth of it, enough for
+	// bodies to drift apart
+	u32 relaxIterations = 2;
+
 	// Note: Starts from the last impulses, so a stack at rest is nearly solved already
 	bool bWarmStart = true;
 };

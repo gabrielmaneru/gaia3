@@ -2,26 +2,19 @@
 
 #include <math/conversions.h>
 #include <math/matrixTransforms.h>
-#include <physics/massProperties.h>
-#include <physics/shapes/polytope.h>
 
-Vec3 BoxCollider::GetSupportPoint( const Vec3& direction ) const
+void BoxCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const
 {
+	// Note: BoxTopology's numbers, around the min z face and then the max z one
+	constexpr u32 kCorners[2][2][2] = { { { 0, 1 }, { 3, 2 } }, { { 4, 5 }, { 7, 6 } } };
+
 	const RigidTransform pose   = GetPose();
 	const Vec3           local  = pose.rotation.Inverse().Rotate( direction );
-	Vec3                 corner = m_HalfSize;
-	for( int axis = 0; axis < 3; ++axis )
-	{
-		corner[axis] = local[axis] < 0.0f ? -m_HalfSize[axis] : m_HalfSize[axis];
-	}
-	return TransformPoint( pose, corner );
-}
-
-bool BoxCollider::GetFaceToward( const Vec3& direction, ShapeFace& outFace ) const
-{
-	const Polytope box( GetBox( GetPose() ) );
-	outFace = MakeShapeFace( box, box.GetFaceToward( direction ) );
-	return true;
+	const bool           bRight = local.x >= 0.0f;
+	const bool           bUp    = local.y >= 0.0f;
+	const bool           bBack  = local.z >= 0.0f;
+	const Vec3           corner( bRight ? m_HalfSize.x : -m_HalfSize.x, bUp ? m_HalfSize.y : -m_HalfSize.y, bBack ? m_HalfSize.z : -m_HalfSize.z );
+	outSupport = { TransformPoint( pose, corner ), kCorners[bBack][bUp][bRight] };
 }
 
 // Note: The same as its support points give, and a lot faster
@@ -32,9 +25,9 @@ BoundingBox BoxCollider::GetBounds() const
 	return BoundingBox{ box.center - reach, box.center + reach };
 }
 
-Vec3 BoxCollider::GetInertia( float mass ) const
+MassProperties BoxCollider::GetShapeMassProperties() const
 {
-	return GetBoxInertia( m_HalfSize, mass );
+	return GetBoxMassProperties( m_HalfSize );
 }
 
 bool BoxCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const

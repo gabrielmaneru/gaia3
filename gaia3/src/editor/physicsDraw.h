@@ -26,7 +26,8 @@ void DrawCollider( EditorDebugDraw& draw, const Collider& collider );
 // Note: With its center at another pose. A mesh with too many triangles to draw every frame is only its box
 void DrawCollider( EditorDebugDraw& draw, const Collider& collider, const RigidTransform& pose, const Color& color, bool bDepthTest = true );
 
-// Note: At each point, the overlap in red from one surface to the other, and an arrow along the normal
+// Note: At each point, the overlap in red from one surface to the other, and an arrow along the normal. Fainter where they are
+// still apart
 void DrawContacts( EditorDebugDraw& draw, const ContactManifold& manifold );
 
 // Note: The box of every node, fainter for those that aren't a leaf

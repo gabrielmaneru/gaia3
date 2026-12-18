@@ -144,19 +144,18 @@ TEST( ColliderAssetTests, WithoutSettingsItKeepsTheDefaultOnes )
 	EXPECT_EQ( pieces[0].settings.fit, ColliderSettings().fit );
 }
 
-TEST( CollisionHullTests, IsAroundItsCenterOfMassAndAlongItsAxes )
+TEST( CollisionHullTests, KeepsTheSpaceItCameIn )
 {
 	const Quat          turn   = GetQuatFromEuler( Vec3( 20.0f, 40.0f, 60.0f ) );
 	const Matrix44      turned = MakeTranslation( Vec3( 3.0f, 4.0f, 5.0f ) ) * MakeRotation( turn );
-	const CollisionHull hull( MakeBox( Vec3( -1.0f, -2.0f, -3.0f ), Vec3( 1.0f, 2.0f, 3.0f ) ).Transformed( turned ) );
+	const ConvexHull    box    = MakeBox( Vec3( -1.0f, -2.0f, -3.0f ), Vec3( 1.0f, 2.0f, 3.0f ) ).Transformed( turned );
+	const CollisionHull hull( box );
+	EXPECT_TRUE( hull.GetHull().GetCorners() == box.GetCorners() );
+	EXPECT_TRUE( IsClose( hull.GetMass().centroid, Vec3( 3.0f, 4.0f, 5.0f ), 1e-4f ) );
 
-	// Note: A box again, with its sides in whichever order
-	const Vec3 size = hull.GetHull().GetBounds().GetSize();
-	EXPECT_TRUE( IsClose( hull.GetMass().center, Vec3( 3.0f, 4.0f, 5.0f ), 1e-4f ) );
-	EXPECT_TRUE( IsClose( hull.GetHull().GetBounds().GetCenter(), Vec3::V_Zero, 1e-4f ) );
-	EXPECT_NEAR( size.x + size.y + size.z, 12.0f, 1e-2f );
-	EXPECT_NEAR( size.x * size.y * size.z, 48.0f, 1e-1f );
-	EXPECT_NEAR( hull.GetHull().GetVolume(), 48.0f, 1e-2f );
+	const CollisionHull scaled( box, Vec3( 2.0f, 1.0f, -1.0f ) );
+	EXPECT_TRUE( IsClose( scaled.GetMass().centroid, Vec3( 6.0f, 4.0f, -5.0f ), 1e-4f ) );
+	EXPECT_NEAR( scaled.GetMass().volume, 96.0f, 1e-2f );
 }
 
 TEST_F( HullColliderTests, ItsCornersAreWhereTheEntityPutsThem )
@@ -175,7 +174,7 @@ TEST_F( HullColliderTests, ABodyTurnsAroundItsCenterOfMass )
 	m_Entity->SetScale( Vec3( 1.0f, 2.0f, 1.0f ) );
 	m_Entity->SetRotation( GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) );
 	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
-	EXPECT_TRUE( IsClose( body->GetCenter(), Vec3( 1.0f, 3.0f, -1.5f ), 1e-4f ) );
+	EXPECT_TRUE( IsClose( body->GetCentroid(), Vec3( 1.0f, 3.0f, -1.5f ), 1e-4f ) );
 
 	// Note: A box of 1, 6 and 2, around the axes of the mass
 	body->SetMass( 12.0f );
@@ -189,11 +188,11 @@ TEST_F( HullColliderTests, ABodyTurnsAroundItsCenterOfMass )
 	{
 		m_Level.Update( UpdateGroup::Game, m_Level.GetPhysicsWorld().GetStepTime() );
 	}
-	EXPECT_TRUE( IsClose( body->GetCenter(), Vec3( 1.0f, 3.0f, -1.5f ), 1e-3f ) );
+	EXPECT_TRUE( IsClose( body->GetCentroid(), Vec3( 1.0f, 3.0f, -1.5f ), 1e-3f ) );
 
 	// Note: The entity is a step behind, and goes around the center with the body
 	const Vec3 center = TransformPoint( GetMatrix44FromScaledTransform( m_Entity->GetTransform() ), Vec3( 1.5f, 1.5f, 1.0f ) );
-	EXPECT_TRUE( IsClose( center, body->GetCenter(), 1e-3f ) );
+	EXPECT_TRUE( IsClose( center, body->GetCentroid(), 1e-3f ) );
 	EXPECT_TRUE( IsClose( m_Entity->GetScale(), Vec3( 1.0f, 2.0f, 1.0f ), 1e-5f ) );
 }
 

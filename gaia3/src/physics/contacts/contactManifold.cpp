@@ -4,7 +4,11 @@
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
 
-void ContactManifold::AddPoint( const Vec3& onFirst, const Vec3& onSecond, u64 feature )
+#include <algorithm>
+#include <cfloat>
+#include <utility>
+
+void ContactManifold::AddPoint( const Vec3& onFirst, const Vec3& onSecond, const ContactFeature& feature )
 {
 	GAIA_ASSERT( pointCount < kMaxPoints );
 	ContactPoint& point = points[pointCount++];
@@ -14,6 +18,34 @@ void ContactManifold::AddPoint( const Vec3& onFirst, const Vec3& onSecond, u64 f
 }
 
 void ContactManifold::SetPoints( const std::vector<ContactPoint>& candidates )
+{
+	pointCount = 0;
+	// Note: Resting at no overlap, rounding has some a hair apart, which still hold the body
+	constexpr float           kNear = 0.002f;
+	std::vector<ContactPoint> touching;
+	std::vector<ContactPoint> apart;
+	for( const ContactPoint& candidate : candidates )
+	{
+		( candidate.depth >= -kNear ? touching : apart ).push_back( candidate );
+	}
+	if( candidates.size() <= kMaxPoints || touching.empty() || touching.size() > kMaxPoints )
+	{
+		SetSpreadPoints( touching.empty() ? apart : touching );
+		return;
+	}
+
+	std::sort( apart.begin(), apart.end(), []( const ContactPoint& a, const ContactPoint& b ) { return a.depth > b.depth; } );
+	for( const ContactPoint& point : touching )
+	{
+		points[pointCount++] = point;
+	}
+	for( u64 i = 0; pointCount < kMaxPoints; ++i )
+	{
+		points[pointCount++] = apart[i];
+	}
+}
+
+void ContactManifold::SetSpreadPoints( const std::vector<ContactPoint>& candidates )
 {
 	pointCount = 0;
 	if( candidates.size() <= kMaxPoints )
@@ -26,24 +58,27 @@ void ContactManifold::SetPoints( const std::vector<ContactPoint>& candidates )
 	}
 
 	Vec3  center  = Vec3::V_Zero;
-	float deepest = 0.0f;
+	float deepest = -FLT_MAX;
 	for( const ContactPoint& candidate : candidates )
 	{
 		center += candidate.position * Scalar( 1.0f / static_cast<float>( candidates.size() ) );
 		deepest = Max( deepest, candidate.depth );
 	}
 
-	// Note: The outermost of the deepest, as on a flat floor they all are
-	constexpr float     kSameDepth = 0.001f;
-	const ContactPoint* outermost  = &candidates[0];
-	float               farthestSq = -1.0f;
+	// Note: The outermost of the deepest, as on a flat floor they all are. Of a few as far out, as the corners of a regular base,
+	// the same one every step
+	constexpr float     kSameDepth    = 0.001f;
+	constexpr float     kSameDistance = 1e-5f;
+	const ContactPoint* outermost     = nullptr;
+	float               farthestSq    = -1.0f;
 	for( const ContactPoint& candidate : candidates )
 	{
 		const float distanceSq = candidate.position.DistanceSq( center );
-		if( candidate.depth >= deepest - kSameDepth && distanceSq > farthestSq )
+		const bool  bFarther   = distanceSq > farthestSq + kSameDistance || ( distanceSq > farthestSq - kSameDistance && candidate.feature < outermost->feature );
+		if( candidate.depth >= deepest - kSameDepth && ( outermost == nullptr || bFarther ) )
 		{
 			outermost  = &candidate;
-			farthestSq = distanceSq;
+			farthestSq = Max( farthestSq, distanceSq );
 		}
 	}
 	points[pointCount++] = *outermost;
@@ -88,10 +123,22 @@ void ContactManifold::SetPoints( const std::vector<ContactPoint>& candidates )
 	}
 }
 
+void ContactManifold::Flip()
+{
+	normal = -normal;
+	for( u32 i = 0; i < pointCount; ++i )
+	{
+		std::swap( points[i].feature.first, points[i].feature.second );
+	}
+}
+
 float ContactManifold::GetDepth() const
 {
-	float depth = 0.0f;
-	for( u32 i = 0; i < pointCount; ++i )
+	if( pointCount == 0 )
+		return 0.0f;
+
+	float depth = points[0].depth;
+	for( u32 i = 1; i < pointCount; ++i )
 	{
 		depth = Max( depth, points[i].depth );
 	}

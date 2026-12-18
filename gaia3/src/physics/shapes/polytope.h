@@ -49,6 +49,9 @@ struct Polytope
 	// Note: The one that faces direction the most
 	u32 GetFaceToward( const Vec3& direction ) const;
 
+	// Note: A corner's feature is its number, the same as in its collider, and the edges go after them
+	u32 GetEdgeFeature( u32 edge ) const { return vertexCount + edge; }
+
 	// Note: How far it reaches along direction, from the origin
 	float GetReach( const Vec3& direction ) const;
 };

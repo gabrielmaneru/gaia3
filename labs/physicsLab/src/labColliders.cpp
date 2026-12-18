@@ -6,13 +6,16 @@
 #include <math/mathHelpers.h>
 #include <physics/collider/boxCollider.h>
 #include <physics/collider/capsuleCollider.h>
+#include <physics/collider/cylinderCollider.h>
 #include <physics/collider/sphereCollider.h>
 #include <physics/colliderAsset.h>
 #include <physics/shapes/collisionHull.h>
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cfloat>
+#include <iterator>
 #include <string>
 
 unique<Collider> MakeLabCollider( ColliderType type, const Vec3& scale )
@@ -23,6 +26,8 @@ unique<Collider> MakeLabCollider( ColliderType type, const Vec3& scale )
 		return new_unique<SphereCollider>( 0.6f * Max( across, positive.y ) );
 	if( type == ColliderType::Capsule )
 		return new_unique<CapsuleCollider>( 0.35f * across, 0.6f * positive.y );
+	if( type == ColliderType::Cylinder )
+		return new_unique<CylinderCollider>( 0.45f * across, 0.6f * positive.y );
 
 	return new_unique<BoxCollider>( Vec3( 0.7f, 0.5f, 0.6f ) * positive );
 }
@@ -42,7 +47,12 @@ unique<HullCollider> MakeLabHull( LabModel model, const Vec3& scale )
 
 	constexpr float kSize = 1.4f;
 	const Vec3      size  = pieces[0].hull.GetBounds().GetSize();
-	return new_unique<HullCollider>( new_shared<CollisionHull>( pieces[0].hull, scale * Scalar( kSize / Max( size.x, Max( size.y, size.z ) ) ) ) );
+	const auto      hull  = new_shared<CollisionHull>( pieces[0].hull, scale * Scalar( kSize / Max( size.x, Max( size.y, size.z ) ) ) );
+
+	// Note: Models are often standing on their origin, and a gizmo is easier to use in the middle
+	unique<HullCollider> collider = new_unique<HullCollider>( hull );
+	collider->SetOffset( -hull->GetMass().centroid );
+	return collider;
 }
 
 void DrawLabCollider( const Collider& collider, const Color& color )
@@ -75,15 +85,19 @@ void DrawLabContactsText( const std::vector<ContactManifold>& manifolds )
 		ImGui::Text( "Normal %.3f %.3f %.3f", manifold.normal.x, manifold.normal.y, manifold.normal.z );
 		for( u32 i = 0; i < manifold.pointCount; ++i )
 		{
-			ImGui::BulletText( "%.3f deep, feature %llx", manifold.points[i].depth, manifold.points[i].feature );
+			// Note: The ones without a number are -1
+			const ContactFeature& feature = manifold.points[i].feature;
+			ImGui::BulletText( "%.3f deep, features %d and %d", manifold.points[i].depth, static_cast<int>( feature.first ), static_cast<int>( feature.second ) );
 		}
 	}
 }
 
 bool EditLabColliderType( const char* label, ColliderType& type )
 {
-	int        index    = static_cast<int>( type );
-	const bool bChanged = ImGui::Combo( label, &index, "Sphere\0Box\0Capsule\0" );
-	type                = static_cast<ColliderType>( index );
+	constexpr ColliderType kTypes[] = { ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule, ColliderType::Cylinder };
+
+	int        index    = static_cast<int>( std::find( std::begin( kTypes ), std::end( kTypes ), type ) - std::begin( kTypes ) );
+	const bool bChanged = ImGui::Combo( label, &index, "Sphere\0Box\0Capsule\0Cylinder\0" );
+	type                = kTypes[index];
 	return bChanged;
 }

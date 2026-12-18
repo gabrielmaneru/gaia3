@@ -2,6 +2,7 @@
 
 #include <core/types.h>
 #include <math/rigidTransform.h>
+#include <physics/massProperties.h>
 
 enum class BodyType : u8
 {
@@ -10,7 +11,7 @@ enum class BodyType : u8
 	Dynamic    // Moved by gravity, forces and impulses
 };
 
-// A solid that moves and turns around its center of mass, with the axes its inertia is measured in
+// A solid that moves and turns around its center of mass, which can be anywhere in it
 class RigidBody
 {
 public:
@@ -19,9 +20,14 @@ public:
 	BodyType GetType() const { return m_Type; }
 	void     SetType( BodyType type ) { m_Type = type; }
 
-	// Note: Of mass, in the world
-	Vec3 GetCenter() const { return m_Pose.position; }
-	Quat GetOrientation() const { return m_Pose.rotation; }
+	const RigidTransform& GetPose() const { return m_Pose; }
+	Quat                  GetOrientation() const { return m_Pose.rotation; }
+
+	// Note: Its center of mass, in the world
+	Vec3 GetCentroid() const { return m_MassPose.position; }
+
+	// Note: Once it has taken a step while not Static
+	bool HasSimulated() const { return m_bSimulated; }
 
 	// Note: Where to draw it, between its last two steps, see PhysicsWorld::Update
 	const RigidTransform& GetInterpolatedPose() const { return m_InterpolatedPose; }
@@ -29,7 +35,7 @@ public:
 	// Note: Sets the interpolated pose. The body stays ahead of it by as much as it was
 	void Place( const RigidTransform& pose );
 
-	// Note: Radians per second around the angular velocity's direction
+	// Note: The linear one is the centroid's, and the angular one is in radians per second around its direction
 	Vec3 GetLinearVelocity() const { return m_LinearVelocity; }
 	Vec3 GetAngularVelocity() const { return m_AngularVelocity; }
 	void SetLinearVelocity( const Vec3& velocity ) { m_LinearVelocity = velocity; }
@@ -38,10 +44,14 @@ public:
 	// Note: How fast the point of the body at a place in the world moves
 	Vec3 GetVelocityAt( const Vec3& point ) const;
 
-	// Note: Asserts they are above 0. The inertia is around the body's own axes, see Collider::GetInertia
-	void  SetMassAndInertia( float mass, const Vec3& inertia );
+	// Note: The ones of its collider. Asserts the mass and the inertia are above 0. The body stays in its place, and its
+	// points go on at the same velocity
+	void  SetMassProperties( float mass, const MassProperties& properties );
 	float GetMass() const { return m_Mass; }
-	Vec3  GetInertia() const { return m_Inertia; }
+
+	// Note: For its whole mass, around axes that turn with the body
+	Vec3 GetInertia() const { return m_Inertia; }
+	Quat GetInertiaAxes() const { return m_MassPose.rotation; }
 
 	// Note: 0 unless Dynamic, as if the others had endless mass
 	float GetInverseMass() const;
@@ -57,6 +67,9 @@ public:
 	void ApplyImpulseAt( const Vec3& impulse, const Vec3& point );
 
 protected:
+	// Note: Called by the PhysicsWorld once, right before the first step it takes while not Static
+	virtual void OnFirstStep() {}
+
 	// Note: Called by the PhysicsWorld at most once a frame, after all its steps
 	virtual void OnInterpolatedPoseChanged() {}
 
@@ -69,6 +82,14 @@ private:
 	friend class PhysicsWorld;
 	friend class Solver;
 
+	void SetOrientation( const Quat& orientation );
+	void UpdateMassPose();
+	Vec3 GetCentroidAt( const RigidTransform& pose ) const;
+
+	// Note: With the centroid at a place
+	RigidTransform GetPoseAround( const Vec3& centroid, const Quat& orientation ) const;
+
+	void StartSimulating();
 	void GatherForces( float deltaTime );
 	void AverageForces( float gatheredTime );
 	void ClearForces();
@@ -76,16 +97,25 @@ private:
 	void StartStep() { m_PrevPose = m_Pose; }
 	void UpdateVelocity( const Vec3& gravity, float stepTime );
 	void UpdatePose( float stepTime );
+	void UpdateOrientation( float stepTime );
 
 	// Note: stepFraction is 0 at the step before the last and 1 at the last one
 	void UpdateInterpolatedPose( float stepFraction );
 
-	// Note: Of its center of mass and axes. After the last step, after the one before, and between both
+	// Note: After the last step, after the one before, and between both
 	RigidTransform m_Pose;
 	RigidTransform m_PrevPose;
 	RigidTransform m_InterpolatedPose;
 
-	Vec3 m_Inertia = Vec3::V_One;
+	// Note: Its centroid and the axes of its inertia in the world, as the solver asks for them all the time
+	RigidTransform m_MassPose;
+
+	// Note: The centroid and the axes are in the body's space
+	Vec3 m_Centroid = Vec3::V_Zero;
+	Vec3 m_Inertia  = Vec3::V_One;
+	Quat m_InertiaAxes;
+
+	bool m_bSimulated = false;
 
 	Vec3 m_Force;
 	Vec3 m_Torque;

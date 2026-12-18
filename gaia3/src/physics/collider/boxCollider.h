@@ -12,17 +12,20 @@ public:
 	}
 
 	ColliderType GetType() const override { return ColliderType::Box; }
-	Vec3         GetSupportPoint( const Vec3& direction ) const override;
-	bool         GetFaceToward( const Vec3& direction, ShapeFace& outFace ) const override;
-	BoundingBox  GetBounds() const override;
-	Vec3         GetInertia( float mass ) const override;
-	bool         Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override;
+
+	// Note: The feature is the corner's number in BoxTopology
+	void        GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const override;
+	BoundingBox GetBounds() const override;
+	bool        Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override;
 
 	const Vec3& GetHalfSize() const { return m_HalfSize; }
 	void        SetHalfSize( const Vec3& halfSize ) { m_HalfSize = halfSize; }
 
 	// Note: With its center at the pose
 	OrientedBox GetBox( const RigidTransform& pose ) const;
+
+protected:
+	MassProperties GetShapeMassProperties() const override;
 
 private:
 	Vec3 m_HalfSize;

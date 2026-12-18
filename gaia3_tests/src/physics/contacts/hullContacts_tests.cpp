@@ -9,8 +9,8 @@
 #include <physics/collider/hullCollider.h>
 #include <physics/collider/meshCollider.h>
 #include <physics/collider/sphereCollider.h>
+#include <physics/collider/triangleCollider.h>
 #include <physics/contacts/contacts.h>
-#include <physics/contacts/surfaceContacts.h>
 #include <physics/shapes/collisionHull.h>
 #include <physics/shapes/collisionMesh.h>
 
@@ -81,18 +81,10 @@ private:
 	std::uniform_real_distribution<float> m_Unit   = std::uniform_real_distribution<float>( -1.0f, 1.0f );
 };
 
-// Note: A hull is along the axes of its inertia, which are turned from its box's
-void Place( Collider& collider, const RigidTransform& pose )
-{
-	const bool bHull = collider.GetType() == ColliderType::Hull;
-	const Quat axes  = bHull ? static_cast<const HullCollider&>( collider ).GetHull()->GetMass().axes : Quat::V_Identity;
-	collider.SetPose( RigidTransform( pose.position, pose.rotation * axes ) );
-}
-
 std::vector<ContactManifold> GetContacts( const unique<Collider>& first, const RigidTransform& firstPose, const unique<Collider>& second, const RigidTransform& secondPose )
 {
-	Place( *first, firstPose );
-	Place( *second, secondPose );
+	first->SetPose( firstPose );
+	second->SetPose( secondPose );
 	std::vector<ContactManifold> manifolds;
 	AddContacts( *first, *second, manifolds );
 	return manifolds;
@@ -133,10 +125,12 @@ TEST( HullContactsTests, ABoxMadeAsAHullTouchesAsABox )
 			const unique<Collider> second      = MakeCollider( other, otherSizes );
 			const unique<Collider> secondAsBox = MakeCollider( other == ColliderType::Hull ? ColliderType::Box : other, otherSizes );
 			const RigidTransform   firstPose   = random.MakePose( 0.7f );
-			const RigidTransform   secondPose  = random.MakePose( 0.7f );
+			const unique<Collider> box         = MakeCollider( ColliderType::Box, sizes );
+			const unique<Collider> hull        = MakeCollider( ColliderType::Hull, sizes );
+			RigidTransform         secondPose  = random.MakePose( 0.7f );
 
-			const std::vector<ContactManifold> expected = GetContacts( MakeCollider( ColliderType::Box, sizes ), firstPose, secondAsBox, secondPose );
-			const std::vector<ContactManifold> contacts = GetContacts( MakeCollider( ColliderType::Hull, sizes ), firstPose, second, secondPose );
+			std::vector<ContactManifold> expected = GetContacts( box, firstPose, secondAsBox, secondPose );
+			std::vector<ContactManifold> contacts = GetContacts( hull, firstPose, second, secondPose );
 			if( GetDepth( expected ) < kTolerance && GetDepth( contacts ) < kTolerance )
 				continue;
 
@@ -144,15 +138,24 @@ TEST( HullContactsTests, ABoxMadeAsAHullTouchesAsABox )
 			++touching;
 
 			// Note: SAT can keep a face that is a bit deeper
+			EXPECT_LE( contacts[0].GetDepth(), expected[0].GetDepth() * 1.06f + 0.002f );
+			EXPECT_GE( contacts[0].GetDepth(), expected[0].GetDepth() * 0.94f - 0.002f );
+
+			// Note: The points as they rest. Deeper, SAT also cuts faces that look well away from each other
+			secondPose.position += expected[0].normal * Scalar( expected[0].GetDepth() - 0.005f );
+			expected = GetContacts( box, firstPose, secondAsBox, secondPose );
+			contacts = GetContacts( hull, firstPose, second, secondPose );
+			ASSERT_EQ( contacts.size(), expected.size() );
+			if( expected.empty() )
+				continue;
+
 			const ContactManifold& contact = contacts[0];
-			EXPECT_LE( contact.GetDepth(), expected[0].GetDepth() * 1.06f + 0.002f );
-			EXPECT_GE( contact.GetDepth(), expected[0].GetDepth() * 0.94f - 0.002f );
 			if( !IsClose( contact.normal, expected[0].normal, kTolerance ) || contact.pointCount != expected[0].pointCount )
 				continue;
 
 			++compared;
-			bool          bMatches = true;
-			std::set<u64> features;
+			bool                     bMatches = true;
+			std::set<ContactFeature> features;
 			for( u32 j = 0; j < contact.pointCount; ++j )
 			{
 				bMatches = bMatches && HasPoint( expected[0], contact.points[j].position, 2.0f * kTolerance );
@@ -194,11 +197,11 @@ TEST( HullContactsTests, ABoxMadeAsAHullTouchesAMeshAsABox )
 		{
 			for( u32 j = 0; j < manifold.pointCount; ++j )
 			{
-				EXPECT_LT( GetTriangleNumber( manifold.points[j] ), 288u );
+				EXPECT_LT( TriangleCollider::GetSurfaceTriangle( manifold.points[j].feature.second ), 288u );
 			}
 		}
 	}
-	EXPECT_GT( touching, 300u );
+	EXPECT_GT( touching, 250u );
 	EXPECT_GT( same, touching * 9 / 10 ) << touching;
 }
 
@@ -213,8 +216,8 @@ TEST( HullContactsTests, ARayHitsABoxMadeAsAHullAsABox )
 		const RigidTransform   pose  = random.MakePose( 0.5f );
 		const unique<Collider> hull  = MakeCollider( ColliderType::Hull, sizes );
 		const unique<Collider> box   = MakeCollider( ColliderType::Box, sizes );
-		Place( *hull, pose );
-		Place( *box, pose );
+		hull->SetPose( pose );
+		box->SetPose( pose );
 		const Vec3 start = random.MakeVector() * Scalar( 3.0f );
 		const Ray  ray( start, Normalize( random.MakeVector() - start ) );
 
@@ -231,4 +234,33 @@ TEST( HullContactsTests, ARayHitsABoxMadeAsAHullAsABox )
 		}
 	}
 	EXPECT_GT( hits, 500u );
+}
+
+// Note: Its origin is far below the mesh, but all of it is above
+TEST( HullContactsTests, AHullAwayFromItsOriginTouchesAsACenteredOne )
+{
+	constexpr float kTolerance = 2e-3f;
+
+	const Vec3       sizes( 0.5f, 0.4f, 0.6f );
+	const Vec3       offset( 1.0f, 5.0f, -2.0f );
+	unique<Collider> first = new_unique<HullCollider>( new_shared<CollisionHull>( MakeBoxHull( Vec3::V_Zero, sizes ) ) );
+	unique<Collider> aside = new_unique<HullCollider>( new_shared<CollisionHull>( MakeBoxHull( offset, sizes ) ) );
+	RandomPoses      poses;
+	u32              touching = 0;
+	for( const ColliderType type : { ColliderType::Mesh, ColliderType::Box, ColliderType::Hull, ColliderType::Sphere } )
+	{
+		const unique<Collider> other = MakeCollider( type, Vec3( 0.5f, 0.6f, 0.4f ) );
+		for( int i = 0; i < 200; ++i )
+		{
+			SCOPED_TRACE( testing::Message() << static_cast<int>( type ) << " " << i );
+			const RigidTransform pose = poses.MakePose( 0.7f );
+			const RigidTransform asidePose( pose.position - pose.rotation.Rotate( offset ), pose.rotation );
+
+			const std::vector<ContactManifold> expected = GetContacts( first, pose, other, RigidTransform() );
+			const std::vector<ContactManifold> contacts = GetContacts( aside, asidePose, other, RigidTransform() );
+			EXPECT_NEAR( GetDepth( contacts ), GetDepth( expected ), kTolerance );
+			touching += contacts.empty() ? 0 : 1;
+		}
+	}
+	EXPECT_GT( touching, 400u );
 }

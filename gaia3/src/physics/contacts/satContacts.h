@@ -20,8 +20,10 @@ struct LeastOverlap
 };
 
 // Note: By the separating axis theorem: two polytopes are apart when some direction has a gap between them, and only their faces'
-// and the ones across two of their edges have to be tested. False when they are apart
-bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOverlap& outOverlap );
+// and the ones across two of their edges have to be tested. False when they are farther apart than the margin, and a smaller gap is
+// a negative overlap
+bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOverlap& outOverlap, float margin = 0.0f );
 
-// Note: Where they touch, from their least overlap. False when they are apart
-bool GetContact_PolytopePolytope( const Polytope& first, const Polytope& second, ContactManifold& outManifold );
+// Note: Where they touch, from their least overlap. False when they are farther apart than the margin. Apart and neither over the
+// other it leaves no points, as only their closest points say where they would touch, see GetContact_ConvexConvex
+bool GetContact_PolytopePolytope( const Polytope& first, const Polytope& second, ContactManifold& outManifold, float margin = 0.0f );

@@ -5,10 +5,12 @@
 #include <physics/collider/collider.h>
 #include <physics/contacts/contactManifold.h>
 #include <physics/contacts/gjkEpaContacts.h>
+#include <physics/shapes/shapeFace.h>
 
 #include <vector>
 
-// Two shapes and their Minkowski difference, with the steps GJK and EPA take around the origin in it
+// Two shapes and their Minkowski difference, with the steps GJK and EPA take around the origin in it, and what each one rests on
+// where they touch
 class GjkScene : public LabScene
 {
 public:
@@ -36,19 +38,25 @@ private:
 		u32              handle = 0;
 		int              choice = 0;
 		unique<Collider> collider;
+
+		// Note: Along the contact's normal, out to its surface. None when they are apart
+		ShapeFace restingPoints;
 	};
 
-	// Note: A box, a sphere, a capsule or one of the models' hulls, where its handle is
+	// Note: A box, a sphere, a capsule, a cylinder or one of the models' hulls, where its handle is
 	void UpdateCollider( Side& side );
+
+	void FindRestingPoints( Side& side, const Vec3& normal ) const;
 
 	void Run( const Collider& first, const Collider& second );
 	void DrawDifference( const Collider& first, const Collider& second ) const;
 
 	Side m_First;
 	Side m_Second;
-	u32  m_Selected      = 0;
-	bool m_bFollowEnd    = true;
-	bool m_bShowContacts = true;
+	u32  m_Selected           = 0;
+	bool m_bFollowEnd         = true;
+	bool m_bShowRestingPoints = true;
+	bool m_bShowContacts      = true;
 
 	// Note: The last update's results, for the window
 	std::vector<Step>            m_Steps;

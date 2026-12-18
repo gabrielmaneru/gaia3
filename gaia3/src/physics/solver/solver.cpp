@@ -5,7 +5,7 @@
 
 void Solver::SetSettings( const SolverSettings& settings )
 {
-	GAIA_ASSERT( settings.substeps > 0 );
+	GAIA_ASSERT( settings.substeps > 0 && settings.pushIterations > 0 && settings.relaxIterations > 0 );
 	m_Settings = settings;
 }
 
@@ -37,15 +37,20 @@ void Solver::Substep( const std::vector<RigidBody*>& bodies, const Vec3& gravity
 	{
 		m_ContactConstraintSolver.ClearImpulses();
 	}
-	m_ContactConstraintSolver.Solve( true );
+
+	for( u32 i = 0; i < m_Settings.pushIterations; ++i )
+	{
+		m_ContactConstraintSolver.Solve( true );
+	}
 
 	for( RigidBody* body : bodies )
 	{
 		body->UpdatePose( substepTime );
 	}
 
-	// Note: Takes back the speed that pushing out gave them, or it would throw them. A single pass leaves a twentieth of it,
-	// enough for bodies to drift apart
-	m_ContactConstraintSolver.Solve( false );
-	m_ContactConstraintSolver.Solve( false );
+	// Note: Takes back the speed that pushing out gave them, or it would throw them
+	for( u32 i = 0; i < m_Settings.relaxIterations; ++i )
+	{
+		m_ContactConstraintSolver.Solve( false );
+	}
 }

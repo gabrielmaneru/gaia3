@@ -4,7 +4,7 @@
 #include <math/vector.h>
 #include <physics/massProperties.h>
 
-// A convex solid to collide with, around its center of mass and along the axes of its inertia
+// A convex solid to collide with, in the space the hull came in
 class CollisionHull
 {
 public:
@@ -13,7 +13,6 @@ public:
 
 	const ConvexHull& GetHull() const { return m_Hull; }
 
-	// Note: From the space the hull came in, scaled. Its center and axes are where this one's origin and axes were
 	const MassProperties& GetMass() const { return m_Mass; }
 
 private:

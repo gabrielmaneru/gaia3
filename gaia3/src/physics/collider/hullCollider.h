@@ -6,7 +6,7 @@
 
 class CollisionHull;
 
-// A convex solid. Its pose is its center of mass and the axes of its inertia
+// A convex solid, in the space its hull came in
 class HullCollider : public Collider
 {
 public:
@@ -14,16 +14,19 @@ public:
 	explicit HullCollider( shared<const CollisionHull> hull = nullptr );
 
 	ColliderType GetType() const override { return ColliderType::Hull; }
-	Vec3         GetSupportPoint( const Vec3& direction ) const override;
-	bool         GetFaceToward( const Vec3& direction, ShapeFace& outFace ) const override;
-	bool         IsEmpty() const override { return m_Hull == nullptr; }
 
-	// Note: Without a hull, a sphere's one unit across
-	Vec3 GetInertia( float mass ) const override;
+	// Note: The feature is the corner's number in the hull
+	void GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const override;
+	bool IsEmpty() const override { return m_Hull == nullptr; }
+	Vec3 GetCentroid() const override;
 	bool Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override;
 
 	const CollisionHull* GetHull() const { return m_Hull.get(); }
 	void                 SetHull( shared<const CollisionHull> hull ) { m_Hull = std::move( hull ); }
+
+protected:
+	// Note: Without a hull, a sphere's one unit across
+	MassProperties GetShapeMassProperties() const override;
 
 private:
 	shared<const CollisionHull> m_Hull;

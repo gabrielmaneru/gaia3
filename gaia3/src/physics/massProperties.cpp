@@ -68,15 +68,18 @@ MassProperties GetMassProperties( const std::vector<ConvexHull>& pieces )
 	Vec3     spreads;
 	GetEigenDecomposition( spread, axes, spreads );
 
-	result.volume  = static_cast<float>( volume );
-	result.center  = origin + Vec3( static_cast<float>( center[0] ), static_cast<float>( center[1] ), static_cast<float>( center[2] ) );
-	result.axes    = GetQuatFromMatrix33( axes );
-	result.inertia = Vec3( spreads.y + spreads.z, spreads.x + spreads.z, spreads.x + spreads.y );
+	result.volume   = static_cast<float>( volume );
+	result.centroid = origin + Vec3( static_cast<float>( center[0] ), static_cast<float>( center[1] ), static_cast<float>( center[2] ) );
+	result.axes     = GetQuatFromMatrix33( axes );
+	result.inertia  = Vec3( spreads.y + spreads.z, spreads.x + spreads.z, spreads.x + spreads.y );
 	return result;
 }
 
-Vec3 GetBoxInertia( const Vec3& halfSize, float mass )
+MassProperties GetBoxMassProperties( const Vec3& halfSize )
 {
-	const Vec3 sq = halfSize * halfSize;
-	return Vec3( sq.y + sq.z, sq.x + sq.z, sq.x + sq.y ) * Scalar( mass / 3.0f );
+	const Vec3     sq = halfSize * halfSize;
+	MassProperties result;
+	result.volume  = 8.0f * halfSize.x * halfSize.y * halfSize.z;
+	result.inertia = Vec3( sq.y + sq.z, sq.x + sq.z, sq.x + sq.y ) * Scalar( 1.0f / 3.0f );
+	return result;
 }

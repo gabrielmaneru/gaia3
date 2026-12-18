@@ -6,6 +6,7 @@
 #include <math/shapes/orientedBox.h>
 #include <math/vectorTransforms.h>
 #include <physics/collider/collider.h>
+#include <physics/collider/cylinderCollider.h>
 #include <physics/contacts/gjkEpaContacts.h>
 #include <physics/contacts/satContacts.h>
 #include <physics/shapes/polytope.h>
@@ -60,7 +61,7 @@ public:
 	}
 
 	ColliderType GetType() const override { return ColliderType::Hull; }
-	Vec3         GetSupportPoint( const Vec3& direction ) const override
+	void         GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const override
 	{
 		const Vec3 local    = GetPose().rotation.Inverse().Rotate( direction );
 		Vec3       farthest = m_Corners[0];
@@ -68,10 +69,12 @@ public:
 		{
 			farthest = corner.Dot( local ) > farthest.Dot( local ) ? corner : farthest;
 		}
-		return TransformPoint( GetPose(), farthest );
+		outSupport = { TransformPoint( GetPose(), farthest ) };
 	}
-	Vec3 GetInertia( float mass ) const override { return Vec3::V_One; }
 	bool Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override { return false; }
+
+protected:
+	MassProperties GetShapeMassProperties() const override { return MassProperties(); }
 
 private:
 	std::vector<Vec3> m_Corners;
@@ -86,7 +89,9 @@ Gjk RunGjk( const Collider& first, const Collider& second )
 
 float GetReach( const Collider& collider, const Vec3& direction )
 {
-	return collider.GetSupportPoint( direction ).Dot( direction );
+	SupportPointInfo support;
+	collider.GetSupportPoint( direction, support );
+	return support.point.Dot( direction );
 }
 
 // Note: How far they overlap along a direction
@@ -292,4 +297,37 @@ TEST( EpaTests, BoxesInLineAndOfAnySizeWork )
 			}
 		}
 	}
+}
+
+TEST( EpaTests, ItStaysClosedOnACurve )
+{
+	// Note: A curve always has another point, so its faces get nearly flat against each other
+	RandomSolids random;
+	u32          overlapping = 0;
+	for( u32 i = 0; i < 10000; ++i )
+	{
+		SCOPED_TRACE( i );
+		CylinderCollider first( 0.25f, 0.2f );
+		CylinderCollider second( 0.25f, 0.2f );
+		first.SetPose( random.MakePose( 0.2f ) );
+		second.SetPose( random.MakePose( 0.2f ) );
+		const Gjk gjk = RunGjk( first, second );
+		if( !gjk.IsOverlapping() )
+			continue;
+
+		++overlapping;
+		Epa epa( first, second, gjk.GetSimplex() );
+		epa.Run();
+		ASSERT_LE( epa.GetFaces().size(), 2 * epa.GetPoints().size() - 4 );
+
+		// Note: A bit less exact than with corners, as it stops when rounding gets in the way
+		constexpr float   kTolerance  = 0.002f;
+		const Penetration penetration = epa.GetPenetration();
+		EXPECT_NEAR( GetOverlap( first, second, penetration.normal ), penetration.depth, kTolerance );
+		for( u32 j = 0; j < 50; ++j )
+		{
+			EXPECT_GE( GetOverlap( first, second, NormalizeSafe( random.MakeVector(), Vec3::V_Up ) ), penetration.depth - kTolerance );
+		}
+	}
+	EXPECT_GT( overlapping, 5000u );
 }

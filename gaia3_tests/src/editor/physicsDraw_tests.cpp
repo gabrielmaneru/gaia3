@@ -104,8 +104,13 @@ TEST_F( PhysicsDrawTests, AColliderIsWhereItsEntityIsDrawn )
 	DrawCollider( m_Draw, m_Box );
 
 	const float drawn = m_Body.GetInterpolatedPose().position.x;
-	EXPECT_LT( drawn, m_Body.GetCenter().x - 0.1f );
+	EXPECT_LT( drawn, m_Body.GetCentroid().x - 0.1f );
 	EXPECT_NEAR( GetOverlayBounds().GetCenter().x, drawn, 1e-4f );
+
+	m_Draw.Clear();
+	m_Box.SetOffset( Vec3( 3.0f, 0.0f, 0.0f ) );
+	DrawCollider( m_Draw, m_Box );
+	EXPECT_NEAR( GetOverlayBounds().GetCenter().x, drawn + 3.0f, 1e-4f );
 }
 
 TEST_F( PhysicsDrawTests, TheColorSaysHowItMoves )

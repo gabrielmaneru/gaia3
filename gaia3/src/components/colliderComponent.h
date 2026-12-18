@@ -50,6 +50,7 @@ public:
 
 	// Note: height is the whole capsule's, round ends included
 	void SetCapsule( float radius, float height );
+	void SetCylinder( float radius, float height );
 
 	// Note: The model's triangles, as built. For something that never moves, like a floor or a level's walls
 	void SetMesh( std::string_view modelName );
@@ -70,9 +71,6 @@ public:
 	// Note: What it is in the PhysicsWorld, made from the settings here. Another one once the type changes
 	const Collider& GetCollider() const { return *m_PhysicsCollider; }
 
-	// Note: The collider's from the entity, without its scale
-	const RigidTransform& GetLocalPose() const { return m_LocalPose; }
-
 	// Note: Of a collider that a query found, null when it isn't a component
 	static Entity* GetEntity( const Collider* collider );
 
@@ -92,7 +90,7 @@ private:
 	// Note: The type, the sizes and the center
 	void UpdateShape();
 
-	// Note: With the entity's scale. A sphere and a capsule stay round, growing with the largest one across
+	// Note: With the entity's scale. A sphere, a capsule and a cylinder stay round, growing with the largest one across
 	void UpdateSizes();
 	void UpdateMesh();
 	void UpdateHull();
@@ -117,5 +115,4 @@ private:
 	CollisionFlags m_CollisionFlags;
 
 	unique<Collider> m_PhysicsCollider = new_unique<BoxCollider>();
-	RigidTransform   m_LocalPose;
 };

@@ -14,17 +14,21 @@ public:
 	}
 
 	ColliderType GetType() const override { return ColliderType::Capsule; }
-	Vec3         GetSupportPoint( const Vec3& direction ) const override;
-	float        GetRadius() const override { return m_Radius; }
-	BoundingBox  GetBounds() const override;
-	Vec3         GetInertia( float mass ) const override;
-	bool         Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override;
+
+	// Note: The feature is which end, 0 at the bottom and 1 at the top
+	void        GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const override;
+	float       GetRadius() const override { return m_Radius; }
+	BoundingBox GetBounds() const override;
+	bool        Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override;
 
 	float GetHalfHeight() const { return m_HalfHeight; }
 	void  SetSize( float radius, float halfHeight );
 
 	// Note: With its center at the pose
 	Capsule GetCapsule( const RigidTransform& pose ) const;
+
+protected:
+	MassProperties GetShapeMassProperties() const override;
 
 private:
 	float m_Radius     = 0.5f;

@@ -11,6 +11,7 @@
 #include <iterator>
 #include <map>
 #include <tuple>
+#include <unordered_map>
 
 namespace
 {
@@ -42,6 +43,19 @@ void SendCollisionEnded( const Collider& collider, Collider& other )
 	{
 		collider.GetListener()->OnCollisionEnded( other );
 	}
+}
+// Note: Two colliders this near already have a contact, also as far as they can move toward each other in a step
+float GetContactMargin( const Collider& first, const Collider& second )
+{
+	return ContactManifold::kMargin + first.GetReach() + second.GetReach();
+}
+
+BoundingBox GetGrownBounds( const BoundingBox& bounds, float margin )
+{
+	BoundingBox grown = bounds;
+	grown.Add( bounds.min - Vec3( Scalar( margin ) ) );
+	grown.Add( bounds.max + Vec3( Scalar( margin ) ) );
+	return grown;
 }
 } // namespace
 
@@ -112,10 +126,20 @@ void PhysicsWorld::UpdateCollider( Collider* collider )
 
 	// Note: Its body can change type at any time
 	const bool bMoving = collider->m_Body != nullptr && collider->m_Body->GetType() != BodyType::Static;
+	collider->m_Reach  = 0.0f;
+	if( bMoving )
+	{
+		const RigidBody& body  = *collider->m_Body;
+		const float      speed = body.GetLinearVelocity().Length() + m_Gravity.Length() * m_Time.stepTime + body.GetAngularVelocity().Length() * collider->m_Bounds.GetSize().Length() * 0.5f;
+		collider->m_Reach      = speed * m_Time.stepTime;
+	}
+
+	// Note: So two leaves overlap wherever the colliders are near enough for a contact
+	const BoundingBox near = GetGrownBounds( collider->m_Bounds, collider->m_Reach + ContactManifold::kMargin * 0.5f );
 	if( collider->m_Leaf != Collider::kNoHandle && collider->m_bMovingTree == bMoving )
 	{
 		const Vec3 nextMove = bMoving ? collider->m_Body->GetLinearVelocity() * Scalar( m_Time.stepTime ) : Vec3::V_Zero;
-		GetTree( bMoving ).Move( collider->m_Leaf, collider->m_Bounds, nextMove );
+		GetTree( bMoving ).Move( collider->m_Leaf, near, nextMove );
 		return;
 	}
 
@@ -124,7 +148,7 @@ void PhysicsWorld::UpdateCollider( Collider* collider )
 		GetTree( collider->m_bMovingTree ).Remove( collider->m_Leaf );
 	}
 	collider->m_bMovingTree = bMoving;
-	collider->m_Leaf        = GetTree( bMoving ).Add( collider->m_Bounds, collider->m_Handle );
+	collider->m_Leaf        = GetTree( bMoving ).Add( near, collider->m_Handle );
 }
 
 void PhysicsWorld::SetStepRate( u32 stepsPerSecond )
@@ -156,6 +180,7 @@ void PhysicsWorld::TakeSteps()
 {
 	for( RigidBody* body : m_Bodies )
 	{
+		body->StartSimulating();
 		body->AverageForces( m_Time.gatheredTime );
 	}
 
@@ -248,7 +273,7 @@ void PhysicsWorld::FindPairs()
 
 		// Note: The trees compare fattened boxes, so the real ones are compared again
 		const CollisionResponse response = first->m_CollisionFlags.GetResponse( second->m_CollisionFlags );
-		if( response == CollisionResponse::Ignore || !Intersects( AxisAlignedBox( first->m_Bounds ), AxisAlignedBox( second->m_Bounds ) ) )
+		if( response == CollisionResponse::Ignore || !Intersects( AxisAlignedBox( GetGrownBounds( first->m_Bounds, GetContactMargin( *first, *second ) ) ), AxisAlignedBox( second->m_Bounds ) ) )
 			continue;
 
 		if( response == CollisionResponse::Detect )
@@ -264,13 +289,17 @@ void PhysicsWorld::FindPairs()
 
 void PhysicsWorld::FindContacts()
 {
-	using PointKey = std::tuple<u32, u32, u64>;
+	auto getPairKey = []( const Collider& first, const Collider& second ) { return static_cast<u64>( first.m_Handle ) << 32 | second.m_Handle; };
+
+	using PointKey = std::tuple<u32, u32, ContactFeature>;
 	std::map<PointKey, ContactImpulse> lastImpulses;
+	std::unordered_map<u64, float>     lastPushes;
 	for( const Contact& contact : m_Contacts )
 	{
 		for( u32 i = 0; i < contact.manifold.pointCount; ++i )
 		{
 			lastImpulses[PointKey( contact.first->m_Handle, contact.second->m_Handle, contact.manifold.points[i].feature )] = contact.impulses[i];
+			lastPushes[getPairKey( *contact.first, *contact.second )] += contact.impulses[i].normal;
 		}
 	}
 
@@ -279,7 +308,15 @@ void PhysicsWorld::FindContacts()
 	for( const ColliderPair& pair : m_Pairs )
 	{
 		manifolds.clear();
-		AddContacts( *pair.first, *pair.second, manifolds );
+		AddContacts( *pair.first, *pair.second, manifolds, GetContactMargin( *pair.first, *pair.second ) );
+		const u64        firstContact = m_Contacts.size();
+		float            pushLeft     = 0.0f;
+		std::vector<u32> newPoints;
+		const auto       lastPush = lastPushes.find( getPairKey( *pair.first, *pair.second ) );
+		if( lastPush != lastPushes.end() )
+		{
+			pushLeft = lastPush->second;
+		}
 		for( const ContactManifold& manifold : manifolds )
 		{
 			Contact& contact = m_Contacts.emplace_back( Contact{ pair.first, pair.second, manifold } );
@@ -289,8 +326,19 @@ void PhysicsWorld::FindContacts()
 				if( last != lastImpulses.end() )
 				{
 					contact.impulses[i] = last->second;
+					pushLeft -= last->second.normal;
+				}
+				else if( manifold.points[i].depth >= 0.0f )
+				{
+					newPoints.push_back( static_cast<u32>( ( m_Contacts.size() - 1 - firstContact ) * ContactManifold::kMaxPoints + i ) );
 				}
 			}
+		}
+
+		// Note: Parts that are new, as a round edge gives other corners while it turns, share what the ones gone pushed with
+		for( const u32 point : newPoints )
+		{
+			m_Contacts[firstContact + point / ContactManifold::kMaxPoints].impulses[point % ContactManifold::kMaxPoints].normal = Max( pushLeft, 0.0f ) / static_cast<float>( newPoints.size() );
 		}
 	}
 }

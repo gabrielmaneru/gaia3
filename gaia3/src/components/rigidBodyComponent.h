@@ -18,17 +18,22 @@ public:
 
 	void SetMass( float mass );
 
+	// Note: The ones it has from the first step it takes, on top of any it was given before. They are saved with the level
+	void SetInitialLinearVelocity( const Vec3& velocity ) { m_InitialLinearVelocity = velocity; }
+	void SetInitialAngularVelocity( const Vec3& velocity ) { m_InitialAngularVelocity = velocity; }
+
 private:
+	void OnFirstStep() override;
 	void OnInterpolatedPoseChanged() override;
 	void OnTransformChanged( const TransformChanged& event );
 	void OnColliderChanged( const ColliderChanged& event );
 
 	// Note: Null without a collider
-	void UpdateShape( const ColliderComponent* collider );
+	void UpdateMass( const ColliderComponent* collider );
 	void PlaceAtEntity();
 
-	// Note: Its center of mass and the axes of its inertia, from the entity without its scale
-	RigidTransform m_LocalPose;
+	Vec3 m_InitialLinearVelocity;
+	Vec3 m_InitialAngularVelocity;
 
 	// Note: While the body moves its entity, which would otherwise move the body back
 	bool m_bMovingEntity = false;

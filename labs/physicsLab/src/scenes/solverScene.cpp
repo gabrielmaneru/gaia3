@@ -10,11 +10,13 @@
 #include <math/matrixTransforms.h>
 #include <math/vectorTransforms.h>
 #include <physics/collider/boxCollider.h>
+#include <physics/collider/cylinderCollider.h>
 #include <physics/collider/meshCollider.h>
 #include <physics/shapes/collisionMesh.h>
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <chrono>
 #include <random>
 #include <utility>
@@ -96,6 +98,9 @@ void SolverScene::Build()
 		}
 		break;
 	}
+	case Setup::Cylinders:
+		BuildCylinders();
+		break;
 	case Setup::Mesh:
 		BuildMesh();
 		AddShapes( m_PileCount, 2.5f );
@@ -138,12 +143,40 @@ void SolverScene::BuildMesh()
 	AddObject( new_unique<MeshCollider>( new_shared<CollisionMesh>( m_MeshPoints, model.indices ) ), RigidTransform(), BodyType::Static );
 }
 
+void SolverScene::BuildCylinders()
+{
+	constexpr float kAside      = 4.0f;
+	constexpr int   kStackCount = 6;
+
+	const auto addCylinder = [&]( float radius, float halfHeight, const Vec3& place, const Quat& rotation ) {
+		AddObject( new_unique<CylinderCollider>( radius, halfHeight ), RigidTransform( place, rotation ) );
+	};
+	const Quat lying = GetQuatFromEuler( Vec3( 90.0f, 0.0f, 0.0f ) );
+	addCylinder( 0.5f, 0.7f, Vec3( 3.0f, kFloorHeight + 0.7f, kAside ), Quat::V_Identity );
+	addCylinder( 0.5f, 0.7f, Vec3( 0.0f, kFloorHeight + 0.5f, kAside ), lying );
+	for( int i = 0; i < kStackCount; ++i )
+	{
+		addCylinder( 0.5f, 0.3f, Vec3( -3.0f, kFloorHeight + 0.3f + static_cast<float>( i ) * 0.6f, kAside ), Quat::V_Identity );
+	}
+
+	const Vec3 size( 8.0f, 0.4f, 7.0f );
+	const Vec3 center( 5.0f, kFloorHeight + 1.0f, -2.0f );
+	const Quat slope = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 15.0f ) );
+	AddObject( MakeBox( size ), RigidTransform( center, slope ), BodyType::Static );
+	for( int i = 0; i < 3; ++i )
+	{
+		const float radius = 0.25f + static_cast<float>( i ) * 0.2f;
+		addCylinder( radius, 0.8f, center + slope.Rotate( Vec3( 3.0f, size.y * 0.5f + radius, ( static_cast<float>( i ) - 1.0f ) * 2.2f ) ), slope * lying );
+	}
+}
+
 void SolverScene::AddShapes( int count, float height, bool bHulls )
 {
 	constexpr int   kAcross  = 4;
 	constexpr float kSpacing = 1.1f;
 
-	constexpr LabModel kModels[] = { LabModel::Teapot, LabModel::Suzanne, LabModel::Bunny, LabModel::Dragon };
+	constexpr ColliderType kTypes[]  = { ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule, ColliderType::Cylinder };
+	constexpr LabModel     kModels[] = { LabModel::Teapot, LabModel::Suzanne, LabModel::Bunny, LabModel::Dragon };
 
 	std::mt19937                          random( 1 );
 	std::uniform_real_distribution<float> unit( -1.0f, 1.0f );
@@ -153,7 +186,7 @@ void SolverScene::AddShapes( int count, float height, bool bHulls )
 		const Vec3 euler = Vec3( unit( random ), unit( random ), unit( random ) ) * Scalar( 180.0f );
 
 		const Vec3       scale    = Vec3::V_One * Scalar( 0.6f );
-		unique<Collider> collider = bHulls ? MakeLabHull( kModels[i % 4], scale ) : MakeLabCollider( static_cast<ColliderType>( i % 3 ), scale );
+		unique<Collider> collider = bHulls ? MakeLabHull( kModels[i % 4], scale ) : MakeLabCollider( kTypes[( i + i / kAcross ) % 4], scale );
 		AddObject( std::move( collider ), RigidTransform( Vec3( 0.0f, height, 0.0f ) + place * Scalar( kSpacing ), GetQuatFromEuler( euler ) ) );
 	}
 }
@@ -169,7 +202,7 @@ SolverScene::Object& SolverScene::AddObject( unique<Collider> collider, const Ri
 	object.body.Place( pose );
 	if( type == BodyType::Dynamic )
 	{
-		object.body.SetMassAndInertia( 1.0f, object.collider->GetInertia( 1.0f ) );
+		object.body.SetMassProperties( 1.0f, object.collider->GetMassProperties() );
 	}
 	m_World.AddBody( &object.body );
 	m_World.AddCollider( object.collider.get() );
@@ -181,7 +214,7 @@ void SolverScene::ThrowBall()
 	constexpr float kMass = 5.0f;
 
 	Object& ball = AddObject( MakeLabCollider( ColliderType::Sphere ), RigidTransform( Vec3( -8.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
-	ball.body.SetMassAndInertia( kMass, ball.collider->GetInertia( kMass ) );
+	ball.body.SetMassProperties( kMass, ball.collider->GetMassProperties() );
 	ball.body.SetLinearVelocity( Vec3( 15.0f, 2.0f, 0.0f ) );
 }
 
@@ -230,6 +263,10 @@ void SolverScene::Update()
 	for( const unique<Object>& object : m_Objects )
 	{
 		DrawLabCollider( *object->collider, object->body.GetType() == BodyType::Static ? Color::V_Gray : Color::V_LightBlue );
+		if( m_bShowCentroids && object->body.GetType() != BodyType::Static )
+		{
+			DrawLabPoint( object->body.GetCentroid(), Color::V_Orange );
+		}
 	}
 	if( m_Setup == Setup::Bounce )
 	{
@@ -240,7 +277,7 @@ void SolverScene::Update()
 				continue;
 
 			const float restitution = object->collider->GetRestitution();
-			const Vec3  middle( object->body.GetCenter().x, kFloorHeight + kBounceDrop * restitution * restitution, 0.0f );
+			const Vec3  middle( object->body.GetCentroid().x, kFloorHeight + kBounceDrop * restitution * restitution, 0.0f );
 			debugDraw::DrawLine( middle - Vec3( 0.5f, 0.0f, 0.0f ), middle + Vec3( 0.5f, 0.0f, 0.0f ), Color::V_Yellow );
 		}
 	}
@@ -249,13 +286,13 @@ void SolverScene::Update()
 
 void SolverScene::DrawWindow()
 {
-	static const char* const kSetupNames[]    = { "Stack", "Tower hit", "Pile", "Models' hulls", "Bounces", "Friction on a slope", "Shapes over a mesh" };
+	static const char* const kSetupNames[]    = { "Stack", "Tower hit", "Pile", "Models' hulls", "Bounces", "Friction on a slope", "Cylinders", "Shapes over a mesh" };
 	static const char* const kSetupComments[] = {
 	    "Each box carries all the ones above it. Up to about 15 stay still, and 20 sway until they fall. Without starting "
 	    "from the last impulses even 10 fall.",
 	    "A tower thrown at two others. The push goes through the near one to the far one. Without restitution they move on "
 	    "together, and with more the far one takes most of the speed.",
-	    "Many contacts at once, inside four walls. Boxes come to rest, while spheres and capsules roll until something stops them, as nothing "
+	    "Many contacts at once, inside four walls. Boxes come to rest, while round shapes roll until something stops them, as nothing "
 	    "slows their rolling yet.",
 	    "The colliders of the teapot, Suzanne, the bunny and the dragon, hulls of about 32 corners that touch with GJK and EPA. Most "
 	    "roll a bit until they find a face to rest on.",
@@ -263,6 +300,8 @@ void SolverScene::DrawWindow()
 	    "yellow lines. They end a bit under, as a hit is found once the ball is already inside the floor.",
 	    "Five boxes whose friction against the slope goes from 0 to 0.8. It holds a box from the tangent of its angle, 0.47 "
 	    "for these 25 degrees, so the first three slide, the one with the least the fastest, and the last two stay.",
+	    "One standing, one lying and a stack, which all stay still. The three on the slope go at the same speed whatever their "
+	    "size, two thirds of what they would without friction, and go on straight over the floor.",
 	    "Shapes falling over a mesh that never moves. They touch its triangles, with a contact for each direction they are "
 	    "touched from.",
 	};
@@ -331,6 +370,16 @@ void SolverScene::DrawWindow()
 	{
 		m_SolverSettings.substeps = static_cast<u32>( substeps );
 	}
+	int pushIterations = static_cast<int>( m_SolverSettings.pushIterations );
+	if( ImGui::SliderInt( "Push iterations", &pushIterations, 1, 8, "%d", ImGuiSliderFlags_AlwaysClamp ) )
+	{
+		m_SolverSettings.pushIterations = static_cast<u32>( pushIterations );
+	}
+	int relaxIterations = static_cast<int>( m_SolverSettings.relaxIterations );
+	if( ImGui::SliderInt( "Relax iterations", &relaxIterations, 1, 8, "%d", ImGuiSliderFlags_AlwaysClamp ) )
+	{
+		m_SolverSettings.relaxIterations = static_cast<u32>( relaxIterations );
+	}
 	ImGui::Checkbox( "Start from the last impulses", &m_SolverSettings.bWarmStart );
 
 	ImGui::Separator();
@@ -339,6 +388,9 @@ void SolverScene::DrawWindow()
 	ImGui::Checkbox( "Show contacts", &m_DrawSettings.bContacts );
 	ImGui::SameLine();
 	ImGui::Checkbox( "Show trees", &m_DrawSettings.bTrees );
-	ImGui::Text( "%llu contacts", m_World.GetContacts().size() );
+	ImGui::Checkbox( "Show centroids", &m_bShowCentroids );
+	const std::vector<Contact>& contacts      = m_World.GetContacts();
+	const u64                   touchingCount = std::count_if( contacts.begin(), contacts.end(), []( const Contact& contact ) { return contact.manifold.IsTouching(); } );
+	ImGui::Text( "%llu contacts, %llu touching", contacts.size(), touchingCount );
 	ImGui::Text( "Step %.3f ms", m_StepTime );
 }

@@ -7,6 +7,7 @@
 #include <math/quaternion.h>
 #include <math/shapes/axisAlignedBox.h>
 #include <math/shapes/capsule.h>
+#include <math/shapes/cylinder.h>
 #include <math/shapes/frustum.h>
 #include <math/shapes/orientedBox.h>
 #include <math/shapes/plane.h>
@@ -55,6 +56,9 @@ public:
 	void AddCapsule( const Capsule& capsule, const Quat& rotation, const Color& color, bool bDepthTest = true );
 	void AddCapsule( const Capsule& capsule, const Color& color, bool bDepthTest = true ) { AddCapsule( capsule, Quat::V_Identity, color, bDepthTest ); }
 
+	// Note: Its caps, its outline from the camera along its side and, fainter, four lines along its side that turn with the rotation
+	void AddCylinder( const Cylinder& cylinder, const Quat& rotation, const Color& color, bool bDepthTest = true );
+
 	// Note: The twelve edges between its corners
 	void AddFrustum( const Frustum& frustum, const Color& color, bool bDepthTest = true );
 
@@ -77,12 +81,13 @@ public:
 	void Destroy();
 
 private:
-	// What is seen edge-on from the camera. A sphere is a capsule with its ends together
+	// What is seen edge-on from the camera. A sphere is a capsule with its ends together, and a cylinder only has its sides
 	struct Outline
 	{
 		Capsule capsule;
 		Color   color;
 		bool    bDepthTest;
+		bool    bRoundEnds = true;
 	};
 
 	void DrawLines( const std::vector<Line>& lines ) const;

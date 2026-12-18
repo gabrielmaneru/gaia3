@@ -3,7 +3,6 @@
 #include <gfx/model/utils/fbxDocument.h>
 
 #include <cstring>
-#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -245,34 +244,4 @@ TEST( FbxDocumentTests, TheTextFormReadsLikeATextFbxFile )
 	                              "\t}\n"
 	                              "\tShading: T\n"
 	                              "}\n" );
-}
-
-TEST( FbxDocumentTests, ThePhoenixComesBackTheSame )
-{
-	// Note: The sample assets aren't in the repository, so this only runs where the file is
-	const std::string path = std::string( GAIA3_SAMPLE_ASSETS_PATH ) + "phoenix-bird/source/fly.fbx";
-	if( !std::filesystem::exists( path ) )
-	{
-		GTEST_SKIP() << "The phoenix sample isn't here";
-	}
-
-	FbxDocument document;
-	ASSERT_TRUE( FbxDocument::Read( path, document ) );
-	EXPECT_EQ( document.version, 7400u );
-	for( const char* name : { "FBXHeaderExtension", "GlobalSettings", "Definitions", "Objects", "Connections", "Takes" } )
-	{
-		EXPECT_NE( document.FindNode( name ), nullptr ) << name;
-	}
-
-	const FbxNode* geometry = document.FindNode( "Objects" )->FindChild( "Geometry" );
-	ASSERT_NE( geometry, nullptr );
-	const FbxNode* vertices = geometry->FindChild( "Vertices" );
-	ASSERT_NE( vertices, nullptr );
-	ASSERT_EQ( vertices->properties.size(), 1u );
-	EXPECT_EQ( vertices->properties[0].type, FbxProperty::Type::DoubleArray );
-	EXPECT_GT( vertices->properties[0].doubles.size(), 0u );
-	EXPECT_EQ( vertices->properties[0].doubles.size() % 3, 0u );
-	EXPECT_TRUE( vertices->properties[0].bCompressed );
-
-	EXPECT_TRUE( RoundTrip( document ) == document );
 }

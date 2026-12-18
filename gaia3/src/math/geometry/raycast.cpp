@@ -61,20 +61,20 @@ bool RaycastSlabs( const Vec3& origin, const Vec3& direction, const Vec3& min, c
 	return true;
 }
 
-// Note: Only where the ray enters the round side between the ends, from outside the capsule
-bool RaycastSide( const Ray& ray, const Capsule& capsule, float& outDistance )
+// Note: Only where the ray enters the round side between the ends, from outside it
+bool RaycastSide( const Ray& ray, const Segment& segment, float radius, float& outDistance )
 {
 	// Note: The squared distance from the axis line at t is a t^2 + 2 b t + c, scaled by the axis' squared length.
 	// The ray enters where it equals the squared radius
-	const Vec3  axis   = capsule.segment.b - capsule.segment.a;
-	const Vec3  offset = ray.origin - capsule.segment.a;
+	const Vec3  axis   = segment.b - segment.a;
+	const Vec3  offset = ray.origin - segment.a;
 	const float axisSq = axis.LengthSq();
 	const float onAxis = offset.Dot( axis );
 	const float along  = ray.direction.Dot( axis );
 
 	const float a = axisSq - along * along;
 	const float b = axisSq * offset.Dot( ray.direction ) - onAxis * along;
-	const float c = axisSq * ( offset.LengthSq() - capsule.radius * capsule.radius ) - onAxis * onAxis;
+	const float c = axisSq * ( offset.LengthSq() - radius * radius ) - onAxis * onAxis;
 	if( a <= eps_12 * axisSq )
 		return false;
 
@@ -180,7 +180,7 @@ bool Raycast( const Ray& ray, const Capsule& capsule, RayHit& outHit )
 	}
 
 	float distance = 0.0f;
-	if( RaycastSide( ray, capsule, distance ) && ( !bHit || distance < outHit.distance ) )
+	if( RaycastSide( ray, segment, capsule.radius, distance ) && ( !bHit || distance < outHit.distance ) )
 	{
 		outHit.distance = distance;
 		outHit.point    = ray.GetPoint( distance );
@@ -188,6 +188,42 @@ bool Raycast( const Ray& ray, const Capsule& capsule, RayHit& outHit )
 		bHit            = true;
 	}
 	return bHit;
+}
+
+bool Raycast( const Ray& ray, const Cylinder& cylinder, RayHit& outHit )
+{
+	const Vec3& bottom   = cylinder.segment.a;
+	const Vec3  along    = NormalizeSafe( cylinder.segment.b - bottom, Vec3::V_Up );
+	const float height   = cylinder.segment.GetLength();
+	const float radiusSq = cylinder.radius * cylinder.radius;
+	const auto  getAxis  = [&]( const Vec3& point ) { return bottom + along * Scalar( ( point - bottom ).Dot( along ) ); };
+
+	const float startHeight = ( ray.origin - bottom ).Dot( along );
+	const bool  bBetween    = startHeight >= 0.0f && startHeight <= height;
+	if( bBetween && ray.origin.DistanceSq( getAxis( ray.origin ) ) <= radiusSq )
+		return HitAtOrigin( ray, outHit );
+
+	// Note: From past an end it goes in through that cap or through the side, never both
+	if( !bBetween )
+	{
+		const bool  bTop = startHeight > height;
+		const Plane cap  = Plane::FromPointAndNormal( bTop ? cylinder.segment.b : bottom, bTop ? along : -along );
+		RayHit      hit;
+		if( Raycast( ray, cap, hit ) && hit.point.DistanceSq( getAxis( hit.point ) ) <= radiusSq )
+		{
+			outHit = hit;
+			return true;
+		}
+	}
+
+	float distance = 0.0f;
+	if( !RaycastSide( ray, cylinder.segment, cylinder.radius, distance ) )
+		return false;
+
+	outHit.distance = distance;
+	outHit.point    = ray.GetPoint( distance );
+	outHit.normal   = NormalizeSafe( outHit.point - getAxis( outHit.point ), -ray.direction );
+	return true;
 }
 
 bool Raycast( const Ray& ray, const Triangle& triangle, RayHit& outHit )

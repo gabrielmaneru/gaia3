@@ -6,6 +6,7 @@
 #include <math/spatial/bvh.h>
 #include <physics/collider/boxCollider.h>
 #include <physics/collider/capsuleCollider.h>
+#include <physics/collider/cylinderCollider.h>
 #include <physics/collider/hullCollider.h>
 #include <physics/collider/meshCollider.h>
 #include <physics/collider/sphereCollider.h>
@@ -91,7 +92,7 @@ void DrawPhysicsWorld( EditorDebugDraw& draw, const PhysicsWorld& world, const P
 
 void DrawCollider( EditorDebugDraw& draw, const Collider& collider )
 {
-	const RigidTransform pose = collider.GetBody() != nullptr ? collider.GetBody()->GetInterpolatedPose() : collider.GetPose();
+	const RigidTransform pose = collider.GetBody() != nullptr ? collider.GetPoseOn( collider.GetBody()->GetInterpolatedPose() ) : collider.GetPose();
 	DrawCollider( draw, collider, pose, GetColliderColor( collider ), false );
 }
 
@@ -120,6 +121,9 @@ void DrawCollider( EditorDebugDraw& draw, const Collider& collider, const RigidT
 			DrawHull( draw, hull->GetHull(), pose, color, bDepthTest );
 		}
 		break;
+	case ColliderType::Cylinder:
+		draw.AddCylinder( static_cast<const CylinderCollider&>( collider ).GetCylinder( pose ), pose.rotation, color, bDepthTest );
+		break;
 	case ColliderType::Triangle:
 		break;
 	}
@@ -129,13 +133,15 @@ void DrawContacts( EditorDebugDraw& draw, const ContactManifold& manifold )
 {
 	constexpr float kArrowLength = 0.5f;
 	constexpr float kPointRadius = 0.03f;
+	constexpr float kApartAlpha  = 0.3f;
 	for( u32 i = 0; i < manifold.pointCount; ++i )
 	{
 		const ContactPoint& point     = manifold.points[i];
 		const Vec3          halfDepth = manifold.normal * Scalar( point.depth * 0.5f );
-		draw.AddRay( Ray( point.position + halfDepth, manifold.normal ), kArrowLength, Color::V_Yellow, false );
-		draw.AddLine( point.position - halfDepth, point.position + halfDepth, Color::V_Red, false );
-		draw.AddSphere( Sphere( point.position, kPointRadius ), Color::V_Yellow, false );
+		const float         alpha     = point.depth >= 0.0f ? 1.0f : kApartAlpha;
+		draw.AddRay( Ray( point.position + halfDepth, manifold.normal ), kArrowLength, Color::V_Yellow.WithAlpha( alpha ), false );
+		draw.AddLine( point.position - halfDepth, point.position + halfDepth, Color::V_Red.WithAlpha( alpha ), false );
+		draw.AddSphere( Sphere( point.position, kPointRadius ), Color::V_Yellow.WithAlpha( alpha ), false );
 	}
 }
 

@@ -35,6 +35,7 @@ private:
 		Hulls,
 		Bounce,
 		Slope,
+		Cylinders,
 		Mesh,
 		Count
 	};
@@ -45,13 +46,14 @@ private:
 		unique<Collider> collider;
 	};
 
-	void    Build();
-	void    Clear();
-	void    AddTower( float x, int count, float speed );
-	void    AddWalls();
-	void    BuildMesh();
+	void Build();
+	void Clear();
+	void AddTower( float x, int count, float speed );
+	void AddWalls();
+	void BuildMesh();
+	void BuildCylinders();
 
-	// Note: Spheres, boxes and capsules, or the models' hulls
+	// Note: Spheres, boxes, capsules and cylinders, or the models' hulls
 	void    AddShapes( int count, float height, bool bHulls = false );
 	Object& AddObject( unique<Collider> collider, const RigidTransform& pose, BodyType type = BodyType::Dynamic );
 	void    ThrowBall();
@@ -63,6 +65,7 @@ private:
 	float          m_Friction       = 0.5f;
 	float          m_Restitution    = 0.0f;
 	bool           m_bPaused        = false;
+	bool           m_bShowCentroids = false;
 	float          m_Push           = 5.0f;
 	SolverSettings m_SolverSettings = {};
 

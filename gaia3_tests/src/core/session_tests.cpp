@@ -432,10 +432,10 @@ TEST_F( PlayTests, StepAdvancesTheSameTimeAtAnyPhysicsRate )
 	for( const u32 rate : { 60u, 240u } )
 	{
 		m_Session.SetPhysicsRate( rate );
-		const float start = body->GetCenter().x;
+		const float start = body->GetCentroid().x;
 		m_Session.Step();
 		RunFrame( 0.05f );
-		EXPECT_FLOAT_EQ( body->GetCenter().x - start, Session::kStepTime ) << rate;
+		EXPECT_FLOAT_EQ( body->GetCentroid().x - start, Session::kStepTime ) << rate;
 	}
 }
 

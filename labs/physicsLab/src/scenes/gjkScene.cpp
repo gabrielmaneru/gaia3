@@ -8,7 +8,9 @@
 #include <math/shapes/convexHull.h>
 #include <physics/collider/boxCollider.h>
 #include <physics/collider/capsuleCollider.h>
+#include <physics/collider/cylinderCollider.h>
 #include <physics/contacts/contacts.h>
+#include <physics/contacts/restingPoints.h>
 #include <physics/contacts/satContacts.h>
 #include <physics/shapes/collisionHull.h>
 
@@ -23,10 +25,13 @@ namespace
 const Color kFirstColor  = Color::V_LightBlue;
 const Color kSecondColor = Color::V_White;
 
+const Color kFirstRestingColor  = Color::V_SkyBlue;
+const Color kSecondRestingColor = Color::V_Orange;
+
 // Note: Where the difference's origin is drawn, beside the shapes
 const Vec3 kOrigin = Vec3( 2.5f, 1.0f, 0.0f );
 
-constexpr int kFirstModelChoice = 3;
+constexpr int kFirstModelChoice = 4;
 
 void DrawFace( const Vec3& a, const Vec3& b, const Vec3& c, const Color& color, float alpha )
 {
@@ -80,7 +85,34 @@ void DrawEpa( const Epa& epa )
 	DrawPoint( points.back() );
 }
 
-// Note: In the world, a round one's are its middle's
+void DrawRestingPoints( const ShapeFace& points, const Color& color )
+{
+	for( u64 i = 0; i < points.corners.size(); ++i )
+	{
+		DrawLabPoint( points.GetCorner( i ), color );
+		debugDraw::DrawLine( points.GetCorner( i ), points.GetCorner( i + 1 ), color, false );
+	}
+	for( u64 i = 2; i < points.corners.size(); ++i )
+	{
+		debugDraw::DrawTriangle( points.GetCorner( 0 ), points.GetCorner( i - 1 ), points.GetCorner( i ), color.WithAlpha( 0.3f ), false );
+	}
+}
+
+void DrawRestingPointsText( const char* name, const ShapeFace& points, const Color& color )
+{
+	const u64   count = points.corners.size();
+	std::string text  = std::string( name ) + " rests on " + std::to_string( count ) + ( count == 1 ? " point, feature" : " points, features" );
+	for( const SupportPointInfo& corner : points.corners )
+	{
+		text += " " + std::to_string( corner.feature );
+	}
+
+	ImGui::PushStyleColor( ImGuiCol_Text, ImVec4( color.r, color.g, color.b, 1.0f ) );
+	ImGui::TextWrapped( "%s", text.c_str() );
+	ImGui::PopStyleColor();
+}
+
+// Note: In the world, a round one's are its middle's and a cylinder's are around its caps
 std::vector<Vec3> GetCorners( const Collider& collider )
 {
 	if( collider.GetType() == ColliderType::Box )
@@ -94,6 +126,22 @@ std::vector<Vec3> GetCorners( const Collider& collider )
 		for( Vec3& corner : corners )
 		{
 			corner = TransformPoint( collider.GetPose(), corner );
+		}
+		return corners;
+	}
+	if( collider.GetType() == ColliderType::Cylinder )
+	{
+		constexpr int kSides = 16;
+
+		const Cylinder cylinder = static_cast<const CylinderCollider&>( collider ).GetCylinder( collider.GetPose() );
+		const Quat&    rotation = collider.GetPose().rotation;
+
+		std::vector<Vec3> corners;
+		for( int i = 0; i < kSides; ++i )
+		{
+			const Vec3 outward = rotation.Rotate( GetQuatFromEuler( Vec3( 0.0f, 360.0f / kSides * static_cast<float>( i ), 0.0f ) ).Rotate( Vec3::V_Right ) );
+			corners.push_back( cylinder.segment.a + outward * Scalar( cylinder.radius ) );
+			corners.push_back( cylinder.segment.b + outward * Scalar( cylinder.radius ) );
 		}
 		return corners;
 	}
@@ -122,29 +170,37 @@ const char* GjkScene::GetDescription() const
 {
 	return "On the right, every point of the first shape minus every point of the second. The shapes overlap when the origin, "
 	       "in yellow, is inside it. GJK moves up to four of its points, in cyan, to the origin. When it ends around it, EPA "
-	       "grows from them, in orange, until its nearest face is one of the difference's, which has the normal and the depth.";
+	       "grows from them, in orange, until its nearest face is one of the difference's, which has the normal and the depth. What each shape rests on "
+	       "along that normal, in blue and orange, is then cut to where both are, which leaves the contact points.";
 }
 
 void GjkScene::UpdateCollider( Side& side )
 {
 	const ScaledTransform& transform = GetHandles()[side.handle].transform;
-	RigidTransform         pose( transform );
 	if( side.choice < kFirstModelChoice )
 	{
-		constexpr ColliderType kTypes[] = { ColliderType::Box, ColliderType::Sphere, ColliderType::Capsule };
+		constexpr ColliderType kTypes[] = { ColliderType::Box, ColliderType::Sphere, ColliderType::Capsule, ColliderType::Cylinder };
 		side.collider                   = MakeLabCollider( kTypes[side.choice], transform.scale );
 	}
 	else
 	{
-		constexpr LabModel   kModels[] = { LabModel::Teapot, LabModel::Suzanne, LabModel::Bunny, LabModel::Dragon };
-		unique<HullCollider> hull      = MakeLabHull( kModels[side.choice - kFirstModelChoice], transform.scale );
-		if( hull->GetHull() != nullptr )
-		{
-			pose.rotation = pose.rotation * hull->GetHull()->GetMass().axes;
-		}
-		side.collider = std::move( hull );
+		constexpr LabModel kModels[] = { LabModel::Teapot, LabModel::Suzanne, LabModel::Bunny, LabModel::Dragon };
+		side.collider                = MakeLabHull( kModels[side.choice - kFirstModelChoice], transform.scale );
 	}
-	side.collider->SetPose( pose );
+	side.collider->SetPose( RigidTransform( transform ) );
+}
+
+void GjkScene::FindRestingPoints( Side& side, const Vec3& normal ) const
+{
+	side.restingPoints = ShapeFace();
+	if( m_Manifolds.empty() )
+		return;
+
+	GetRestingPoints( *side.collider, normal, side.restingPoints );
+	for( SupportPointInfo& corner : side.restingPoints.corners )
+	{
+		corner.point += normal * Scalar( side.collider->GetRadius() );
+	}
 }
 
 void GjkScene::DrawDifference( const Collider& first, const Collider& second ) const
@@ -240,7 +296,17 @@ void GjkScene::Update()
 
 	m_Manifolds.clear();
 	AddContacts( first, second, m_Manifolds );
-	if( m_bShowContacts && m_Selected + 1 == m_Steps.size() )
+	const Vec3 normal = m_Manifolds.empty() ? Vec3::V_Zero : m_Manifolds[0].normal;
+	FindRestingPoints( m_First, normal );
+	FindRestingPoints( m_Second, -normal );
+
+	const bool bLastStep = m_Selected + 1 == m_Steps.size();
+	if( m_bShowRestingPoints && bLastStep )
+	{
+		DrawRestingPoints( m_First.restingPoints, kFirstRestingColor );
+		DrawRestingPoints( m_Second.restingPoints, kSecondRestingColor );
+	}
+	if( m_bShowContacts && bLastStep )
 	{
 		for( const ContactManifold& manifold : m_Manifolds )
 		{
@@ -257,7 +323,7 @@ bool GjkScene::RaycastHandle( u32 handle, const Ray& ray, RayHit& outHit ) const
 
 void GjkScene::DrawWindow()
 {
-	constexpr const char* kChoices = "Box\0Sphere\0Capsule\0Teapot\0Suzanne\0Stanford bunny\0Stanford dragon\0";
+	constexpr const char* kChoices = "Box\0Sphere\0Capsule\0Cylinder\0Teapot\0Suzanne\0Stanford bunny\0Stanford dragon\0";
 	ImGui::Combo( "First", &m_First.choice, kChoices );
 	ImGui::Combo( "Second", &m_Second.choice, kChoices );
 
@@ -275,6 +341,8 @@ void GjkScene::DrawWindow()
 	}
 	ImGui::SameLine();
 	ImGui::Checkbox( "Follow the end", &m_bFollowEnd );
+	ImGui::Checkbox( "Resting points", &m_bShowRestingPoints );
+	ImGui::SameLine();
 	ImGui::Checkbox( "Contact points", &m_bShowContacts );
 
 	for( u32 i = 0; i < stepCount; ++i )
@@ -310,6 +378,11 @@ void GjkScene::DrawWindow()
 		LeastOverlap       overlap;
 		const bool         bTouching = GetLeastOverlapSAT( Polytope( first.GetBox( first.GetPose() ) ), Polytope( second.GetBox( second.GetPose() ) ), overlap );
 		bTouching ? ImGui::Text( "SAT normal %.3f %.3f %.3f, %.3f deep", overlap.normal.x, overlap.normal.y, overlap.normal.z, overlap.depth ) : ImGui::TextUnformatted( "SAT says apart" );
+	}
+	if( !m_Manifolds.empty() )
+	{
+		DrawRestingPointsText( "First", m_First.restingPoints, kFirstRestingColor );
+		DrawRestingPointsText( "Second", m_Second.restingPoints, kSecondRestingColor );
 	}
 	DrawLabContactsText( m_Manifolds );
 }

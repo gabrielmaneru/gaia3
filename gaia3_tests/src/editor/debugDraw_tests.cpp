@@ -223,6 +223,23 @@ TEST( EditorDebugDrawTests, ACapsuleIsDrawnOnItsSurface )
 	EXPECT_EQ( sphereDraw.GetLines( true ).size(), 3u * 32u );
 }
 
+TEST( EditorDebugDrawTests, ACylinderIsItsCapsAndFainterSides )
+{
+	const Cylinder  cylinder( Segment( Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 2.0f, 2.0f ) ), 0.5f );
+	EditorDebugDraw editorDebugDraw;
+	editorDebugDraw.AddCylinder( cylinder, Quat::V_Identity, Color::V_White );
+
+	const std::vector<EditorDebugDraw::Line>& lines = editorDebugDraw.GetLines( true );
+	EXPECT_EQ( lines.size(), 2u * 32u + 4u );
+	for( const EditorDebugDraw::Line& line : lines )
+	{
+		EXPECT_NEAR( sqrtf( Min( line.from.DistanceSq( cylinder.segment.a ), line.from.DistanceSq( cylinder.segment.b ) ) ), cylinder.radius, 1e-5f );
+		EXPECT_NEAR( sqrtf( GetDistanceToSegmentSq( line.to, cylinder.segment.a, cylinder.segment.b ) ), cylinder.radius, 1e-5f );
+	}
+	EXPECT_TRUE( lines.front().color == Color::V_White );
+	EXPECT_LT( lines.back().color.a, 1.0f );
+}
+
 TEST( EditorDebugDrawTests, AFrustumIsTheEdgesBetweenItsCorners )
 {
 	const Frustum   frustum( MakePerspective( 1.0f, 1.5f, 0.5f, 20.0f ) );
@@ -303,6 +320,7 @@ TEST( EditorDebugDrawTests, OutlinesAreWhereAShapeIsSeenEdgeOn )
 {
 	const Sphere   sphere( Vec3( 1.0f, -0.5f, 0.0f ), 0.7f );
 	const Capsule  capsule( Segment( Vec3( -1.0f, 0.0f, 0.5f ), Vec3( -0.5f, 1.0f, -0.5f ) ), 0.4f );
+	const Cylinder cylinder( Segment( Vec3( 0.5f, 0.5f, 1.0f ), Vec3( 1.5f, 0.0f, 0.5f ) ), 0.3f );
 	const Matrix44 perspective  = MakePerspective( 1.0f, 1.5f, 0.1f, 100.0f );
 	const Matrix44 orthographic = MakeOrthographic( -3.0f, 3.0f, -3.0f, 3.0f, 0.1f, 100.0f );
 	for( const Matrix44& projection : { perspective, orthographic } )
@@ -328,6 +346,24 @@ TEST( EditorDebugDrawTests, OutlinesAreWhereAShapeIsSeenEdgeOn )
 				checkPoint( sphereDraw.GetLines( true )[i].from, sphere.center, sphere.radius );
 			}
 
+			// Note: Only its two sides, from one cap to the other
+			EditorDebugDraw cylinderDraw;
+			cylinderDraw.AddCylinder( cylinder, Quat::V_Identity, Color::V_White );
+			const u64 cylinderInside = cylinderDraw.GetLines( true ).size();
+			cylinderDraw.AddOutlines( viewProjection );
+			ASSERT_EQ( cylinderDraw.GetLines( true ).size(), cylinderInside + 2u );
+			const Vec3 cylinderAxis = cylinder.segment.b - cylinder.segment.a;
+			for( u64 i = cylinderInside; i < cylinderDraw.GetLines( true ).size(); ++i )
+			{
+				const EditorDebugDraw::Line& line = cylinderDraw.GetLines( true )[i];
+				EXPECT_TRUE( IsClose( line.to - line.from, cylinderAxis, 1e-4f ) );
+				for( const Vec3& point : { line.from, line.to } )
+				{
+					const float along = ( point - cylinder.segment.a ).Dot( cylinderAxis ) / cylinderAxis.LengthSq();
+					checkPoint( point, cylinder.segment.a + cylinderAxis * Scalar( along ), cylinder.radius );
+				}
+			}
+
 			EditorDebugDraw capsuleDraw;
 			capsuleDraw.AddCapsule( capsule, Color::V_White );
 			const u64 capsuleInside = capsuleDraw.GetLines( true ).size();
@@ -347,7 +383,7 @@ TEST( EditorDebugDrawTests, OutlinesAreWhereAShapeIsSeenEdgeOn )
 }
 
 // Note: Looking along a capsule only its near end is seen, as a circle
-TEST( EditorDebugDrawTests, OutlinesAlsoWorkAlongACapsuleAndInsideASphere )
+TEST( EditorDebugDrawTests, OutlinesAlsoWorkAlongACapsuleOrCylinderAndInsideASphere )
 {
 	const Matrix44  projection = MakePerspective( 1.0f, 1.5f, 0.1f, 100.0f );
 	EditorDebugDraw along;
@@ -356,6 +392,13 @@ TEST( EditorDebugDrawTests, OutlinesAlsoWorkAlongACapsuleAndInsideASphere )
 	along.AddOutlines( projection );
 	ASSERT_EQ( along.GetLines( true ).size(), inside + 32u );
 	EXPECT_GT( along.GetLines( true ).back().to.z, -4.0f );
+
+	// Note: And a cylinder only its caps, which are always drawn
+	EditorDebugDraw alongCylinder;
+	alongCylinder.AddCylinder( Cylinder( Segment( Vec3( 0.0f, 0.0f, -6.0f ), Vec3( 0.0f, 0.0f, -4.0f ) ), 0.5f ), Quat::V_Identity, Color::V_White );
+	const u64 cylinderLines = alongCylinder.GetLines( true ).size();
+	alongCylinder.AddOutlines( projection );
+	EXPECT_EQ( alongCylinder.GetLines( true ).size(), cylinderLines );
 
 	EditorDebugDraw around;
 	around.AddSphere( Sphere( Vec3( 0.0f, 0.0f, -1.0f ), 2.0f ), Color::V_White );

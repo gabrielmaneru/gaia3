@@ -8,6 +8,7 @@
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
 #include <physics/collider/capsuleCollider.h>
+#include <physics/collider/cylinderCollider.h>
 #include <physics/collider/hullCollider.h>
 #include <physics/collider/meshCollider.h>
 #include <physics/collider/sphereCollider.h>
@@ -50,6 +51,8 @@ unique<Collider> MakeCollider( ColliderType type )
 		return new_unique<MeshCollider>();
 	case ColliderType::Hull:
 		return new_unique<HullCollider>();
+	case ColliderType::Cylinder:
+		return new_unique<CylinderCollider>();
 	}
 	return new_unique<BoxCollider>();
 }
@@ -90,7 +93,7 @@ void ColliderComponent::OnPropertyChanged( std::string_view propertyName )
 void ColliderComponent::DrawInspector()
 {
 	int  type     = static_cast<int>( m_Type );
-	bool bChanged = Inspector::EditOption( "Type", type, { "Sphere", "Box", "Capsule", "Mesh", "Hull" } );
+	bool bChanged = Inspector::EditOption( "Type", type, { "Sphere", "Box", "Capsule", "Mesh", "Hull", "Cylinder" } );
 	m_Type        = static_cast<ColliderType>( type );
 
 	constexpr float kSpeed = 0.01f;
@@ -122,7 +125,7 @@ void ColliderComponent::DrawInspector()
 		bChanged |= Inspector::EditFloat( "Radius", m_Radius, kSpeed );
 	}
 
-	if( m_Type == ColliderType::Capsule )
+	if( m_Type == ColliderType::Capsule || m_Type == ColliderType::Cylinder )
 	{
 		bChanged |= Inspector::EditFloat( "Height", m_Height, kSpeed );
 	}
@@ -169,6 +172,14 @@ void ColliderComponent::SetBox( const Vec3& size )
 void ColliderComponent::SetCapsule( float radius, float height )
 {
 	m_Type   = ColliderType::Capsule;
+	m_Radius = radius;
+	m_Height = height;
+	UpdateShape();
+}
+
+void ColliderComponent::SetCylinder( float radius, float height )
+{
+	m_Type   = ColliderType::Cylinder;
 	m_Radius = radius;
 	m_Height = height;
 	UpdateShape();
@@ -290,7 +301,7 @@ void ColliderComponent::UpdateSizes()
 	const Vec3  scale       = Max( entityScale, -entityScale );
 	const float acrossScale = Max( scale.x, scale.z );
 
-	m_LocalPose = RigidTransform( m_Center * entityScale, Quat::V_Identity );
+	m_PhysicsCollider->SetOffset( m_Center * entityScale );
 	switch( m_Type )
 	{
 	case ColliderType::Sphere:
@@ -309,6 +320,9 @@ void ColliderComponent::UpdateSizes()
 		break;
 	case ColliderType::Hull:
 		UpdateHull();
+		break;
+	case ColliderType::Cylinder:
+		static_cast<CylinderCollider&>( *m_PhysicsCollider ).SetSize( Max( m_Radius * acrossScale, kMinSize ), Max( m_Height * scale.y * 0.5f, kMinSize ) );
 		break;
 	case ColliderType::Triangle:
 		break;
@@ -348,9 +362,7 @@ void ColliderComponent::UpdateHull()
 			GAIA_ERROR( "ColliderComponent: {} has {} pieces, and only the first one is used", m_Collider.GetName(), pieces.size() );
 		}
 
-		hull                 = new_shared<CollisionHull>( pieces[0].hull, GetOwner()->GetScale() );
-		m_LocalPose.position = m_LocalPose.position + hull->GetMass().center;
-		m_LocalPose.rotation = hull->GetMass().axes;
+		hull = new_shared<CollisionHull>( pieces[0].hull, GetOwner()->GetScale() );
 	}
 	static_cast<HullCollider&>( *m_PhysicsCollider ).SetHull( hull );
 }
@@ -366,6 +378,6 @@ void ColliderComponent::PlaceAtEntity()
 {
 	RigidTransform pose( GetOwner()->GetTransform() );
 	pose.rotation = NormalizeSafe( pose.rotation );
-	m_PhysicsCollider->SetPose( pose * m_LocalPose );
+	m_PhysicsCollider->SetPose( pose );
 	GetOwner()->GetLevel()->GetPhysicsWorld().UpdateCollider( m_PhysicsCollider.get() );
 }

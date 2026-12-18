@@ -51,19 +51,22 @@ HullCollider::HullCollider( shared<const CollisionHull> hull )
 {
 }
 
-Vec3 HullCollider::GetSupportPoint( const Vec3& direction ) const
+void HullCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const
 {
 	const RigidTransform pose = GetPose();
 	if( m_Hull == nullptr )
-		return pose.position;
+	{
+		outSupport = { pose.position };
+		return;
+	}
 
 	// Note: Checks them all. Going from neighbor to neighbor is only faster past 64 or so, and can stop early where a hull
 	// merged faces that were nearly flat
 	const Vec3               local    = pose.rotation.Inverse().Rotate( direction );
 	const std::vector<Vec3>& corners  = m_Hull->GetHull().GetCorners();
-	u64                      farthest = 0;
+	u32                      farthest = 0;
 	float                    reach    = -FLT_MAX;
-	for( u64 i = 0; i < corners.size(); ++i )
+	for( u32 i = 0; i < corners.size(); ++i )
 	{
 		const float cornerReach = corners[i].Dot( local );
 		if( cornerReach > reach )
@@ -72,35 +75,23 @@ Vec3 HullCollider::GetSupportPoint( const Vec3& direction ) const
 			reach    = cornerReach;
 		}
 	}
-	return TransformPoint( pose, corners[farthest] );
+	outSupport = { TransformPoint( pose, corners[farthest] ), farthest };
 }
 
-bool HullCollider::GetFaceToward( const Vec3& direction, ShapeFace& outFace ) const
+Vec3 HullCollider::GetCentroid() const
 {
-	if( m_Hull == nullptr )
-		return false;
-
-	const RigidTransform      pose   = GetPose();
-	const Vec3                local  = pose.rotation.Inverse().Rotate( direction );
-	const std::vector<Plane>& planes = m_Hull->GetHull().GetPlanes();
-	outFace.index                    = 0;
-	for( u32 i = 1; i < planes.size(); ++i )
-	{
-		outFace.index = planes[i].normal.Dot( local ) > planes[outFace.index].normal.Dot( local ) ? i : outFace.index;
-	}
-
-	outFace.normal  = TransformDirection( pose, planes[outFace.index].normal );
-	outFace.corners = m_Hull->GetHull().GetMesh().GetFacePoints( outFace.index );
-	for( Vec3& corner : outFace.corners )
-	{
-		corner = TransformPoint( pose, corner );
-	}
-	return true;
+	const RigidTransform pose = GetPose();
+	return m_Hull != nullptr ? TransformPoint( pose, m_Hull->GetMass().centroid ) : pose.position;
 }
 
-Vec3 HullCollider::GetInertia( float mass ) const
+MassProperties HullCollider::GetShapeMassProperties() const
 {
-	return m_Hull != nullptr ? m_Hull->GetMass().inertia * Scalar( mass ) : Vec3::V_One * Scalar( 0.1f * mass );
+	if( m_Hull != nullptr )
+		return m_Hull->GetMass();
+
+	MassProperties result;
+	result.inertia = Vec3::V_One * Scalar( 0.1f );
+	return result;
 }
 
 bool HullCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const

@@ -80,11 +80,11 @@ ShapeFace MakeShapeFace( const Polytope& polytope, u32 face )
 {
 	const Polytope::Face& polytopeFace = polytope.faces[face];
 
-	ShapeFace shapeFace{ {}, polytopeFace.normal, face };
+	ShapeFace shapeFace{ {}, polytopeFace.normal };
 	shapeFace.corners.reserve( polytopeFace.cornerCount );
 	for( u32 i = 0; i < polytopeFace.cornerCount; ++i )
 	{
-		shapeFace.corners.push_back( polytope.GetCorner( polytopeFace, i ) );
+		shapeFace.corners.push_back( { polytope.GetCorner( polytopeFace, i ), polytopeFace.corners[i] } );
 	}
 	return shapeFace;
 }

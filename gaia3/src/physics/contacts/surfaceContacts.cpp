@@ -7,6 +7,7 @@
 #include <physics/collider/triangleCollider.h>
 #include <physics/contacts/faceClipping.h>
 #include <physics/contacts/gjkEpaContacts.h>
+#include <physics/contacts/restingPoints.h>
 #include <physics/contacts/satContacts.h>
 #include <physics/shapes/polytope.h>
 #include <physics/shapes/surfaceTriangle.h>
@@ -101,39 +102,50 @@ void MergeContacts( const std::vector<TriangleContact>& contacts, std::vector<Co
 
 // Note: For one that is known to overlap the triangle, out of its front even when another way is shorter. False when nothing is
 // over it
-bool GetFrontContact( const Collider& solid, const TriangleCollider& triangle, ContactManifold& outManifold )
+bool GetFrontContact( const Collider& solid, const TriangleCollider& triangle, bool bLookWide, float margin, ContactManifold& outManifold )
 {
-	ShapeFace front;
-	ShapeFace solidFace;
-	triangle.GetFaceToward( Vec3::V_Up, front );
-	solid.GetFaceToward( -front.normal, solidFace );
+	// Note: What goes in the deepest can be far from a small triangle, and then all that looks down at it counts
+	constexpr float kWideTilt = 1.0f;
 
-	outManifold        = ContactManifold();
-	outManifold.normal = -front.normal;
-	AddFacePoints( front, solidFace, AxisSource::SecondFace, outManifold );
-	return outManifold.pointCount > 0;
+	const ShapeFace front = MakeShapeFace( Polytope( triangle.GetTriangle() ), 0 );
+	for( const float tilt : { kRestingTilt, kWideTilt } )
+	{
+		if( tilt == kWideTilt && !bLookWide )
+			return false;
+
+		ShapeFace solidPoints;
+		GetRestingPoints( solid, -front.normal, solidPoints, tilt );
+		outManifold        = ContactManifold();
+		outManifold.normal = -front.normal;
+		AddClippedPoints( front, solidPoints, AxisSource::SecondFace, outManifold, margin );
+		if( outManifold.pointCount > 0 )
+			return true;
+	}
+	return false;
 }
 
 // Note: For a sphere or a capsule
-bool GetRoundContact( const Collider& round, const SurfaceTriangle& surface, TriangleContact& outContact )
+bool GetRoundContact( const Collider& round, const SurfaceTriangle& surface, float margin, TriangleContact& outContact )
 {
-	if( !GetContact_ConvexConvex( round, TriangleCollider( surface.triangle ), outContact.manifold ) )
+	if( !GetContact_ConvexConvex( round, TriangleCollider( surface.triangle ), outContact.manifold, margin ) )
 		return false;
 
-	// Note: The face gives its own normal, anything else is an edge, however near
-	outContact.bOnFace = outContact.manifold.normal == -surface.triangle.GetNormal();
+	// Note: The face gives its own normal but for rounding, anything else is an edge, however near
+	constexpr float kFaceCos = 1.0f - 1e-6f;
+	outContact.bOnFace       = -outContact.manifold.normal.Dot( surface.triangle.GetNormal() ) > kFaceCos;
 
 	// Note: Past an edge that doesn't stick out, the triangle across it is nearer and gives its own contact
 	return outContact.bOnFace || surface.GetFarthestEdge( -outContact.manifold.normal ) == SurfaceEdge::Convex;
 }
 
 // Note: For one with flat faces, by SAT when it is a box and by GJK without one
-bool GetSolidContact( const Collider& solid, const Polytope* box, const SurfaceTriangle& surface, TriangleContact& outContact )
+bool GetSolidContact( const Collider& solid, const Polytope* box, const SurfaceTriangle& surface, float margin, TriangleContact& outContact )
 {
 	const TriangleCollider triangle( surface.triangle );
-	const bool             bTouching = box != nullptr ? GetContact_PolytopePolytope( *box, Polytope( surface.triangle ), outContact.manifold )
-	                                                  : GetContact_ConvexConvex( solid, triangle, outContact.manifold );
-	if( !bTouching )
+	if( box != nullptr && !GetContact_PolytopePolytope( *box, Polytope( surface.triangle ), outContact.manifold, margin ) )
+		return false;
+
+	if( outContact.manifold.pointCount == 0 && !GetContact_ConvexConvex( solid, triangle, outContact.manifold, margin ) )
 		return false;
 
 	// Note: A triangle has no thickness, so for GJK the shortest way can be out of its back
@@ -141,21 +153,30 @@ bool GetSolidContact( const Collider& solid, const Polytope* box, const SurfaceT
 	const float facing     = toSolid.Dot( surface.triangle.GetNormal() );
 	const bool  bOutOfBack = box == nullptr && facing < 0.0f;
 	outContact.bOnFace     = facing > ContactManifold::kSameNormalCos;
+
+	// Note: Around a curve GJK's normal is a bit off, so the points come from the face's own. A curve only beside the triangle
+	// rests on the one next to it
+	if( outContact.bOnFace && solid.IsCurved() )
+		return GetFrontContact( solid, triangle, false, margin, outContact.manifold );
+
 	if( outContact.bOnFace || ( !bOutOfBack && surface.GetFarthestEdge( toSolid ) == SurfaceEdge::Convex ) )
 		return true;
 
 	// Note: Out of its back, or past an edge where the surface goes on, so out of its face instead
 	outContact.bOnFace = true;
-	return GetFrontContact( solid, triangle, outContact.manifold );
+	return GetFrontContact( solid, triangle, true, margin, outContact.manifold );
 }
 } // namespace
 
-void AddSurfaceContacts( const Collider& first, const Collider& surface, std::vector<ContactManifold>& outManifolds )
+void AddSurfaceContacts( const Collider& first, const Collider& surface, std::vector<ContactManifold>& outManifolds, float margin )
 {
+	BoundingBox bounds = first.GetBounds();
+	bounds.Add( bounds.min - Vec3( Scalar( margin ) ) );
+	bounds.Add( bounds.max + Vec3( Scalar( margin ) ) );
 	std::vector<SurfaceTriangle> triangles;
-	surface.AddTriangles( first.GetBounds(), triangles );
+	surface.AddTriangles( bounds, triangles );
 
-	const Vec3              center = first.GetPose().position;
+	const Vec3              center = first.GetCentroid();
 	const bool              bRound = IsRound( first );
 	std::optional<Polytope> box;
 	if( first.GetType() == ColliderType::Box )
@@ -170,20 +191,16 @@ void AddSurfaceContacts( const Collider& first, const Collider& surface, std::ve
 			continue;
 
 		TriangleContact contact;
-		const bool      bTouching = bRound ? GetRoundContact( first, triangle, contact ) : GetSolidContact( first, box.has_value() ? &*box : nullptr, triangle, contact );
+		const bool      bTouching = bRound ? GetRoundContact( first, triangle, margin, contact ) : GetSolidContact( first, box.has_value() ? &*box : nullptr, triangle, margin, contact );
 		if( !bTouching )
 			continue;
 
 		for( u32 i = 0; i < contact.manifold.pointCount; ++i )
 		{
-			contact.manifold.points[i].feature |= static_cast<u64>( triangle.number ) << kTriangleFeatureShift;
+			u32& feature = contact.manifold.points[i].feature.second;
+			feature      = TriangleCollider::MakeSurfaceFeature( triangle.number, feature );
 		}
 		contacts.push_back( contact );
 	}
 	MergeContacts( contacts, outManifolds );
-}
-
-u32 GetTriangleNumber( const ContactPoint& point )
-{
-	return static_cast<u32>( point.feature >> kTriangleFeatureShift );
 }

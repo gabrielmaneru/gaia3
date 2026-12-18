@@ -6,8 +6,8 @@
 ConstraintAxis::ConstraintAxis( const RigidBody& first, const RigidBody& second, const Vec3& point, const Vec3& _direction )
     : direction( _direction )
 {
-	firstTorque  = Cross( point - first.GetCenter(), direction );
-	secondTorque = Cross( point - second.GetCenter(), direction );
+	firstTorque  = Cross( point - first.GetCentroid(), direction );
+	secondTorque = Cross( point - second.GetCentroid(), direction );
 	firstTurn    = first.ApplyInverseInertia( firstTorque );
 	secondTurn   = second.ApplyInverseInertia( secondTorque );
 	mass         = 1.0f / ( first.GetInverseMass() + second.GetInverseMass() + firstTorque.Dot( firstTurn ) + secondTorque.Dot( secondTurn ) );

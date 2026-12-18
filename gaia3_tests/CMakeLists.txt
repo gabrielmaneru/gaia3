@@ -74,6 +74,7 @@ add_executable(gaia3_tests
     src/physics/contacts/contacts_tests.cpp
     src/physics/contacts/gjkEpaContacts_tests.cpp
     src/physics/contacts/hullContacts_tests.cpp
+    src/physics/contacts/restingPoints_tests.cpp
     src/physics/massProperties_tests.cpp
     src/physics/physicsWorld_tests.cpp
     src/physics/shapes/collisionMesh_tests.cpp
@@ -101,10 +102,9 @@ target_include_directories(gaia3_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-# Note: Lets tests check the engine's own assets, and the sandbox's where they are, which aren't in the repository
+# Note: Lets tests check the engine's own assets
 target_compile_definitions(gaia3_tests PRIVATE
     GAIA3_ASSETS_PATH="${CMAKE_SOURCE_DIR}/gaia3/assets/"
-    GAIA3_SAMPLE_ASSETS_PATH="${CMAKE_SOURCE_DIR}/samples/sandbox/assets/"
 )
 
 # Find vcpkg packages

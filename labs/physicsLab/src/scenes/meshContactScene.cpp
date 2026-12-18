@@ -5,8 +5,8 @@
 
 #include <editor/debugDraw.h>
 #include <math/conversions.h>
+#include <physics/collider/triangleCollider.h>
 #include <physics/contacts/contacts.h>
-#include <physics/contacts/surfaceContacts.h>
 #include <physics/shapes/collisionMesh.h>
 
 #include <imgui.h>
@@ -109,7 +109,7 @@ void MeshContactScene::Update()
 		DrawLabContacts( manifold );
 		for( u32 i = 0; i < manifold.pointCount; ++i )
 		{
-			const Triangle triangle = m_MeshCollider.GetMesh()->GetTriangle( GetTriangleNumber( manifold.points[i] ) );
+			const Triangle triangle = m_MeshCollider.GetMesh()->GetTriangle( TriangleCollider::GetSurfaceTriangle( manifold.points[i].feature.second ) );
 			debugDraw::DrawLine( triangle.a, triangle.b, Color::V_Orange, false );
 			debugDraw::DrawLine( triangle.b, triangle.c, Color::V_Orange, false );
 			debugDraw::DrawLine( triangle.c, triangle.a, Color::V_Orange, false );

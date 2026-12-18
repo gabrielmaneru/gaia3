@@ -4,6 +4,7 @@
 #include <math/matrix.h>
 #include <math/shapes/axisAlignedBox.h>
 #include <math/shapes/capsule.h>
+#include <math/shapes/cylinder.h>
 #include <math/shapes/orientedBox.h>
 #include <math/shapes/plane.h>
 #include <math/shapes/ray.h>
@@ -32,6 +33,9 @@ bool Raycast( const Ray& ray, const OrientedBox& box, RayHit& outHit );
 
 // Note: The nearest hit of its side and of the spheres at its ends
 bool Raycast( const Ray& ray, const Capsule& capsule, RayHit& outHit );
+
+// Note: Its side or the cap that faces the ray
+bool Raycast( const Ray& ray, const Cylinder& cylinder, RayHit& outHit );
 
 // Note: Möller–Trumbore, edges and corners included. A triangle with no area is never hit
 bool Raycast( const Ray& ray, const Triangle& triangle, RayHit& outHit );

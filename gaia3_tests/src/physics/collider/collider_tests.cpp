@@ -2,12 +2,16 @@
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/topology/box.h>
+#include <math/vectorTransforms.h>
 #include <physics/collider/boxCollider.h>
 #include <physics/collider/capsuleCollider.h>
+#include <physics/collider/cylinderCollider.h>
 #include <physics/collider/hullCollider.h>
 #include <physics/collider/meshCollider.h>
 #include <physics/collider/sphereCollider.h>
 #include <physics/collider/triangleCollider.h>
+#include <physics/contacts/contactManifold.h>
+#include <physics/rigidBody.h>
 #include <physics/shapes/collisionHull.h>
 #include <physics/shapes/collisionMesh.h>
 
@@ -19,12 +23,25 @@
 
 namespace
 {
+SupportPointInfo GetSupport( const Collider& collider, const Vec3& direction )
+{
+	SupportPointInfo support;
+	collider.GetSupportPoint( direction, support );
+	return support;
+}
+
 bool IsInside( const Collider& collider, const Vec3& point )
 {
 	if( collider.GetType() == ColliderType::Box )
 	{
 		const Vec3 halfSize = static_cast<const BoxCollider&>( collider ).GetHalfSize();
 		return fabsf( point.x ) <= halfSize.x && fabsf( point.y ) <= halfSize.y && fabsf( point.z ) <= halfSize.z;
+	}
+
+	if( collider.GetType() == ColliderType::Cylinder )
+	{
+		const Cylinder cylinder = static_cast<const CylinderCollider&>( collider ).GetCylinder( RigidTransform::V_Identity );
+		return fabsf( point.y ) <= cylinder.segment.b.y && point.x * point.x + point.z * point.z <= cylinder.radius * cylinder.radius;
 	}
 
 	const float halfHeight = collider.GetType() == ColliderType::Capsule ? static_cast<const CapsuleCollider&>( collider ).GetHalfHeight() : 0.0f;
@@ -63,7 +80,7 @@ void ExpectInertia( const Collider& collider, const Vec3& reach )
 {
 	constexpr float kMass = 3.0f;
 
-	const Vec3 inertia  = collider.GetInertia( kMass );
+	const Vec3 inertia  = collider.GetMassProperties().inertia * Scalar( kMass );
 	const Vec3 expected = SumInertia( collider, kMass, reach );
 	EXPECT_NEAR( inertia.x, expected.x, expected.x * 0.01f );
 	EXPECT_NEAR( inertia.y, expected.y, expected.y * 0.01f );
@@ -82,12 +99,23 @@ TEST( ColliderTests, InertiaMatchesAddingUpSmallCubes )
 	ExpectInertia( BoxCollider( Vec3( 0.5f, 1.0f, 2.0f ) ), Vec3( 0.5f, 1.0f, 2.0f ) );
 	ExpectInertia( SphereCollider( 1.5f ), Vec3( 1.5f, 1.5f, 1.5f ) );
 	ExpectInertia( CapsuleCollider( 0.5f, 1.0f ), Vec3( 0.5f, 1.5f, 0.5f ) );
+	ExpectInertia( CylinderCollider( 0.5f, 1.0f ), Vec3( 0.5f, 1.0f, 0.5f ) );
+}
+
+TEST( ColliderTests, TheirVolumesAreTheKnownOnes )
+{
+	constexpr float kSphere = 4.18879f;
+	EXPECT_FLOAT_EQ( BoxCollider( Vec3( 0.5f, 1.0f, 2.0f ) ).GetMassProperties().volume, 8.0f );
+	EXPECT_NEAR( SphereCollider( 1.0f ).GetMassProperties().volume, kSphere, 1e-4f );
+	EXPECT_NEAR( CapsuleCollider( 1.0f, 2.0f ).GetMassProperties().volume, kSphere * 4.0f, 1e-4f );
+	EXPECT_NEAR( CylinderCollider( 1.0f, 2.0f ).GetMassProperties().volume, kSphere * 3.0f, 1e-4f );
+	EXPECT_NEAR( HullCollider( MakeBoxHull( Vec3( 0.5f, 1.0f, 2.0f ) ) ).GetMassProperties().volume, 8.0f, 1e-4f );
 }
 
 TEST( ColliderTests, ACapsuleWithoutHeightTurnsLikeASphere )
 {
-	const Vec3 capsule = CapsuleCollider( 0.7f, 0.0f ).GetInertia( 2.0f );
-	const Vec3 sphere  = SphereCollider( 0.7f ).GetInertia( 2.0f );
+	const Vec3 capsule = CapsuleCollider( 0.7f, 0.0f ).GetMassProperties().inertia;
+	const Vec3 sphere  = SphereCollider( 0.7f ).GetMassProperties().inertia;
 	EXPECT_FLOAT_EQ( capsule.x, sphere.x );
 	EXPECT_FLOAT_EQ( capsule.y, sphere.y );
 	EXPECT_FLOAT_EQ( capsule.z, sphere.z );
@@ -106,7 +134,7 @@ TEST( ColliderTests, AMeshHasTheBoundsOfItsTriangles )
 	collider.SetMesh( new_shared<CollisionMesh>( std::vector<Vec3>{ Vec3::V_Zero, Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) }, std::vector<u32>{ 0, 1, 2 } ) );
 	EXPECT_TRUE( IsClose( collider.GetBounds().min, Vec3( 1.0f, 2.0f, 1.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( collider.GetBounds().max, Vec3( 1.0f, 3.0f, 3.0f ), 1e-5f ) );
-	EXPECT_TRUE( IsClose( collider.GetSupportPoint( -Vec3::V_Back ), Vec3( 1.0f, 2.0f, 1.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( GetSupport( collider, -Vec3::V_Back ).point, Vec3( 1.0f, 2.0f, 1.0f ), 1e-5f ) );
 }
 
 TEST( ColliderTests, WithoutItsFileItIsOnlyAPlace )
@@ -116,39 +144,116 @@ TEST( ColliderTests, WithoutItsFileItIsOnlyAPlace )
 	for( Collider* collider : { static_cast<Collider*>( &hull ), static_cast<Collider*>( &mesh ) } )
 	{
 		collider->SetPose( RigidTransform( Vec3( 1.0f, 2.0f, 3.0f ), Quat::V_Identity ) );
-		EXPECT_EQ( collider->GetSupportPoint( Vec3::V_Up ), Vec3( 1.0f, 2.0f, 3.0f ) );
+		EXPECT_EQ( GetSupport( *collider, Vec3::V_Up ).point, Vec3( 1.0f, 2.0f, 3.0f ) );
 		EXPECT_EQ( collider->GetBounds().min, collider->GetBounds().max );
-		EXPECT_GT( collider->GetInertia( 1.0f ).x, 0.0f );
+		EXPECT_GT( collider->GetMassProperties().inertia.x, 0.0f );
 
 		RayHit hit;
 		EXPECT_FALSE( collider->Raycast( Ray( Vec3( 1.0f, 5.0f, 3.0f ), Vec3::V_Down ), 10.0f, hit ) );
 	}
 }
 
-// Note: The farthest of a box's corners, a capsule's ends, a sphere's center and a hull's corners
+// Note: The farthest of a cylinder's rims, a box's corners, a capsule's ends, a sphere's center and a hull's corners
 TEST( ColliderTests, ItsSupportPointIsTheFarthestOne )
 {
 	const RigidTransform pose( Vec3( 3.0f, -2.0f, 1.0f ), GetQuatFromEuler( Vec3( 25.0f, 70.0f, -40.0f ) ) );
 	const Vec3           halfSize( 0.5f, 1.0f, 2.0f );
 	SphereCollider       sphere( 0.4f );
 	CapsuleCollider      capsule( 0.4f, 1.5f );
+	CylinderCollider     cylinder( 0.4f, 1.5f );
 	BoxCollider          box( halfSize );
 	HullCollider         hull( MakeBoxHull( halfSize ) );
 	sphere.SetPose( pose );
 	capsule.SetPose( pose );
+	cylinder.SetPose( pose );
 	box.SetPose( pose );
-	hull.SetPose( RigidTransform( pose.position, pose.rotation * hull.GetHull()->GetMass().axes ) );
+	hull.SetPose( pose );
 
 	for( int i = 0; i < 200; ++i )
 	{
 		const Vec3 direction = GetQuatFromEuler( Vec3( i * 37.0f, i * 53.0f, 0.0f ) ).Rotate( Vec3::V_Right );
 		const Vec3 local     = pose.rotation.Inverse().Rotate( direction );
 		const Vec3 positive  = Max( local, -local );
-		const auto getReach  = [&]( const Collider& collider ) { return ( collider.GetSupportPoint( direction ) - pose.position ).Dot( direction ); };
+		const auto getReach  = [&]( const Collider& collider ) { return ( GetSupport( collider, direction ).point - pose.position ).Dot( direction ); };
 		EXPECT_NEAR( getReach( sphere ), 0.0f, 1e-5f );
 		EXPECT_NEAR( getReach( capsule ), positive.y * 1.5f, 1e-4f );
+
+		// Note: Straight at a cap it stays on one of a few points, a bit less far
+		EXPECT_NEAR( getReach( cylinder ), positive.y * 1.5f + sqrtf( local.x * local.x + local.z * local.z ) * 0.4f, positive.y > 0.99f ? 1e-3f : 1e-4f );
 		EXPECT_NEAR( getReach( box ), positive.Dot( halfSize ), 1e-4f );
 		EXPECT_NEAR( getReach( hull ), positive.Dot( halfSize ), 1e-4f );
+	}
+}
+
+// Note: Looking from the center to each corner finds that one
+TEST( ColliderTests, TheFeatureOfABoxOrAHullIsItsCorner )
+{
+	const RigidTransform pose( Vec3( 3.0f, -2.0f, 1.0f ), GetQuatFromEuler( Vec3( 25.0f, 70.0f, -40.0f ) ) );
+	const Vec3           halfSize( 0.5f, 1.0f, 2.0f );
+	BoxCollider          box( halfSize );
+	HullCollider         hull( MakeBoxHull( halfSize ) );
+	box.SetPose( pose );
+	hull.SetPose( pose );
+
+	Vec3 corners[BoxTopology::kVertexCount];
+	BoxTopology::GetVertices( -halfSize, halfSize, corners );
+	for( u32 i = 0; i < BoxTopology::kVertexCount; ++i )
+	{
+		const SupportPointInfo onBox = GetSupport( box, pose.rotation.Rotate( corners[i] ) );
+		EXPECT_EQ( onBox.feature, i );
+		EXPECT_TRUE( IsClose( onBox.point, TransformPoint( pose, corners[i] ), 1e-5f ) );
+
+		const Vec3             hullCorner = hull.GetHull()->GetHull().GetCorners()[i];
+		const SupportPointInfo onHull     = GetSupport( hull, pose.rotation.Rotate( hullCorner ) );
+		EXPECT_EQ( onHull.feature, i );
+		EXPECT_TRUE( IsClose( onHull.point, TransformPoint( pose, hullCorner ), 1e-5f ) );
+	}
+}
+
+TEST( ColliderTests, TheFeatureOfARoundOneIsItsEnd )
+{
+	const SphereCollider  sphere;
+	const CapsuleCollider capsule;
+	EXPECT_EQ( GetSupport( sphere, Vec3::V_Up ).feature, GetSupport( sphere, Vec3::V_Right ).feature );
+	EXPECT_EQ( GetSupport( capsule, Vec3( 1.0f, -0.1f, 0.0f ) ).feature, 0u );
+	EXPECT_EQ( GetSupport( capsule, Vec3( 1.0f, 0.1f, 0.0f ) ).feature, 1u );
+}
+
+TEST( ColliderTests, TheFeatureOfACylinderIsItsEndOrAPartOfARim )
+{
+	const CylinderCollider cylinder( 0.5f, 1.0f );
+	EXPECT_EQ( GetSupport( cylinder, Vec3( 1.0f, -0.05f, 0.0f ) ).feature, 0u );
+	EXPECT_EQ( GetSupport( cylinder, Vec3( 1.0f, 0.05f, 0.0f ) ).feature, 1u );
+	EXPECT_EQ( GetSupport( cylinder, Vec3( 0.0f, 0.05f, 1.0f ) ).feature, 1u );
+
+	// Note: Nearly straight at a cap the point stays, and between that and its side it follows the direction
+	const SupportPointInfo straight = GetSupport( cylinder, Vec3( 0.03f, 1.0f, 0.002f ) );
+	EXPECT_EQ( straight.point, GetSupport( cylinder, Vec3( 0.03f, 1.0f, 0.0f ) ).point );
+	EXPECT_GE( straight.feature, 2u );
+	EXPECT_NE( straight.feature, GetSupport( cylinder, Vec3( -0.03f, 1.0f, 0.0f ) ).feature );
+	EXPECT_NE( straight.feature, GetSupport( cylinder, Vec3( 0.03f, -1.0f, 0.0f ) ).feature );
+
+	const SupportPointInfo leaning = GetSupport( cylinder, Vec3( 1.0f, 1.0f, 0.1f ) );
+	EXPECT_EQ( leaning.feature, straight.feature );
+	EXPECT_TRUE( IsClose( leaning.point, Normalize( Vec3( 1.0f, 0.0f, 0.1f ) ) * Scalar( 0.5f ) + Vec3::V_Up, 1e-5f ) );
+}
+
+TEST( ColliderTests, TheFeatureOfAMeshSaysWhichTriangle )
+{
+	const std::vector<Vec3> positions = { Vec3::V_Zero, Vec3( 0.0f, 0.0f, 1.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 9.0f, 0.0f, 0.0f ), Vec3( 9.0f, 0.0f, 1.0f ), Vec3( 10.0f, 0.0f, 0.0f ) };
+	const MeshCollider      mesh( new_shared<CollisionMesh>( positions, std::vector<u32>{ 0, 1, 2, 3, 4, 5 } ) );
+	const SupportPointInfo  farthest = GetSupport( mesh, Vec3::V_Right );
+	EXPECT_EQ( farthest.point, positions[5] );
+	EXPECT_EQ( farthest.feature, TriangleCollider::MakeSurfaceFeature( 1, 2 ) );
+	EXPECT_EQ( TriangleCollider::GetSurfaceTriangle( farthest.feature ), 1u );
+
+	// Note: Any part of a triangle still says which one it is, and no two are the same
+	const u32 whole = TriangleCollider::MakeSurfaceFeature( 70000, ContactFeature::kWhole );
+	EXPECT_EQ( TriangleCollider::GetSurfaceTriangle( whole ), 70000u );
+	for( u32 i = 0; i < 6; ++i )
+	{
+		EXPECT_EQ( TriangleCollider::GetSurfaceTriangle( TriangleCollider::MakeSurfaceFeature( 70000, i ) ), 70000u );
+		EXPECT_NE( TriangleCollider::MakeSurfaceFeature( 70000, i ), whole );
 	}
 }
 
@@ -159,8 +264,9 @@ TEST( ColliderTests, ItsBoundsFitItTurned )
 	const Vec3           halfSize( 0.5f, 1.0f, 2.0f );
 	SphereCollider       sphere( 0.4f );
 	CapsuleCollider      capsule( 0.4f, 1.5f );
+	CylinderCollider     cylinder( 0.4f, 1.5f );
 	BoxCollider          box( halfSize );
-	for( Collider* collider : { static_cast<Collider*>( &sphere ), static_cast<Collider*>( &box ), static_cast<Collider*>( &capsule ) } )
+	for( Collider* collider : { static_cast<Collider*>( &sphere ), static_cast<Collider*>( &box ), static_cast<Collider*>( &capsule ), static_cast<Collider*>( &cylinder ) } )
 	{
 		collider->SetPose( pose );
 
@@ -186,6 +292,10 @@ TEST( ColliderTests, ItsBoundsFitItTurned )
 				{
 					point.y += direction.y >= 0.0f ? capsule.GetHalfHeight() : -capsule.GetHalfHeight();
 				}
+				else if( collider->GetType() == ColliderType::Cylinder )
+				{
+					point = Vec3( cosf( around ) * 0.4f, u < 0.5f ? 1.5f : -1.5f, sinf( around ) * 0.4f );
+				}
 				points.Add( pose.position + pose.rotation.Rotate( point ) );
 			}
 		}
@@ -194,39 +304,6 @@ TEST( ColliderTests, ItsBoundsFitItTurned )
 		EXPECT_TRUE( IsClose( bounds.min, points.min, 2e-3f ) ) << static_cast<int>( collider->GetType() );
 		EXPECT_TRUE( IsClose( bounds.max, points.max, 2e-3f ) ) << static_cast<int>( collider->GetType() );
 	}
-}
-
-// Note: Only those with flat faces have one, the same for a box and a hull of its corners
-TEST( ColliderTests, ItsFaceIsTheOneThatLooksThatWay )
-{
-	const RigidTransform pose( Vec3( 3.0f, -2.0f, 1.0f ), GetQuatFromEuler( Vec3( 25.0f, 70.0f, -40.0f ) ) );
-	const Vec3           halfSize( 0.5f, 1.0f, 2.0f );
-	BoxCollider          box( halfSize );
-	HullCollider         hull( MakeBoxHull( halfSize ) );
-	box.SetPose( pose );
-	hull.SetPose( RigidTransform( pose.position, pose.rotation * hull.GetHull()->GetMass().axes ) );
-	for( const Collider* collider : { static_cast<Collider*>( &box ), static_cast<Collider*>( &hull ) } )
-	{
-		SCOPED_TRACE( static_cast<int>( collider->GetType() ) );
-		ShapeFace face;
-		ASSERT_TRUE( collider->GetFaceToward( pose.rotation.Rotate( Vec3( 0.2f, 0.9f, -0.1f ) ), face ) );
-		EXPECT_TRUE( IsClose( face.normal, pose.rotation.Rotate( Vec3::V_Up ), 1e-4f ) );
-		ASSERT_EQ( face.corners.size(), 4u );
-		for( const Vec3& corner : face.corners )
-		{
-			EXPECT_NEAR( ( corner - pose.position ).Dot( face.normal ), halfSize.y, 1e-4f );
-		}
-	}
-
-	ShapeFace face;
-	EXPECT_FALSE( SphereCollider().GetFaceToward( Vec3::V_Up, face ) );
-	EXPECT_FALSE( CapsuleCollider().GetFaceToward( Vec3::V_Up, face ) );
-	EXPECT_FALSE( MeshCollider().GetFaceToward( Vec3::V_Up, face ) );
-
-	// Note: A triangle has no back
-	const Triangle triangle( Vec3::V_Zero, Vec3( 0.0f, 0.0f, 1.0f ), Vec3( 1.0f, 0.0f, 0.0f ) );
-	ASSERT_TRUE( TriangleCollider( triangle ).GetFaceToward( Vec3::V_Down, face ) );
-	EXPECT_EQ( face.normal, triangle.GetNormal() );
 }
 
 TEST( ColliderTests, AMeshGivesItsTrianglesInTheWorld )
@@ -255,4 +332,34 @@ TEST( ColliderTests, AMeshGivesItsTrianglesInTheWorld )
 	MeshCollider().AddTriangles( BoundingBox{ center - reach, center + reach }, triangles );
 	BoxCollider().AddTriangles( BoundingBox{ center - reach, center + reach }, triangles );
 	EXPECT_TRUE( triangles.empty() );
+}
+
+TEST( ColliderTests, AnOffsetMovesItWithTheTurnOfItsBody )
+{
+	const Vec3           offset( 2.0f, 0.0f, 0.0f );
+	const RigidTransform pose( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) );
+	const Vec3           place( 1.0f, 4.0f, 3.0f );
+	BoxCollider          box( Vec3( 0.5f, 0.5f, 0.5f ) );
+	HullCollider         hull( MakeBoxHull( Vec3( 0.5f, 0.5f, 0.5f ) ) );
+	for( Collider* collider : { static_cast<Collider*>( &box ), static_cast<Collider*>( &hull ) } )
+	{
+		RigidBody body;
+		body.Place( pose );
+		collider->SetOffset( offset );
+		collider->SetPose( pose );
+		EXPECT_TRUE( IsClose( collider->GetMassProperties().centroid, offset, 1e-5f ) );
+		for( RigidBody* owner : { static_cast<RigidBody*>( nullptr ), &body } )
+		{
+			collider->SetBody( owner );
+			EXPECT_TRUE( IsClose( collider->GetPose().position, place, 1e-5f ) );
+			EXPECT_TRUE( IsClose( collider->GetCentroid(), place, 1e-5f ) );
+			EXPECT_TRUE( IsClose( collider->GetBounds().GetCenter(), place, 1e-5f ) );
+			EXPECT_NEAR( GetSupport( *collider, Vec3::V_Up ).point.y, 4.5f, 1e-5f );
+
+			RayHit hit;
+			ASSERT_TRUE( collider->Raycast( Ray( Vec3( 1.0f, 10.0f, 3.0f ), Vec3::V_Down ), 10.0f, hit ) );
+			EXPECT_NEAR( hit.distance, 5.5f, 1e-4f );
+		}
+		collider->SetBody( nullptr );
+	}
 }

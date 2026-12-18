@@ -7,7 +7,8 @@
 #include <math/shapes/ray.h>
 #include <math/vector.h>
 #include <physics/collisionFlags.h>
-#include <physics/shapes/shapeFace.h>
+#include <physics/massProperties.h>
+#include <physics/shapes/supportPointInfo.h>
 #include <physics/shapes/surfaceTriangle.h>
 
 #include <vector>
@@ -22,6 +23,7 @@ enum class ColliderType : u8
 	Capsule,
 	Mesh,
 	Hull,
+	Cylinder,
 	Triangle // Only for the contacts of a surface
 };
 
@@ -45,11 +47,11 @@ public:
 	virtual ColliderType GetType() const = 0;
 
 	// Note: Its farthest point along direction, in the world. A round one gives its middle's, with its surface at GetRadius from there
-	virtual Vec3  GetSupportPoint( const Vec3& direction ) const = 0;
+	virtual void  GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const = 0;
 	virtual float GetRadius() const { return 0.0f; }
 
-	// Note: The one that faces direction the most, in the world. False for one without flat faces
-	virtual bool GetFaceToward( const Vec3& direction, ShapeFace& outFace ) const { return false; }
+	// Note: Without counting what GetRadius puts around it. Its farthest point moves with the direction instead of staying on a corner
+	virtual bool IsCurved() const { return false; }
 
 	// Note: A surface isn't solid and can have any shape, so its contacts are found triangle by triangle. It never moves
 	virtual bool IsSurface() const { return false; }
@@ -63,18 +65,27 @@ public:
 	// Note: The box along the world's axes around it
 	virtual BoundingBox GetBounds() const;
 
-	// Note: How hard it is to turn around each of its axes, for a solid one of the mass
-	virtual Vec3 GetInertia( float mass ) const = 0;
+	// Note: Of a solid one, in the space of its body
+	MassProperties GetMassProperties() const;
+
+	// Note: Its center of mass, in the world
+	virtual Vec3 GetCentroid() const { return GetPose().position; }
 
 	// Note: One that starts inside hits at its origin, unless it is a mesh, which is hollow and only has a front
 	virtual bool Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const = 0;
 
-	// Note: Of its center, in the world. Its body's when it has one
+	// Note: Of its shape, in the world. Its body's, or the one it was given without one, moved by its offset
 	RigidTransform GetPose() const;
 	RigidBody*     GetBody() const { return m_Body; }
 
+	// Note: The one it would have on a body placed there
+	RigidTransform GetPoseOn( const RigidTransform& bodyPose ) const;
+
 	// Note: Call PhysicsWorld::UpdateCollider after changing the pose or the size of one without a body
 	void SetPose( const RigidTransform& pose ) { m_Pose = pose; }
+
+	// Note: From its body, turning with it. It changes the body's mass properties
+	void SetOffset( const Vec3& offset ) { m_Offset = offset; }
 	void SetBody( RigidBody* body ) { m_Body = body; }
 
 	// Note: Null when nothing has to be told
@@ -93,12 +104,20 @@ public:
 	float GetRestitution() const { return m_Restitution; }
 	void  SetRestitution( float restitution ) { m_Restitution = restitution; }
 
+	// Note: How far it can move in the step the PhysicsWorld takes, so a contact is found before it gets there
+	float GetReach() const { return m_Reach; }
+
+protected:
+	// Note: From the pose of its shape
+	virtual MassProperties GetShapeMassProperties() const = 0;
+
 private:
 	friend class PhysicsWorld;
 
 	static constexpr u32 kNoHandle = ~0u;
 
 	RigidTransform    m_Pose;
+	Vec3              m_Offset   = Vec3::V_Zero;
 	RigidBody*        m_Body     = nullptr;
 	ColliderListener* m_Listener = nullptr;
 
@@ -111,4 +130,5 @@ private:
 	u32         m_Leaf        = kNoHandle;
 	bool        m_bMovingTree = false;
 	BoundingBox m_Bounds;
+	float       m_Reach = 0.0f;
 };
