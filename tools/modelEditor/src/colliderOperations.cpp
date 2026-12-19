@@ -1,6 +1,7 @@
 #include "colliderOperations.h"
 
 #include <core/containers.h>
+#include <math/conversions.h>
 #include <math/geometry/polygon.h>
 #include <math/mathDefines.h>
 #include <math/mathHelpers.h>
@@ -166,7 +167,7 @@ bool IsInside( const std::vector<std::vector<Vec3>>& polygons, const Vec3& point
 	return fabsf( covered ) > kHalfSphere;
 }
 
-// Note: Where three planes meet inside the model, a corner of the piece that none of the model's faces has
+// Note: Where three planes meet inside the model, a corner of the shape that none of the model's faces has
 void AddInnerCorners( const std::vector<std::vector<Vec3>>& polygons, const std::vector<Plane>& planes, std::vector<Vec3>& outPoints )
 {
 	constexpr float kTouching = 1e-4f;
@@ -194,9 +195,9 @@ void AddInnerCorners( const std::vector<std::vector<Vec3>>& polygons, const std:
 	}
 }
 
-ColliderPiece MakeHalf( const ColliderPiece& piece, const ModelAsset& asset, const Plane& plane )
+ColliderShape MakeHalf( const ColliderShape& shape, const ModelAsset& asset, const Plane& plane )
 {
-	ColliderPiece half = piece;
+	ColliderShape half = shape;
 	half.settings.planes.push_back( plane );
 	std::erase_if( half.settings.pinned, [&plane]( const Vec3& corner ) { return plane.GetSignedDistance( corner ) > 0.0f; } );
 
@@ -208,9 +209,34 @@ ColliderPiece MakeHalf( const ColliderPiece& piece, const ModelAsset& asset, con
 	return half;
 }
 
-void Unpin( ColliderPiece& piece, const Vec3& corner )
+// Note: Negative inside
+float GetSignedDistance( const ColliderShape& shape, const Vec3& point )
 {
-	std::erase( piece.settings.pinned, corner );
+	if( shape.type == ColliderType::Hull )
+		return shape.hull.GetSignedDistance( point );
+
+	const Vec3 local = TransformPoint( Inverse( shape.pose ), point );
+	if( shape.type == ColliderType::Box )
+	{
+		const Vec3 out    = Max( local, -local ) - shape.size * Scalar( 0.5f );
+		const Vec3 beside = Max( out, Vec3::V_Zero );
+		return beside.Length() + Min( Max( out.x, Max( out.y, out.z ) ), 0.0f );
+	}
+
+	const float across = Vec2( local.x, local.z ).Length() - shape.radius;
+	const float along  = fabsf( local.y ) - shape.height * 0.5f;
+	if( shape.type == ColliderType::Cylinder )
+		return Vec2( Max( across, 0.0f ), Max( along, 0.0f ) ).Length() + Min( Max( across, along ), 0.0f );
+
+	// Note: To the nearest point of the line between its round ends, which a sphere has together
+	const float halfLine = shape.type == ColliderType::Capsule ? Max( shape.height * 0.5f - shape.radius, 0.0f ) : 0.0f;
+	const Vec3  onLine( 0.0f, Clamp( local.y, -halfLine, halfLine ), 0.0f );
+	return local.Distance( onLine ) - shape.radius;
+}
+
+void Unpin( ColliderShape& shape, const Vec3& corner )
+{
+	std::erase( shape.settings.pinned, corner );
 }
 } // namespace
 
@@ -295,18 +321,19 @@ FarthestPoint FindFarthestPoint( const ConvexHull& hull, const std::vector<Vec3>
 	return farthest;
 }
 
-FarthestPoint FindFarthestPoint( const std::vector<ColliderPiece>& pieces, const std::vector<Vec3>& points )
+FarthestPoint FindFarthestPoint( const ColliderData& data, const std::vector<Vec3>& points )
 {
-	FarthestPoint farthest;
-	if( pieces.empty() )
+	const std::vector<const ColliderShape*> shapes = data.GetShapes();
+	FarthestPoint                           farthest;
+	if( shapes.empty() )
 		return farthest;
 
 	for( const Vec3& point : points )
 	{
 		float nearest = FLT_MAX;
-		for( u64 i = 0; i < pieces.size() && nearest > farthest.distance; ++i )
+		for( u64 i = 0; i < shapes.size() && nearest > farthest.distance; ++i )
 		{
-			nearest = Min( nearest, pieces[i].hull.GetSignedDistance( point ) );
+			nearest = Min( nearest, GetSignedDistance( *shapes[i], point ) );
 		}
 		if( nearest > farthest.distance )
 		{
@@ -345,32 +372,32 @@ ConvexHull Cut( const ConvexHull& hull, const Plane& plane )
 	return ConvexHull( points );
 }
 
-bool CutInTwo( const ColliderPiece& piece, const ModelAsset& asset, const Plane& plane, ColliderPiece& outBehind, ColliderPiece& outFront )
+bool CutInTwo( const ColliderShape& shape, const ModelAsset& asset, const Plane& plane, ColliderShape& outBehind, ColliderShape& outFront )
 {
-	outBehind = MakeHalf( piece, asset, plane );
-	outFront  = MakeHalf( piece, asset, Plane( -plane.normal, -plane.distance ) );
+	outBehind = MakeHalf( shape, asset, plane );
+	outFront  = MakeHalf( shape, asset, Plane( -plane.normal, -plane.distance ) );
 	return !outBehind.hull.IsEmpty() && !outFront.hull.IsEmpty();
 }
 
-bool AddCorner( ColliderPiece& piece, const Vec3& point )
+bool AddCorner( ColliderShape& shape, const Vec3& point )
 {
-	if( piece.hull.GetMesh().GetCornerCount() >= kMaxCorners || HasCorner( piece.hull, point ) )
+	if( shape.hull.GetMesh().GetCornerCount() >= kMaxCorners || HasCorner( shape.hull, point ) )
 		return false;
 
-	std::vector<Vec3> corners = piece.hull.GetCorners();
+	std::vector<Vec3> corners = shape.hull.GetCorners();
 	corners.push_back( point );
 	const ConvexHull hull( corners );
 	if( !HasCorner( hull, point ) )
 		return false;
 
-	piece.hull = hull;
-	SetPinned( piece, point, true );
+	shape.hull = hull;
+	SetPinned( shape, point, true );
 	return true;
 }
 
-bool MoveCorner( ColliderPiece& piece, const Vec3& corner, const Vec3& position )
+bool MoveCorner( ColliderShape& shape, const Vec3& corner, const Vec3& position )
 {
-	std::vector<Vec3> corners = piece.hull.GetCorners();
+	std::vector<Vec3> corners = shape.hull.GetCorners();
 	for( Vec3& other : corners )
 	{
 		if( other == corner )
@@ -382,15 +409,15 @@ bool MoveCorner( ColliderPiece& piece, const Vec3& corner, const Vec3& position 
 	if( hull.IsEmpty() )
 		return false;
 
-	piece.hull = hull;
-	Unpin( piece, corner );
-	SetPinned( piece, position, HasCorner( hull, position ) );
+	shape.hull = hull;
+	Unpin( shape, corner );
+	SetPinned( shape, position, HasCorner( hull, position ) );
 	return true;
 }
 
-bool DeleteCorner( ColliderPiece& piece, const Vec3& corner )
+bool DeleteCorner( ColliderShape& shape, const Vec3& corner )
 {
-	std::vector<Vec3> corners = piece.hull.GetCorners();
+	std::vector<Vec3> corners = shape.hull.GetCorners();
 	if( std::erase( corners, corner ) == 0 )
 		return false;
 
@@ -398,8 +425,8 @@ bool DeleteCorner( ColliderPiece& piece, const Vec3& corner )
 	if( hull.IsEmpty() )
 		return false;
 
-	piece.hull = hull;
-	Unpin( piece, corner );
+	shape.hull = hull;
+	Unpin( shape, corner );
 	return true;
 }
 
@@ -408,34 +435,75 @@ bool HasCorner( const ConvexHull& hull, const Vec3& corner )
 	return Contains( hull.GetCorners(), corner );
 }
 
-bool IsPinned( const ColliderPiece& piece, const Vec3& corner )
+bool IsPinned( const ColliderShape& shape, const Vec3& corner )
 {
-	return Contains( piece.settings.pinned, corner );
+	return Contains( shape.settings.pinned, corner );
 }
 
-void SetPinned( ColliderPiece& piece, const Vec3& corner, bool bPinned )
+void SetPinned( ColliderShape& shape, const Vec3& corner, bool bPinned )
 {
-	Unpin( piece, corner );
+	Unpin( shape, corner );
 	if( bPinned )
 	{
-		piece.settings.pinned.push_back( corner );
+		shape.settings.pinned.push_back( corner );
 	}
 }
 
-void Transform( ColliderPiece& piece, const Matrix44& matrix )
+bool SetType( ColliderShape& shape, ColliderType type, const ModelAsset& asset )
 {
-	piece.hull = piece.hull.Transformed( matrix );
-	for( Vec3& corner : piece.settings.pinned )
+	if( type == ColliderType::Hull )
+	{
+		const ConvexHull hull = Generate( GetModelPoints( asset, shape.settings.meshes, shape.settings.planes ), shape.settings );
+		if( hull.IsEmpty() )
+			return false;
+
+		shape.hull = hull;
+		shape.type = type;
+		return true;
+	}
+	if( shape.type == ColliderType::Hull )
+	{
+		if( shape.hull.IsEmpty() )
+			return false;
+
+		// Note: A round one stands along its longest side
+		const BoundingBox bounds = shape.hull.GetBounds();
+		const Vec3        size   = bounds.GetSize();
+		shape.size               = size;
+		shape.height             = Max( size.x, Max( size.y, size.z ) );
+		Vec3  degrees            = Vec3::V_Zero;
+		float radius             = Max( size.x, size.z ) * 0.5f;
+		if( shape.height > size.y && shape.height == size.x )
+		{
+			degrees = Vec3( 0.0f, 0.0f, 90.0f );
+			radius  = Max( size.y, size.z ) * 0.5f;
+		}
+		else if( shape.height > size.y )
+		{
+			degrees = Vec3( 90.0f, 0.0f, 0.0f );
+			radius  = Max( size.x, size.y ) * 0.5f;
+		}
+		shape.radius = type == ColliderType::Sphere ? shape.height * 0.5f : radius;
+		shape.pose   = RigidTransform( bounds.GetCenter(), type == ColliderType::Box || type == ColliderType::Sphere ? Quat::V_Identity : GetQuatFromEuler( degrees ) );
+	}
+	shape.type = type;
+	return true;
+}
+
+void Transform( ColliderShape& shape, const Matrix44& matrix )
+{
+	shape.Transform( matrix );
+	for( Vec3& corner : shape.settings.pinned )
 	{
 		corner = TransformPoint( matrix, corner );
 	}
 
-	for( Plane& plane : piece.settings.planes )
+	for( Plane& plane : shape.settings.planes )
 	{
 		plane = plane.Transformed( matrix );
 	}
 
-	for( ColliderCut& cut : piece.settings.cuts )
+	for( ColliderCut& cut : shape.settings.cuts )
 	{
 		const Vec3 direction = TransformDirection( matrix, GetSideNormal( cut.side ) );
 		float      most      = 0.0f;

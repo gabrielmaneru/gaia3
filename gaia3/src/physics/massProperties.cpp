@@ -25,13 +25,13 @@ MassProperties MakeMassProperties( float volume, const Vec3& centroid, const Mat
 }
 } // namespace
 
-MassProperties GetMassProperties( const std::vector<ConvexHull>& pieces )
+MassProperties GetMassProperties( const std::vector<ConvexHull>& shapes )
 {
 	// Note: From a corner, as a float loses the small differences between corners far from the origin
 	Vec3 origin = Vec3::V_Zero;
-	for( const ConvexHull& piece : pieces )
+	for( const ConvexHull& shape : shapes )
 	{
-		origin = piece.IsEmpty() ? origin : piece.GetCorners()[0];
+		origin = shape.IsEmpty() ? origin : shape.GetCorners()[0];
 	}
 
 	// Note: A tetrahedron from there to each triangle of the faces. The integrals over each one of 1, of a position's
@@ -39,11 +39,11 @@ MassProperties GetMassProperties( const std::vector<ConvexHull>& pieces )
 	double volume         = 0.0;
 	double sums[3]        = {};
 	double products[3][3] = {};
-	for( const ConvexHull& piece : pieces )
+	for( const ConvexHull& shape : shapes )
 	{
-		for( u32 face = 0; face < piece.GetMesh().GetFaceCount(); ++face )
+		for( u32 face = 0; face < shape.GetMesh().GetFaceCount(); ++face )
 		{
-			const std::vector<Vec3> points = piece.GetMesh().GetFacePoints( face );
+			const std::vector<Vec3> points = shape.GetMesh().GetFacePoints( face );
 			for( u64 i = 1; i + 1 < points.size(); ++i )
 			{
 				const Vec3   corners[3]  = { points[0] - origin, points[i] - origin, points[i + 1] - origin };

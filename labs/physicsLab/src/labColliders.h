@@ -15,9 +15,9 @@ unique<Collider> MakeLabCollider( ColliderType type, const Vec3& scale = Vec3::V
 // are turned from the model's
 unique<HullCollider> MakeLabHull( LabModel model, const Vec3& scale = Vec3::V_One );
 
-// Note: A compound of that hull, as a ColliderComponent makes with the same .collider. In pieces it is closer to the model, also
+// Note: A compound of that hull, as a ColliderComponent makes with the same .collider. In several shapes it is closer to the model, also
 // cut in the Model Editor. The dragon only has the hull
-unique<Collider> MakeLabCompound( LabModel model, const Vec3& scale = Vec3::V_One, bool bInPieces = false );
+unique<Collider> MakeLabCompound( LabModel model, const Vec3& scale = Vec3::V_One, bool bInShapes = false );
 
 // Note: A mesh draws nothing, its scene draws the model
 void DrawLabCollider( const Collider& collider, const Color& color );

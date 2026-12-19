@@ -52,24 +52,24 @@ unique<Collider> MakeCompound( int shape )
 	switch( shape % 5 )
 	{
 	case 0:
-		compound->AddPiece( MakeBox( Vec3( 0.8f, 0.1f, 0.6f ) ), MakePlace( 0.0f, 0.25f ) );
+		compound->AddShape( MakeBox( Vec3( 0.8f, 0.1f, 0.6f ) ), MakePlace( 0.0f, 0.25f ) );
 		for( int i = 0; i < 4; ++i )
 		{
-			compound->AddPiece( MakeBox( Vec3( 0.1f, 0.5f, 0.1f ) ), MakePlace( i % 2 == 0 ? -0.35f : 0.35f, -0.05f, i < 2 ? -0.25f : 0.25f ) );
+			compound->AddShape( MakeBox( Vec3( 0.1f, 0.5f, 0.1f ) ), MakePlace( i % 2 == 0 ? -0.35f : 0.35f, -0.05f, i < 2 ? -0.25f : 0.25f ) );
 		}
 		break;
 	case 1:
-		compound->AddPiece( MakeBox( Vec3( 0.8f, 0.25f, 0.3f ) ), MakePlace( 0.0f, -0.25f ) );
-		compound->AddPiece( MakeBox( Vec3( 0.25f, 0.5f, 0.3f ) ), MakePlace( -0.275f, 0.125f ) );
+		compound->AddShape( MakeBox( Vec3( 0.8f, 0.25f, 0.3f ) ), MakePlace( 0.0f, -0.25f ) );
+		compound->AddShape( MakeBox( Vec3( 0.25f, 0.5f, 0.3f ) ), MakePlace( -0.275f, 0.125f ) );
 		break;
 	case 2:
-		compound->AddPiece( new_unique<SphereCollider>( 0.2f ), MakePlace( 0.0f, -0.35f ) );
-		compound->AddPiece( new_unique<CylinderCollider>( 0.07f, 0.35f ) );
-		compound->AddPiece( new_unique<SphereCollider>( 0.2f ), MakePlace( 0.0f, 0.35f ) );
+		compound->AddShape( new_unique<SphereCollider>( 0.2f ), MakePlace( 0.0f, -0.35f ) );
+		compound->AddShape( new_unique<CylinderCollider>( 0.07f, 0.35f ) );
+		compound->AddShape( new_unique<SphereCollider>( 0.2f ), MakePlace( 0.0f, 0.35f ) );
 		break;
 	case 3:
-		compound->AddPiece( new_unique<CylinderCollider>( 0.06f, 0.4f ), RigidTransform::V_Identity, 0.3f );
-		compound->AddPiece( MakeBox( Vec3( 0.5f, 0.25f, 0.25f ) ), MakePlace( 0.0f, 0.45f ), 4.0f );
+		compound->AddShape( new_unique<CylinderCollider>( 0.06f, 0.4f ), RigidTransform::V_Identity, 0.3f );
+		compound->AddShape( MakeBox( Vec3( 0.5f, 0.25f, 0.25f ) ), MakePlace( 0.0f, 0.45f ), 4.0f );
 		break;
 	default:
 		return MakeBox( Vec3( 0.6f, 0.5f, 0.5f ) );
@@ -313,7 +313,7 @@ void SolverScene::AddShapes( int count, float height, Shapes shapes )
 			collider = MakeLabCollider( kTypes[( i + i / kAcross ) % 4], scale );
 			break;
 		case Shapes::Models:
-			collider = MakeLabCompound( kModels[i % 4], scale, m_bInPieces );
+			collider = MakeLabCompound( kModels[i % 4], scale, m_bInShapes );
 			break;
 		case Shapes::Compounds:
 			collider = MakeCompound( i );
@@ -441,8 +441,8 @@ void SolverScene::DrawWindow()
 	    "size, two thirds of what they would without friction, and go on straight over the floor.",
 	    "Shapes falling over a mesh that never moves. They touch its triangles, with a contact for each direction they are "
 	    "touched from.",
-	    "Tables, Ls, dumbbells and hammers made of several pieces, and boxes, falling on each other and over a mesh. Nothing touches "
-	    "the gaps between their pieces, and a hammer turns around its head, where its weight is.",
+	    "Tables, Ls, dumbbells and hammers made of several shapes, and boxes, falling on each other and over a mesh. Nothing touches "
+	    "the gaps between their shapes, and a hammer turns around its head, where its weight is.",
 	    "The same ball hits the top of six capsules, in pairs of a straight and a leaning one. The first pair can't turn, the second "
 	    "only around Y, and the last one falls. What can't turn slides as far as the hit and its friction take it.",
 	    "Five balls that roll at the same speed, with a rolling friction from 0 to 10 cm. Each stops at its yellow line, and the one "
@@ -475,7 +475,7 @@ void SolverScene::DrawWindow()
 		bStartAgain = ImGui::IsItemDeactivatedAfterEdit();
 		if( m_Setup == Setup::Hulls )
 		{
-			bStartAgain |= ImGui::Checkbox( "In pieces", &m_bInPieces );
+			bStartAgain |= ImGui::Checkbox( "In several shapes", &m_bInShapes );
 			ImGui::SetItemTooltip( "The teapot, Suzanne and the bunny cut in several hulls, closer to the model. The dragon has one" );
 		}
 	}

@@ -10,7 +10,7 @@ struct ConstraintAxis
 	ConstraintAxis() = default;
 	ConstraintAxis( const RigidBody& first, const RigidBody& second, const Vec3& point, const Vec3& direction );
 
-	// Note: Its speed is how fast the second turns around axis from the first. Without mass when nothing can turn either
+	// Note: Its speed is how fast the second turns around axis from the first.
 	static ConstraintAxis MakeTurn( const RigidBody& first, const RigidBody& second, const Vec3& axis );
 
 	// Note: How fast the second leaves the first
@@ -26,6 +26,6 @@ struct ConstraintAxis
 	Vec3 firstTurn;
 	Vec3 secondTurn;
 
-	// Note: The impulse that changes the speed by one
+	// Note: The impulse that changes the speed by one, 0 when none can
 	float mass = 0.0f;
 };

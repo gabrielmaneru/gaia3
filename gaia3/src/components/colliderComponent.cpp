@@ -129,7 +129,7 @@ void ColliderComponent::DrawInspector()
 		UpdateShape();
 	}
 
-	// Note: Some piece can resolve with its own flags
+	// Note: Some shape can resolve with its own flags
 	if( m_PhysicsCollider->GetCollisionFlags().resolve != 0 )
 	{
 		Inspector::EditSlider( "Friction", m_Friction, 0.0f, 1.0f );
@@ -350,15 +350,18 @@ void ColliderComponent::UpdateCompound()
 	}
 
 	CompoundCollider& compound = static_cast<CompoundCollider&>( *m_PhysicsCollider );
-	while( compound.GetPieceCount() > 0 )
+	while( compound.GetShapeCount() > 0 )
 	{
-		compound.RemovePiece( compound.GetPieceCount() - 1 );
+		compound.RemoveShape( compound.GetShapeCount() - 1 );
 	}
 	if( m_Collider.Get() != nullptr )
 	{
-		for( const ColliderPiece& piece : m_Collider.Get()->GetPieces() )
+		// Todo: A collider for each body. For now they are all as one
+		for( const ColliderShape* shape : m_Collider.Get()->GetData().GetShapes() )
 		{
-			compound.AddPiece( new_unique<HullCollider>( new_shared<CollisionHull>( piece.hull, GetOwner()->GetScale() ) ), RigidTransform::V_Identity, piece.density );
+			RigidTransform   pose;
+			unique<Collider> collider = MakeCollider( *shape, GetOwner()->GetScale(), pose );
+			compound.AddShape( std::move( collider ), pose, shape->density );
 		}
 	}
 	UpdateSettings();
@@ -373,13 +376,13 @@ void ColliderComponent::UpdateSettings()
 	if( m_PhysicsCollider->GetType() != ColliderType::Compound || m_Collider.Get() == nullptr )
 		return;
 
-	CompoundCollider&                 compound = static_cast<CompoundCollider&>( *m_PhysicsCollider );
-	const std::vector<ColliderPiece>& pieces   = m_Collider.Get()->GetPieces();
-	for( u32 i = 0; i < compound.GetPieceCount(); ++i )
+	CompoundCollider&                       compound = static_cast<CompoundCollider&>( *m_PhysicsCollider );
+	const std::vector<const ColliderShape*> shapes   = m_Collider.Get()->GetData().GetShapes();
+	for( u32 i = 0; i < compound.GetShapeCount(); ++i )
 	{
-		if( pieces[i].flags.has_value() )
+		if( shapes[i]->flags.has_value() )
 		{
-			compound.SetPieceFlags( i, *pieces[i].flags );
+			compound.SetShapeFlags( i, *shapes[i]->flags );
 		}
 	}
 }

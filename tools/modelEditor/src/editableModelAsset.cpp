@@ -1,16 +1,16 @@
 #include "editableModelAsset.h"
 
 #include <core/containers.h>
+#include <math/matrixTransforms.h>
 
-#include "colliderOperations.h"
+#include "bodyOperations.h"
 #include "modelOperations.h"
 
 #include <string>
 #include <utility>
 
 EditableModelAsset::EditableModelAsset( ModelAsset asset )
-	: ModelAsset( std::move( asset ) )
-	, meshStates( meshes.size() )
+    : ModelAsset( std::move( asset ) ), meshStates( meshes.size() )
 {
 }
 
@@ -39,6 +39,7 @@ bool EditableModelAsset::DeleteBone( u32 bone )
 		return false;
 
 	meshStates = std::move( kept );
+	BodyOperations::FindBones( collider, *this );
 	return true;
 }
 
@@ -63,12 +64,16 @@ bool EditableModelAsset::RenameBone( u32 bone, std::string_view name )
 	if( !ModelOperations::RenameBone( *this, bone, name ) )
 		return false;
 
-	for( ColliderPiece& piece : collider )
+	for( ColliderBody& body : collider.bodies )
 	{
-		for( std::string& source : piece.settings.meshes )
+		body.boneLabel = body.bone == bone ? skeleton.bones[bone].name : body.boneLabel;
+		for( ColliderShape& shape : body.shapes )
 		{
-			const int mesh = IndexOf( before, source );
-			source         = mesh >= 0 ? meshes[mesh].name : source;
+			for( std::string& source : shape.settings.meshes )
+			{
+				const int mesh = IndexOf( before, source );
+				source         = mesh >= 0 ? meshes[mesh].name : source;
+			}
 		}
 	}
 	return true;
@@ -78,10 +83,15 @@ void EditableModelAsset::Transform( const Matrix44& matrix )
 {
 	ModelOperations::Transform( *this, matrix );
 	MakeAllEditable();
-	for( ColliderPiece& piece : collider )
-	{
-		ColliderOperations::Transform( piece, matrix );
-	}
+	BodyOperations::Transform( collider, matrix );
+}
+
+void EditableModelAsset::TurnAround()
+{
+	// Note: Half a turn is both axes the other way, with nothing rounded
+	const Matrix44 halfTurn = MakeScale( Vec3( -1.0f, 1.0f, -1.0f ) );
+	skeleton.rootMatrix     = halfTurn * skeleton.rootMatrix;
+	BodyOperations::Transform( collider, halfTurn );
 }
 
 u32 EditableModelAsset::JoinMeshes( u32 target, const std::vector<u32>& sources )
@@ -101,6 +111,7 @@ u32 EditableModelAsset::JoinMeshes( u32 target, const std::vector<u32>& sources 
 		return kNoIndex;
 
 	meshStates = std::move( kept );
+	BodyOperations::FindBones( collider, *this );
 	MakeEditable( joined );
 	return joined;
 }

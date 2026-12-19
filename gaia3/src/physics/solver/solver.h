@@ -3,9 +3,11 @@
 #include <core/types.h>
 #include <math/vector.h>
 #include <physics/solver/contactConstraintSolver.h>
+#include <physics/solver/jointConstraintSolver.h>
 
 #include <vector>
 
+class Joint;
 class RigidBody;
 
 struct SolverSettings
@@ -34,11 +36,12 @@ public:
 	void                  SetSettings( const SolverSettings& settings );
 
 	// Note: The contacts are those of where the bodies are now, and are left with what the last substep pushed with
-	void Step( const std::vector<RigidBody*>& bodies, std::vector<Contact>& contacts, const Vec3& gravity, float stepTime );
+	void Step( const std::vector<RigidBody*>& bodies, const std::vector<Joint*>& joints, std::vector<Contact>& contacts, const Vec3& gravity, float stepTime );
 
 private:
 	void Substep( const std::vector<RigidBody*>& bodies, const Vec3& gravity, float substepTime );
 
 	SolverSettings          m_Settings;
+	JointConstraintSolver   m_JointConstraintSolver;
 	ContactConstraintSolver m_ContactConstraintSolver;
 };

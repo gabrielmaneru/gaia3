@@ -170,6 +170,11 @@ TEST( ModelAssetTests, ModelsNothingMovesGetNoSkeleton )
 	EXPECT_TRUE( data.palette.IsEmpty() );
 	EXPECT_TRUE( data.boneIndices.empty() );
 	EXPECT_TRUE( data.boneWeights.empty() );
+
+	// Note: Unless the caller moves its bones
+	asset.BuildModelData( data, nullptr, true );
+	EXPECT_EQ( data.skeletonData.GetBoneCount(), 1u );
+	EXPECT_EQ( data.boneWeights.size(), data.positions.size() );
 }
 
 TEST( ModelAssetTests, SkinnedModelsGetTheirSkeletonClipsAndAPaletteEntryPerBone )

@@ -7,6 +7,7 @@
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/vectorTransforms.h>
+#include <physics/colliderAsset.h>
 
 #include <gtest/gtest.h>
 
@@ -45,12 +46,12 @@ void ExpectConvex( const ConvexHull& hull )
 	}
 }
 
-ColliderPiece MakePiece( const std::vector<Vec3>& points )
+ColliderShape MakeShape( const std::vector<Vec3>& points )
 {
-	ColliderPiece piece;
-	piece.settings.maxCorners = 20;
-	piece.hull                = ColliderOperations::Generate( points, piece.settings );
-	return piece;
+	ColliderShape shape;
+	shape.settings.maxCorners = 20;
+	shape.hull                = ColliderOperations::Generate( points, shape.settings );
+	return shape;
 }
 } // namespace
 
@@ -94,81 +95,81 @@ TEST( ColliderOperationsTests, MoreCornersAreCloser )
 TEST( ColliderOperationsTests, AddingWhereItSticksOutTheMostBringsItCloser )
 {
 	const std::vector<Vec3> points = MakePotato();
-	ColliderPiece           piece  = MakePiece( points );
-	const float             before = ColliderOperations::FindFarthestPoint( piece.hull, points ).distance;
+	ColliderShape           shape  = MakeShape( points );
+	const float             before = ColliderOperations::FindFarthestPoint( shape.hull, points ).distance;
 	for( u32 i = 0; i < 20; ++i )
 	{
-		const Vec3 point = ColliderOperations::FindFarthestPoint( piece.hull, points ).point;
-		ASSERT_TRUE( ColliderOperations::AddCorner( piece, point ) );
-		EXPECT_TRUE( ColliderOperations::HasCorner( piece.hull, point ) );
-		EXPECT_TRUE( ColliderOperations::IsPinned( piece, point ) );
-		ExpectConvex( piece.hull );
+		const Vec3 point = ColliderOperations::FindFarthestPoint( shape.hull, points ).point;
+		ASSERT_TRUE( ColliderOperations::AddCorner( shape, point ) );
+		EXPECT_TRUE( ColliderOperations::HasCorner( shape.hull, point ) );
+		EXPECT_TRUE( ColliderOperations::IsPinned( shape, point ) );
+		ExpectConvex( shape.hull );
 	}
-	EXPECT_LT( ColliderOperations::FindFarthestPoint( piece.hull, points ).distance, before );
+	EXPECT_LT( ColliderOperations::FindFarthestPoint( shape.hull, points ).distance, before );
 
 	// Note: Inside, and where there is one already
-	const ConvexHull full = piece.hull;
-	EXPECT_FALSE( ColliderOperations::AddCorner( piece, Vec3::V_Zero ) );
-	EXPECT_FALSE( ColliderOperations::AddCorner( piece, piece.hull.GetCorners()[0] ) );
-	EXPECT_TRUE( piece.hull.GetCorners() == full.GetCorners() );
+	const ConvexHull full = shape.hull;
+	EXPECT_FALSE( ColliderOperations::AddCorner( shape, Vec3::V_Zero ) );
+	EXPECT_FALSE( ColliderOperations::AddCorner( shape, shape.hull.GetCorners()[0] ) );
+	EXPECT_TRUE( shape.hull.GetCorners() == full.GetCorners() );
 }
 
 TEST( ColliderOperationsTests, ThereIsALimitOfCorners )
 {
 	const std::vector<Vec3> points = MakePotato();
-	ColliderPiece           piece;
-	piece.settings.maxCorners = 1000;
-	piece.settings.fit        = 0.0f;
-	piece.hull                = ColliderOperations::Generate( points, piece.settings );
-	ASSERT_EQ( piece.hull.GetMesh().GetCornerCount(), ColliderOperations::kMaxCorners );
-	EXPECT_FALSE( ColliderOperations::AddCorner( piece, ColliderOperations::FindFarthestPoint( piece.hull, points ).point ) );
+	ColliderShape           shape;
+	shape.settings.maxCorners = 1000;
+	shape.settings.fit        = 0.0f;
+	shape.hull                = ColliderOperations::Generate( points, shape.settings );
+	ASSERT_EQ( shape.hull.GetMesh().GetCornerCount(), ColliderOperations::kMaxCorners );
+	EXPECT_FALSE( ColliderOperations::AddCorner( shape, ColliderOperations::FindFarthestPoint( shape.hull, points ).point ) );
 }
 
 TEST( ColliderOperationsTests, MovedCornersArePinnedAndSurviveGenerating )
 {
 	const std::vector<Vec3> points = MakePotato();
-	ColliderPiece           piece  = MakePiece( points );
-	const Vec3              corner = piece.hull.GetCorners()[5];
+	ColliderShape           shape  = MakeShape( points );
+	const Vec3              corner = shape.hull.GetCorners()[5];
 	const Vec3              moved  = corner * Scalar( 1.3f );
-	ASSERT_TRUE( ColliderOperations::MoveCorner( piece, corner, moved ) );
-	ExpectConvex( piece.hull );
-	EXPECT_FALSE( ColliderOperations::HasCorner( piece.hull, corner ) );
-	ASSERT_TRUE( ColliderOperations::HasCorner( piece.hull, moved ) );
-	ASSERT_TRUE( ColliderOperations::IsPinned( piece, moved ) );
+	ASSERT_TRUE( ColliderOperations::MoveCorner( shape, corner, moved ) );
+	ExpectConvex( shape.hull );
+	EXPECT_FALSE( ColliderOperations::HasCorner( shape.hull, corner ) );
+	ASSERT_TRUE( ColliderOperations::HasCorner( shape.hull, moved ) );
+	ASSERT_TRUE( ColliderOperations::IsPinned( shape, moved ) );
 
 	for( const float fit : { 0.0f, 0.5f, 1.0f } )
 	{
 		for( const u32 maxCorners : { 6u, 24u, 64u } )
 		{
-			piece.settings.fit        = fit;
-			piece.settings.maxCorners = maxCorners;
-			const ConvexHull hull     = ColliderOperations::Generate( points, piece.settings );
+			shape.settings.fit        = fit;
+			shape.settings.maxCorners = maxCorners;
+			const ConvexHull hull     = ColliderOperations::Generate( points, shape.settings );
 			ExpectConvex( hull );
 			EXPECT_TRUE( ColliderOperations::HasCorner( hull, moved ) );
 		}
 	}
 
 	// Note: Moving it again leaves a single pin, and moving it inside leaves none
-	ASSERT_TRUE( ColliderOperations::MoveCorner( piece, moved, corner * Scalar( 1.2f ) ) );
-	EXPECT_EQ( piece.settings.pinned.size(), 1u );
-	ASSERT_TRUE( ColliderOperations::MoveCorner( piece, corner * Scalar( 1.2f ), Vec3::V_Zero ) );
-	EXPECT_TRUE( piece.settings.pinned.empty() );
-	ExpectConvex( piece.hull );
+	ASSERT_TRUE( ColliderOperations::MoveCorner( shape, moved, corner * Scalar( 1.2f ) ) );
+	EXPECT_EQ( shape.settings.pinned.size(), 1u );
+	ASSERT_TRUE( ColliderOperations::MoveCorner( shape, corner * Scalar( 1.2f ), Vec3::V_Zero ) );
+	EXPECT_TRUE( shape.settings.pinned.empty() );
+	ExpectConvex( shape.hull );
 }
 
 TEST( ColliderOperationsTests, DeletingStopsBeforeNothingIsLeft )
 {
-	ColliderPiece piece = MakePiece( MakePotato() );
-	while( piece.hull.GetMesh().GetCornerCount() > 4 )
+	ColliderShape shape = MakeShape( MakePotato() );
+	while( shape.hull.GetMesh().GetCornerCount() > 4 )
 	{
-		const Vec3 corner = piece.hull.GetCorners()[0];
-		ASSERT_TRUE( ColliderOperations::DeleteCorner( piece, corner ) );
-		EXPECT_FALSE( ColliderOperations::HasCorner( piece.hull, corner ) );
-		ExpectConvex( piece.hull );
+		const Vec3 corner = shape.hull.GetCorners()[0];
+		ASSERT_TRUE( ColliderOperations::DeleteCorner( shape, corner ) );
+		EXPECT_FALSE( ColliderOperations::HasCorner( shape.hull, corner ) );
+		ExpectConvex( shape.hull );
 	}
-	EXPECT_FALSE( ColliderOperations::DeleteCorner( piece, piece.hull.GetCorners()[0] ) );
-	EXPECT_FALSE( ColliderOperations::DeleteCorner( piece, Vec3( 50.0f, 0.0f, 0.0f ) ) );
-	EXPECT_EQ( piece.hull.GetMesh().GetCornerCount(), 4u );
+	EXPECT_FALSE( ColliderOperations::DeleteCorner( shape, shape.hull.GetCorners()[0] ) );
+	EXPECT_FALSE( ColliderOperations::DeleteCorner( shape, Vec3( 50.0f, 0.0f, 0.0f ) ) );
+	EXPECT_EQ( shape.hull.GetMesh().GetCornerCount(), 4u );
 }
 
 TEST( ColliderOperationsTests, ACutLeavesAFlatEnd )
@@ -196,22 +197,22 @@ TEST( ColliderOperationsTests, ACutLeavesAFlatEnd )
 TEST( ColliderOperationsTests, MovingTheModelMovesWhatMakesIt )
 {
 	const std::vector<Vec3> points = MakePotato();
-	ColliderPiece           piece;
-	piece.settings.cuts   = { ColliderCut{ 3, 0.1f } };
-	piece.settings.planes = { Plane( Vec3::V_Up, 1.0f ) };
-	piece.hull            = ColliderOperations::Generate( points, piece.settings );
-	ASSERT_TRUE( ColliderOperations::MoveCorner( piece, piece.hull.GetCorners()[0], piece.hull.GetCorners()[0] * Scalar( 1.2f ) ) );
-	const Vec3 pinned = piece.settings.pinned[0];
+	ColliderShape           shape;
+	shape.settings.cuts   = { ColliderCut{ 3, 0.1f } };
+	shape.settings.planes = { Plane( Vec3::V_Up, 1.0f ) };
+	shape.hull            = ColliderOperations::Generate( points, shape.settings );
+	ASSERT_TRUE( ColliderOperations::MoveCorner( shape, shape.hull.GetCorners()[0], shape.hull.GetCorners()[0] * Scalar( 1.2f ) ) );
+	const Vec3 pinned = shape.settings.pinned[0];
 
 	// Note: Down turns to +X or -X
 	const Matrix44 matrix = MakeTranslation( Vec3( 1.0f, 2.0f, 3.0f ) ) * MakeRotation( GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) );
 	const u32      side   = TransformDirection( matrix, -Vec3::V_Up ).x > 0.0f ? 0 : 1;
-	ColliderOperations::Transform( piece, matrix );
-	EXPECT_EQ( piece.settings.cuts[0].side, side );
-	EXPECT_NEAR( piece.settings.planes[0].GetSignedDistance( TransformPoint( matrix, Vec3( 7.0f, 1.0f, 2.0f ) ) ), 0.0f, 1e-4f );
-	EXPECT_LT( piece.settings.planes[0].GetSignedDistance( TransformPoint( matrix, Vec3::V_Zero ) ), 0.0f );
-	EXPECT_TRUE( piece.settings.pinned[0] == TransformPoint( matrix, pinned ) );
-	EXPECT_TRUE( ColliderOperations::HasCorner( piece.hull, piece.settings.pinned[0] ) );
+	ColliderOperations::Transform( shape, matrix );
+	EXPECT_EQ( shape.settings.cuts[0].side, side );
+	EXPECT_NEAR( shape.settings.planes[0].GetSignedDistance( TransformPoint( matrix, Vec3( 7.0f, 1.0f, 2.0f ) ) ), 0.0f, 1e-4f );
+	EXPECT_LT( shape.settings.planes[0].GetSignedDistance( TransformPoint( matrix, Vec3::V_Zero ) ), 0.0f );
+	EXPECT_TRUE( shape.settings.pinned[0] == TransformPoint( matrix, pinned ) );
+	EXPECT_TRUE( ColliderOperations::HasCorner( shape.hull, shape.settings.pinned[0] ) );
 }
 
 TEST( ColliderOperationsTests, ItIsMadeFromTheWholeModelOrSomeMeshes )
@@ -248,16 +249,16 @@ TEST( ColliderOperationsTests, CuttingInTwoKeepsTheModelBetweenBothHalves )
 	asset.skeleton.bones[asset.meshes[0].bone].defaultTransform = ScaledTransform( Vec3::V_Zero, Quat::V_Identity, Vec3( 4.0f, 1.0f, 1.0f ) );
 	asset.skeleton.bones[asset.meshes[1].bone].defaultTransform = ScaledTransform( Vec3( -3.0f, 4.0f, 0.0f ), Quat::V_Identity, Vec3( 1.0f, 3.0f, 1.0f ) );
 
-	ColliderPiece piece;
-	piece.settings.cuts = { ColliderCut{ 3, 0.0f }, ColliderCut{ 0, 0.0f } };
-	piece.density       = 2.0f;
-	piece.hull          = ColliderOperations::Generate( ColliderOperations::GetModelPoints( asset, {} ), piece.settings );
-	EXPECT_GT( piece.hull.GetVolume(), 50.0f );
+	ColliderShape shape;
+	shape.settings.cuts = { ColliderCut{ 3, 0.0f }, ColliderCut{ 0, 0.0f } };
+	shape.density       = 2.0f;
+	shape.hull          = ColliderOperations::Generate( ColliderOperations::GetModelPoints( asset, {} ), shape.settings );
+	EXPECT_GT( shape.hull.GetVolume(), 50.0f );
 
 	const Plane   plane( Vec3::V_Up, 1.0f );
-	ColliderPiece behind;
-	ColliderPiece front;
-	ASSERT_TRUE( ColliderOperations::CutInTwo( piece, asset, plane, behind, front ) );
+	ColliderShape behind;
+	ColliderShape front;
+	ASSERT_TRUE( ColliderOperations::CutInTwo( shape, asset, plane, behind, front ) );
 	EXPECT_NEAR( behind.hull.GetVolume(), 32.0f, 1e-2f );
 	EXPECT_NEAR( front.hull.GetVolume(), 24.0f, 1e-2f );
 	EXPECT_EQ( front.density, 2.0f );
@@ -268,7 +269,7 @@ TEST( ColliderOperationsTests, CuttingInTwoKeepsTheModelBetweenBothHalves )
 	EXPECT_EQ( front.settings.cuts[0].side, 0u );
 
 	// Note: Nothing on one side of it
-	EXPECT_FALSE( ColliderOperations::CutInTwo( piece, asset, Plane( Vec3::V_Up, 50.0f ), behind, front ) );
+	EXPECT_FALSE( ColliderOperations::CutInTwo( shape, asset, Plane( Vec3::V_Up, 50.0f ), behind, front ) );
 }
 
 TEST( ColliderOperationsTests, CuttingInsideTheModelLeavesNoHole )
@@ -299,12 +300,12 @@ TEST( ColliderOperationsTests, CuttingInsideTheModelLeavesNoHole )
 	EXPECT_NEAR( whole.GetVolume(), 8.0f, 1e-3f );
 }
 
-TEST( ColliderOperationsTests, APieceStaysOnItsSideWhenItIsMadeAgain )
+TEST( ColliderOperationsTests, AShapeStaysOnItsSideWhenItIsMadeAgain )
 {
 	ModelAsset asset;
 	ASSERT_TRUE( ObjFile::Import( LABS_ASSETS_PATH "models/teapot.obj", asset ) );
-	ColliderPiece piece;
-	piece.hull = ColliderOperations::Generate( ColliderOperations::GetModelPoints( asset, {} ), piece.settings );
+	ColliderShape shape;
+	shape.hull = ColliderOperations::Generate( ColliderOperations::GetModelPoints( asset, {} ), shape.settings );
 
 	std::mt19937                          generator( 3 );
 	std::uniform_real_distribution<float> random( -1.0f, 1.0f );
@@ -313,12 +314,12 @@ TEST( ColliderOperationsTests, APieceStaysOnItsSideWhenItIsMadeAgain )
 		const float   x      = random( generator );
 		const float   y      = random( generator );
 		const Vec3    normal = NormalizeSafe( Vec3( x, y, random( generator ) ) );
-		const Plane   plane  = Plane::FromPointAndNormal( piece.hull.GetBounds().GetCenter() + normal * Scalar( 0.3f * random( generator ) ), normal );
-		ColliderPiece halves[2];
-		ASSERT_TRUE( ColliderOperations::CutInTwo( piece, asset, plane, halves[0], halves[1] ) );
+		const Plane   plane  = Plane::FromPointAndNormal( shape.hull.GetBounds().GetCenter() + normal * Scalar( 0.3f * random( generator ) ), normal );
+		ColliderShape halves[2];
+		ASSERT_TRUE( ColliderOperations::CutInTwo( shape, asset, plane, halves[0], halves[1] ) );
 
 		float volume = 0.0f;
-		for( ColliderPiece& half : halves )
+		for( ColliderShape& half : halves )
 		{
 			const std::vector<Vec3> points = ColliderOperations::GetModelPoints( asset, {}, half.settings.planes );
 			for( const float fit : { 0.0f, 0.5f, 1.0f } )
@@ -337,7 +338,7 @@ TEST( ColliderOperationsTests, APieceStaysOnItsSideWhenItIsMadeAgain )
 		EXPECT_LT( volume, ConvexHull( ColliderOperations::GetModelPoints( asset, {} ) ).GetVolume() * 1.001f );
 
 		// Note: A second cut keeps the first
-		ColliderPiece quarters[2];
+		ColliderShape quarters[2];
 		const Plane   second = Plane::FromPointAndNormal( halves[0].hull.GetBounds().GetCenter(), NormalizeSafe( Cross( normal, Vec3( 0.3f, 0.5f, 0.8f ) ) ) );
 		ASSERT_TRUE( ColliderOperations::CutInTwo( halves[0], asset, second, quarters[0], quarters[1] ) );
 		EXPECT_EQ( quarters[1].settings.planes.size(), 2u );
@@ -349,20 +350,31 @@ TEST( ColliderOperationsTests, APieceStaysOnItsSideWhenItIsMadeAgain )
 	}
 }
 
-TEST( ColliderOperationsTests, WhatIsInAnotherPieceDoesNotStickOut )
+TEST( ColliderOperationsTests, WhatIsInAnotherShapeDoesNotStickOut )
 {
-	std::vector<ColliderPiece> pieces( 2 );
-	ModelAsset                 asset;
+	ColliderData data;
+	data.bodies.resize( 2 );
+	ColliderShape& first  = data.bodies[0].shapes.emplace_back();
+	ColliderShape& second = data.bodies[1].shapes.emplace_back();
+	ModelAsset     asset;
 	asset.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ) );
 	const std::vector<Vec3> cube = ColliderOperations::GetModelPoints( asset, {} );
-	pieces[0].hull               = ConvexHull( cube );
-	pieces[1].hull               = pieces[0].hull.Transformed( MakeTranslation( Vec3( 5.0f, 0.0f, 0.0f ) ) );
+	first.hull                   = ConvexHull( cube );
+	second.hull                  = first.hull.Transformed( MakeTranslation( Vec3( 5.0f, 0.0f, 0.0f ) ) );
 
 	const std::vector<Vec3> points = { Vec3( 0.5f, 0.0f, 0.0f ), Vec3( 5.5f, 0.0f, 0.0f ), Vec3( 1.5f, 0.0f, 0.0f ) };
-	EXPECT_NEAR( ColliderOperations::FindFarthestPoint( pieces[0].hull, points ).distance, 4.5f, 1e-4f );
-	EXPECT_NEAR( ColliderOperations::FindFarthestPoint( pieces, points ).distance, 0.5f, 1e-4f );
-	EXPECT_TRUE( ColliderOperations::FindFarthestPoint( pieces, points ).point == points[2] );
-	EXPECT_EQ( ColliderOperations::FindFarthestPoint( std::vector<ColliderPiece>(), points ).distance, 0.0f );
+	EXPECT_NEAR( ColliderOperations::FindFarthestPoint( first.hull, points ).distance, 4.5f, 1e-4f );
+	EXPECT_NEAR( ColliderOperations::FindFarthestPoint( data, points ).distance, 0.5f, 1e-4f );
+	EXPECT_TRUE( ColliderOperations::FindFarthestPoint( data, points ).point == points[2] );
+	EXPECT_EQ( ColliderOperations::FindFarthestPoint( ColliderData(), points ).distance, 0.0f );
+
+	// Note: The same with each other solid in place of the cube
+	for( const ColliderType type : { ColliderType::Box, ColliderType::Cylinder, ColliderType::Capsule, ColliderType::Sphere } )
+	{
+		ASSERT_TRUE( ColliderOperations::SetType( first, type, asset ) );
+		EXPECT_NEAR( ColliderOperations::FindFarthestPoint( data, points ).distance, 0.5f, 1e-4f );
+		ASSERT_TRUE( ColliderOperations::SetType( first, ColliderType::Hull, asset ) );
+	}
 }
 
 TEST( ColliderOperationsTests, TheLabsModelsWork )
@@ -391,31 +403,33 @@ TEST( ColliderOperationsTests, TheLabsModelsWork )
 		EXPECT_LT( around.GetVolume(), full.GetVolume() * 1.1f );
 
 		// Note: The one kept beside it is for this model
-		std::vector<ColliderPiece> kept;
-		ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/" + name + "_hull.collider", kept ) );
+		ColliderData keptData;
+		ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/" + name + "_hull.collider", keptData ) );
+		const std::vector<ColliderShape>& kept = keptData.bodies[0].shapes;
 		ASSERT_EQ( kept.size(), 1u );
 		ExpectConvex( kept[0].hull );
 		EXPECT_LT( ColliderOperations::FindFarthestPoint( kept[0].hull, points ).distance, largest * 0.02f );
 		if( name == "dragon" )
 			continue;
 
-		std::vector<ColliderPiece> pieces;
-		ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/" + name + "_comp.collider", pieces ) );
-		EXPECT_GT( pieces.size(), 1u );
+		ColliderData data;
+		ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/" + name + "_comp.collider", data ) );
+		const std::vector<ColliderShape>& shapes = data.bodies[0].shapes;
+		EXPECT_GT( shapes.size(), 1u );
 		float volume = 0.0f;
-		for( const ColliderPiece& piece : pieces )
+		for( const ColliderShape& shape : shapes )
 		{
-			ExpectConvex( piece.hull );
-			volume += piece.hull.GetVolume();
-			for( const Plane& plane : piece.settings.planes )
+			ExpectConvex( shape.hull );
+			volume += shape.hull.GetVolume();
+			for( const Plane& plane : shape.settings.planes )
 			{
-				for( const Vec3& corner : piece.hull.GetCorners() )
+				for( const Vec3& corner : shape.hull.GetCorners() )
 				{
 					EXPECT_LT( plane.GetSignedDistance( corner ), largest * 1e-3f );
 				}
 			}
 		}
 		EXPECT_LT( volume, kept[0].hull.GetVolume() * 0.9f );
-		EXPECT_LT( ColliderOperations::FindFarthestPoint( pieces, points ).distance, largest * 0.02f );
+		EXPECT_LT( ColliderOperations::FindFarthestPoint( data, points ).distance, largest * 0.02f );
 	}
 }

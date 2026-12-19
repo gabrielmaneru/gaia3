@@ -6,6 +6,7 @@
 #include <physics/rigidBody.h>
 #include <physics/solver/constraintAxis.h>
 #include <physics/solver/constraintSpring.h>
+#include <physics/solver/turnFriction.h>
 
 #include <vector>
 
@@ -77,9 +78,7 @@ private:
 		float           restitution     = 0.0f;
 		float           rollingFriction = 0.0f;
 		PointConstraint points[ContactManifold::kMaxPoints];
-
-		// Note: Around the world's axes. Only with rolling friction
-		ConstraintAxis turns[3];
+		TurnFriction    rolling;
 	};
 
 	// Note: The ground for a collider that never moves

@@ -114,7 +114,7 @@ u64 ModelAsset::GetEdgeCount() const
 	return count;
 }
 
-void ModelAsset::BuildModelData( ModelData& outData, Lookups* outLookups ) const
+void ModelAsset::BuildModelData( ModelData& outData, Lookups* outLookups, bool bMovesBones ) const
 {
 	outData                   = ModelData();
 	outData.materialLibraries = materialLibraries;
@@ -125,7 +125,7 @@ void ModelAsset::BuildModelData( ModelData& outData, Lookups* outLookups ) const
 	}
 
 	// Note: Only models something can move get a skeleton, they need to know where each vertex came from
-	const bool bMoves = !animationLib.IsEmpty() || HasSkins();
+	const bool bMoves = bMovesBones || !animationLib.IsEmpty() || HasSkins();
 	Lookups    movingLookups;
 	if( bMoves )
 	{

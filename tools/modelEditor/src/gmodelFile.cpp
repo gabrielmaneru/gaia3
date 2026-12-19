@@ -3,6 +3,7 @@
 #include <core/log.h>
 #include <gfx/material.h>
 #include <gfx/model/utils/fbxFile.h>
+#include <physics/colliderAsset.h>
 
 #include <algorithm>
 #include <string>
@@ -64,19 +65,10 @@ bool GModelFile::Save( std::string_view path, const EditableModelAsset& asset )
 	{
 		const EditableModelAsset::MeshState& state = asset.meshStates[meshIndex];
 		const PrimitiveParameters&           p     = state.primitive;
-		children.push_back( MakeNode( "Mesh", { FbxProperty::MakeInt32( static_cast<i32>( asset.meshes[meshIndex].bone ) ),
-		                                        FbxProperty::MakeInt32( state.bHidden ? 1 : 0 ),
-		                                        FbxProperty::MakeInt32( static_cast<i32>( p.shape ) ),
-		                                        FbxProperty::MakeDouble( p.size.x ),
-		                                        FbxProperty::MakeDouble( p.size.y ),
-		                                        FbxProperty::MakeDouble( p.size.z ),
-		                                        FbxProperty::MakeDouble( p.radius ),
-		                                        FbxProperty::MakeDouble( p.depth ),
-		                                        FbxProperty::MakeInt32( static_cast<i32>( p.segments ) ),
-		                                        FbxProperty::MakeInt32( static_cast<i32>( p.rings ) ) } ) );
+		children.push_back( MakeNode( "Mesh", { FbxProperty::MakeInt32( static_cast<i32>( asset.meshes[meshIndex].bone ) ), FbxProperty::MakeInt32( state.bHidden ? 1 : 0 ), FbxProperty::MakeInt32( static_cast<i32>( p.shape ) ), FbxProperty::MakeDouble( p.size.x ), FbxProperty::MakeDouble( p.size.y ), FbxProperty::MakeDouble( p.size.z ), FbxProperty::MakeDouble( p.radius ), FbxProperty::MakeDouble( p.depth ), FbxProperty::MakeInt32( static_cast<i32>( p.segments ) ), FbxProperty::MakeInt32( static_cast<i32>( p.rings ) ) } ) );
 	}
 
-	if( !asset.collider.empty() )
+	if( !asset.collider.IsEmpty() )
 	{
 		children.push_back( MakeNode( "Collider", { FbxProperty::MakeString( ColliderAsset::WriteText( asset.collider ) ) } ) );
 	}

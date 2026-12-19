@@ -1,5 +1,6 @@
 #include "colliderAsset.h"
 
+#include <core/containers.h>
 #include <core/log.h>
 #include <math/mathHelpers.h>
 
@@ -17,7 +18,80 @@ RTTI_DEFINE_RESOURCE( ColliderAsset,
 
 namespace
 {
-constexpr u32 kVersion = 1;
+// Note: In the first one there was only a list of shapes, called pieces
+constexpr u32 kVersion = 2;
+
+// Note: In the order of ColliderJointType
+const std::vector<std::string> kJointNames = { "Ball", "Hinge", "Spring" };
+
+// Note: The ones that a shape can be
+const std::vector<std::pair<std::string, ColliderType>> kShapeNames = {
+    { "Hull", ColliderType::Hull },
+    { "Sphere", ColliderType::Sphere },
+    { "Box", ColliderType::Box },
+    { "Capsule", ColliderType::Capsule },
+    { "Cylinder", ColliderType::Cylinder },
+};
+
+Json::Value MakeNumbers( const std::vector<float>& numbers )
+{
+	Json::Value array( Json::arrayValue );
+	for( const float number : numbers )
+	{
+		array.append( number );
+	}
+	return array;
+}
+
+Json::Value MakeVec3( const Vec3& v )
+{
+	return MakeNumbers( { v.x, v.y, v.z } );
+}
+
+Json::Value MakeQuat( const Quat& q )
+{
+	return MakeNumbers( { q.x, q.y, q.z, q.w } );
+}
+
+// Note: These leave what they read as it was when it is missing
+bool ReadNumber( const Json::Value& value, float& outNumber )
+{
+	if( value.isNull() )
+		return true;
+	if( !value.isNumeric() )
+		return false;
+
+	outNumber = value.asFloat();
+	return true;
+}
+
+bool ReadVec3( const Json::Value& value, Vec3& outVector )
+{
+	if( value.isNull() )
+		return true;
+
+	return value.isArray() && value.size() == 3 && ReadNumber( value[0], outVector.x ) && ReadNumber( value[1], outVector.y ) && ReadNumber( value[2], outVector.z );
+}
+
+bool ReadQuat( const Json::Value& value, Quat& outRotation )
+{
+	constexpr float kTolerance = 1e-3f;
+	if( value.isNull() )
+		return true;
+
+	return value.isArray() && value.size() == 4 && ReadNumber( value[0], outRotation.x ) && ReadNumber( value[1], outRotation.y ) && ReadNumber( value[2], outRotation.z ) && ReadNumber( value[3], outRotation.w ) && fabsf( outRotation.LengthSq() - 1.0f ) < kTolerance;
+}
+
+bool ReadText( const Json::Value& value, std::string& outText )
+{
+	if( value.isNull() )
+		return true;
+	if( !value.isString() )
+		return false;
+
+	outText = value.asString();
+	return true;
+}
 
 Json::Value MakeArray( const std::vector<Vec3>& points )
 {
@@ -70,20 +144,20 @@ bool ReadFaces( const Json::Value& array, std::vector<std::vector<u32>>& outFace
 	return true;
 }
 
-Json::Value MakePiece( const ColliderPiece& piece )
+void AddHull( const ColliderShape& shape, Json::Value& outValue )
 {
 	Json::Value faces( Json::arrayValue );
-	for( u32 face = 0; face < piece.hull.GetMesh().GetFaceCount(); ++face )
+	for( u32 face = 0; face < shape.hull.GetMesh().GetFaceCount(); ++face )
 	{
 		Json::Value& corners = faces.append( Json::Value( Json::arrayValue ) );
-		for( const u32 corner : piece.hull.GetMesh().GetFaceCorners( face ) )
+		for( const u32 corner : shape.hull.GetMesh().GetFaceCorners( face ) )
 		{
 			corners.append( corner );
 		}
 	}
 
 	Json::Value cuts( Json::arrayValue );
-	for( const ColliderCut& cut : piece.settings.cuts )
+	for( const ColliderCut& cut : shape.settings.cuts )
 	{
 		Json::Value& value = cuts.append( Json::Value( Json::objectValue ) );
 		value["side"]      = cut.side;
@@ -91,31 +165,115 @@ Json::Value MakePiece( const ColliderPiece& piece )
 	}
 
 	Json::Value meshes( Json::arrayValue );
-	for( const std::string& mesh : piece.settings.meshes )
+	for( const std::string& mesh : shape.settings.meshes )
 	{
 		meshes.append( mesh );
 	}
 
 	Json::Value planes( Json::arrayValue );
-	for( const Plane& plane : piece.settings.planes )
+	for( const Plane& plane : shape.settings.planes )
 	{
 		Json::Value& value = planes.append( MakeArray( { plane.normal } )[0] );
 		value.append( plane.distance );
 	}
 
+	outValue["corners"]    = MakeArray( shape.hull.GetCorners() );
+	outValue["faces"]      = std::move( faces );
+	outValue["maxCorners"] = shape.settings.maxCorners;
+	outValue["fit"]        = shape.settings.fit;
+	outValue["pinned"]     = MakeArray( shape.settings.pinned );
+	outValue["cuts"]       = std::move( cuts );
+	outValue["meshes"]     = std::move( meshes );
+	outValue["planes"]     = std::move( planes );
+}
+
+Json::Value MakeShape( const ColliderShape& shape )
+{
 	Json::Value value( Json::objectValue );
-	value["corners"]    = MakeArray( piece.hull.GetCorners() );
-	value["faces"]      = std::move( faces );
-	value["maxCorners"] = piece.settings.maxCorners;
-	value["fit"]        = piece.settings.fit;
-	value["pinned"]     = MakeArray( piece.settings.pinned );
-	value["cuts"]       = std::move( cuts );
-	value["meshes"]     = std::move( meshes );
-	value["planes"]     = std::move( planes );
-	value["density"]    = piece.density;
-	if( piece.flags.has_value() )
+	for( const auto& [name, type] : kShapeNames )
 	{
-		rtti::Serialize( *piece.flags, value["flags"] );
+		if( type == shape.type )
+		{
+			value["type"] = name;
+		}
+	}
+	if( shape.type == ColliderType::Hull )
+	{
+		AddHull( shape, value );
+	}
+	else
+	{
+		value["position"] = MakeVec3( shape.pose.position );
+		value["rotation"] = MakeQuat( shape.pose.rotation );
+		value["size"]     = MakeVec3( shape.size );
+		value["radius"]   = shape.radius;
+		value["height"]   = shape.height;
+	}
+
+	value["density"] = shape.density;
+	if( shape.flags.has_value() )
+	{
+		rtti::Serialize( *shape.flags, value["flags"] );
+	}
+	return value;
+}
+
+Json::Value MakeBody( const ColliderBody& body )
+{
+	Json::Value value( Json::objectValue );
+	value["label"] = body.label;
+	if( body.bone != ColliderBody::kNoBone )
+	{
+		value["bone"] = body.bone;
+	}
+	if( !body.boneLabel.empty() )
+	{
+		value["boneLabel"] = body.boneLabel;
+	}
+
+	Json::Value& shapes = value["shapes"] = Json::Value( Json::arrayValue );
+	for( const ColliderShape& shape : body.shapes )
+	{
+		shapes.append( MakeShape( shape ) );
+	}
+	return value;
+}
+
+Json::Value MakeJointValue( const ColliderJoint& joint )
+{
+	Json::Value value( Json::objectValue );
+	value["type"]          = kJointNames[static_cast<u64>( joint.type )];
+	value["first"]         = joint.first;
+	value["second"]        = joint.second;
+	value["position"]      = MakeVec3( joint.place.position );
+	value["rotation"]      = MakeQuat( joint.place.rotation );
+	value["friction"]      = joint.friction;
+	value["bodiesCollide"] = joint.bBodiesCollide;
+	if( joint.type == ColliderJointType::Ball )
+	{
+		value["cone"]   = joint.cone;
+		value["middle"] = MakeQuat( joint.middle );
+	}
+	if( joint.type == ColliderJointType::Hinge )
+	{
+		value["motorSpeed"]  = joint.motorSpeed;
+		value["motorTorque"] = joint.motorTorque;
+	}
+	if( joint.type != ColliderJointType::Spring )
+	{
+		value["lowest"]  = joint.lowest;
+		value["highest"] = joint.highest;
+		return value;
+	}
+
+	value["end"]       = MakeVec3( joint.end );
+	value["length"]    = joint.length;
+	value["frequency"] = joint.frequency;
+	value["damping"]   = joint.damping;
+	value["shortest"]  = joint.shortest;
+	if( joint.longest < FLT_MAX )
+	{
+		value["longest"] = joint.longest;
 	}
 	return value;
 }
@@ -185,26 +343,153 @@ bool ReadSettings( const Json::Value& value, ColliderSettings& outSettings )
 }
 
 // Note: Both can be missing
-bool ReadPhysics( const Json::Value& value, ColliderPiece& outPiece )
+bool ReadPhysics( const Json::Value& value, ColliderShape& outShape )
 {
 	const Json::Value& density = value["density"];
 	const Json::Value& flags   = value["flags"];
 	if( !density.isNull() && ( !density.isNumeric() || density.asFloat() < 0.0f ) )
 		return false;
 
-	outPiece.density = density.isNull() ? outPiece.density : density.asFloat();
-	return flags.isNull() || ( flags.isObject() && rtti::Deserialize( outPiece.flags.emplace(), flags ) );
+	ReadNumber( density, outShape.density );
+	return flags.isNull() || ( flags.isObject() && rtti::Deserialize( outShape.flags.emplace(), flags ) );
 }
 
-bool ReadPiece( const Json::Value& value, ColliderPiece& outPiece )
+bool ReadHull( const Json::Value& value, ColliderShape& outShape )
 {
 	std::vector<Vec3>             corners;
 	std::vector<std::vector<u32>> faces;
-	if( !value.isObject() || !ReadPoints( value["corners"], corners ) || !ReadFaces( value["faces"], faces ) )
+	if( !ReadPoints( value["corners"], corners ) || !ReadFaces( value["faces"], faces ) )
 		return false;
 
-	outPiece.hull = ConvexHull::FromFaces( std::move( corners ), faces );
-	return !outPiece.hull.IsEmpty() && ReadSettings( value, outPiece.settings ) && ReadPhysics( value, outPiece );
+	outShape.hull = ConvexHull::FromFaces( std::move( corners ), faces );
+	return !outShape.hull.IsEmpty() && ReadSettings( value, outShape.settings );
+}
+
+bool ReadSizes( const Json::Value& value, ColliderShape& outShape )
+{
+	const bool bRead = ReadVec3( value["position"], outShape.pose.position ) && ReadQuat( value["rotation"], outShape.pose.rotation ) && ReadVec3( value["size"], outShape.size ) && ReadNumber( value["radius"], outShape.radius ) && ReadNumber( value["height"], outShape.height );
+	return bRead && outShape.size.x > 0.0f && outShape.size.y > 0.0f && outShape.size.z > 0.0f && outShape.radius > 0.0f && outShape.height > 0.0f;
+}
+
+// Note: Without a type it is a hull
+bool ReadShape( const Json::Value& value, ColliderShape& outShape )
+{
+	std::string typeName = kShapeNames[0].first;
+	if( !value.isObject() || !ReadText( value["type"], typeName ) )
+		return false;
+
+	for( const auto& [name, type] : kShapeNames )
+	{
+		if( name == typeName )
+		{
+			outShape.type    = type;
+			const bool bRead = type == ColliderType::Hull ? ReadHull( value, outShape ) : ReadSizes( value, outShape );
+			return bRead && ReadPhysics( value, outShape );
+		}
+	}
+	return false;
+}
+
+bool ReadShapes( const Json::Value& array, u64 bodyIndex, std::vector<ColliderShape>& outShapes )
+{
+	if( !array.isArray() || array.empty() )
+	{
+		GAIA_ERROR( "Collider: body {} has no shapes", bodyIndex );
+		return false;
+	}
+	for( const Json::Value& value : array )
+	{
+		if( !ReadShape( value, outShapes.emplace_back() ) )
+		{
+			GAIA_ERROR( "Collider: shape {} of body {} isn't a valid convex solid", outShapes.size() - 1, bodyIndex );
+			return false;
+		}
+	}
+	return true;
+}
+
+bool ReadBodies( const Json::Value& array, std::vector<ColliderBody>& outBodies )
+{
+	if( !array.isArray() || array.empty() )
+	{
+		GAIA_ERROR( "Collider: it has no bodies" );
+		return false;
+	}
+	for( const Json::Value& value : array )
+	{
+		const u64          index = outBodies.size();
+		ColliderBody&      body  = outBodies.emplace_back();
+		const Json::Value& bone  = value.isObject() ? value["bone"] : value;
+		if( !value.isObject() || !ReadText( value["label"], body.label ) || !ReadText( value["boneLabel"], body.boneLabel ) || ( !bone.isNull() && !bone.isUInt() ) )
+		{
+			GAIA_ERROR( "Collider: body {} isn't valid", index );
+			return false;
+		}
+		body.bone = bone.isNull() ? ColliderBody::kNoBone : bone.asUInt();
+		if( !ReadShapes( value["shapes"], index, body.shapes ) )
+			return false;
+	}
+	return true;
+}
+
+bool ReadLimits( const Json::Value& value, ColliderJoint& outJoint )
+{
+	const bool bAngles = ReadNumber( value["cone"], outJoint.cone ) && ReadNumber( value["lowest"], outJoint.lowest ) && ReadNumber( value["highest"], outJoint.highest ) && ReadQuat( value["middle"], outJoint.middle );
+	const bool bForces = ReadNumber( value["friction"], outJoint.friction ) && ReadNumber( value["motorSpeed"], outJoint.motorSpeed ) && ReadNumber( value["motorTorque"], outJoint.motorTorque );
+	const bool bSpring = ReadVec3( value["end"], outJoint.end ) && ReadNumber( value["length"], outJoint.length ) && ReadNumber( value["frequency"], outJoint.frequency ) && ReadNumber( value["damping"], outJoint.damping ) && ReadNumber( value["shortest"], outJoint.shortest ) && ReadNumber( value["longest"], outJoint.longest );
+	if( !bAngles || !bForces || !bSpring )
+		return false;
+
+	if( outJoint.cone < 0.0f || outJoint.cone > kPi || outJoint.lowest < -kPi || outJoint.lowest > outJoint.highest || outJoint.highest > kPi )
+		return false;
+	if( outJoint.friction < 0.0f || outJoint.motorTorque < 0.0f )
+		return false;
+	return outJoint.length >= 0.0f && outJoint.frequency >= 0.0f && outJoint.damping >= 0.0f && outJoint.shortest >= 0.0f && outJoint.shortest <= outJoint.longest;
+}
+
+bool ReadJoint( const Json::Value& value, ColliderJoint& outJoint )
+{
+	std::string typeName;
+	if( !value.isObject() || !ReadText( value["type"], typeName ) || !Contains( kJointNames, typeName ) || !value["first"].isUInt() || !value["second"].isUInt() )
+		return false;
+
+	const Json::Value& bCollide = value["bodiesCollide"];
+	if( !bCollide.isNull() && !bCollide.isBool() )
+		return false;
+
+	outJoint.type           = static_cast<ColliderJointType>( IndexOf( kJointNames, typeName ) );
+	outJoint.first          = value["first"].asUInt();
+	outJoint.second         = value["second"].asUInt();
+	outJoint.bBodiesCollide = !bCollide.isNull() && bCollide.asBool();
+	return ReadVec3( value["position"], outJoint.place.position ) && ReadQuat( value["rotation"], outJoint.place.rotation ) && ReadLimits( value, outJoint );
+}
+
+bool ReadJoints( const Json::Value& array, u64 bodyCount, std::vector<ColliderJoint>& outJoints )
+{
+	if( !array.isNull() && !array.isArray() )
+		return false;
+
+	for( const Json::Value& value : array )
+	{
+		const u64      index = outJoints.size();
+		ColliderJoint& joint = outJoints.emplace_back();
+		if( !ReadJoint( value, joint ) )
+		{
+			GAIA_ERROR( "Collider: joint {} isn't valid", index );
+			return false;
+		}
+		if( joint.first >= bodyCount || joint.second >= bodyCount )
+		{
+			GAIA_ERROR( "Collider: joint {} is between the bodies {} and {}, and there are only {}", index, joint.first, joint.second, bodyCount );
+			return false;
+		}
+		if( joint.first == joint.second )
+		{
+			GAIA_ERROR( "Collider: joint {} is from body {} to itself", index, joint.first );
+			return false;
+		}
+	}
+	return true;
 }
 } // namespace
 
@@ -213,39 +498,54 @@ ColliderAsset::ColliderAsset( std::string_view path, ResourceState state )
 {
 }
 
-bool ColliderAsset::ReadText( const std::string& text, std::vector<ColliderPiece>& outPieces )
+bool ColliderAsset::ReadText( const std::string& text, ColliderData& outData )
 {
 	Json::Value                    json;
 	Json::CharReaderBuilder        builder;
 	const unique<Json::CharReader> reader( builder.newCharReader() );
-	if( !reader->parse( text.data(), text.data() + text.size(), &json, nullptr ) || !json.isObject() )
-		return false;
-
-	const Json::Value& piecesJson = json["pieces"];
-	if( !json["version"].isUInt() || json["version"].asUInt() > kVersion || !piecesJson.isArray() || piecesJson.empty() )
-		return false;
-
-	std::vector<ColliderPiece> pieces;
-	for( const Json::Value& pieceJson : piecesJson )
+	if( !reader->parse( text.data(), text.data() + text.size(), &json, nullptr ) || !json.isObject() || !json["version"].isUInt() )
 	{
-		if( !ReadPiece( pieceJson, pieces.emplace_back() ) )
+		GAIA_ERROR( "Collider: it isn't a .collider" );
+		return false;
+	}
+	if( json["version"].asUInt() > kVersion )
+	{
+		GAIA_ERROR( "Collider: it has version {}, and the newest known is {}", json["version"].asUInt(), kVersion );
+		return false;
+	}
+
+	ColliderData data;
+	if( json.isMember( "pieces" ) )
+	{
+		if( !ReadShapes( json["pieces"], 0, data.bodies.emplace_back().shapes ) )
 			return false;
 	}
-	outPieces = std::move( pieces );
+	else if( !ReadBodies( json["bodies"], data.bodies ) || !ReadJoints( json["joints"], data.bodies.size(), data.joints ) )
+	{
+		return false;
+	}
+	outData = std::move( data );
 	return true;
 }
 
-std::string ColliderAsset::WriteText( const std::vector<ColliderPiece>& pieces )
+std::string ColliderAsset::WriteText( const ColliderData& data )
 {
-	Json::Value piecesJson( Json::arrayValue );
-	for( const ColliderPiece& piece : pieces )
+	Json::Value bodies( Json::arrayValue );
+	for( const ColliderBody& body : data.bodies )
 	{
-		piecesJson.append( MakePiece( piece ) );
+		bodies.append( MakeBody( body ) );
+	}
+
+	Json::Value joints( Json::arrayValue );
+	for( const ColliderJoint& joint : data.joints )
+	{
+		joints.append( MakeJointValue( joint ) );
 	}
 
 	Json::Value json( Json::objectValue );
 	json["version"] = kVersion;
-	json["pieces"]  = std::move( piecesJson );
+	json["bodies"]  = std::move( bodies );
+	json["joints"]  = std::move( joints );
 
 	// Note: Enough digits for a float to come back the same
 	Json::StreamWriterBuilder builder;
@@ -254,26 +554,26 @@ std::string ColliderAsset::WriteText( const std::vector<ColliderPiece>& pieces )
 	return Json::writeString( builder, json ) + "\n";
 }
 
-bool ColliderAsset::ReadFile( std::string_view path, std::vector<ColliderPiece>& outPieces )
+bool ColliderAsset::ReadFile( std::string_view path, ColliderData& outData )
 {
 	std::ifstream file( std::filesystem::path( path ), std::ios::binary );
-	return file.is_open() && ReadText( std::string( std::istreambuf_iterator<char>( file ), {} ), outPieces );
+	return file.is_open() && ReadText( std::string( std::istreambuf_iterator<char>( file ), {} ), outData );
 }
 
-bool ColliderAsset::WriteFile( std::string_view path, const std::vector<ColliderPiece>& pieces )
+bool ColliderAsset::WriteFile( std::string_view path, const ColliderData& data )
 {
 	const std::filesystem::path filePath( path );
 	std::error_code             error;
 	std::filesystem::create_directories( filePath.parent_path(), error );
 
 	std::ofstream file( filePath, std::ios::binary );
-	file << WriteText( pieces );
+	file << WriteText( data );
 	return file.good();
 }
 
 bool ColliderAsset::LoadInternal()
 {
-	if( !ReadFile( GetPath(), m_Pieces ) )
+	if( !ReadFile( GetPath(), m_Data ) )
 	{
 		GAIA_ERROR( "ColliderAsset {}: {} isn't a valid collider", GetName(), GetPath() );
 		return false;
@@ -283,13 +583,13 @@ bool ColliderAsset::LoadInternal()
 
 bool ColliderAsset::UnloadInternal()
 {
-	m_Pieces.clear();
+	m_Data = ColliderData();
 	return true;
 }
 
 bool ColliderAsset::SaveAsInternal( std::string_view path )
 {
-	if( !WriteFile( path, m_Pieces ) )
+	if( !WriteFile( path, m_Data ) )
 	{
 		GAIA_ERROR( "ColliderAsset {}: failed to write {}", GetName(), path );
 		return false;

@@ -3,11 +3,13 @@ add_executable(modelEditor
     src/main.cpp
     src/animationPanel.cpp
     src/assetFolders.cpp
+    src/bodyOperations.cpp
     src/colliderOperations.cpp
     src/colliderPanel.cpp
     src/editableModel.cpp
     src/editableModelAsset.cpp
     src/gmodelFile.cpp
+    src/jointPanel.cpp
     src/materialPanel.cpp
     src/modelEditor.cpp
     src/modelOperations.cpp
@@ -47,6 +49,7 @@ set_tests_properties(model_editor_starts PROPERTIES RUN_SERIAL TRUE)
 if(GAIA3_BUILD_TESTS)
     add_executable(modelEditor_tests
         tests/assetFolders_tests.cpp
+        tests/bodyOperations_tests.cpp
         tests/colliderOperations_tests.cpp
         tests/editableModelAsset_tests.cpp
         tests/gmodelFile_tests.cpp
@@ -54,6 +57,7 @@ if(GAIA3_BUILD_TESTS)
         tests/modelSelection_tests.cpp
         tests/viewPresets_tests.cpp
         src/assetFolders.cpp
+        src/bodyOperations.cpp
         src/colliderOperations.cpp
         src/editableModelAsset.cpp
         src/gmodelFile.cpp

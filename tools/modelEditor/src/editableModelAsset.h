@@ -5,7 +5,7 @@
 #include <gfx/model/polygonMesh.h>
 #include <gfx/model/polygonPrimitives.h>
 #include <math/matrix.h>
-#include <physics/colliderAsset.h>
+#include <physics/colliderData.h>
 
 #include <string_view>
 #include <vector>
@@ -26,7 +26,7 @@ struct EditableModelAsset : ModelAsset
 	std::vector<MeshState> meshStates;
 
 	// Note: For physics, empty without one
-	std::vector<ColliderPiece> collider;
+	ColliderData collider;
 
 	EditableModelAsset() = default;
 	explicit EditableModelAsset( ModelAsset asset );
@@ -36,11 +36,14 @@ struct EditableModelAsset : ModelAsset
 	bool DeleteBone( u32 bone );
 	u32  SplitSubMesh( u32 meshIndex, u64 subMeshIndex );
 
-	// Note: The collider keeps following the meshes it is made from, by their names
+	// Note: The collider keeps following the meshes it is made from and the bones it moves, by their names
 	bool RenameBone( u32 bone, std::string_view name );
 
 	// Note: The whole model with its collider, its primitives plain meshes afterwards
 	void Transform( const Matrix44& matrix );
+
+	// Note: Half a turn around Y, with its bones and clips too. Nothing else changes, as all of them are below the root matrix
+	void TurnAround();
 
 	// Note: Like 3ds Max's Convert to Editable Poly, a primitive becomes a plain mesh its sizes no longer change. Every
 	// edit of a mesh's geometry does it

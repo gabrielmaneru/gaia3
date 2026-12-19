@@ -11,4 +11,7 @@ void ShowWrappedNote( const std::string& text );
 
 // Note: As wide as the panel. True when pressed
 bool ToolButton( const char* label, const char* tooltip );
+
+// Note: Grows with its rows up to a few of them and scrolls from there. Always ended with ImGui::EndChild
+void BeginList( const char* id );
 } // namespace PanelWidgets

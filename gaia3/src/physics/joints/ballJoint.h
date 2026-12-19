@@ -1,0 +1,43 @@
+#pragma once
+
+#include <core/types.h>
+#include <math/mathDefines.h>
+#include <physics/joints/joint.h>
+
+// Holds a point of two bodies together and lets them turn around it, like a shoulder or the links of a chain. Its axis is the
+// frames' Y, along the limb. Turn the first frame for a cone that isn't centered on how they were joined
+class BallJoint : public Joint
+{
+public:
+	BallJoint( RigidBody* first, RigidBody* second, const RigidTransform& place );
+
+	// Note: In radians, how far the second's axis can lean from the first's. Pi for any way
+	float GetCone() const { return m_Cone; }
+	void  SetCone( float angle );
+
+	// Note: In radians, how far the second can turn around its axis, with 0 for the first's way. From -pi to pi for any way
+	float GetLowestTwist() const { return m_LowestTwist; }
+	float GetHighestTwist() const { return m_HighestTwist; }
+	void  SetTwist( float lowest, float highest );
+
+	// Note: As the bodies are now
+	float GetLean() const;
+	float GetTwist() const;
+
+protected:
+	void UpdateLimits( const RigidBody& first, const RigidBody& second ) override;
+
+private:
+	// Note: The place of each in the limits
+	static constexpr u32 kCone       = 0;
+	static constexpr u32 kLowTwist   = 1;
+	static constexpr u32 kHighTwist  = 2;
+	static constexpr u32 kLimitCount = 3;
+
+	void UpdateCone( const RigidBody& first, const RigidBody& second );
+	void UpdateTwist( const RigidBody& first, const RigidBody& second );
+
+	float m_Cone         = kPi;
+	float m_LowestTwist  = -kPi;
+	float m_HighestTwist = kPi;
+};

@@ -105,7 +105,8 @@ struct ModelAsset
 	u64 GetEdgeCount() const;
 
 	// Note: One ModelData mesh per mesh, so their indices match
-	void BuildModelData( ModelData& outData, Lookups* outLookups = nullptr ) const;
+	// Note: Without clips or skins it gets no skeleton, unless something else moves its bones
+	void BuildModelData( ModelData& outData, Lookups* outLookups = nullptr, bool bMovesBones = false ) const;
 
 private:
 	void AddVertexBones( u32 meshIndex, u64 firstVertex, const std::vector<u32>& vertexToPosition, ModelData& outData ) const;

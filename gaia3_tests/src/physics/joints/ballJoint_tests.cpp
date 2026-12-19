@@ -1,0 +1,391 @@
+#include "jointTests.h"
+#include "testAsserts.h"
+
+#include <physics/joints/ballJoint.h>
+
+#include <math/conversions.h>
+#include <math/mathHelpers.h>
+#include <math/matrixTransforms.h>
+#include <math/vectorTransforms.h>
+#include <physics/collider/boxCollider.h>
+#include <physics/collider/capsuleCollider.h>
+#include <physics/collider/sphereCollider.h>
+
+#include <math.h>
+#include <vector>
+
+namespace
+{
+RigidTransform MakePlace( const Vec3& position, const Vec3& euler = Vec3::V_Zero )
+{
+	return RigidTransform( position, GetQuatFromEuler( euler ) );
+}
+
+Vec3 GetMomentum( const RigidBody& body )
+{
+	return body.GetLinearVelocity() * Scalar( body.GetMass() );
+}
+
+// Note: Around the world's origin
+Vec3 GetAngularMomentum( const RigidBody& body )
+{
+	const Quat axes = body.GetInertiaAxes();
+	return axes.Rotate( axes.Inverse().Rotate( body.GetAngularVelocity() ) * body.GetInertia() ) + Cross( body.GetCentroid(), GetMomentum( body ) );
+}
+
+class BallJointTests : public JointTests
+{
+protected:
+	RigidBody& AddBox( const Vec3& position, BodyType type = BodyType::Dynamic )
+	{
+		return AddObject( new_unique<BoxCollider>( Vec3( 0.2f, 0.5f, 0.1f ) ), MakePlace( position ), 1.0f, type );
+	}
+
+	BallJoint& AddBall( RigidBody* first, RigidBody* second, const RigidTransform& place )
+	{
+		BallJoint& joint = *m_Joints.emplace_back( new_unique<BallJoint>( first, second, place ) );
+		m_World.AddJoint( &joint );
+		return joint;
+	}
+
+	// Note: For a test to go on with another case
+	void Clear()
+	{
+		RemoveObjects();
+		m_Joints.clear();
+	}
+
+	// Note: Hanging from the world at start and going along direction, with a weight at its end. The links weigh 1
+	void AddChain( int count, const Vec3& start, const Vec3& direction, float weight = 0.0f )
+	{
+		constexpr float kHalfLink = 0.15f;
+		const Quat      turn      = GetQuatFromRotationVector( Cross( Vec3::V_Up, direction ) * Scalar( kPi * 0.5f ) );
+		RigidBody*      last      = nullptr;
+		for( int i = 0; i < count; ++i )
+		{
+			const Vec3 top  = start + direction * Scalar( static_cast<float>( i ) * 2.0f * kHalfLink );
+			RigidBody& link = AddObject( new_unique<CapsuleCollider>( 0.05f, kHalfLink - 0.05f ), RigidTransform( top + direction * Scalar( kHalfLink ), turn ) );
+			AddBall( last, &link, RigidTransform( top, turn ) );
+			last = &link;
+		}
+
+		if( weight > 0.0f )
+		{
+			constexpr float kRadius = 0.3f;
+			const Vec3      end     = start + direction * Scalar( static_cast<float>( count ) * 2.0f * kHalfLink );
+			RigidBody&      ball    = AddObject( new_unique<SphereCollider>( kRadius ), MakePlace( end + direction * Scalar( kRadius ) ), weight );
+			AddBall( last, &ball, MakePlace( end ) );
+		}
+	}
+
+	float GetMostStretched() const
+	{
+		float stretch = 0.0f;
+		for( const unique<BallJoint>& joint : m_Joints )
+		{
+			stretch = Max( stretch, GetStretch( *joint ) );
+		}
+		return stretch;
+	}
+
+	float GetFastest() const
+	{
+		float speed = 0.0f;
+		for( const unique<Object>& object : m_Objects )
+		{
+			speed = Max( speed, object->body.GetLinearVelocity().Length() );
+		}
+		return speed;
+	}
+
+	std::vector<unique<BallJoint>> m_Joints;
+};
+} // namespace
+
+TEST_F( BallJointTests, APendulumSwingsWithItsPeriod )
+{
+	constexpr float kLength  = 1.0f;
+	constexpr float kRadius  = 0.1f;
+	constexpr float kAngle   = 0.2f;
+	constexpr int   kPeriods = 10;
+
+	const Vec3 start = Vec3( sinf( kAngle ), -cosf( kAngle ), 0.0f ) * Scalar( kLength );
+	RigidBody& ball  = AddObject( new_unique<SphereCollider>( kRadius ), MakePlace( start ) );
+	AddBall( nullptr, &ball, RigidTransform::V_Identity );
+
+	// Note: With the ball's own turn, and what a wide swing takes longer
+	const float period  = 2.0f * kPi * sqrtf( ( kLength * kLength + 0.4f * kRadius * kRadius ) / ( 9.81f * kLength ) ) * ( 1.0f + kAngle * kAngle / 16.0f );
+	float       time    = 0.0f;
+	float       lastX   = start.x;
+	int         passes  = 0;
+	float       highest = start.y;
+	while( passes < 2 * kPeriods && time < 60.0f )
+	{
+		RunSeconds( m_World.GetStepTime() );
+		time += m_World.GetStepTime();
+		const Vec3 place = ball.GetCentroid();
+		EXPECT_NEAR( place.Length(), kLength, 0.001f );
+		highest = Max( highest, place.y );
+		passes += ( place.x > 0.0f ) != ( lastX > 0.0f ) ? 1 : 0;
+		lastX = place.x;
+	}
+
+	// Note: The first pass is a quarter of a swing after the start
+	EXPECT_NEAR( time, period * ( static_cast<float>( kPeriods ) - 0.25f ), period * 0.1f );
+	EXPECT_LT( highest, start.y + 0.0005f );
+}
+
+TEST_F( BallJointTests, JoinedBodiesKeepTheirMomentum )
+{
+	m_World.SetGravity( Vec3::V_Zero );
+	RigidBody& first  = AddBox( Vec3( 0.0f, 0.5f, 0.0f ) );
+	RigidBody& second = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
+	BallJoint& joint  = AddBall( &first, &second, RigidTransform::V_Identity );
+	joint.SetCone( ToRadians( 40.0f ) );
+	joint.SetTwist( ToRadians( -20.0f ), ToRadians( 30.0f ) );
+	joint.SetFriction( 0.05f );
+	first.SetLinearVelocity( Vec3( 2.0f, 0.0f, 1.0f ) );
+	first.SetAngularVelocity( Vec3( 1.0f, 4.0f, 3.0f ) );
+	second.SetAngularVelocity( Vec3( -3.0f, -2.0f, 0.0f ) );
+
+	const Vec3 linear  = GetMomentum( first ) + GetMomentum( second );
+	const Vec3 angular = GetAngularMomentum( first ) + GetAngularMomentum( second );
+	RunSeconds( 5.0f );
+	EXPECT_TRUE( IsClose( GetMomentum( first ) + GetMomentum( second ), linear, 0.001f ) );
+	EXPECT_TRUE( IsClose( GetAngularMomentum( first ) + GetAngularMomentum( second ), angular, 0.03f ) );
+	EXPECT_LT( GetStretch( joint ), 0.002f );
+}
+
+TEST_F( BallJointTests, AChainHoldsItsWeight )
+{
+	AddChain( 10, Vec3::V_Zero, Vec3::V_Down, 10.0f );
+	m_Objects.back()->body.SetLinearVelocity( Vec3( 1.0f, 0.0f, 0.0f ) );
+	RunSeconds( 5.0f );
+	EXPECT_LT( GetMostStretched(), 0.005f );
+}
+
+TEST_F( BallJointTests, AVeryHeavyWeightDoesNotShakeItsChain )
+{
+	AddChain( 10, Vec3::V_Zero, Vec3::V_Down, 100.0f );
+	RunSeconds( 10.0f );
+	EXPECT_LT( GetMostStretched(), 0.03f );
+	EXPECT_LT( GetFastest(), 0.01f );
+}
+
+// Note: It comes apart when each direction of a joint is solved by itself
+TEST_F( BallJointTests, AVeryHeavyWeightCanSwingOnAChain )
+{
+	AddChain( 10, Vec3::V_Zero, Vec3::V_Right, 100.0f );
+	RunSeconds( 10.0f );
+	EXPECT_LT( GetMostStretched(), 0.1f );
+	EXPECT_LT( GetFastest(), 15.0f );
+}
+
+TEST_F( BallJointTests, AChainComesToRestOnTheFloor )
+{
+	AddObject( new_unique<BoxCollider>( Vec3( 10.0f, 0.5f, 10.0f ) ), MakePlace( Vec3( 0.0f, -1.5f, 0.0f ) ), 1.0f, BodyType::Static );
+	AddChain( 12, Vec3::V_Zero, Vec3::V_Right );
+	m_World.RemoveJoint( m_Joints.front().get() );
+	RunSeconds( 8.0f );
+
+	m_Joints.front()->SetFirstFrame( m_Joints.front()->GetSecondPlace() );
+	EXPECT_LT( GetMostStretched(), 0.002f );
+	EXPECT_LT( GetFastest(), 0.02f );
+	for( const Contact& contact : m_World.GetContacts() )
+	{
+		EXPECT_LT( contact.manifold.GetDepth(), 0.002f );
+	}
+}
+
+TEST_F( BallJointTests, StaysInsideItsConeWhenHit )
+{
+	constexpr float kCone = 0.5f;
+
+	m_World.SetGravity( Vec3::V_Zero );
+	for( int i = 0; i < 8; ++i )
+	{
+		SCOPED_TRACE( i );
+		const Vec3 place( static_cast<float>( i ) * 5.0f, 0.0f, 0.0f );
+		const Vec3 push  = GetQuatFromEuler( Vec3( 0.0f, static_cast<float>( i ) * 45.0f, 0.0f ) ).Rotate( Vec3( 2.0f, 0.0f, 0.0f ) );
+		RigidBody& arm   = AddBox( place + Vec3( 0.0f, -0.5f, 0.0f ) );
+		BallJoint& joint = AddBall( nullptr, &arm, MakePlace( place ) );
+		joint.SetCone( kCone );
+		arm.ApplyImpulseAt( push, place + Vec3( 0.0f, -1.0f, 0.0f ) );
+
+		float widest = 0.0f;
+		for( int step = 0; step < 120; ++step )
+		{
+			RunSeconds( m_World.GetStepTime() );
+			widest = Max( widest, joint.GetLean() );
+			EXPECT_LT( GetStretch( joint ), 0.005f );
+		}
+		EXPECT_GT( widest, kCone * 0.95f );
+		EXPECT_LT( widest, kCone + ToRadians( 1.0f ) );
+	}
+}
+
+// Note: The cone's middle is the first frame's axis, 40 degrees away from how it hangs
+TEST_F( BallJointTests, AConeCanLeanToOneSide )
+{
+	RigidBody& arm   = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
+	BallJoint& joint = AddBall( nullptr, &arm, RigidTransform::V_Identity );
+	joint.SetFirstFrame( MakePlace( Vec3::V_Zero, Vec3( 0.0f, 0.0f, 40.0f ) ) );
+	joint.SetCone( ToRadians( 10.0f ) );
+	joint.SetFriction( 0.5f );
+	RunSeconds( 5.0f );
+	EXPECT_NEAR( ToDegrees( joint.GetLean() ), 10.0f, 0.5f );
+
+	// Note: On the side it falls back to
+	EXPECT_NEAR( arm.GetCentroid().x, 0.5f * sinf( ToRadians( 30.0f ) ), 0.01f );
+}
+
+TEST_F( BallJointTests, StaysInsideItsTwistAlsoWhileItLeans )
+{
+	constexpr float kLowest  = -0.3f;
+	constexpr float kHighest = 0.8f;
+
+	m_World.SetGravity( Vec3::V_Zero );
+	for( const float lean : { 0.0f, 60.0f } )
+	{
+		for( const float spin : { -8.0f, 8.0f } )
+		{
+			SCOPED_TRACE( testing::Message() << lean << " " << spin );
+			RigidBody& arm   = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
+			BallJoint& joint = AddBall( nullptr, &arm, RigidTransform::V_Identity );
+			joint.SetTwist( kLowest, kHighest );
+			const Quat turn = GetQuatFromEuler( Vec3( lean, 0.0f, 0.0f ) );
+			arm.Place( RigidTransform( turn.Rotate( Vec3( 0.0f, -0.5f, 0.0f ) ), turn ) );
+			arm.SetAngularVelocity( turn.Rotate( Vec3( 0.0f, spin, 0.0f ) ) );
+
+			float lowest  = 0.0f;
+			float highest = 0.0f;
+			for( int step = 0; step < 60; ++step )
+			{
+				RunSeconds( m_World.GetStepTime() );
+				lowest  = Min( lowest, joint.GetTwist() );
+				highest = Max( highest, joint.GetTwist() );
+			}
+			EXPECT_GT( lowest, kLowest - ToRadians( 1.0f ) );
+			EXPECT_LT( highest, kHighest + ToRadians( 1.0f ) );
+			EXPECT_TRUE( spin < 0.0f ? lowest < kLowest * 0.95f : highest > kHighest * 0.95f );
+			Clear();
+		}
+	}
+}
+
+TEST_F( BallJointTests, ItsFrictionHoldsUpToItsTorque )
+{
+	constexpr float kFriction = 2.0f;
+
+	m_World.SetGravity( Vec3::V_Zero );
+	for( const Vec3& direction : { Vec3::V_Right, Vec3::V_Up, Normalize( Vec3::V_One ) } )
+	{
+		for( const float share : { 0.95f, 1.1f } )
+		{
+			SCOPED_TRACE( testing::Message() << direction.x << " " << direction.y << " " << share );
+			RigidBody& ball  = AddObject( new_unique<SphereCollider>( 0.5f ), RigidTransform::V_Identity );
+			BallJoint& joint = AddBall( nullptr, &ball, RigidTransform::V_Identity );
+			joint.SetFriction( kFriction );
+			for( int step = 0; step < 60; ++step )
+			{
+				ball.AddTorque( direction * Scalar( kFriction * share ) );
+				RunSeconds( m_World.GetStepTime() );
+			}
+
+			const float inertia = ball.GetInertia().x;
+			EXPECT_NEAR( ball.GetAngularVelocity().Length(), Max( share - 1.0f, 0.0f ) * kFriction / inertia, 0.02f );
+			Clear();
+		}
+	}
+}
+
+TEST_F( BallJointTests, JoinedBodiesOnlyCollideWhenItSaysSo )
+{
+	m_World.SetGravity( Vec3::V_Zero );
+	RigidBody& first  = AddObject( new_unique<SphereCollider>( 0.5f ), MakePlace( Vec3( -0.2f, 0.0f, 0.0f ) ) );
+	RigidBody& second = AddObject( new_unique<SphereCollider>( 0.5f ), MakePlace( Vec3( 0.2f, 0.0f, 0.0f ) ) );
+	BallJoint& joint  = AddBall( &first, &second, RigidTransform::V_Identity );
+	RunSeconds( 1.0f );
+	EXPECT_TRUE( m_World.GetPairs().empty() );
+	EXPECT_NEAR( second.GetCentroid().x, 0.2f, 1e-4f );
+
+	joint.SetBodiesCollide( true );
+	RunSeconds( m_World.GetStepTime() );
+	EXPECT_EQ( m_World.GetPairs().size(), 1u );
+
+	joint.SetBodiesCollide( false );
+	m_World.RemoveJoint( &joint );
+	RunSeconds( 1.0f );
+	EXPECT_FALSE( joint.IsInWorld() );
+	EXPECT_GT( second.GetCentroid().x - first.GetCentroid().x, 0.95f );
+}
+
+TEST_F( BallJointTests, RemovingABodyRemovesItsJoints )
+{
+	AddChain( 3, Vec3::V_Zero, Vec3::V_Down );
+	m_World.RemoveCollider( m_Objects[1]->collider.get() );
+	m_World.RemoveBody( &m_Objects[1]->body );
+	EXPECT_TRUE( m_Joints[0]->IsInWorld() );
+	EXPECT_FALSE( m_Joints[1]->IsInWorld() );
+	EXPECT_FALSE( m_Joints[2]->IsInWorld() );
+	EXPECT_EQ( m_World.GetJoints().size(), 1u );
+	RunSeconds( 1.0f );
+	EXPECT_NEAR( m_Objects[0]->body.GetCentroid().y, -0.15f, 0.01f );
+	EXPECT_LT( m_Objects[2]->body.GetCentroid().y, -4.0f );
+}
+
+TEST_F( BallJointTests, FollowsAKinematicBodyAndStaysOnAStaticOne )
+{
+	RigidBody& post   = AddBox( Vec3( 0.0f, 0.5f, 5.0f ), BodyType::Static );
+	RigidBody& still  = AddBox( Vec3( 0.0f, -0.5f, 5.0f ) );
+	RigidBody& hand   = AddBox( Vec3( 0.0f, 0.5f, 0.0f ), BodyType::Kinematic );
+	RigidBody& hangs  = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
+	BallJoint& onPost = AddBall( &post, &still, MakePlace( Vec3( 0.0f, 0.0f, 5.0f ) ) );
+	BallJoint& onHand = AddBall( &hand, &hangs, RigidTransform::V_Identity );
+	post.SetLinearVelocity( Vec3( 5.0f, 0.0f, 0.0f ) );
+	hand.SetLinearVelocity( Vec3( 2.0f, 0.0f, 0.0f ) );
+	hangs.SetLinearVelocity( Vec3( 2.0f, 0.0f, 0.0f ) );
+	RunSeconds( 3.0f );
+	EXPECT_TRUE( IsClose( still.GetCentroid(), Vec3( 0.0f, -0.5f, 5.0f ), 0.002f ) );
+	EXPECT_TRUE( IsClose( hand.GetCentroid(), Vec3( 6.0f, 0.5f, 0.0f ), 0.002f ) );
+	EXPECT_TRUE( IsClose( hangs.GetCentroid(), Vec3( 6.0f, -0.5f, 0.0f ), 0.005f ) );
+	EXPECT_LT( GetStretch( onPost ), 0.002f );
+	EXPECT_LT( GetStretch( onHand ), 0.002f );
+}
+
+TEST_F( BallJointTests, NothingBreaksWithoutAnythingToPush )
+{
+	RigidBody& post   = AddBox( Vec3( 0.0f, 0.5f, 5.0f ), BodyType::Static );
+	RigidBody& hand   = AddBox( Vec3( 0.0f, -0.5f, 5.0f ), BodyType::Kinematic );
+	RigidBody& locked = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
+	locked.SetLockedRotation( true, true, true );
+	AddBall( &post, &hand, MakePlace( Vec3( 0.0f, 0.0f, 5.0f ) ) );
+	BallJoint& joint = AddBall( nullptr, &locked, RigidTransform::V_Identity );
+	for( const unique<BallJoint>& ball : m_Joints )
+	{
+		ball->SetCone( 0.2f );
+		ball->SetTwist( 0.1f, 0.2f );
+		ball->SetFriction( 1.0f );
+	}
+	locked.SetLinearVelocity( Vec3( 3.0f, 0.0f, 0.0f ) );
+	RunSeconds( 1.0f );
+	EXPECT_TRUE( IsClose( hand.GetCentroid(), Vec3( 0.0f, -0.5f, 5.0f ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( locked.GetCentroid(), Vec3( 0.0f, -0.5f, 0.0f ), 0.002f ) );
+	EXPECT_EQ( locked.GetAngularVelocity(), Vec3::V_Zero );
+	EXPECT_LT( GetStretch( joint ), 0.002f );
+}
+
+TEST_F( BallJointTests, ABodyPutFarAwayComesBackWithoutFlyingOff )
+{
+	RigidBody& arm   = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
+	BallJoint& joint = AddBall( nullptr, &arm, RigidTransform::V_Identity );
+	arm.Place( MakePlace( Vec3( 2.0f, 1.0f, 0.0f ) ) );
+	float fastest = 0.0f;
+	for( int step = 0; step < 300; ++step )
+	{
+		RunSeconds( m_World.GetStepTime() );
+		fastest = Max( fastest, arm.GetLinearVelocity().Length() );
+	}
+	EXPECT_LT( GetStretch( joint ), 0.003f );
+	EXPECT_LT( fastest, 15.0f );
+}

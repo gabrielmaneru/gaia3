@@ -6,10 +6,13 @@
 #include <math/mathHelpers.h>
 #include <physics/collider/collider.h>
 #include <physics/contacts/contacts.h>
+#include <physics/joints/joint.h>
 #include <physics/rigidBody.h>
 #include <physics/solver/lastImpulses.h>
 
 #include <algorithm>
+#include <set>
+#include <utility>
 
 namespace
 {
@@ -18,7 +21,7 @@ bool HasBodyOfType( const Collider& collider, BodyType type )
 	return collider.GetBody() != nullptr && collider.GetBody()->GetType() == type;
 }
 
-// Note: For a collider or one of its pieces
+// Note: For a collider or one of its shapes
 bool IsFound( const Collider& collider, const QueryFilter& filter )
 {
 	const CollisionFlags& flags = collider.GetCollisionFlags();
@@ -50,19 +53,19 @@ float GetContactMargin( const Collider& first, const Collider& second )
 	return ContactManifold::kMargin + first.GetReach() + second.GetReach();
 }
 
-// Note: Those whose pieces respond to each other in one way
+// Note: Those whose shapes respond to each other in one way
 ContactFilterFn MakeResponseFilter( CollisionResponse response )
 {
 	return [response]( const Collider& first, const Collider& second ) { return first.GetCollisionFlags().GetResponse( second.GetCollisionFlags() ) == response; };
 }
 
-bool HasPieces( const Collider& first, const Collider& second, const ContactFilterFn& filterFn )
+bool HasShapes( const Collider& first, const Collider& second, const ContactFilterFn& filterFn )
 {
-	for( u32 i = 0; i < first.GetPieceCount(); ++i )
+	for( u32 i = 0; i < first.GetShapeCount(); ++i )
 	{
-		for( u32 j = 0; j < second.GetPieceCount(); ++j )
+		for( u32 j = 0; j < second.GetShapeCount(); ++j )
 		{
-			if( filterFn( first.GetPiece( i ), second.GetPiece( j ) ) )
+			if( filterFn( first.GetShape( i ), second.GetShape( j ) ) )
 				return true;
 		}
 	}
@@ -79,7 +82,31 @@ void PhysicsWorld::AddBody( RigidBody* body )
 // Note: The others keep their order, so the same level always steps the same
 void PhysicsWorld::RemoveBody( RigidBody* body )
 {
+	for( u64 i = m_Joints.size(); i > 0; --i )
+	{
+		Joint* joint = m_Joints[i - 1];
+		if( joint->GetFirst() == body || joint->GetSecond() == body )
+		{
+			RemoveJoint( joint );
+		}
+	}
 	std::erase( m_Bodies, body );
+}
+
+void PhysicsWorld::AddJoint( Joint* joint )
+{
+	GAIA_ASSERT( !joint->m_bInWorld );
+	GAIA_ASSERT( joint->GetFirst() == nullptr || Contains( m_Bodies, joint->GetFirst() ) );
+	GAIA_ASSERT( joint->GetSecond() == nullptr || Contains( m_Bodies, joint->GetSecond() ) );
+	joint->m_bInWorld = true;
+	m_Joints.push_back( joint );
+}
+
+void PhysicsWorld::RemoveJoint( Joint* joint )
+{
+	GAIA_ASSERT( joint->m_bInWorld );
+	joint->m_bInWorld = false;
+	std::erase( m_Joints, joint );
 }
 
 void PhysicsWorld::AddCollider( Collider* collider )
@@ -133,7 +160,7 @@ std::vector<Collider*> PhysicsWorld::GetColliders() const
 void PhysicsWorld::UpdateCollider( Collider* collider )
 {
 	GAIA_ASSERT( collider->m_Handle != Collider::kNoHandle );
-	collider->PlacePieces();
+	collider->PlaceShapes();
 	collider->m_Bounds = collider->GetBounds();
 
 	// Note: Its body can change type at any time
@@ -213,6 +240,7 @@ void PhysicsWorld::TakeSteps()
 void PhysicsWorld::Reset()
 {
 	GAIA_ASSERT( m_Bodies.empty() );
+	GAIA_ASSERT( m_Joints.empty() );
 	GAIA_ASSERT( m_FreeHandles.size() == m_Colliders.size() );
 	m_Colliders.clear();
 	m_FreeHandles.clear();
@@ -256,7 +284,7 @@ void PhysicsWorld::Step()
 	{
 		body->StartStep();
 	}
-	m_Solver.Step( m_Bodies, m_Contacts, m_Gravity, m_Time.stepTime );
+	m_Solver.Step( m_Bodies, m_Joints, m_Contacts, m_Gravity, m_Time.stepTime );
 }
 
 void PhysicsWorld::UpdateColliders()
@@ -270,8 +298,23 @@ void PhysicsWorld::UpdateColliders()
 	}
 }
 
+std::set<std::pair<const RigidBody*, const RigidBody*>> PhysicsWorld::GetJoinedBodies() const
+{
+	std::set<std::pair<const RigidBody*, const RigidBody*>> joined;
+	for( const Joint* joint : m_Joints )
+	{
+		if( !joint->DoBodiesCollide() )
+		{
+			joined.insert( { joint->GetFirst(), joint->GetSecond() } );
+			joined.insert( { joint->GetSecond(), joint->GetFirst() } );
+		}
+	}
+	return joined;
+}
+
 void PhysicsWorld::FindPairs()
 {
+	const std::set<std::pair<const RigidBody*, const RigidBody*>> joined = GetJoinedBodies();
 	m_Pairs.clear();
 	m_DetectCandidates.clear();
 	std::vector<std::pair<u32, u32>>       nearPairs   = m_MovingTree.GetPairs();
@@ -290,12 +333,14 @@ void PhysicsWorld::FindPairs()
 		if( response == CollisionResponse::Ignore || !Intersects( AxisAlignedBox( first->m_Bounds.Grown( GetContactMargin( *first, *second ) ) ), AxisAlignedBox( second->m_Bounds ) ) )
 			continue;
 
-		// Note: Compounds can do both, when some of their pieces push and others only detect
-		if( HasPieces( *first, *second, detectsFn ) )
+		const bool bJoined = first->GetBody() != nullptr && second->GetBody() != nullptr && joined.contains( { first->GetBody(), second->GetBody() } );
+
+		// Note: Compounds can do both, when some of their shapes push and others only detect
+		if( HasShapes( *first, *second, detectsFn ) )
 		{
 			m_DetectCandidates.push_back( { first, second } );
 		}
-		if( HasPieces( *first, *second, resolvesFn ) && ( HasBodyOfType( *first, BodyType::Dynamic ) || HasBodyOfType( *second, BodyType::Dynamic ) ) )
+		if( !bJoined && HasShapes( *first, *second, resolvesFn ) && ( HasBodyOfType( *first, BodyType::Dynamic ) || HasBodyOfType( *second, BodyType::Dynamic ) ) )
 		{
 			m_Pairs.push_back( { first, second } );
 		}
@@ -382,15 +427,15 @@ bool PhysicsWorld::Raycast( const Ray& ray, float maxDistance, QueryHit& outHit,
 			return false;
 
 		bool bHit = false;
-		for( u32 i = 0; i < collider->GetPieceCount(); ++i )
+		for( u32 i = 0; i < collider->GetShapeCount(); ++i )
 		{
-			const Collider& piece = collider->GetPiece( i );
+			const Collider& shape = collider->GetShape( i );
 			RayHit          hit;
-			if( IsFound( piece, filter ) && piece.Raycast( ray, distance, hit ) )
+			if( IsFound( shape, filter ) && shape.Raycast( ray, distance, hit ) )
 			{
 				bHit     = true;
 				distance = hit.distance;
-				outHit   = QueryHit{ hit, collider, collider->GetType() == ColliderType::Compound ? i : QueryHit::kNoPiece };
+				outHit   = QueryHit{ hit, collider, collider->GetType() == ColliderType::Compound ? i : QueryHit::kNoShape };
 			}
 		}
 		return bHit;

@@ -25,17 +25,18 @@ namespace
 // Note: About as big as the other colliders
 constexpr float kModelSize = 1.4f;
 
-const std::vector<ColliderPiece>& GetLabPieces( LabModel model, bool bInPieces )
+const std::vector<ColliderShape>& GetLabShapes( LabModel model, bool bInShapes )
 {
-	constexpr const char*             kFiles[] = { "", "teapot", "suzanne", "bunny", "dragon" };
-	static std::vector<ColliderPiece> files[std::size( kFiles )][2];
+	constexpr const char* kFiles[] = { "", "teapot", "suzanne", "bunny", "dragon" };
+	static ColliderData   files[std::size( kFiles )][2];
 
-	std::vector<ColliderPiece>& pieces = files[static_cast<u32>( model )][bInPieces ? 1 : 0];
-	if( pieces.empty() )
+	ColliderData& data = files[static_cast<u32>( model )][bInShapes ? 1 : 0];
+	if( data.IsEmpty() )
 	{
-		ColliderAsset::ReadFile( std::string( LABS_ASSETS_PATH "colliders/" ) + kFiles[static_cast<u32>( model )] + ( bInPieces ? "_comp.collider" : "_hull.collider" ), pieces );
+		ColliderAsset::ReadFile( std::string( LABS_ASSETS_PATH "colliders/" ) + kFiles[static_cast<u32>( model )] + ( bInShapes ? "_comp.collider" : "_hull.collider" ), data );
 	}
-	return pieces;
+	static const std::vector<ColliderShape> kNone;
+	return data.IsEmpty() ? kNone : data.bodies[0].shapes;
 }
 } // namespace
 
@@ -55,38 +56,38 @@ unique<Collider> MakeLabCollider( ColliderType type, const Vec3& scale )
 
 unique<HullCollider> MakeLabHull( LabModel model, const Vec3& scale )
 {
-	const std::vector<ColliderPiece>& pieces = GetLabPieces( model, false );
-	if( pieces.empty() )
+	const std::vector<ColliderShape>& shapes = GetLabShapes( model, false );
+	if( shapes.empty() )
 		return new_unique<HullCollider>();
 
 	// Note: Models are often standing on their origin, and a gizmo is easier to use in the middle
-	const ConvexHull& hull     = pieces[0].hull;
+	const ConvexHull& hull     = shapes[0].hull;
 	const ConvexHull  centered = hull.Transformed( MakeTranslation( -CollisionHull( hull ).GetMass().centroid ) );
 
 	const Vec3 size = hull.GetBounds().GetSize();
 	return new_unique<HullCollider>( new_shared<CollisionHull>( centered, scale * Scalar( kModelSize / Max( size.x, Max( size.y, size.z ) ) ) ) );
 }
 
-unique<Collider> MakeLabCompound( LabModel model, const Vec3& scale, bool bInPieces )
+unique<Collider> MakeLabCompound( LabModel model, const Vec3& scale, bool bInShapes )
 {
 	unique<CompoundCollider>          compound = new_unique<CompoundCollider>();
-	const std::vector<ColliderPiece>& pieces   = GetLabPieces( model, bInPieces && model != LabModel::Dragon );
-	if( pieces.size() < 2 )
+	const std::vector<ColliderShape>& shapes   = GetLabShapes( model, bInShapes && model != LabModel::Dragon );
+	if( shapes.size() < 2 )
 	{
-		compound->AddPiece( MakeLabHull( model, scale ) );
+		compound->AddShape( MakeLabHull( model, scale ) );
 		return compound;
 	}
 
 	BoundingBox bounds;
-	for( const ColliderPiece& piece : pieces )
+	for( const ColliderShape& shape : shapes )
 	{
-		bounds.Add( piece.hull.GetBounds() );
+		bounds.Add( shape.hull.GetBounds() );
 	}
 	const Vec3 size = bounds.GetSize();
-	for( const ColliderPiece& piece : pieces )
+	for( const ColliderShape& shape : shapes )
 	{
-		const ConvexHull centered = piece.hull.Transformed( MakeTranslation( -bounds.GetCenter() ) );
-		compound->AddPiece( new_unique<HullCollider>( new_shared<CollisionHull>( centered, scale * Scalar( kModelSize / Max( size.x, Max( size.y, size.z ) ) ) ) ) );
+		const ConvexHull centered = shape.hull.Transformed( MakeTranslation( -bounds.GetCenter() ) );
+		compound->AddShape( new_unique<HullCollider>( new_shared<CollisionHull>( centered, scale * Scalar( kModelSize / Max( size.x, Max( size.y, size.z ) ) ) ) ) );
 	}
 	return compound;
 }

@@ -4,9 +4,11 @@
 #include <gfx/model/animation.h>
 #include <gfx/model/skeleton.h>
 #include <math/matrix.h>
+#include <math/rigidTransform.h>
 #include <math/scaledTransform.h>
 
 #include <functional>
+#include <utility>
 #include <vector>
 
 class EditableModel;
@@ -55,6 +57,9 @@ public:
 	void SetTestPose( bool bOn );
 	void ResetTestPose();
 	void MoveTestBones( const std::vector<u32>& bones, const std::vector<Matrix44>& modelMatrices );
+
+	// Note: Shows the model at rest with some bones moved in it, parents first, until the next Update. Nothing without any
+	void BendBones( const std::vector<std::pair<u32, RigidTransform>>& bones );
 
 private:
 	// Note: -1 for none

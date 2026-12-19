@@ -58,7 +58,7 @@ bool GetSolidContact( const Collider& first, const Collider& second, float margi
 }
 
 // Note: Neither is a compound
-void AddPieceContacts( const Collider& first, const Collider& second, float margin, std::vector<ContactManifold>& outManifolds )
+void AddShapeContacts( const Collider& first, const Collider& second, float margin, std::vector<ContactManifold>& outManifolds )
 {
 	if( first.IsEmpty() || second.IsEmpty() || ( first.IsSurface() && second.IsSurface() ) )
 		return;
@@ -87,34 +87,34 @@ void AddPieceContacts( const Collider& first, const Collider& second, float marg
 	}
 }
 
-// Where a piece of one collider touches one of the other
-struct PieceContact
+// Where a shape of one collider touches one of the other
+struct ShapeContact
 {
 	const Collider* first  = nullptr;
 	const Collider* second = nullptr;
 	ContactManifold manifold;
 };
 
-float GetReach( const Collider& piece, const Vec3& direction )
+float GetReach( const Collider& shape, const Vec3& direction )
 {
 	SupportPointInfo farthest;
-	piece.GetSupportPoint( direction, farthest );
-	return farthest.point.Dot( direction ) + piece.GetRadius();
+	shape.GetSupportPoint( direction, farthest );
+	return farthest.point.Dot( direction ) + shape.GetRadius();
 }
 
-// Note: Whether what touches both pieces from outward is already held away from the first one by the second, as that one is at least
+// Note: Whether what touches both shapes from outward is already held away from the first one by the second, as that one is at least
 // as far out
-bool IsBehind( const Collider& piece, const Collider& other, const Vec3& outward )
+bool IsBehind( const Collider& shape, const Collider& other, const Vec3& outward )
 {
 	constexpr float kTolerance = 0.001f;
-	return &piece != &other && GetReach( piece, outward ) < GetReach( other, outward ) + kTolerance;
+	return &shape != &other && GetReach( shape, outward ) < GetReach( other, outward ) + kTolerance;
 }
 
-// Note: Where two pieces meet, what moves over the line can touch the side of the next one, which is inside the compound. It would
+// Note: Where two shapes meet, what moves over the line can touch the side of the next one, which is inside the compound. It would
 // trip on it
-bool IsInside( const PieceContact& contact, const std::vector<PieceContact>& contacts )
+bool IsInside( const ShapeContact& contact, const std::vector<ShapeContact>& contacts )
 {
-	for( const PieceContact& other : contacts )
+	for( const ShapeContact& other : contacts )
 	{
 		const Vec3 normal   = other.manifold.normal;
 		const bool bSameWay = normal.Dot( contact.manifold.normal ) > ContactManifold::kSameNormalCos;
@@ -130,38 +130,38 @@ bool IsInside( const PieceContact& contact, const std::vector<PieceContact>& con
 	return false;
 }
 
-// Note: Each piece of one that is near the other, against each piece of that one
+// Note: Each shape of one that is near the other, against each shape of that one
 void AddCompoundContacts( const Collider& first, const Collider& second, float margin, const ContactFilterFn& filterFn, std::vector<ContactManifold>& outManifolds )
 {
 	std::vector<BoundingBox> secondBounds;
-	for( u32 i = 0; i < second.GetPieceCount(); ++i )
+	for( u32 i = 0; i < second.GetShapeCount(); ++i )
 	{
-		secondBounds.push_back( second.GetPieceBounds( i ).Grown( margin ) );
+		secondBounds.push_back( second.GetShapeBounds( i ).Grown( margin ) );
 	}
 
-	std::vector<PieceContact>    contacts;
+	std::vector<ShapeContact>    contacts;
 	std::vector<ContactManifold> manifolds;
-	for( u32 i = 0; i < first.GetPieceCount(); ++i )
+	for( u32 i = 0; i < first.GetShapeCount(); ++i )
 	{
-		const Collider&      firstPiece = first.GetPiece( i );
-		const AxisAlignedBox firstBounds( first.GetPieceBounds( i ) );
-		for( u32 j = 0; j < second.GetPieceCount(); ++j )
+		const Collider&      firstShape = first.GetShape( i );
+		const AxisAlignedBox firstBounds( first.GetShapeBounds( i ) );
+		for( u32 j = 0; j < second.GetShapeCount(); ++j )
 		{
-			const Collider& secondPiece = second.GetPiece( j );
-			if( !Intersects( firstBounds, AxisAlignedBox( secondBounds[j] ) ) || ( filterFn && !filterFn( firstPiece, secondPiece ) ) )
+			const Collider& secondShape = second.GetShape( j );
+			if( !Intersects( firstBounds, AxisAlignedBox( secondBounds[j] ) ) || ( filterFn && !filterFn( firstShape, secondShape ) ) )
 				continue;
 
 			manifolds.clear();
-			AddPieceContacts( firstPiece, secondPiece, margin, manifolds );
+			AddShapeContacts( firstShape, secondShape, margin, manifolds );
 			for( ContactManifold& manifold : manifolds )
 			{
 				for( u32 k = 0; k < manifold.pointCount; ++k )
 				{
 					ContactFeature& feature = manifold.points[k].feature;
-					feature.first           = first.GetType() == ColliderType::Compound ? CompoundCollider::MakePieceFeature( i, feature.first ) : feature.first;
-					feature.second          = second.GetType() == ColliderType::Compound ? CompoundCollider::MakePieceFeature( j, feature.second ) : feature.second;
+					feature.first           = first.GetType() == ColliderType::Compound ? CompoundCollider::MakeShapeFeature( i, feature.first ) : feature.first;
+					feature.second          = second.GetType() == ColliderType::Compound ? CompoundCollider::MakeShapeFeature( j, feature.second ) : feature.second;
 				}
-				contacts.push_back( { &firstPiece, &secondPiece, manifold } );
+				contacts.push_back( { &firstShape, &secondShape, manifold } );
 			}
 		}
 	}
@@ -173,10 +173,10 @@ void AddCompoundContacts( const Collider& first, const Collider& second, float m
 	}
 
 	// Note: The deepest first, as the ones pushing the same way take its normal
-	std::stable_sort( contacts.begin(), contacts.end(), []( const PieceContact& a, const PieceContact& b ) { return a.manifold.GetDepth() > b.manifold.GetDepth(); } );
+	std::stable_sort( contacts.begin(), contacts.end(), []( const ShapeContact& a, const ShapeContact& b ) { return a.manifold.GetDepth() > b.manifold.GetDepth(); } );
 	manifolds.clear();
 	std::vector<bool> bCounted;
-	for( const PieceContact& contact : contacts )
+	for( const ShapeContact& contact : contacts )
 	{
 		manifolds.push_back( contact.manifold );
 		bCounted.push_back( !IsInside( contact, contacts ) );
@@ -193,7 +193,7 @@ void AddContacts( const Collider& first, const Collider& second, std::vector<Con
 	}
 	else if( !filterFn || filterFn( first, second ) )
 	{
-		AddPieceContacts( first, second, margin, outManifolds );
+		AddShapeContacts( first, second, margin, outManifolds );
 	}
 }
 

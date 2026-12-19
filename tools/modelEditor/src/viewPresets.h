@@ -1,6 +1,6 @@
 #pragma once
 
-// Note: Like Blender's numpad views, Front looks at a model facing +Z, User is any other view
+// Note: Front looks at the face of a model, which looks to -Z as everything in the engine. User is any other view
 enum class ViewPreset
 {
 	User,

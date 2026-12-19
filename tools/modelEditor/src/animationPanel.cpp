@@ -361,6 +361,28 @@ void AnimationPanel::MoveTestBones( const std::vector<u32>& bones, const std::ve
 	PoseTestSkeleton();
 }
 
+void AnimationPanel::BendBones( const std::vector<std::pair<u32, RigidTransform>>& bones )
+{
+	if( bones.empty() || m_Model.GetDrawData().skeletonData.IsEmpty() )
+		return;
+
+	// Note: Posed the same way as the test pose, which comes back afterwards
+	const std::vector<ScaledTransform> testPose = m_TestPose;
+	ResetTestPose();
+	std::vector<Matrix44> bent;
+	for( const auto& [bone, bend] : bones )
+	{
+		bent.push_back( MakeTranslation( bend.position ) * MakeRotation( bend.rotation ) * GetPosedObjectMatrix( bone ) );
+	}
+
+	// Note: One by one, as moving one moves those under it
+	for( u64 i = 0; i < bones.size(); ++i )
+	{
+		MoveTestBones( { bones[i].first }, { bent[i] } );
+	}
+	m_TestPose = testPose;
+}
+
 void AnimationPanel::DrawSummary() const
 {
 	const ModelAsset& asset    = m_Model.GetAsset();

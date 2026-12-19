@@ -52,8 +52,8 @@ unique<CompoundCollider> MakeTwoBoxes( const Vec3& halfSize )
 {
 	const float              half     = halfSize.x * 0.5f;
 	unique<CompoundCollider> compound = new_unique<CompoundCollider>();
-	compound->AddPiece( new_unique<BoxCollider>( Vec3( half, halfSize.y, halfSize.z ) ), MakePlace( Vec3( -half, -halfSize.y, 0.0f ) ) );
-	compound->AddPiece( new_unique<BoxCollider>( Vec3( half, halfSize.y, halfSize.z ) ), MakePlace( Vec3( half, -halfSize.y, 0.0f ) ) );
+	compound->AddShape( new_unique<BoxCollider>( Vec3( half, halfSize.y, halfSize.z ) ), MakePlace( Vec3( -half, -halfSize.y, 0.0f ) ) );
+	compound->AddShape( new_unique<BoxCollider>( Vec3( half, halfSize.y, halfSize.z ) ), MakePlace( Vec3( half, -halfSize.y, 0.0f ) ) );
 	return compound;
 }
 
@@ -61,12 +61,12 @@ unique<CompoundCollider> MakeTwoBoxes( const Vec3& halfSize )
 unique<CompoundCollider> MakeTable()
 {
 	unique<CompoundCollider> table = new_unique<CompoundCollider>();
-	table->AddPiece( new_unique<BoxCollider>( Vec3( 1.0f, 0.1f, 1.0f ) ), MakePlace( Vec3( 0.0f, 0.9f, 0.0f ) ) );
+	table->AddShape( new_unique<BoxCollider>( Vec3( 1.0f, 0.1f, 1.0f ) ), MakePlace( Vec3( 0.0f, 0.9f, 0.0f ) ) );
 	for( const float x : { -0.9f, 0.9f } )
 	{
 		for( const float z : { -0.9f, 0.9f } )
 		{
-			table->AddPiece( new_unique<BoxCollider>( Vec3( 0.1f, 0.4f, 0.1f ) ), MakePlace( Vec3( x, 0.4f, z ) ) );
+			table->AddShape( new_unique<BoxCollider>( Vec3( 0.1f, 0.4f, 0.1f ) ), MakePlace( Vec3( x, 0.4f, z ) ) );
 		}
 	}
 	return table;
@@ -94,7 +94,7 @@ shared<const CollisionHull> MakeHull()
 void Place( Collider& collider, const RigidTransform& pose )
 {
 	collider.SetPose( pose );
-	collider.PlacePieces();
+	collider.PlaceShapes();
 }
 
 std::vector<ContactManifold> GetContacts( const Collider& first, const Collider& second, float margin = 0.0f, const ContactFilterFn& filterFn = nullptr )
@@ -161,7 +161,7 @@ protected:
 };
 } // namespace
 
-TEST_F( CompoundContactsTests, OnePieceTouchesExactlyAsItDoesAlone )
+TEST_F( CompoundContactsTests, OneShapeTouchesExactlyAsItDoesAlone )
 {
 	const shared<const CollisionHull>     hull = MakeHull();
 	const HullCollider                    alone( hull );
@@ -169,7 +169,7 @@ TEST_F( CompoundContactsTests, OnePieceTouchesExactlyAsItDoesAlone )
 	CompoundCollider                      compound;
 	std::mt19937                          random( 7 );
 	std::uniform_real_distribution<float> unit( -1.0f, 1.0f );
-	compound.AddPiece( new_unique<HullCollider>( hull ) );
+	compound.AddShape( new_unique<HullCollider>( hull ) );
 
 	int touchingCount = 0;
 	for( int i = 0; i < 500; ++i )
@@ -231,7 +231,7 @@ TEST_F( CompoundContactsTests, TwoHalvesOfABoxTouchLikeTheWholeOne )
 	}
 }
 
-TEST_F( CompoundContactsTests, EachPointIsOneOfItsPieces )
+TEST_F( CompoundContactsTests, EachPointIsOneOfItsShapes )
 {
 	std::mt19937                          random( 9 );
 	std::uniform_real_distribution<float> unit( -1.0f, 1.0f );
@@ -261,7 +261,7 @@ TEST_F( CompoundContactsTests, EachPointIsOneOfItsPieces )
 		unique<CompoundCollider> compound = new_unique<CompoundCollider>();
 		for( int i = 0; i < 4; ++i )
 		{
-			compound->AddPiece( makeAnyFn( ( kind + i ) % 5 ), makePoseFn( 1.0f ) );
+			compound->AddShape( makeAnyFn( ( kind + i ) % 5 ), makePoseFn( 1.0f ) );
 		}
 		return compound;
 	};
@@ -278,41 +278,41 @@ TEST_F( CompoundContactsTests, EachPointIsOneOfItsPieces )
 
 		const std::vector<ContactManifold> contacts = GetContacts( *compound, *other, margin );
 		const std::vector<ContactManifold> flipped  = GetContacts( *other, *compound, margin );
-		std::vector<ContactManifold>       ofPieces;
-		std::vector<ContactManifold>       ofPiecesFlipped;
-		for( u32 j = 0; j < compound->GetPieceCount(); ++j )
+		std::vector<ContactManifold>       ofShapes;
+		std::vector<ContactManifold>       ofShapesFlipped;
+		for( u32 j = 0; j < compound->GetShapeCount(); ++j )
 		{
-			for( u32 k = 0; k < other->GetPieceCount(); ++k )
+			for( u32 k = 0; k < other->GetShapeCount(); ++k )
 			{
-				AddContacts( compound->GetPiece( j ), other->GetPiece( k ), ofPieces, margin );
-				AddContacts( other->GetPiece( k ), compound->GetPiece( j ), ofPiecesFlipped, margin );
+				AddContacts( compound->GetShape( j ), other->GetShape( k ), ofShapes, margin );
+				AddContacts( other->GetShape( k ), compound->GetShape( j ), ofShapesFlipped, margin );
 			}
 		}
 
-		ASSERT_EQ( contacts.empty(), ofPieces.empty() );
-		ASSERT_EQ( flipped.empty(), ofPieces.empty() );
-		if( ofPieces.empty() )
+		ASSERT_EQ( contacts.empty(), ofShapes.empty() );
+		ASSERT_EQ( flipped.empty(), ofShapes.empty() );
+		if( ofShapes.empty() )
 			continue;
 
 		// Note: What is left out is always shallower than something that stays
 		++touchingCount;
-		EXPECT_NEAR( GetDeepest( contacts ), GetDeepest( ofPieces ), 2e-3f );
-		EXPECT_NEAR( GetDeepest( flipped ), GetDeepest( ofPiecesFlipped ), 2e-3f );
+		EXPECT_NEAR( GetDeepest( contacts ), GetDeepest( ofShapes ), 2e-3f );
+		EXPECT_NEAR( GetDeepest( flipped ), GetDeepest( ofShapesFlipped ), 2e-3f );
 		std::set<ContactFeature> features;
 		for( const ContactManifold& contact : contacts )
 		{
 			for( u32 j = 0; j < contact.pointCount; ++j )
 			{
 				const ContactPoint& point = contact.points[j];
-				EXPECT_LT( CompoundCollider::GetFeaturePiece( point.feature.first ), compound->GetPieceCount() );
+				EXPECT_LT( CompoundCollider::GetFeatureShape( point.feature.first ), compound->GetShapeCount() );
 				features.insert( point.feature );
 
 				bool bFound = false;
-				for( const ContactManifold& piece : ofPieces )
+				for( const ContactManifold& shape : ofShapes )
 				{
-					for( u32 k = 0; k < piece.pointCount; ++k )
+					for( u32 k = 0; k < shape.pointCount; ++k )
 					{
-						bFound |= piece.points[k].position == point.position && piece.points[k].depth == point.depth && piece.normal.Dot( contact.normal ) >= ContactManifold::kSameNormalCos;
+						bFound |= shape.points[k].position == point.position && shape.points[k].depth == point.depth && shape.normal.Dot( contact.normal ) >= ContactManifold::kSameNormalCos;
 					}
 				}
 				EXPECT_TRUE( bFound );
@@ -326,7 +326,7 @@ TEST_F( CompoundContactsTests, NothingTouchesItsGap )
 {
 	unique<CompoundCollider> table = MakeTable();
 	EXPECT_TRUE( GetContacts( *table, BoxCollider( Vec3( 0.5f, 0.5f, 0.5f ) ) ).empty() );
-	table->PlacePieces();
+	table->PlaceShapes();
 
 	BoxCollider under( Vec3( 0.6f, 0.3f, 0.6f ) );
 	under.SetPose( MakePlace( Vec3( 0.0f, 0.4f, 0.0f ) ) );
@@ -370,7 +370,7 @@ TEST_F( CompoundContactsTests, ATableRestsOnItsFourLegs )
 	std::set<u32>                  legs;
 	for( const ContactFeature& feature : features )
 	{
-		legs.insert( CompoundCollider::GetFeaturePiece( feature.second ) );
+		legs.insert( CompoundCollider::GetFeatureShape( feature.second ) );
 	}
 	EXPECT_EQ( legs, ( std::set<u32>{ 1, 2, 3, 4 } ) );
 	for( int i = 0; i < 300; ++i )
@@ -383,15 +383,15 @@ TEST_F( CompoundContactsTests, ATableRestsOnItsFourLegs )
 }
 
 // Note: As if the table lost two of its legs
-TEST_F( CompoundContactsTests, WithoutAPieceItFallsToThatSide )
+TEST_F( CompoundContactsTests, WithoutAShapeItFallsToThatSide )
 {
 	AddFloor();
 	Object& table    = Add( MakeTable(), MakePlace( Vec3::V_Zero ) );
 	auto&   compound = static_cast<CompoundCollider&>( *table.collider );
 	Step( 30 );
 	const RigidTransform pose = table.body.GetPose();
-	compound.RemovePiece( 4 );
-	compound.RemovePiece( 3 );
+	compound.RemoveShape( 4 );
+	compound.RemoveShape( 3 );
 	table.body.SetMassProperties( 1.0f, compound.GetMassProperties() );
 	EXPECT_EQ( table.body.GetPose(), pose );
 	Step( 120 );
@@ -401,8 +401,8 @@ TEST_F( CompoundContactsTests, WithoutAPieceItFallsToThatSide )
 	EXPECT_LT( GetDeepest( GetContacts( compound, *m_Objects[0]->collider ) ), 5e-3f );
 }
 
-// Note: Over the line between two pieces, like on the whole box
-TEST_F( CompoundContactsTests, NothingTripsWhereTwoPiecesMeet )
+// Note: Over the line between two shapes, like on the whole box
+TEST_F( CompoundContactsTests, NothingTripsWhereTwoShapesMeet )
 {
 	const Vec3                              floorSize( 10.0f, 0.5f, 2.0f );
 	const shared<const CollisionHull>       boxHull = new_shared<CollisionHull>( ConvexHull( std::vector<Vec3>{ Vec3( -0.3f, -0.3f, -0.3f ), Vec3( 0.3f, -0.3f, -0.3f ), Vec3( -0.3f, 0.3f, -0.3f ), Vec3( 0.3f, 0.3f, -0.3f ), Vec3( -0.3f, -0.3f, 0.3f ), Vec3( 0.3f, -0.3f, 0.3f ), Vec3( -0.3f, 0.3f, 0.3f ), Vec3( 0.3f, 0.3f, 0.3f ) } ) );
@@ -416,12 +416,12 @@ TEST_F( CompoundContactsTests, NothingTripsWhereTwoPiecesMeet )
 			Vec3  ends[2];
 			Vec3  velocities[2];
 			float highest[2] = { -FLT_MAX, -FLT_MAX };
-			for( const bool bPieces : { false, true } )
+			for( const bool bShapes : { false, true } )
 			{
 				PhysicsWorld     world;
 				RigidBody        floorBody;
 				RigidBody        body;
-				unique<Collider> floor = bPieces ? unique<Collider>( MakeTwoBoxes( floorSize ) ) : new_unique<BoxCollider>( floorSize );
+				unique<Collider> floor = bShapes ? unique<Collider>( MakeTwoBoxes( floorSize ) ) : new_unique<BoxCollider>( floorSize );
 				unique<Collider> collider;
 				if( kind == 0 )
 					collider = new_unique<SphereCollider>( 0.3f );
@@ -434,7 +434,7 @@ TEST_F( CompoundContactsTests, NothingTripsWhereTwoPiecesMeet )
 				else
 					collider = new_unique<HullCollider>( boxHull );
 				floorBody.SetType( BodyType::Static );
-				floorBody.Place( MakePlace( Vec3( 0.0f, bPieces ? 0.0f : -floorSize.y, 0.0f ) ) );
+				floorBody.Place( MakePlace( Vec3( 0.0f, bShapes ? 0.0f : -floorSize.y, 0.0f ) ) );
 				floor->SetBody( &floorBody );
 				floor->SetFriction( 0.1f );
 				body.SetMassProperties( 1.0f, collider->GetMassProperties() );
@@ -449,10 +449,10 @@ TEST_F( CompoundContactsTests, NothingTripsWhereTwoPiecesMeet )
 				for( int i = 0; i < 120; ++i )
 				{
 					world.Update( world.GetStepTime() * 1.0001f );
-					highest[bPieces] = Max( highest[bPieces], body.GetCentroid().y );
+					highest[bShapes] = Max( highest[bShapes], body.GetCentroid().y );
 				}
-				ends[bPieces]       = body.GetCentroid();
-				velocities[bPieces] = body.GetLinearVelocity();
+				ends[bShapes]       = body.GetCentroid();
+				velocities[bShapes] = body.GetLinearVelocity();
 			}
 
 			// Note: A capsule wobbles to its sides on both
@@ -463,11 +463,11 @@ TEST_F( CompoundContactsTests, NothingTripsWhereTwoPiecesMeet )
 	}
 }
 
-// Note: A step as high as one of its pieces still stops what hits it
-TEST_F( CompoundContactsTests, APieceThatSticksOutStillStopsABox )
+// Note: A step as high as one of its shapes still stops what hits it
+TEST_F( CompoundContactsTests, AShapeThatSticksOutStillStopsABox )
 {
 	unique<CompoundCollider> floor = MakeTwoBoxes( Vec3( 10.0f, 0.5f, 2.0f ) );
-	floor->SetPiecePose( 1, MakePlace( Vec3( 5.0f, -0.4f, 0.0f ) ) );
+	floor->SetShapePose( 1, MakePlace( Vec3( 5.0f, -0.4f, 0.0f ) ) );
 	Add( std::move( floor ), MakePlace( Vec3::V_Zero ), BodyType::Static );
 	Object& box = Add( new_unique<BoxCollider>( Vec3( 0.3f, 0.3f, 0.3f ) ), MakePlace( Vec3( -1.0f, 0.3f, 0.0f ) ) );
 	box.collider->SetFriction( 0.0f );
@@ -476,14 +476,14 @@ TEST_F( CompoundContactsTests, APieceThatSticksOutStillStopsABox )
 	EXPECT_LT( box.body.GetCentroid().x, -0.29f );
 }
 
-TEST_F( CompoundContactsTests, APieceOnlyTouchesWhatItsFlagsSay )
+TEST_F( CompoundContactsTests, AShapeOnlyTouchesWhatItsFlagsSay )
 {
 	// Note: The box is for the world, and the ball inside it for bullets
 	unique<CompoundCollider> character = new_unique<CompoundCollider>();
-	character->AddPiece( new_unique<BoxCollider>( Vec3( 1.0f, 1.0f, 1.0f ) ) );
-	character->AddPiece( new_unique<SphereCollider>( 0.5f ), MakePlace( Vec3( 0.0f, 0.4f, 0.0f ) ), 0.0f );
-	character->SetPieceFlags( 0, MakeFlags( kWorldType, kWorldType ) );
-	character->SetPieceFlags( 1, MakeFlags( kBulletType, kBulletType ) );
+	character->AddShape( new_unique<BoxCollider>( Vec3( 1.0f, 1.0f, 1.0f ) ) );
+	character->AddShape( new_unique<SphereCollider>( 0.5f ), MakePlace( Vec3( 0.0f, 0.4f, 0.0f ) ), 0.0f );
+	character->SetShapeFlags( 0, MakeFlags( kWorldType, kWorldType ) );
+	character->SetShapeFlags( 1, MakeFlags( kBulletType, kBulletType ) );
 	const float mass = character->GetMassProperties().volume;
 	EXPECT_NEAR( mass, 8.0f, 1e-4f );
 
@@ -494,7 +494,7 @@ TEST_F( CompoundContactsTests, APieceOnlyTouchesWhatItsFlagsSay )
 	ASSERT_EQ( m_World.GetContacts().size(), 1u );
 	for( u32 i = 0; i < m_World.GetContacts()[0].manifold.pointCount; ++i )
 	{
-		EXPECT_EQ( CompoundCollider::GetFeaturePiece( m_World.GetContacts()[0].manifold.points[i].feature.second ), 0u );
+		EXPECT_EQ( CompoundCollider::GetFeatureShape( m_World.GetContacts()[0].manifold.points[i].feature.second ), 0u );
 	}
 
 	const Ray   ray( Vec3( 0.0f, 1.4f, 5.0f ), Vec3( 0.0f, 0.0f, -1.0f ) );
@@ -502,14 +502,14 @@ TEST_F( CompoundContactsTests, APieceOnlyTouchesWhatItsFlagsSay )
 	QueryFilter filter;
 	ASSERT_TRUE( m_World.Raycast( ray, 10.0f, hit, filter ) );
 	EXPECT_EQ( hit.collider, body.collider.get() );
-	EXPECT_EQ( hit.piece, 0u );
+	EXPECT_EQ( hit.shape, 0u );
 	EXPECT_NEAR( hit.distance, 4.0f, 1e-2f );
 	filter.types = kBulletType;
 	ASSERT_TRUE( m_World.Raycast( ray, 10.0f, hit, filter ) );
-	EXPECT_EQ( hit.piece, 1u );
+	EXPECT_EQ( hit.shape, 1u );
 	EXPECT_NEAR( hit.distance, 4.5f, 1e-2f );
 	ASSERT_TRUE( m_World.Raycast( Ray( Vec3( 5.0f, 5.0f, 0.0f ), Vec3::V_Down ), 10.0f, hit ) );
-	EXPECT_EQ( hit.piece, QueryHit::kNoPiece );
+	EXPECT_EQ( hit.shape, QueryHit::kNoShape );
 	filter.ignored = body.collider.get();
 	EXPECT_FALSE( m_World.Raycast( ray, 10.0f, hit, filter ) );
 
@@ -522,12 +522,12 @@ TEST_F( CompoundContactsTests, APieceOnlyTouchesWhatItsFlagsSay )
 	EXPECT_TRUE( m_World.Overlap( corner, filter ).empty() );
 }
 
-TEST_F( CompoundContactsTests, OnePieceCanPushWhileAnotherDetects )
+TEST_F( CompoundContactsTests, OneShapeCanPushWhileAnotherDetects )
 {
 	unique<CompoundCollider> lamp = new_unique<CompoundCollider>();
-	lamp->AddPiece( new_unique<BoxCollider>( Vec3( 0.5f, 0.5f, 0.5f ) ) );
-	lamp->AddPiece( new_unique<SphereCollider>( 2.0f ), RigidTransform(), 0.0f );
-	lamp->SetPieceFlags( 1, MakeFlags( 1, 0, CollisionFlags::kAll ) );
+	lamp->AddShape( new_unique<BoxCollider>( Vec3( 0.5f, 0.5f, 0.5f ) ) );
+	lamp->AddShape( new_unique<SphereCollider>( 2.0f ), RigidTransform(), 0.0f );
+	lamp->SetShapeFlags( 1, MakeFlags( 1, 0, CollisionFlags::kAll ) );
 	Counter counter;
 	AddFloor();
 	Object& object = Add( std::move( lamp ), MakePlace( Vec3( 0.0f, 0.5f, 0.0f ) ) );
@@ -546,7 +546,7 @@ TEST_F( CompoundContactsTests, OnePieceCanPushWhileAnotherDetects )
 	EXPECT_EQ( counter.ended, 0 );
 }
 
-TEST_F( CompoundContactsTests, ManyPiecesAreOneCollision )
+TEST_F( CompoundContactsTests, ManyShapesAreOneCollision )
 {
 	m_World.SetGravity( Vec3::V_Zero );
 	unique<CompoundCollider> table = MakeTable();

@@ -79,7 +79,7 @@ private:
 	float          m_RollingFriction = 0.01f;
 	bool           m_bPaused         = false;
 	bool           m_bShowCentroids  = false;
-	bool           m_bInPieces       = false;
+	bool           m_bInShapes       = false;
 	float          m_Push            = 5.0f;
 	SolverSettings m_SolverSettings  = {};
 

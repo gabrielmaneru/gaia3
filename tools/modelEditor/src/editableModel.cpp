@@ -1,5 +1,6 @@
 #include "editableModel.h"
 
+#include "bodyOperations.h"
 #include "gmodelFile.h"
 
 #include <core/app.h>
@@ -9,6 +10,7 @@
 #include <gfx/model.h>
 #include <gfx/model/utils/fbxFile.h>
 #include <gfx/model/utils/objFile.h>
+#include <physics/colliderAsset.h>
 
 #include <filesystem>
 
@@ -36,6 +38,15 @@ void AddLibraryMaterials( ModelAsset& asset )
 				}
 			}
 		}
+	}
+}
+
+// Note: Exported again they can be in another order, and their bodies follow them
+void WarnAboutMissingBones( EditableModelAsset& asset )
+{
+	for( const std::string& label : BodyOperations::FindBones( asset.collider, asset ) )
+	{
+		GAIA_WARN( "Model Editor: the model has no bone {}, so the body of the collider that moved it has none", label );
 	}
 }
 } // namespace
@@ -92,6 +103,7 @@ bool EditableModel::Import( std::string_view pathView )
 	{
 		GAIA_WARN( "Model Editor: {} isn't a valid collider, so the model comes without one", collider );
 	}
+	WarnAboutMissingBones( model );
 
 	Replace( std::move( model ), path );
 	m_SourcePath.clear();
@@ -112,6 +124,8 @@ bool EditableModel::Load( std::string_view pathView )
 	EditableModelAsset asset;
 	if( !GModelFile::Load( path, asset ) )
 		return false;
+
+	WarnAboutMissingBones( asset );
 
 	Replace( std::move( asset ), path );
 	m_SourcePath = path;
@@ -237,7 +251,7 @@ bool EditableModel::Apply( std::string_view label, const std::function<bool( Edi
 	return Rebuild();
 }
 
-bool EditableModel::ApplyToCollider( std::string_view label, const std::function<bool( std::vector<ColliderPiece>& )>& edit )
+bool EditableModel::ApplyToCollider( std::string_view label, const std::function<bool( ColliderData& )>& edit )
 {
 	EndLiveEdit();
 
@@ -246,10 +260,15 @@ bool EditableModel::ApplyToCollider( std::string_view label, const std::function
 		return false;
 
 	PushUndoStep( Step{ std::string( label ), std::move( before ) } );
+
+	// Note: Its first joint needs a skeleton to bend
+	if( !m_Asset.collider.joints.empty() && m_DrawData.skeletonData.IsEmpty() )
+		return Rebuild( false );
+
 	return true;
 }
 
-void EditableModel::UpdateLiveCollider( const std::function<void( std::vector<ColliderPiece>& )>& edit )
+void EditableModel::UpdateLiveCollider( const std::function<void( ColliderData& )>& edit )
 {
 	if( m_bLiveEditing )
 	{
@@ -377,7 +396,9 @@ bool EditableModel::Rebuild( bool bCountEdges )
 {
 	// Note: An edit that adds or removes meshes through ModelOperations rather than EditableModelAsset leaves them behind
 	GAIA_ASSERT( m_Asset.meshStates.size() == m_Asset.meshes.size() );
-	m_Asset.BuildModelData( m_DrawData, &m_Lookups );
+
+	// Note: The joints of its collider can be bent, which moves its bones
+	m_Asset.BuildModelData( m_DrawData, &m_Lookups, !m_Asset.collider.joints.empty() );
 	++m_Revision;
 	if( bCountEdges )
 	{

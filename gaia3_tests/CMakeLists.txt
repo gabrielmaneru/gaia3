@@ -73,12 +73,17 @@ add_executable(gaia3_tests
     src/physics/collider/collider_tests.cpp
     src/physics/collider/compoundCollider_tests.cpp
     src/physics/colliderAsset_tests.cpp
+    src/physics/colliderData_tests.cpp
     src/physics/collisionFlags_tests.cpp
     src/physics/contacts/compoundContacts_tests.cpp
     src/physics/contacts/contacts_tests.cpp
     src/physics/contacts/gjkEpaContacts_tests.cpp
     src/physics/contacts/hullContacts_tests.cpp
     src/physics/contacts/restingPoints_tests.cpp
+    src/physics/joints/ballJoint_tests.cpp
+    src/physics/joints/hingeJoint_tests.cpp
+    src/physics/joints/humanoid_tests.cpp
+    src/physics/joints/springJoint_tests.cpp
     src/physics/massProperties_tests.cpp
     src/physics/physicsWorld_tests.cpp
     src/physics/shapes/collisionMesh_tests.cpp
@@ -106,9 +111,10 @@ target_include_directories(gaia3_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-# Note: Lets tests check the engine's own assets
+# Note: Lets tests check the engine's own assets, and the ones the labs share
 target_compile_definitions(gaia3_tests PRIVATE
     GAIA3_ASSETS_PATH="${CMAKE_SOURCE_DIR}/gaia3/assets/"
+    LABS_ASSETS_PATH="${CMAKE_SOURCE_DIR}/labs/_common/assets/"
 )
 
 # Find vcpkg packages

@@ -89,6 +89,7 @@ add_library(gaia3 STATIC
     src/physics/collider/sphereCollider.cpp
     src/physics/collider/triangleCollider.cpp
     src/physics/colliderAsset.cpp
+    src/physics/colliderData.cpp
     src/physics/collisionFlags.cpp
     src/physics/contacts/contactManifold.cpp
     src/physics/contacts/contacts.cpp
@@ -98,6 +99,10 @@ add_library(gaia3 STATIC
     src/physics/contacts/roundContacts.cpp
     src/physics/contacts/satContacts.cpp
     src/physics/contacts/surfaceContacts.cpp
+    src/physics/joints/ballJoint.cpp
+    src/physics/joints/hingeJoint.cpp
+    src/physics/joints/joint.cpp
+    src/physics/joints/springJoint.cpp
     src/physics/massProperties.cpp
     src/physics/physicsWorld.cpp
     src/physics/rigidBody.cpp
@@ -108,8 +113,11 @@ add_library(gaia3 STATIC
     src/physics/solver/constraintAxis.cpp
     src/physics/solver/constraintSpring.cpp
     src/physics/solver/contactConstraintSolver.cpp
+    src/physics/solver/jointConstraintSolver.cpp
     src/physics/solver/lastImpulses.cpp
+    src/physics/solver/pointHold.cpp
     src/physics/solver/solver.cpp
+    src/physics/solver/turnFriction.cpp
     src/platform/input.cpp
     src/platform/window.cpp
     src/scene/component.cpp

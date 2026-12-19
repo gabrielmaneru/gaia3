@@ -25,7 +25,7 @@ enum class ColliderType : u8
 	Mesh,
 	Compound,
 	Cylinder,
-	Hull,    // Only a piece, or made by code
+	Hull,    // Only a shape, or made by code
 	Triangle // Only for the contacts of a surface
 };
 
@@ -83,13 +83,13 @@ public:
 	// Note: Call PhysicsWorld::UpdateCollider after changing the pose or the size of one without a body
 	void SetPose( const RigidTransform& pose ) { m_Pose = pose; }
 
-	// Note: Only a compound has others, the rest are their only piece
-	virtual u32             GetPieceCount() const { return 1; }
-	virtual const Collider& GetPiece( u32 index ) const { return *this; }
-	virtual BoundingBox     GetPieceBounds( u32 index ) const { return GetBounds(); }
+	// Note: Only a compound has others, the rest are their only shape
+	virtual u32             GetShapeCount() const { return 1; }
+	virtual const Collider& GetShape( u32 index ) const { return *this; }
+	virtual BoundingBox     GetShapeBounds( u32 index ) const { return GetBounds(); }
 
-	// Note: Puts the pieces of a compound where it is now, as PhysicsWorld::UpdateCollider does
-	virtual void PlacePieces() {}
+	// Note: Puts the shapes of a compound where it is now, as PhysicsWorld::UpdateCollider does
+	virtual void PlaceShapes() {}
 
 	void SetBody( RigidBody* body ) { m_Body = body; }
 

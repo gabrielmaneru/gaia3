@@ -46,7 +46,7 @@ An entity has one component of each type.
 | `FreeCameraComponent`, `OrbitCameraComponent` | The camera, flying or around a target |
 | `DirectionalLightComponent`, `PointLightComponent` | Lights. A directional one can cast shadows |
 | `RigidBodyComponent` | Moves the entity as a static, kinematic or dynamic body. A dynamic one can have its rotation around X, Y or Z locked, like a character that stays upright |
-| `ColliderComponent` | Its shape for physics: sphere, box, capsule, cylinder, a model's triangles for what never moves, or a compound, the solid pieces of a `.collider` made around a model in the [Model Editor](../tools/modelEditor/README.md#a-collider-for-physics). It can be moved and turned from its entity. Also its friction, its rolling friction, that slows down what rolls or spins, its restitution, and which types it resolves, detects or ignores |
+| `ColliderComponent` | Its shape for physics: sphere, box, capsule, cylinder, a model's triangles for what never moves, or a compound, the solid shapes of a `.collider` made around a model in the [Model Editor](../tools/modelEditor/README.md#a-collider-for-physics). It can be moved and turned from its entity. Also its friction, its rolling friction, that slows down what rolls or spins, its restitution, and which types it resolves, detects or ignores |
 
 To write one, override what it needs:
 
@@ -142,7 +142,7 @@ BMP, PNG, JPEG and TGA. An optional `.meta` file next to one, like `error.bmp.me
 
 | Topic | Convention |
 |---|---|
-| Up and forward | `+Y` and `-Z` |
+| Up, front and right | `+Y`, `-Z` and `+X`, for the world and for every model, camera and light |
 | Matrices | Column-major, `a * b` applies `b` first |
 | Quaternions | Hamilton product |
 | Euler angles | Degrees, applied in the order Z, X, Y |

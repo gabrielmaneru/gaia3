@@ -56,7 +56,7 @@ public:
 	// Note: The model's triangles, as built. For something that never moves, like a floor or a level's walls
 	void SetMesh( std::string_view modelName );
 
-	// Note: A .collider's pieces, from the Model Editor. Solid, so it can also move
+	// Note: A .collider's shapes, from the Model Editor. Solid, so it can also move
 	void SetCompound( std::string_view colliderName );
 
 	// Note: Where the collider and its body are from the entity, which is their pivot. Before the entity's scale
@@ -101,7 +101,7 @@ private:
 	void UpdateMesh();
 	void UpdateCompound();
 
-	// Note: The frictions, the restitution and the flags, of each piece that has none in its .collider
+	// Note: The frictions, the restitution and the flags, of each shape that has none in its .collider
 	void UpdateSettings();
 
 	ColliderType   m_Type = ColliderType::Box;

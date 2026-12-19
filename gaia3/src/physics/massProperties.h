@@ -18,8 +18,8 @@ struct MassProperties
 	Vec3 inertia = Vec3::V_One;
 };
 
-// Note: Of all the pieces as one solid, where they overlap counts twice
-MassProperties GetMassProperties( const std::vector<ConvexHull>& pieces );
+// Note: Of all the shapes as one solid, where they overlap counts twice
+MassProperties GetMassProperties( const std::vector<ConvexHull>& shapes );
 
 // Note: Of several solids as one, each with its own in the same space. Where they overlap counts twice too
 MassProperties CombineMassProperties( const std::vector<MassProperties>& solids );

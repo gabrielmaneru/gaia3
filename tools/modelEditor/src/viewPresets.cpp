@@ -14,8 +14,7 @@ struct ViewAngles
 };
 
 // Note: In ViewPreset's order
-constexpr ViewAngles kViews[kViewPresetCount] = { { "User", 0.0f, 0.0f },  { "Front", 0.0f, 0.0f }, { "Back", 180.0f, 0.0f },   { "Right", 90.0f, 0.0f },
-	                                              { "Left", -90.0f, 0.0f }, { "Top", 0.0f, -90.0f }, { "Bottom", 0.0f, 90.0f } };
+constexpr ViewAngles kViews[kViewPresetCount] = { { "User", 0.0f, 0.0f }, { "Front", 180.0f, 0.0f }, { "Back", 0.0f, 0.0f }, { "Right", 90.0f, 0.0f }, { "Left", -90.0f, 0.0f }, { "Top", 0.0f, -90.0f }, { "Bottom", 0.0f, 90.0f } };
 } // namespace
 
 const char* ViewPresets::GetName( ViewPreset view )

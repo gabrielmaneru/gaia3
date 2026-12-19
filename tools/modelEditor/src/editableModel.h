@@ -48,9 +48,9 @@ public:
 	// Note: Not an edit, so it isn't undone and doesn't need saving. The undo steps' same mesh changes too
 	void SetMeshHidden( u32 meshIndex, bool bHidden );
 
-	// Note: Like Apply and UpdateLiveEdit, without making the drawn model again, as nothing in it changes
-	bool ApplyToCollider( std::string_view label, const std::function<bool( std::vector<ColliderPiece>& )>& edit );
-	void UpdateLiveCollider( const std::function<void( std::vector<ColliderPiece>& )>& edit );
+	// Note: Like Apply and UpdateLiveEdit, without making the drawn model again, as only the first joint changes it
+	bool ApplyToCollider( std::string_view label, const std::function<bool( ColliderData& )>& edit );
+	void UpdateLiveCollider( const std::function<void( ColliderData& )>& edit );
 
 	// Note: The edits in between are one undo step, under the first one's label
 	void BeginGroup();
@@ -83,9 +83,9 @@ public:
 	int                GetBoneMesh( int bone ) const;
 	const PolygonMesh* GetBoneGeometry( int bone ) const;
 
-	const std::string&   GetName() const { return m_Name; }
-	const std::string&   GetSourcePath() const { return m_SourcePath; }
-	const std::string&   GetExportPath() const { return m_ExportPath; }
+	const std::string& GetName() const { return m_Name; }
+	const std::string& GetSourcePath() const { return m_SourcePath; }
+	const std::string& GetExportPath() const { return m_ExportPath; }
 
 	// Note: The assets folder its file is in, the project's for a new one
 	std::string GetFolder() const;

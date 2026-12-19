@@ -51,9 +51,7 @@ void ContactConstraintSolver::Prepare( std::vector<Contact>& contacts, float sub
 			contact.turnImpulse = Vec3::V_Zero;
 			continue;
 		}
-		constraint.turns[0] = ConstraintAxis::MakeTurn( first, second, Vec3::V_Right );
-		constraint.turns[1] = ConstraintAxis::MakeTurn( first, second, Vec3::V_Up );
-		constraint.turns[2] = ConstraintAxis::MakeTurn( first, second, Vec3::V_Front );
+		constraint.rolling.Prepare( first, second );
 	}
 }
 
@@ -77,10 +75,7 @@ void ContactConstraintSolver::WarmStart()
 			}
 		}
 
-		for( const ConstraintAxis& turn : constraint.turns )
-		{
-			turn.Push( *constraint.first, *constraint.second, constraint.contact->turnImpulse.Dot( turn.secondTorque ) );
-		}
+		constraint.rolling.WarmStart( *constraint.first, *constraint.second, constraint.contact->turnImpulse );
 	}
 }
 
@@ -138,33 +133,12 @@ void ContactConstraintSolver::SolveRolling( ContactConstraint& constraint )
 	if( constraint.rollingFriction == 0.0f )
 		return;
 
-	// Note: One axis after the other, as a long body that leans turns around the others too
-	Vec3& turnImpulse = constraint.contact->turnImpulse;
-	for( const ConstraintAxis& turn : constraint.turns )
-	{
-		const float push = -turn.GetSpeed( *constraint.first, *constraint.second ) * turn.mass;
-		turn.Push( *constraint.first, *constraint.second, push );
-		turnImpulse += turn.secondTorque * Scalar( push );
-	}
-
 	float pressed = 0.0f;
 	for( const ContactImpulse& impulse : constraint.contact->impulses )
 	{
 		pressed += impulse.normal;
 	}
-
-	// Note: Takes back what is over the limit
-	const float maxTurn = constraint.rollingFriction * pressed;
-	const float length  = turnImpulse.Length();
-	if( length <= maxTurn )
-		return;
-
-	const Vec3 excess = turnImpulse * Scalar( 1.0f - maxTurn / length );
-	for( const ConstraintAxis& turn : constraint.turns )
-	{
-		turn.Push( *constraint.first, *constraint.second, -excess.Dot( turn.secondTorque ) );
-	}
-	turnImpulse -= excess;
+	constraint.rolling.Solve( *constraint.first, *constraint.second, constraint.rollingFriction * pressed, constraint.contact->turnImpulse );
 }
 
 void ContactConstraintSolver::SolveFriction( ContactConstraint& constraint, u32 pointIndex )

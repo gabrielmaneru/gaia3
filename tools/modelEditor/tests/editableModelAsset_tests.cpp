@@ -4,9 +4,11 @@
 #include "testAsserts.h"
 
 #include <gfx/model/polygonPrimitives.h>
+#include <gfx/model/utils/fbxFile.h>
 #include <math/boundingBox.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
+#include <physics/colliderAsset.h>
 
 #include <gtest/gtest.h>
 
@@ -82,7 +84,7 @@ TEST( EditableModelAssetTests, MakingAMeshEditableLeavesTheOthersPrimitives )
 
 TEST( EditableModelAssetTests, MeshStatesFollowTheirMeshesWhenMeshesComeAndGo )
 {
-	EditableModelAsset asset = MakeTwoPrimitives();
+	EditableModelAsset asset    = MakeTwoPrimitives();
 	asset.meshStates[1].bHidden = true;
 
 	// Note: Deleting the cube's bone moves the cylinder first, its state with it
@@ -106,20 +108,73 @@ TEST( EditableModelAssetTests, TheColliderFollowsTheModel )
 {
 	EditableModelAsset asset;
 	asset.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ), Matrix44(), PrimitiveParameters() );
-	ColliderPiece piece;
-	piece.settings.meshes = { "Cube" };
-	piece.hull            = ConvexHull( asset.meshes[0].geometry.positions );
-	asset.collider.push_back( piece );
+	ColliderShape shape;
+	shape.settings.meshes = { "Cube" };
+	shape.hull            = ConvexHull( asset.meshes[0].geometry.positions );
+	ColliderBody& body    = asset.collider.bodies.emplace_back();
+	body.shapes.push_back( shape );
+	body.bone      = asset.meshes[0].bone;
+	body.boneLabel = "Cube";
 
 	ASSERT_TRUE( asset.RenameBone( asset.meshes[0].bone, "Box" ) );
 	EXPECT_EQ( asset.meshes[0].name, "Box" );
-	EXPECT_TRUE( asset.collider[0].settings.meshes == std::vector<std::string>{ "Box" } );
+	EXPECT_TRUE( body.shapes[0].settings.meshes == std::vector<std::string>{ "Box" } );
+	EXPECT_EQ( body.boneLabel, "Box" );
 
 	asset.Transform( MakeTranslation( Vec3( 5.0f, 0.0f, 0.0f ) ) * MakeScale( Vec3( 2.0f, 1.0f, 1.0f ) ) );
-	const BoundingBox bounds = asset.collider[0].hull.GetBounds();
+	const BoundingBox bounds = body.shapes[0].hull.GetBounds();
 	EXPECT_TRUE( IsClose( bounds.min, Vec3( 3.0f, -1.0f, -1.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( bounds.max, Vec3( 7.0f, 1.0f, 1.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( ConvexHull( ColliderOperations::GetModelPoints( asset, { "Box" } ) ).GetBounds().min, bounds.min, 1e-5f ) );
+}
+
+TEST( EditableModelAssetTests, TurningAroundTakesTheBonesTheSkinAndTheCollider )
+{
+	EditableModelAsset asset;
+	ASSERT_TRUE( FbxFile::Import( LABS_ASSETS_PATH "models/humanoid.fbx", asset ) );
+	ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/humanoid.collider", asset.collider ) );
+	const ColliderData before = asset.collider;
+	const u32          hand   = asset.FindBone( "Hand.L" );
+	ModelData          modelBefore;
+	asset.BuildModelData( modelBefore );
+	const Vec3 handBefore( asset.GetBoneMatrix( hand ).col[3] );
+
+	asset.TurnAround();
+	ModelData model;
+	asset.BuildModelData( model );
+	auto turned = []( const Vec3& point ) { return Vec3( -point.x, point.y, -point.z ); };
+	EXPECT_TRUE( IsClose( Vec3( asset.GetBoneMatrix( hand ).col[3] ), turned( handBefore ), 1e-5f ) );
+	ASSERT_EQ( model.positions.size(), modelBefore.positions.size() );
+	for( u64 i = 0; i < model.positions.size(); ++i )
+	{
+		ASSERT_TRUE( IsClose( model.positions[i], turned( modelBefore.positions[i] ), 1e-5f ) );
+	}
+
+	// Note: At rest its skin has to leave each vertex where the model has it
+	SkeletonPose pose;
+	for( const MatrixPaletteData::Entry& entry : model.palette.entries )
+	{
+		pose.matrices.push_back( asset.GetBoneMatrix( entry.bone ) * entry.offset );
+	}
+	EXPECT_TRUE( IsClose( TransformPoint( pose.matrices[model.boneIndices[0][0]], model.positions[0] ), model.positions[0], 1e-5f ) );
+
+	for( u64 i = 0; i < before.bodies.size(); ++i )
+	{
+		const ColliderShape& shape = asset.collider.bodies[i].shapes[0];
+		EXPECT_TRUE( IsClose( shape.pose.position, turned( before.bodies[i].shapes[0].pose.position ), 1e-5f ) );
+		EXPECT_TRUE( IsClose( shape.size, before.bodies[i].shapes[0].size, 1e-5f ) );
+	}
+	for( u64 i = 0; i < before.joints.size(); ++i )
+	{
+		const ColliderJoint& joint = asset.collider.joints[i];
+		EXPECT_TRUE( IsClose( joint.place.position, turned( before.joints[i].place.position ), 1e-5f ) );
+		EXPECT_TRUE( IsClose( joint.place.rotation.Rotate( Vec3::V_Right ), turned( before.joints[i].place.rotation.Rotate( Vec3::V_Right ) ), 1e-5f ) );
+		EXPECT_FLOAT_EQ( joint.lowest, before.joints[i].lowest );
+	}
+
+	// Note: Twice is as it was
+	asset.TurnAround();
+	EXPECT_TRUE( Vec3( asset.GetBoneMatrix( hand ).col[3] ) == handBefore );
 }
 
 TEST( EditableModelAssetTests, JoiningKeepsTheOtherMeshesStatesAndMakesTheTargetPlain )

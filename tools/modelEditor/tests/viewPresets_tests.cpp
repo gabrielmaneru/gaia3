@@ -17,14 +17,15 @@ Vec3 GetLook( ViewPreset view )
 }
 } // namespace
 
-TEST( ViewPresetsTests, EachViewLooksDownItsAxis )
+// Note: At that side of a model, so the other way than the side is
+TEST( ViewPresetsTests, EachViewLooksAtItsSide )
 {
-	EXPECT_TRUE( IsClose( GetLook( ViewPreset::Front ), Vec3( 0.0f, 0.0f, -1.0f ), 1e-6f ) );
-	EXPECT_TRUE( IsClose( GetLook( ViewPreset::Back ), Vec3( 0.0f, 0.0f, 1.0f ), 1e-6f ) );
-	EXPECT_TRUE( IsClose( GetLook( ViewPreset::Right ), Vec3( -1.0f, 0.0f, 0.0f ), 1e-6f ) );
-	EXPECT_TRUE( IsClose( GetLook( ViewPreset::Left ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-6f ) );
-	EXPECT_TRUE( IsClose( GetLook( ViewPreset::Top ), Vec3( 0.0f, -1.0f, 0.0f ), 1e-6f ) );
-	EXPECT_TRUE( IsClose( GetLook( ViewPreset::Bottom ), Vec3( 0.0f, 1.0f, 0.0f ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( GetLook( ViewPreset::Front ), Vec3::V_Back, 1e-6f ) );
+	EXPECT_TRUE( IsClose( GetLook( ViewPreset::Back ), Vec3::V_Front, 1e-6f ) );
+	EXPECT_TRUE( IsClose( GetLook( ViewPreset::Right ), Vec3::V_Left, 1e-6f ) );
+	EXPECT_TRUE( IsClose( GetLook( ViewPreset::Left ), Vec3::V_Right, 1e-6f ) );
+	EXPECT_TRUE( IsClose( GetLook( ViewPreset::Top ), Vec3::V_Down, 1e-6f ) );
+	EXPECT_TRUE( IsClose( GetLook( ViewPreset::Bottom ), Vec3::V_Up, 1e-6f ) );
 }
 
 TEST( ViewPresetsTests, AnglesFindTheirViewAndAnyOtherIsUser )
@@ -38,7 +39,8 @@ TEST( ViewPresetsTests, AnglesFindTheirViewAndAnyOtherIsUser )
 	}
 
 	// Note: Whole turns apart are the same view, a turned top view isn't one
-	EXPECT_EQ( ViewPresets::Find( 360.0f, 0.0f ), ViewPreset::Front );
+	EXPECT_EQ( ViewPresets::Find( 360.0f, 0.0f ), ViewPreset::Back );
+	EXPECT_EQ( ViewPresets::Find( -180.0f, 0.0f ), ViewPreset::Front );
 	EXPECT_EQ( ViewPresets::Find( -270.0f, 0.0f ), ViewPreset::Right );
 	EXPECT_EQ( ViewPresets::Find( 30.0f, -90.0f ), ViewPreset::User );
 	EXPECT_EQ( ViewPresets::Find( 0.0f, -25.0f ), ViewPreset::User );

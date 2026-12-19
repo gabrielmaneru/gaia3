@@ -10,60 +10,60 @@
 
 namespace
 {
-// Note: The last one is for all of the piece
+// Note: The last one is for all of the shape
 constexpr u32 kFeatureBits  = 16;
 constexpr u32 kWholeFeature = ( 1u << kFeatureBits ) - 1;
 } // namespace
 
-u32 CompoundCollider::MakePieceFeature( u32 piece, u32 feature )
+u32 CompoundCollider::MakeShapeFeature( u32 shape, u32 feature )
 {
-	return piece << kFeatureBits | Min( feature, kWholeFeature );
+	return shape << kFeatureBits | Min( feature, kWholeFeature );
 }
 
-u32 CompoundCollider::GetFeaturePiece( u32 pieceFeature )
+u32 CompoundCollider::GetFeatureShape( u32 shapeFeature )
 {
-	return pieceFeature >> kFeatureBits;
+	return shapeFeature >> kFeatureBits;
 }
 
-const Collider& CompoundCollider::AddPiece( unique<Collider> piece, const RigidTransform& pose, float density )
+const Collider& CompoundCollider::AddShape( unique<Collider> shape, const RigidTransform& pose, float density )
 {
-	GAIA_ASSERT( piece != nullptr && !piece->IsSurface() && piece->GetType() != ColliderType::Compound );
-	GAIA_ASSERT( piece->m_Body == nullptr && piece->m_Handle == kNoHandle );
+	GAIA_ASSERT( shape != nullptr && !shape->IsSurface() && shape->GetType() != ColliderType::Compound );
+	GAIA_ASSERT( shape->m_Body == nullptr && shape->m_Handle == kNoHandle );
 	GAIA_ASSERT( density >= 0.0f );
-	m_Pieces.push_back( Piece{ std::move( piece ), pose, density, {} } );
+	m_Shapes.push_back( Shape{ std::move( shape ), pose, density, {} } );
 	UpdateFlags();
-	PlacePieces();
-	return *m_Pieces.back().collider;
+	PlaceShapes();
+	return *m_Shapes.back().collider;
 }
 
-unique<Collider> CompoundCollider::RemovePiece( u32 index )
+unique<Collider> CompoundCollider::RemoveShape( u32 index )
 {
-	GAIA_ASSERT( index < GetPieceCount() );
-	unique<Collider> piece = std::move( m_Pieces[index].collider );
-	m_Pieces.erase( m_Pieces.begin() + index );
+	GAIA_ASSERT( index < GetShapeCount() );
+	unique<Collider> shape = std::move( m_Shapes[index].collider );
+	m_Shapes.erase( m_Shapes.begin() + index );
 	UpdateFlags();
-	return piece;
+	return shape;
 }
 
-void CompoundCollider::SetPiecePose( u32 index, const RigidTransform& pose )
+void CompoundCollider::SetShapePose( u32 index, const RigidTransform& pose )
 {
-	GAIA_ASSERT( index < GetPieceCount() );
-	m_Pieces[index].pose = pose;
-	PlacePieces();
+	GAIA_ASSERT( index < GetShapeCount() );
+	m_Shapes[index].pose = pose;
+	PlaceShapes();
 }
 
-void CompoundCollider::SetPieceFlags( u32 index, const CollisionFlags& flags )
+void CompoundCollider::SetShapeFlags( u32 index, const CollisionFlags& flags )
 {
-	GAIA_ASSERT( index < GetPieceCount() );
-	m_Pieces[index].collider->SetCollisionFlags( flags );
+	GAIA_ASSERT( index < GetShapeCount() );
+	m_Shapes[index].collider->SetCollisionFlags( flags );
 	UpdateFlags();
 }
 
 void CompoundCollider::SetCollisionFlags( const CollisionFlags& flags )
 {
-	for( const Piece& piece : m_Pieces )
+	for( const Shape& shape : m_Shapes )
 	{
-		piece.collider->SetCollisionFlags( flags );
+		shape.collider->SetCollisionFlags( flags );
 	}
 	Collider::SetCollisionFlags( flags );
 }
@@ -74,26 +74,26 @@ void CompoundCollider::UpdateFlags()
 	all.types   = 0;
 	all.resolve = 0;
 	all.detect  = 0;
-	for( const Piece& piece : m_Pieces )
+	for( const Shape& shape : m_Shapes )
 	{
-		const CollisionFlags& flags = piece.collider->GetCollisionFlags();
+		const CollisionFlags& flags = shape.collider->GetCollisionFlags();
 		all.types |= flags.types;
 		all.resolve |= flags.resolve;
 		all.detect |= flags.detect;
 	}
 
-	// Note: A type that one piece resolves and another detects gets the strongest
+	// Note: A type that one shape resolves and another detects gets the strongest
 	all.detect &= ~all.resolve;
 	Collider::SetCollisionFlags( all );
 }
 
-void CompoundCollider::PlacePieces()
+void CompoundCollider::PlaceShapes()
 {
 	const RigidTransform pose = GetPose();
-	for( Piece& piece : m_Pieces )
+	for( Shape& shape : m_Shapes )
 	{
-		piece.collider->SetPose( pose * piece.pose );
-		piece.bounds = piece.collider->GetBounds();
+		shape.collider->SetPose( pose * shape.pose );
+		shape.bounds = shape.collider->GetBounds();
 	}
 }
 
@@ -102,14 +102,14 @@ void CompoundCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo&
 	outSupport           = { GetPose().position };
 	const Vec3 outward   = NormalizeSafe( direction );
 	float      bestReach = -FLT_MAX;
-	for( const Piece& piece : m_Pieces )
+	for( const Shape& shape : m_Shapes )
 	{
-		if( piece.collider->IsEmpty() )
+		if( shape.collider->IsEmpty() )
 			continue;
 
 		SupportPointInfo support;
-		piece.collider->GetSupportPoint( direction, support );
-		const Vec3  point = support.point + outward * Scalar( piece.collider->GetRadius() );
+		shape.collider->GetSupportPoint( direction, support );
+		const Vec3  point = support.point + outward * Scalar( shape.collider->GetRadius() );
 		const float reach = point.Dot( outward );
 		if( reach > bestReach )
 		{
@@ -121,9 +121,9 @@ void CompoundCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo&
 
 bool CompoundCollider::IsEmpty() const
 {
-	for( const Piece& piece : m_Pieces )
+	for( const Shape& shape : m_Shapes )
 	{
-		if( !piece.collider->IsEmpty() )
+		if( !shape.collider->IsEmpty() )
 			return false;
 	}
 	return true;
@@ -132,11 +132,11 @@ bool CompoundCollider::IsEmpty() const
 BoundingBox CompoundCollider::GetBounds() const
 {
 	BoundingBox bounds;
-	for( const Piece& piece : m_Pieces )
+	for( const Shape& shape : m_Shapes )
 	{
-		if( !piece.collider->IsEmpty() )
+		if( !shape.collider->IsEmpty() )
 		{
-			bounds.Add( piece.bounds );
+			bounds.Add( shape.bounds );
 		}
 	}
 	if( bounds.IsEmpty() )
@@ -155,10 +155,10 @@ bool CompoundCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHi
 {
 	bool  bHit     = false;
 	float distance = maxDistance;
-	for( const Piece& piece : m_Pieces )
+	for( const Shape& shape : m_Shapes )
 	{
 		RayHit hit;
-		if( piece.collider->Raycast( ray, distance, hit ) )
+		if( shape.collider->Raycast( ray, distance, hit ) )
 		{
 			bHit     = true;
 			distance = hit.distance;
@@ -171,15 +171,15 @@ bool CompoundCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHi
 MassProperties CompoundCollider::GetMassProperties() const
 {
 	std::vector<MassProperties> solids;
-	for( const Piece& piece : m_Pieces )
+	for( const Shape& shape : m_Shapes )
 	{
-		if( piece.collider->IsEmpty() || piece.density == 0.0f )
+		if( shape.collider->IsEmpty() || shape.density == 0.0f )
 			continue;
 
-		MassProperties& solid = solids.emplace_back( piece.collider->GetMassProperties() );
-		solid.volume *= piece.density;
-		solid.centroid = TransformPoint( piece.pose, solid.centroid );
-		solid.axes     = piece.pose.rotation * solid.axes;
+		MassProperties& solid = solids.emplace_back( shape.collider->GetMassProperties() );
+		solid.volume *= shape.density;
+		solid.centroid = TransformPoint( shape.pose, solid.centroid );
+		solid.axes     = shape.pose.rotation * solid.axes;
 	}
 	if( !solids.empty() )
 		return CombineMassProperties( solids );

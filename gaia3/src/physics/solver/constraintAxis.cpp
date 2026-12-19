@@ -10,7 +10,9 @@ ConstraintAxis::ConstraintAxis( const RigidBody& first, const RigidBody& second,
 	secondTorque = Cross( point - second.GetCentroid(), direction );
 	firstTurn    = first.ApplyInverseInertia( firstTorque );
 	secondTurn   = second.ApplyInverseInertia( secondTorque );
-	mass         = 1.0f / ( first.GetInverseMass() + second.GetInverseMass() + firstTorque.Dot( firstTurn ) + secondTorque.Dot( secondTurn ) );
+
+	const float inverseMass = first.GetInverseMass() + second.GetInverseMass() + firstTorque.Dot( firstTurn ) + secondTorque.Dot( secondTurn );
+	mass                    = inverseMass > 0.0f ? 1.0f / inverseMass : 0.0f;
 }
 
 ConstraintAxis ConstraintAxis::MakeTurn( const RigidBody& first, const RigidBody& second, const Vec3& axis )

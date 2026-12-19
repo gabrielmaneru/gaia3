@@ -24,6 +24,10 @@ Builds and edits one model at a time: its polygons, materials, bones, weights an
 
 Colliders are in a `colliders` folder and the rest in `models`, and everything goes by name. Saving keeps your work, and exporting makes the file the game loads.
 
+### Which way a model looks
+
+Models look to `-Z` in the engine, with their right at `+X`, and the **Front** view shows their face. Blender's characters and most downloaded ones come looking to `+Z`, so they show their back there. **Turn around** in the Asset panel turns the model with its bones, clips and collider. Import doesn't do it by itself, as a file doesn't say which way its model looks.
+
 ### Assets folders
 
 The editor opens files from its project, the labs, the sandbox and the engine, plus any folder given with `-extra`. **Load** and **Import** list them by folder.
@@ -37,7 +41,7 @@ A model remembers its folder, so **Save** and new materials go there. **Save As*
 | **Model** | The meshes, their sub-meshes and the bones. The eye hides a mesh |
 | **Viewport** | The model, with the tools at its top left |
 | **Inspector** | What is selected, its transform and what can be done with it |
-| **Asset** | Tools for the whole model: units, pivot, smoothing, merging and cleaning up |
+| **Asset** | Tools for the whole model: units, pivot, front, smoothing, merging and cleaning up |
 | **Collider** | The model's collider for physics |
 | **Timeline** | The animation clips, their keys and curves |
 
@@ -68,7 +72,7 @@ The rest is in the Viewport's right-click menu:
 
 ## A collider for physics
 
-Physics uses a simple solid instead of the model, with few corners and no hollows. One model can have several, its pieces. Make it in the **Collider** tab, which draws it over the model while it is open:
+Physics uses a simple solid instead of the model, with few corners and no hollows. One model can have several shapes. Make it in the **Collider** tab, which draws it over the model while it is open:
 
 1. **Generate** makes it around the whole model, or only around the selected meshes.
 2. **Corners** and **Fit** shape it. A fit of 0 is inside the model and 1 is around all of it.
@@ -86,16 +90,41 @@ To refine it by hand:
 | **Pinned** | Keeps a corner when the shape changes. The ones you add or move are pinned, in orange |
 | **Add flat end** | Cuts one side flat, like the base of something that has to stand |
 
-A model with hollows, like a table or a teapot's handle, fits better in pieces. They are in a list, and everything above is for the selected one:
+A model with hollows, like a table or a teapot's handle, fits better in several shapes. They are in a list, and everything above is for the selected one:
 
 | Tool | What it does |
 |---|---|
-| Click a piece, in the list or the Viewport | Selects it. The others are drawn fainter |
-| **Add from the selected meshes** | Makes one more piece around them |
-| **Cut with a plane** | Shows a plane to move and turn with the gizmo. **Cut** makes a piece from the model on each side |
-| **Forget its cuts** | Makes the piece from all of its model again |
+| Click a shape, in the list or the Viewport | Selects it. The others are drawn fainter |
+| **Add shape** | Makes one more around the selected meshes |
+| **Type** | Changes it for a sphere, a box, a capsule or a cylinder of its size, which cost less than a hull. The gizmo moves them |
+| **Cut with a plane** | Shows a plane to move and turn with the gizmo. **Cut** makes a shape from the model on each side |
+| **Forget its cuts** | Makes the shape from all of its model again |
 | **Density** | How heavy it is for its size next to the others, 0 for one that is only there to be touched |
-| **Its own flags** | What this piece touches, instead of the `ColliderComponent`'s |
+| **Its own flags** | What this shape touches, instead of the `ColliderComponent`'s |
+
+### Parts that move
+
+A door or a ragdoll has several **bodies**. Each one moves on its own with all its shapes, and **joints** hold them together. In the game a `ColliderComponent` still puts all of them in one solid, and joints are only made from code.
+
+| Tool | What it does |
+|---|---|
+| **Add body** | Makes one around the selected meshes |
+| **Bodies from bones** | Makes one for each selected bone, with a capsule around what it moves |
+| Drag a shape to another body | Moves it there |
+| **Bone** | What the body moves of the model. It warns about meshes that would stay behind |
+| **Move up**, **Move down** | Changes its number, which is how the game knows it. Body 0 is the main one |
+| **Add joint** | Holds the selected body to the first one |
+| **Joints from bones** | Joins each body to the one of the nearest bone above it, to start from |
+
+Click a joint, in the list or the Viewport, to move it with the gizmo and change its limits:
+
+| Type | What it does |
+|---|---|
+| **Ball** | Leans any way inside a cone, like a shoulder |
+| **Hinge** | Turns around one axis, like a knee or a door. It can have a motor |
+| **Spring** | Holds two points at a distance |
+
+**Bend it** moves the model as far as the joint lets it, without changing it.
 
 ## Bones and weights
 

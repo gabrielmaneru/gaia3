@@ -2,7 +2,9 @@
 
 #include <editor/debugDraw.h>
 #include <math/conversions.h>
+#include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
+#include <math/vectorTransforms.h>
 #include <math/spatial/bvh.h>
 #include <physics/collider/boxCollider.h>
 #include <physics/collider/capsuleCollider.h>
@@ -11,11 +13,15 @@
 #include <physics/collider/hullCollider.h>
 #include <physics/collider/meshCollider.h>
 #include <physics/collider/sphereCollider.h>
+#include <physics/joints/ballJoint.h>
+#include <physics/joints/hingeJoint.h>
+#include <physics/joints/springJoint.h>
 #include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
 #include <physics/shapes/collisionHull.h>
 #include <physics/shapes/collisionMesh.h>
 
+#include <math.h>
 #include <vector>
 
 namespace
@@ -65,6 +71,95 @@ void DrawHull( EditorDebugDraw& draw, const ConvexHull& hull, const RigidTransfo
 		}
 	}
 }
+
+Vec3 GetDrawnCentroid( const RigidBody& body )
+{
+	return TransformPoint( body.GetInterpolatedPose() * Inverse( body.GetPose() ), body.GetCentroid() );
+}
+
+// Note: Where the center of a body and its end of a joint are drawn
+RigidTransform GetDrawnPlace( const RigidBody* body, const RigidTransform& frame )
+{
+	return body != nullptr ? body->GetInterpolatedPose() * frame : frame;
+}
+
+void DrawCone( EditorDebugDraw& draw, const RigidTransform& place, float angle, float length, const Color& color )
+{
+	constexpr int kSides     = 24;
+	constexpr int kSideLines = 4;
+	const auto    getRimFn   = [&]( int side ) {
+		const float around = 2.0f * kPi * static_cast<float>( side ) / static_cast<float>( kSides );
+		return TransformPoint( place, Vec3( sinf( angle ) * cosf( around ), cosf( angle ), sinf( angle ) * sinf( around ) ) * Scalar( length ) );
+	};
+	for( int i = 0; i < kSides; ++i )
+	{
+		draw.AddLine( getRimFn( i ), getRimFn( i + 1 ), color, false );
+		if( i % ( kSides / kSideLines ) == 0 )
+		{
+			draw.AddLine( place.position, getRimFn( i ), color, false );
+		}
+	}
+}
+
+// Note: Around an axis of the second's frame, with pointer for how it is turned now. A whole turn has no ends
+void DrawRange( EditorDebugDraw& draw, const RigidTransform& second, const Vec3& axis, const Vec3& pointer, float angle, float lowest, float highest )
+{
+	if( highest - lowest >= 2.0f * kPi )
+		return;
+
+	const auto getEndFn = [&]( float end ) { return TransformPoint( second, GetQuatFromRotationVector( axis * Scalar( end - angle ) ).Rotate( pointer ) ); };
+	draw.AddLine( second.position, getEndFn( lowest ), Color::V_Pink, false );
+	draw.AddLine( second.position, getEndFn( highest ), Color::V_Pink, false );
+	draw.AddLine( second.position, getEndFn( angle ), Color::V_Yellow, false );
+}
+
+void DrawHingeLimits( EditorDebugDraw& draw, const HingeJoint& joint, const RigidTransform& first, const RigidTransform& second )
+{
+	constexpr float kAxisLength  = 0.1f;
+	constexpr float kRangeLength = 0.2f;
+
+	const Vec3 along = Vec3::V_Right * Scalar( kAxisLength );
+	draw.AddLine( TransformPoint( first, -along ), TransformPoint( first, along ), Color::V_Cyan, false );
+	DrawRange( draw, second, Vec3::V_Right, Vec3::V_Down * Scalar( kRangeLength ), joint.GetAngle(), joint.GetLowestAngle(), joint.GetHighestAngle() );
+}
+
+void DrawBallLimits( EditorDebugDraw& draw, const BallJoint& joint, const RigidTransform& first, const RigidTransform& second )
+{
+	constexpr float kConeLength  = 0.25f;
+	constexpr float kTwistLength = 0.15f;
+
+	// Note: Below the joint, as a limb hangs from it
+	const Vec3 down = Vec3::V_Down;
+	if( joint.GetCone() < kPi )
+	{
+		const RigidTransform flipped( first.position, first.rotation * GetQuatFromEuler( Vec3( 180.0f, 0.0f, 0.0f ) ) );
+		DrawCone( draw, flipped, joint.GetCone(), kConeLength, Color::V_Cyan );
+		draw.AddLine( second.position, TransformPoint( second, down * Scalar( kConeLength ) ), Color::V_Yellow, false );
+	}
+	DrawRange( draw, second, Vec3::V_Up, Vec3::V_Right * Scalar( kTwistLength ), joint.GetTwist(), joint.GetLowestTwist(), joint.GetHighestTwist() );
+}
+
+void DrawSpring( EditorDebugDraw& draw, const Vec3& from, const Vec3& to )
+{
+	constexpr int   kTurns  = 8;
+	constexpr int   kPoints = kTurns * 12;
+	constexpr float kRadius = 0.06f;
+
+	Vec3 right;
+	Vec3 back;
+	GetPerpendicularAxes( NormalizeSafe( to - from, Vec3::V_Up ), right, back );
+	Vec3 last = from;
+	for( int i = 1; i <= kPoints; ++i )
+	{
+		// Note: Starts and ends at the points themselves
+		const float along  = static_cast<float>( i ) / static_cast<float>( kPoints );
+		const float around = along * static_cast<float>( kTurns ) * 2.0f * kPi;
+		const float radius = i < kPoints ? kRadius : 0.0f;
+		const Vec3  point  = Lerp( from, to, along ) + ( right * Scalar( cosf( around ) ) + back * Scalar( sinf( around ) ) ) * Scalar( radius );
+		draw.AddLine( last, point, Color::V_Cyan, false );
+		last = point;
+	}
+}
 } // namespace
 
 void DrawPhysicsWorld( EditorDebugDraw& draw, const PhysicsWorld& world, const PhysicsDrawSettings& settings )
@@ -88,6 +183,13 @@ void DrawPhysicsWorld( EditorDebugDraw& draw, const PhysicsWorld& world, const P
 			DrawContacts( draw, contact.manifold );
 		}
 	}
+	if( settings.bJoints )
+	{
+		for( const Joint* joint : world.GetJoints() )
+		{
+			DrawJoint( draw, *joint );
+		}
+	}
 }
 
 void DrawCollider( EditorDebugDraw& draw, const Collider& collider )
@@ -100,10 +202,10 @@ void DrawCollider( EditorDebugDraw& draw, const Collider& collider )
 	}
 
 	const CompoundCollider& compound = static_cast<const CompoundCollider&>( collider );
-	for( u32 i = 0; i < compound.GetPieceCount(); ++i )
+	for( u32 i = 0; i < compound.GetShapeCount(); ++i )
 	{
-		const Collider& piece = compound.GetPiece( i );
-		DrawCollider( draw, piece, pose * compound.GetPiecePose( i ), GetColliderColor( piece.GetCollisionFlags(), collider.GetBody() ), false );
+		const Collider& shape = compound.GetShape( i );
+		DrawCollider( draw, shape, pose * compound.GetShapePose( i ), GetColliderColor( shape.GetCollisionFlags(), collider.GetBody() ), false );
 	}
 }
 
@@ -137,9 +239,9 @@ void DrawCollider( EditorDebugDraw& draw, const Collider& collider, const RigidT
 		break;
 	case ColliderType::Compound: {
 		const CompoundCollider& compound = static_cast<const CompoundCollider&>( collider );
-		for( u32 i = 0; i < compound.GetPieceCount(); ++i )
+		for( u32 i = 0; i < compound.GetShapeCount(); ++i )
 		{
-			DrawCollider( draw, compound.GetPiece( i ), pose * compound.GetPiecePose( i ), color, bDepthTest );
+			DrawCollider( draw, compound.GetShape( i ), pose * compound.GetShapePose( i ), color, bDepthTest );
 		}
 		break;
 	}
@@ -161,6 +263,40 @@ void DrawContacts( EditorDebugDraw& draw, const ContactManifold& manifold )
 		draw.AddRay( Ray( point.position + halfDepth, manifold.normal ), kArrowLength, Color::V_Yellow.WithAlpha( alpha ), false );
 		draw.AddLine( point.position - halfDepth, point.position + halfDepth, Color::V_Red.WithAlpha( alpha ), false );
 		draw.AddSphere( Sphere( point.position, kPointRadius ), Color::V_Yellow.WithAlpha( alpha ), false );
+	}
+}
+
+void DrawJoint( EditorDebugDraw& draw, const Joint& joint )
+{
+	constexpr float kPointRadius = 0.04f;
+
+	const RigidTransform first  = GetDrawnPlace( joint.GetFirst(), joint.GetFirstFrame() );
+	const RigidTransform second = GetDrawnPlace( joint.GetSecond(), joint.GetSecondFrame() );
+	draw.AddSphere( Sphere( first.position, kPointRadius ), Color::V_White, false );
+	if( dynamic_cast<const SpringJoint*>( &joint ) != nullptr )
+	{
+		DrawSpring( draw, first.position, second.position );
+	}
+	else
+	{
+		draw.AddLine( first.position, second.position, Color::V_Orange, false );
+	}
+	if( joint.GetFirst() != nullptr )
+	{
+		draw.AddLine( GetDrawnCentroid( *joint.GetFirst() ), first.position, Color::V_White, false );
+	}
+	if( joint.GetSecond() != nullptr )
+	{
+		draw.AddLine( GetDrawnCentroid( *joint.GetSecond() ), second.position, Color::V_White, false );
+	}
+
+	if( const BallJoint* ball = dynamic_cast<const BallJoint*>( &joint ) )
+	{
+		DrawBallLimits( draw, *ball, first, second );
+	}
+	if( const HingeJoint* hinge = dynamic_cast<const HingeJoint*>( &joint ) )
+	{
+		DrawHingeLimits( draw, *hinge, first, second );
 	}
 }
 

@@ -6,6 +6,7 @@
 class Bvh;
 class Collider;
 class EditorDebugDraw;
+class Joint;
 class PhysicsWorld;
 struct ContactManifold;
 
@@ -14,13 +15,14 @@ struct PhysicsDrawSettings
 {
 	bool bColliders = false;
 	bool bContacts  = false;
+	bool bJoints    = false;
 	bool bTrees     = false;
 };
 
 void DrawPhysicsWorld( EditorDebugDraw& draw, const PhysicsWorld& world, const PhysicsDrawSettings& settings );
 
 // Note: Over everything, where its entity is drawn, as its body can be a step ahead. Static in blue, kinematic in pink,
-// dynamic in green, and orange when it resolves nothing. Each piece of a compound by its own flags
+// dynamic in green, and orange when it resolves nothing. Each shape of a compound by its own flags
 void DrawCollider( EditorDebugDraw& draw, const Collider& collider );
 
 // Note: With its center at another pose. A mesh with too many triangles to draw every frame is only its box
@@ -29,6 +31,11 @@ void DrawCollider( EditorDebugDraw& draw, const Collider& collider, const RigidT
 // Note: At each point, the overlap in red from one surface to the other, and an arrow along the normal. Fainter where they are
 // still apart
 void DrawContacts( EditorDebugDraw& draw, const ContactManifold& manifold );
+
+// Note: Over everything, where its bodies are drawn. From the center of each to its point, and in orange what is between both points.
+// A ball's cone in cyan with the second's axis in yellow, and its range of twists in pink with where it is in yellow. A hinge's
+// range the same, and its axis in cyan. A spring in cyan too, with as many turns however long it is
+void DrawJoint( EditorDebugDraw& draw, const Joint& joint );
 
 // Note: The box of every node, fainter for those that aren't a leaf
 void DrawTree( EditorDebugDraw& draw, const Bvh& tree, const Color& color );

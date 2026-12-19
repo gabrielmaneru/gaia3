@@ -1,0 +1,900 @@
+{
+	"bodies" : 
+	[
+		{
+			"bone" : 0,
+			"boneLabel" : "Pelvis",
+			"label" : "Pelvis",
+			"shapes" : 
+			[
+				{
+					"density" : 0.939999998,
+					"height" : 2.0,
+					"position" : 
+					[
+						0.0,
+						1.0,
+						0.0
+					],
+					"radius" : 0.5,
+					"rotation" : 
+					[
+						0.0,
+						0.0,
+						0.0,
+						1.0
+					],
+					"size" : 
+					[
+						0.319999993,
+						0.200000003,
+						0.200000003
+					],
+					"type" : "Box"
+				}
+			]
+		},
+		{
+			"bone" : 1,
+			"boneLabel" : "Chest",
+			"label" : "Chest",
+			"shapes" : 
+			[
+				{
+					"density" : 0.569999993,
+					"height" : 2.0,
+					"position" : 
+					[
+						0.0,
+						1.32000005,
+						0.0
+					],
+					"radius" : 0.5,
+					"rotation" : 
+					[
+						0.0,
+						0.0,
+						0.0,
+						1.0
+					],
+					"size" : 
+					[
+						0.360000014,
+						0.400000006,
+						0.219999999
+					],
+					"type" : "Box"
+				}
+			]
+		},
+		{
+			"bone" : 2,
+			"boneLabel" : "Head",
+			"label" : "Head",
+			"shapes" : 
+			[
+				{
+					"density" : 0.819999993,
+					"height" : 0.25999999,
+					"position" : 
+					[
+						0.0,
+						1.66999996,
+						0.0
+					],
+					"radius" : 0.100000001,
+					"rotation" : 
+					[
+						0.0,
+						0.0,
+						0.0,
+						1.0
+					],
+					"size" : 
+					[
+						1.0,
+						1.0,
+						1.0
+					],
+					"type" : "Capsule"
+				}
+			]
+		},
+		{
+			"bone" : 3,
+			"boneLabel" : "UpperArm.L",
+			"label" : "UpperArm.L",
+			"shapes" : 
+			[
+				{
+					"density" : 1.75,
+					"height" : 0.300000012,
+					"position" : 
+					[
+						-0.234999999,
+						1.33000004,
+						0.0
+					],
+					"radius" : 0.0450000018,
+					"rotation" : 
+					[
+						0.0,
+						0.0,
+						0.0,
+						1.0
+					],
+					"size" : 
+					[
+						1.0,
+						1.0,
+						1.0
+					],
+					"type" : "Capsule"
+				}
+			]
+		},
+		{
+			"bone" : 4,
+			"boneLabel" : "Forearm.L",
+			"label" : "Forearm.L",
+			"shapes" : 
+			[
+				{
+					"density" : 1.63999999,
+					"height" : 0.269999981,
+					"position" : 
+					[
+						-0.234999999,
+						1.04499996,
+						0.0
+					],
+					"radius" : 0.0399999991,
+					"rotation" : 
+					[
+						0.0,
+						0.0,
+						0.0,
+						1.0
+					],
+					"size" : 
+					[
+						1.0,
+						1.0,
+						1.0
+					],
+					"type" : "Capsule"
+				}
+			]
+		},
+		{
+			"bone" : 5,
+			"boneLabel" : "Hand.L",
+			"label" : "Hand.L",
+			"shapes" : 
+			[
+				{
+					"density" : 1.74000001,
+					"height" : 2.0,
+					"position" : 
+					[
+						-0.234999999,
+						0.819999993,
+						0.0
+					],
+					"radius" : 0.5,
+					"rotation" : 
+					[
+						0.0,
+						0.0,
+						0.0,
+						1.0
+					],
+					"size" : 
+					[
+						0.0399999991,
+						0.159999996,
+						0.0900000036
+					],
+					"type" : "Box"
+				}
+			]
+		},
+		{
+			"bone" : 6,
+			"boneLabel" : "Thigh.L",
+			"label" : "Thigh.L",
+			"shapes" : 
+			[
+				{
+					"density" : 1.36000001,
+					"height" : 0.430000007,
+					"position" : 
+					[
+						-0.0900000036,
+						0.735000014,
+						0.0
+					],
+					"radius" : 0.0700000003,
+					"rotation" : 
+					[
+						0.0,
+						0.0,
+						0.0,
+						1.0
+					],
+					"size" : 
+					[
+						1.0,
+						1.0,
+						1.0
+					],
+					"type" : "Capsule"
+				}
+			]
+		},
+		{
+			"bone" : 7,
+			"boneLabel" : "Shin.L",
+			"label" : "Shin.L",
+			"shapes" : 
+			[
+				{
+					"density" : 1.12,
+					"height" : 0.430000007,
+					"position" : 
+					[
+						-0.0900000036,
+						0.305000007,
+						0.0
+					],
+					"radius" : 0.0500000007,
+					"rotation" : 
+					[
+						0.0,
+						0.0,
+						0.0,
+						1.0
+					],
+					"size" : 
+					[
+						1.0,
+						1.0,
+						1.0
+					],
+					"type" : "Capsule"
+				}
+			]
+		},
+		{
+			"bone" : 8,
+			"boneLabel" : "Foot.L",
+			"label" : "Foot.L",
+			"shapes" : 
+			[
+				{
+					"density" : 1.32000005,
+					"height" : 2.0,
+					"position" : 
+					[
+						-0.0900000036,
+						0.0450000018,
+						-0.0599999987
+					],
+					"radius" : 0.5,
+					"rotation" : 
+					[
+						0.0,
+						0.0,
+						0.0,
+						1.0
+					],
+					"size" : 
+					[
+						0.0900000036,
+						0.0700000003,
+						0.239999995
+					],
+					"type" : "Box"
+				}
+			]
+		},
+		{
+			"bone" : 9,
+			"boneLabel" : "UpperArm.R",
+			"label" : "UpperArm.R",
+			"shapes" : 
+			[
+				{
+					"density" : 1.75,
+					"height" : 0.300000012,
+					"position" : 
+					[
+						0.234999999,
+						1.33000004,
+						0.0
+					],
+					"radius" : 0.0450000018,
+					"rotation" : 
+					[
+						0.0,
+						0.0,
+						0.0,
+						1.0
+					],
+					"size" : 
+					[
+						1.0,
+						1.0,
+						1.0
+					],
+					"type" : "Capsule"
+				}
+			]
+		},
+		{
+			"bone" : 10,
+			"boneLabel" : "Forearm.R",
+			"label" : "Forearm.R",
+			"shapes" : 
+			[
+				{
+					"density" : 1.63999999,
+					"height" : 0.269999981,
+					"position" : 
+					[
+						0.234999999,
+						1.04499996,
+						0.0
+					],
+					"radius" : 0.0399999991,
+					"rotation" : 
+					[
+						0.0,
+						0.0,
+						0.0,
+						1.0
+					],
+					"size" : 
+					[
+						1.0,
+						1.0,
+						1.0
+					],
+					"type" : "Capsule"
+				}
+			]
+		},
+		{
+			"bone" : 11,
+			"boneLabel" : "Hand.R",
+			"label" : "Hand.R",
+			"shapes" : 
+			[
+				{
+					"density" : 1.74000001,
+					"height" : 2.0,
+					"position" : 
+					[
+						0.234999999,
+						0.819999993,
+						0.0
+					],
+					"radius" : 0.5,
+					"rotation" : 
+					[
+						0.0,
+						0.0,
+						0.0,
+						1.0
+					],
+					"size" : 
+					[
+						0.0399999991,
+						0.159999996,
+						0.0900000036
+					],
+					"type" : "Box"
+				}
+			]
+		},
+		{
+			"bone" : 12,
+			"boneLabel" : "Thigh.R",
+			"label" : "Thigh.R",
+			"shapes" : 
+			[
+				{
+					"density" : 1.36000001,
+					"height" : 0.430000007,
+					"position" : 
+					[
+						0.0900000036,
+						0.735000014,
+						0.0
+					],
+					"radius" : 0.0700000003,
+					"rotation" : 
+					[
+						0.0,
+						0.0,
+						0.0,
+						1.0
+					],
+					"size" : 
+					[
+						1.0,
+						1.0,
+						1.0
+					],
+					"type" : "Capsule"
+				}
+			]
+		},
+		{
+			"bone" : 13,
+			"boneLabel" : "Shin.R",
+			"label" : "Shin.R",
+			"shapes" : 
+			[
+				{
+					"density" : 1.12,
+					"height" : 0.430000007,
+					"position" : 
+					[
+						0.0900000036,
+						0.305000007,
+						0.0
+					],
+					"radius" : 0.0500000007,
+					"rotation" : 
+					[
+						0.0,
+						0.0,
+						0.0,
+						1.0
+					],
+					"size" : 
+					[
+						1.0,
+						1.0,
+						1.0
+					],
+					"type" : "Capsule"
+				}
+			]
+		},
+		{
+			"bone" : 14,
+			"boneLabel" : "Foot.R",
+			"label" : "Foot.R",
+			"shapes" : 
+			[
+				{
+					"density" : 1.32000005,
+					"height" : 2.0,
+					"position" : 
+					[
+						0.0900000036,
+						0.0450000018,
+						-0.0599999987
+					],
+					"radius" : 0.5,
+					"rotation" : 
+					[
+						0.0,
+						0.0,
+						0.0,
+						1.0
+					],
+					"size" : 
+					[
+						0.0900000036,
+						0.0700000003,
+						0.239999995
+					],
+					"type" : "Box"
+				}
+			]
+		}
+	],
+	"joints" : 
+	[
+		{
+			"bodiesCollide" : false,
+			"cone" : 0.52359879,
+			"first" : 0,
+			"friction" : 3.0,
+			"highest" : 0.52359879,
+			"lowest" : -0.52359879,
+			"middle" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"position" : 
+			[
+				0.0,
+				1.11000001,
+				0.0
+			],
+			"rotation" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"second" : 1,
+			"type" : "Ball"
+		},
+		{
+			"bodiesCollide" : false,
+			"cone" : 0.69813168,
+			"first" : 1,
+			"friction" : 3.0,
+			"highest" : 0.87266463,
+			"lowest" : -0.87266463,
+			"middle" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"position" : 
+			[
+				0.0,
+				1.53999996,
+				0.0
+			],
+			"rotation" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"second" : 2,
+			"type" : "Ball"
+		},
+		{
+			"bodiesCollide" : false,
+			"cone" : 1.48352981,
+			"first" : 1,
+			"friction" : 3.0,
+			"highest" : 1.04719758,
+			"lowest" : -1.04719758,
+			"middle" : 
+			[
+				0.378281564,
+				0.0,
+				-0.252187699,
+				0.890676379
+			],
+			"position" : 
+			[
+				-0.234999999,
+				1.48000002,
+				0.0
+			],
+			"rotation" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"second" : 3,
+			"type" : "Ball"
+		},
+		{
+			"bodiesCollide" : false,
+			"first" : 3,
+			"friction" : 3.0,
+			"highest" : 2.53072739,
+			"lowest" : 0.0,
+			"motorSpeed" : 0.0,
+			"motorTorque" : 0.0,
+			"position" : 
+			[
+				-0.234999999,
+				1.17999995,
+				0.0
+			],
+			"rotation" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"second" : 4,
+			"type" : "Hinge"
+		},
+		{
+			"bodiesCollide" : false,
+			"cone" : 0.785398185,
+			"first" : 4,
+			"friction" : 3.0,
+			"highest" : 0.17453292,
+			"lowest" : -0.17453292,
+			"middle" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"position" : 
+			[
+				-0.234999999,
+				0.910000026,
+				0.0
+			],
+			"rotation" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"second" : 5,
+			"type" : "Ball"
+		},
+		{
+			"bodiesCollide" : false,
+			"cone" : 0.959931076,
+			"first" : 0,
+			"friction" : 3.0,
+			"highest" : 0.610865235,
+			"lowest" : -0.610865235,
+			"middle" : 
+			[
+				0.300705791,
+				0.0,
+				0.0,
+				0.953716934
+			],
+			"position" : 
+			[
+				-0.0900000036,
+				0.949999988,
+				0.0
+			],
+			"rotation" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"second" : 6,
+			"type" : "Ball"
+		},
+		{
+			"bodiesCollide" : false,
+			"first" : 6,
+			"friction" : 3.0,
+			"highest" : 0.0,
+			"lowest" : -2.44346094,
+			"motorSpeed" : 0.0,
+			"motorTorque" : 0.0,
+			"position" : 
+			[
+				-0.0900000036,
+				0.519999981,
+				0.0
+			],
+			"rotation" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"second" : 7,
+			"type" : "Hinge"
+		},
+		{
+			"bodiesCollide" : false,
+			"cone" : 0.52359879,
+			"first" : 7,
+			"friction" : 3.0,
+			"highest" : 0.17453292,
+			"lowest" : -0.17453292,
+			"middle" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"position" : 
+			[
+				-0.0900000036,
+				0.0899999738,
+				0.0
+			],
+			"rotation" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"second" : 8,
+			"type" : "Ball"
+		},
+		{
+			"bodiesCollide" : false,
+			"cone" : 1.48352981,
+			"first" : 1,
+			"friction" : 3.0,
+			"highest" : 1.04719758,
+			"lowest" : -1.04719758,
+			"middle" : 
+			[
+				0.378281564,
+				0.0,
+				0.252187699,
+				0.890676379
+			],
+			"position" : 
+			[
+				0.234999999,
+				1.48000002,
+				0.0
+			],
+			"rotation" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"second" : 9,
+			"type" : "Ball"
+		},
+		{
+			"bodiesCollide" : false,
+			"first" : 9,
+			"friction" : 3.0,
+			"highest" : 2.53072739,
+			"lowest" : 0.0,
+			"motorSpeed" : 0.0,
+			"motorTorque" : 0.0,
+			"position" : 
+			[
+				0.234999999,
+				1.17999995,
+				0.0
+			],
+			"rotation" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"second" : 10,
+			"type" : "Hinge"
+		},
+		{
+			"bodiesCollide" : false,
+			"cone" : 0.785398185,
+			"first" : 10,
+			"friction" : 3.0,
+			"highest" : 0.17453292,
+			"lowest" : -0.17453292,
+			"middle" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"position" : 
+			[
+				0.234999999,
+				0.910000026,
+				0.0
+			],
+			"rotation" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"second" : 11,
+			"type" : "Ball"
+		},
+		{
+			"bodiesCollide" : false,
+			"cone" : 0.959931076,
+			"first" : 0,
+			"friction" : 3.0,
+			"highest" : 0.610865235,
+			"lowest" : -0.610865235,
+			"middle" : 
+			[
+				0.300705791,
+				0.0,
+				0.0,
+				0.953716934
+			],
+			"position" : 
+			[
+				0.0900000036,
+				0.949999988,
+				0.0
+			],
+			"rotation" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"second" : 12,
+			"type" : "Ball"
+		},
+		{
+			"bodiesCollide" : false,
+			"first" : 12,
+			"friction" : 3.0,
+			"highest" : 0.0,
+			"lowest" : -2.44346094,
+			"motorSpeed" : 0.0,
+			"motorTorque" : 0.0,
+			"position" : 
+			[
+				0.0900000036,
+				0.519999981,
+				0.0
+			],
+			"rotation" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"second" : 13,
+			"type" : "Hinge"
+		},
+		{
+			"bodiesCollide" : false,
+			"cone" : 0.52359879,
+			"first" : 13,
+			"friction" : 3.0,
+			"highest" : 0.17453292,
+			"lowest" : -0.17453292,
+			"middle" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"position" : 
+			[
+				0.0900000036,
+				0.0899999738,
+				0.0
+			],
+			"rotation" : 
+			[
+				0.0,
+				0.0,
+				0.0,
+				1.0
+			],
+			"second" : 14,
+			"type" : "Ball"
+		}
+	],
+	"version" : 2
+}

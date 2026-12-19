@@ -24,9 +24,9 @@ ConvexHull MakeBox( const Vec3& min, const Vec3& max )
 	return ConvexHull( points );
 }
 
-std::vector<ColliderPiece> MakePieces()
+std::vector<ColliderShape> MakeShapes()
 {
-	ColliderPiece first;
+	ColliderShape first;
 	first.hull                = MakeBox( Vec3( -0.1f, 0.2f, -0.3f ), Vec3( 1.0f / 3.0f, 2.0f, 0.7f ) );
 	first.settings.maxCorners = 17;
 	first.settings.fit        = 0.3f;
@@ -35,11 +35,78 @@ std::vector<ColliderPiece> MakePieces()
 	first.settings.planes     = { Plane( Vec3( 1.0f, 2.0f, 3.0f ), 4.0f ), Plane( -Vec3::V_Up, 0.5f ) };
 	first.settings.meshes     = { "Body", "Left \"ear\"" };
 
-	ColliderPiece second;
+	ColliderShape second;
 	second.hull    = ConvexHull( { Vec3::V_Zero, Vec3::V_Right, Vec3::V_Up, Vec3::V_Back } );
 	second.density = 2.5f;
 	second.flags   = CollisionFlags{ 4, 8, 3 };
 	return { first, second };
+}
+
+// Note: One body, as there were before
+ColliderData MakeData( const std::vector<ColliderShape>& shapes )
+{
+	ColliderData data;
+	data.bodies.emplace_back().shapes = shapes;
+	return data;
+}
+
+// Note: A door with a round handle on a wall, a ball that hangs from it, and one of each type of joint
+ColliderData MakeDoor()
+{
+	ColliderData  data;
+	ColliderBody& wall = data.bodies.emplace_back();
+	wall.shapes        = MakeShapes();
+	wall.label         = "Wall";
+
+	ColliderBody& door = data.bodies.emplace_back();
+	door.label         = "Door \"left\"";
+	door.bone          = 3;
+	door.boneLabel     = "Hinge";
+	for( const ColliderType type : { ColliderType::Box, ColliderType::Cylinder, ColliderType::Capsule } )
+	{
+		ColliderShape& shape = door.shapes.emplace_back();
+		shape.type           = type;
+		shape.pose           = RigidTransform( Vec3( 0.1f, 0.2f, 1.0f / 3.0f ), GetQuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) ) );
+		shape.size           = Vec3( 0.9f, 2.1f, 0.05f );
+		shape.radius         = 0.03f;
+		shape.height         = 0.2f;
+	}
+	door.shapes[1].flags   = CollisionFlags{ 4, 8, 3 };
+	door.shapes[1].density = 0.0f;
+
+	ColliderShape ball;
+	ball.type   = ColliderType::Sphere;
+	ball.radius = 0.3f;
+	data.bodies.emplace_back().shapes.push_back( ball );
+
+	ColliderJoint hinge;
+	hinge.type        = ColliderJointType::Hinge;
+	hinge.place       = RigidTransform( Vec3( 1.0f, 2.0f, 0.1f ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) );
+	hinge.lowest      = -0.1f;
+	hinge.highest     = 2.0f;
+	hinge.friction    = 0.7f;
+	hinge.motorSpeed  = -1.5f;
+	hinge.motorTorque = 20.0f;
+
+	ColliderJoint spring;
+	spring.type           = ColliderJointType::Spring;
+	spring.first          = 2;
+	spring.second         = 0;
+	spring.end            = Vec3( 0.0f, 3.0f, 0.1f );
+	spring.length         = 1.2f;
+	spring.frequency      = 2.5f;
+	spring.damping        = 0.6f;
+	spring.shortest       = 0.5f;
+	spring.bBodiesCollide = true;
+
+	ColliderJoint shoulder;
+	shoulder.first  = 1;
+	shoulder.second = 2;
+	shoulder.cone   = 0.8f;
+	shoulder.middle = GetQuatFromEuler( Vec3( 45.0f, 0.0f, 10.0f ) );
+	shoulder.lowest = -0.3f;
+	data.joints     = { hinge, spring, shoulder };
+	return data;
 }
 
 class CompoundComponentTests : public testing::Test
@@ -47,10 +114,10 @@ class CompoundComponentTests : public testing::Test
 protected:
 	void SetUp() override
 	{
-		ColliderPiece piece;
-		piece.hull = MakeBox( Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 3.0f, 2.0f ) );
-		ASSERT_TRUE( ColliderAsset::WriteFile( m_Directory.PathTo( "colliders/block.collider" ), { piece } ) );
-		ASSERT_TRUE( ColliderAsset::WriteFile( m_Directory.PathTo( "colliders/pieces.collider" ), MakePieces() ) );
+		ColliderShape shape;
+		shape.hull = MakeBox( Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 3.0f, 2.0f ) );
+		ASSERT_TRUE( ColliderAsset::WriteFile( m_Directory.PathTo( "colliders/block.collider" ), MakeData( { shape } ) ) );
+		ASSERT_TRUE( ColliderAsset::WriteFile( m_Directory.PathTo( "colliders/shapes.collider" ), MakeData( MakeShapes() ) ) );
 		ASSERT_TRUE( App::GetSession().Init( "", "", m_Directory.GetPath() ) );
 		m_Entity   = m_Level.CreateEntity( "Block" );
 		m_Collider = m_Entity->AddComponent<ColliderComponent>();
@@ -59,11 +126,11 @@ protected:
 	}
 	void TearDown() override { App::GetSession().Shutdown(); }
 
-	// Note: Of a piece, null without it
-	const CollisionHull* GetHull( u32 piece = 0 ) const
+	// Note: Of a shape, null without it
+	const CollisionHull* GetHull( u32 shape = 0 ) const
 	{
 		const Collider& compound = m_Collider->GetCollider();
-		return piece < compound.GetPieceCount() ? static_cast<const HullCollider&>( compound.GetPiece( piece ) ).GetHull() : nullptr;
+		return shape < compound.GetShapeCount() ? static_cast<const HullCollider&>( compound.GetShape( shape ) ).GetHull() : nullptr;
 	}
 
 	// Note: Every corner is where the entity puts the box's
@@ -93,13 +160,14 @@ protected:
 
 TEST( ColliderAssetTests, LoadsAsItWasSaved )
 {
-	const std::vector<ColliderPiece> saved = MakePieces();
+	const std::vector<ColliderShape> saved = MakeShapes();
 	const ScopedTempDir              directory;
-	ASSERT_TRUE( ColliderAsset::WriteFile( directory.PathTo( "colliders/both.collider" ), saved ) );
+	ASSERT_TRUE( ColliderAsset::WriteFile( directory.PathTo( "colliders/both.collider" ), MakeData( saved ) ) );
 
 	ColliderAsset asset( directory.PathTo( "colliders/both.collider" ) );
 	ASSERT_TRUE( asset.Load() );
-	const std::vector<ColliderPiece>& loaded = asset.GetPieces();
+	ASSERT_EQ( asset.GetData().bodies.size(), 1u );
+	const std::vector<ColliderShape>& loaded = asset.GetData().bodies[0].shapes;
 	ASSERT_EQ( loaded.size(), 2u );
 	for( u64 i = 0; i < loaded.size(); ++i )
 	{
@@ -132,32 +200,32 @@ TEST( ColliderAssetTests, LoadsAsItWasSaved )
 
 TEST( ColliderAssetTests, WhatIsNotAColliderIsRefused )
 {
-	std::vector<ColliderPiece> pieces = MakePieces();
-	for( const char* text : { "", "[]", "{", "{\"version\": 1}", "{\"version\": 1, \"pieces\": []}", "{\"version\": 1, \"pieces\": [1]}", "{\"version\": 1, \"pieces\": [{\"corners\": [[0, 0, 0], [1, 0, 0], [0, 1, 0]], \"faces\": [[0, 1, 2]]}]}", "{\"version\": 1, \"pieces\": [{\"corners\": [[0, \"a\", 0]], \"faces\": [[0, -1]]}]}" } )
+	ColliderData data = MakeDoor();
+	for( const char* text : { "", "[]", "{", "{\"version\": 1}", "{\"version\": 2, \"bodies\": []}", "{\"version\": 2, \"bodies\": [{\"shapes\": []}]}", "{\"version\": 2, \"bodies\": [{\"shapes\": [{\"type\": \"Cone\"}]}]}", "{\"version\": 2, \"bodies\": [{\"shapes\": [{\"type\": \"Sphere\", \"radius\": 0}]}]}", "{\"version\": 1, \"pieces\": []}", "{\"version\": 1, \"pieces\": [1]}", "{\"version\": 1, \"pieces\": [{\"corners\": [[0, 0, 0], [1, 0, 0], [0, 1, 0]], \"faces\": [[0, 1, 2]]}]}", "{\"version\": 1, \"pieces\": [{\"corners\": [[0, \"a\", 0]], \"faces\": [[0, -1]]}]}" } )
 	{
-		EXPECT_FALSE( ColliderAsset::ReadText( text, pieces ) ) << text;
+		EXPECT_FALSE( ColliderAsset::ReadText( text, data ) ) << text;
 	}
-	EXPECT_EQ( pieces.size(), 2u );
-	EXPECT_FALSE( ColliderAsset::ReadFile( "missing.collider", pieces ) );
+	EXPECT_EQ( data.bodies.size(), 3u );
+	EXPECT_FALSE( ColliderAsset::ReadFile( "missing.collider", data ) );
 
-	const std::string text = ColliderAsset::WriteText( pieces );
+	const std::string text = ColliderAsset::WriteText( data );
 	for( const char* density : { "-1", "\"a\"" } )
 	{
 		std::string broken = text;
 		broken.replace( broken.find( "\"density\" : 2.5" ), 15, std::string( "\"density\" : " ) + density );
-		EXPECT_FALSE( ColliderAsset::ReadText( broken, pieces ) ) << density;
+		EXPECT_FALSE( ColliderAsset::ReadText( broken, data ) ) << density;
 	}
 	std::string broken = text;
 	broken.replace( broken.find( "\"flags\" :" ), 9, "\"flags\" : 3, \"other\" :" );
-	EXPECT_FALSE( ColliderAsset::ReadText( broken, pieces ) );
+	EXPECT_FALSE( ColliderAsset::ReadText( broken, data ) );
 
 	broken = text;
 	broken.replace( broken.find( "\"planes\" :" ), 10, "\"planes\" : [[0, 0, 0, 1]], \"other\" :" );
-	EXPECT_FALSE( ColliderAsset::ReadText( broken, pieces ) );
+	EXPECT_FALSE( ColliderAsset::ReadText( broken, data ) );
 
 	std::string newer = text;
-	newer.replace( newer.find( "\"version\" : 1" ), 13, "\"version\" : 9" );
-	EXPECT_FALSE( ColliderAsset::ReadText( newer, pieces ) );
+	newer.replace( newer.find( "\"version\" : 2" ), 13, "\"version\" : 9" );
+	EXPECT_FALSE( ColliderAsset::ReadText( newer, data ) );
 
 	const ScopedTempDir directory;
 	ColliderAsset       asset( directory.Write( "broken.collider", "{}" ) );
@@ -166,18 +234,103 @@ TEST( ColliderAssetTests, WhatIsNotAColliderIsRefused )
 	EXPECT_TRUE( log.Contains( "error: ColliderAsset broken" ) );
 }
 
-TEST( ColliderAssetTests, WithoutSettingsItKeepsTheDefaultOnes )
+TEST( ColliderAssetTests, BodiesAndJointsLoadAsTheyWereSaved )
 {
-	std::vector<ColliderPiece> pieces;
+	const ColliderData saved = MakeDoor();
+	ColliderData       loaded;
+	ASSERT_TRUE( ColliderAsset::ReadText( ColliderAsset::WriteText( saved ), loaded ) );
+
+	ASSERT_EQ( loaded.bodies.size(), 3u );
+	for( u64 i = 0; i < loaded.bodies.size(); ++i )
+	{
+		EXPECT_EQ( loaded.bodies[i].label, saved.bodies[i].label );
+		EXPECT_EQ( loaded.bodies[i].bone, saved.bodies[i].bone );
+		EXPECT_EQ( loaded.bodies[i].boneLabel, saved.bodies[i].boneLabel );
+		ASSERT_EQ( loaded.bodies[i].shapes.size(), saved.bodies[i].shapes.size() );
+		for( u64 j = 0; j < loaded.bodies[i].shapes.size(); ++j )
+		{
+			const ColliderShape& shape    = loaded.bodies[i].shapes[j];
+			const ColliderShape& expected = saved.bodies[i].shapes[j];
+			EXPECT_EQ( shape.type, expected.type );
+			EXPECT_TRUE( shape.pose == expected.pose );
+			EXPECT_TRUE( shape.size == expected.size );
+			EXPECT_EQ( shape.radius, expected.radius );
+			EXPECT_EQ( shape.height, expected.height );
+			EXPECT_EQ( shape.density, expected.density );
+			EXPECT_EQ( shape.flags.has_value(), expected.flags.has_value() );
+			EXPECT_TRUE( shape.hull.GetCorners() == expected.hull.GetCorners() );
+		}
+	}
+
+	ASSERT_EQ( loaded.joints.size(), 3u );
+	for( u64 i = 0; i < loaded.joints.size(); ++i )
+	{
+		const ColliderJoint& joint    = loaded.joints[i];
+		const ColliderJoint& expected = saved.joints[i];
+		EXPECT_EQ( joint.type, expected.type );
+		EXPECT_EQ( joint.first, expected.first );
+		EXPECT_EQ( joint.second, expected.second );
+		EXPECT_TRUE( joint.place == expected.place );
+		EXPECT_EQ( joint.cone, expected.cone );
+		EXPECT_EQ( joint.lowest, expected.lowest );
+		EXPECT_EQ( joint.highest, expected.highest );
+		EXPECT_TRUE( joint.middle == expected.middle );
+		EXPECT_EQ( joint.friction, expected.friction );
+		EXPECT_EQ( joint.bBodiesCollide, expected.bBodiesCollide );
+		EXPECT_EQ( joint.motorSpeed, expected.motorSpeed );
+		EXPECT_EQ( joint.motorTorque, expected.motorTorque );
+		EXPECT_TRUE( joint.end == expected.end );
+		EXPECT_EQ( joint.length, expected.length );
+		EXPECT_EQ( joint.frequency, expected.frequency );
+		EXPECT_EQ( joint.damping, expected.damping );
+		EXPECT_EQ( joint.shortest, expected.shortest );
+		EXPECT_EQ( joint.longest, expected.longest );
+	}
+}
+
+TEST( ColliderAssetTests, AJointToNoBodyOrToItselfIsRefusedAndSaysWhy )
+{
+	ColliderData loaded;
+	ColliderData data    = MakeDoor();
+	data.joints[1].first = 3;
+	{
+		LogCapture log;
+		EXPECT_FALSE( ColliderAsset::ReadText( ColliderAsset::WriteText( data ), loaded ) );
+		EXPECT_TRUE( log.Contains( "joint 1 is between the bodies 3 and 0, and there are only 3" ) );
+	}
+	data.joints[1].first = 0;
+	{
+		LogCapture log;
+		EXPECT_FALSE( ColliderAsset::ReadText( ColliderAsset::WriteText( data ), loaded ) );
+		EXPECT_TRUE( log.Contains( "joint 1 is from body 0 to itself" ) );
+	}
+	data                  = MakeDoor();
+	data.joints[0].lowest = 2.5f;
+	{
+		LogCapture log;
+		EXPECT_FALSE( ColliderAsset::ReadText( ColliderAsset::WriteText( data ), loaded ) );
+		EXPECT_TRUE( log.Contains( "joint 0 isn't valid" ) );
+	}
+	EXPECT_TRUE( loaded.IsEmpty() );
+}
+
+TEST( ColliderAssetTests, AFileFromBeforeIsOneBodyWithTheDefaultSettings )
+{
+	ColliderData data;
 	ASSERT_TRUE( ColliderAsset::ReadText( "{\"version\": 1, \"pieces\": [{\"corners\": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]], "
 	                                      "\"faces\": [[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]]}]}",
-	                                      pieces ) );
-	ASSERT_EQ( pieces.size(), 1u );
-	EXPECT_EQ( pieces[0].settings.maxCorners, ColliderSettings().maxCorners );
-	EXPECT_EQ( pieces[0].settings.fit, ColliderSettings().fit );
-	EXPECT_TRUE( pieces[0].settings.planes.empty() );
-	EXPECT_EQ( pieces[0].density, 1.0f );
-	EXPECT_FALSE( pieces[0].flags.has_value() );
+	                                      data ) );
+	ASSERT_EQ( data.bodies.size(), 1u );
+	const std::vector<ColliderShape>& shapes = data.bodies[0].shapes;
+	ASSERT_EQ( shapes.size(), 1u );
+	EXPECT_EQ( shapes[0].type, ColliderType::Hull );
+	EXPECT_TRUE( data.joints.empty() );
+	EXPECT_EQ( data.bodies[0].bone, ColliderBody::kNoBone );
+	EXPECT_EQ( shapes[0].settings.maxCorners, ColliderSettings().maxCorners );
+	EXPECT_EQ( shapes[0].settings.fit, ColliderSettings().fit );
+	EXPECT_TRUE( shapes[0].settings.planes.empty() );
+	EXPECT_EQ( shapes[0].density, 1.0f );
+	EXPECT_FALSE( shapes[0].flags.has_value() );
 }
 
 TEST( CollisionHullTests, KeepsTheSpaceItCameIn )
@@ -254,47 +407,47 @@ TEST_F( CompoundComponentTests, AMissingColliderOnlyLogsIt )
 	EXPECT_GT( body->GetInertia().x, 0.0f );
 }
 
-TEST_F( CompoundComponentTests, EveryPieceOfItsFileIsThere )
+TEST_F( CompoundComponentTests, EveryShapeOfItsFileIsThere )
 {
 	LogCapture log;
-	m_Collider->SetCompound( "pieces" );
-	const std::vector<ColliderPiece> pieces = MakePieces();
-	ASSERT_EQ( m_Collider->GetCollider().GetPieceCount(), 2u );
+	m_Collider->SetCompound( "shapes" );
+	const std::vector<ColliderShape> shapes = MakeShapes();
+	ASSERT_EQ( m_Collider->GetCollider().GetShapeCount(), 2u );
 	for( u32 i = 0; i < 2; ++i )
 	{
-		EXPECT_NEAR( GetHull( i )->GetMass().volume, pieces[i].hull.GetVolume(), 1e-3f );
+		EXPECT_NEAR( GetHull( i )->GetMass().volume, shapes[i].hull.GetVolume(), 1e-3f );
 	}
 	EXPECT_FALSE( log.Contains( "error" ) );
 
 	// Note: The center of mass counts their densities
-	const float firstMass  = pieces[0].hull.GetVolume();
-	const float secondMass = pieces[1].hull.GetVolume() * pieces[1].density;
-	const Vec3  expected   = ( CollisionHull( pieces[0].hull ).GetMass().centroid * Scalar( firstMass ) + CollisionHull( pieces[1].hull ).GetMass().centroid * Scalar( secondMass ) ) * Scalar( 1.0f / ( firstMass + secondMass ) );
+	const float firstMass  = shapes[0].hull.GetVolume();
+	const float secondMass = shapes[1].hull.GetVolume() * shapes[1].density;
+	const Vec3  expected   = ( CollisionHull( shapes[0].hull ).GetMass().centroid * Scalar( firstMass ) + CollisionHull( shapes[1].hull ).GetMass().centroid * Scalar( secondMass ) ) * Scalar( 1.0f / ( firstMass + secondMass ) );
 	EXPECT_TRUE( IsClose( m_Collider->GetCollider().GetCentroid(), expected, 1e-4f ) );
 
 	// Note: Again with fewer, when its file changes
 	m_Collider->SetCompound( "block" );
-	EXPECT_EQ( m_Collider->GetCollider().GetPieceCount(), 1u );
+	EXPECT_EQ( m_Collider->GetCollider().GetShapeCount(), 1u );
 }
 
-TEST_F( CompoundComponentTests, APieceWithoutFlagsTakesTheComponents )
+TEST_F( CompoundComponentTests, AShapeWithoutFlagsTakesTheComponents )
 {
-	m_Collider->SetCompound( "pieces" );
+	m_Collider->SetCompound( "shapes" );
 	const Collider& compound = m_Collider->GetCollider();
-	EXPECT_EQ( compound.GetPiece( 0 ).GetCollisionFlags().types, 1u );
-	EXPECT_EQ( compound.GetPiece( 1 ).GetCollisionFlags().types, 4u );
+	EXPECT_EQ( compound.GetShape( 0 ).GetCollisionFlags().types, 1u );
+	EXPECT_EQ( compound.GetShape( 1 ).GetCollisionFlags().types, 4u );
 
 	m_Collider->SetCollisionFlags( CollisionFlags{ 2, 16, 0 } );
-	EXPECT_EQ( compound.GetPiece( 0 ).GetCollisionFlags().types, 2u );
-	EXPECT_EQ( compound.GetPiece( 0 ).GetCollisionFlags().resolve, 16u );
-	EXPECT_EQ( compound.GetPiece( 1 ).GetCollisionFlags().types, 4u );
-	EXPECT_EQ( compound.GetPiece( 1 ).GetCollisionFlags().resolve, 8u );
+	EXPECT_EQ( compound.GetShape( 0 ).GetCollisionFlags().types, 2u );
+	EXPECT_EQ( compound.GetShape( 0 ).GetCollisionFlags().resolve, 16u );
+	EXPECT_EQ( compound.GetShape( 1 ).GetCollisionFlags().types, 4u );
+	EXPECT_EQ( compound.GetShape( 1 ).GetCollisionFlags().resolve, 8u );
 	EXPECT_EQ( compound.GetCollisionFlags().types, 6u );
 
-	// Note: Also after its pieces are made again
+	// Note: Also after its shapes are made again
 	m_Entity->SetScale( Vec3( 2.0f, 2.0f, 2.0f ) );
-	EXPECT_EQ( compound.GetPiece( 0 ).GetCollisionFlags().types, 2u );
-	EXPECT_EQ( compound.GetPiece( 1 ).GetCollisionFlags().types, 4u );
+	EXPECT_EQ( compound.GetShape( 0 ).GetCollisionFlags().types, 2u );
+	EXPECT_EQ( compound.GetShape( 1 ).GetCollisionFlags().types, 4u );
 }
 
 // Note: Levels save the number

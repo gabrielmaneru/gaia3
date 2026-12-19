@@ -88,14 +88,14 @@ void QueryScene::AddCompound()
 	const BoundingBox    bounds   = detailed->GetBounds();
 
 	unique<CompoundCollider> compound = new_unique<CompoundCollider>();
-	compound->AddPiece( new_unique<BoxCollider>( bounds.GetSize() * Scalar( 0.5f ) ), RigidTransform( bounds.GetCenter(), Quat::V_Identity ) );
-	compound->AddPiece( std::move( detailed ) );
+	compound->AddShape( new_unique<BoxCollider>( bounds.GetSize() * Scalar( 0.5f ) ), RigidTransform( bounds.GetCenter(), Quat::V_Identity ) );
+	compound->AddShape( std::move( detailed ) );
 
 	CollisionFlags flags;
 	flags.types = kSimpleType;
-	compound->SetPieceFlags( 0, flags );
+	compound->SetShapeFlags( 0, flags );
 	flags.types = kDetailedType;
-	compound->SetPieceFlags( 1, flags );
+	compound->SetShapeFlags( 1, flags );
 
 	m_Compound = std::move( compound );
 	m_Compound->SetPose( RigidTransform( Vec3( -3.0f, 1.0f, 1.2f ), Quat::V_Identity ) );
@@ -104,19 +104,19 @@ void QueryScene::AddCompound()
 
 void QueryScene::DrawCompound() const
 {
-	for( u32 i = 0; i < m_Compound->GetPieceCount(); ++i )
+	for( u32 i = 0; i < m_Compound->GetShapeCount(); ++i )
 	{
-		const bool bTouched = IsTouched( *m_Compound ) && ( !m_bHit || m_Hit.piece == i );
-		DrawLabCollider( m_Compound->GetPiece( i ), bTouched ? Color::V_Orange : Color::V_LightBlue );
+		const bool bTouched = IsTouched( *m_Compound ) && ( !m_bHit || m_Hit.shape == i );
+		DrawLabCollider( m_Compound->GetShape( i ), bTouched ? Color::V_Orange : Color::V_LightBlue );
 	}
 }
 
 QueryFilter QueryScene::MakeFilter() const
 {
 	QueryFilter filter;
-	if( m_Pieces != Pieces::All )
+	if( m_Shapes != Shapes::All )
 	{
-		filter.types &= ~( m_Pieces == Pieces::Simple ? kDetailedType : kSimpleType );
+		filter.types &= ~( m_Shapes == Shapes::Simple ? kDetailedType : kSimpleType );
 	}
 	return filter;
 }
@@ -273,10 +273,10 @@ void QueryScene::DrawWindow()
 	}
 	if( m_Query != Query::Detect )
 	{
-		int pieces = static_cast<int>( m_Pieces );
-		ImGui::Combo( "Pieces", &pieces, "All\0Simple\0Detailed\0" );
-		m_Pieces = static_cast<Pieces>( pieces );
-		ImGui::TextWrapped( "The compound has two pieces with a type each, the dragon's hull and a simple box around it. The query can "
+		int shapes = static_cast<int>( m_Shapes );
+		ImGui::Combo( "Shapes", &shapes, "All\0Simple\0Detailed\0" );
+		m_Shapes = static_cast<Shapes>( shapes );
+		ImGui::TextWrapped( "The compound has two shapes with a type each, the dragon's hull and a simple box around it. The query can "
 		                    "look for only one of them." );
 	}
 	ImGui::Checkbox( "Paused", &m_bPaused );

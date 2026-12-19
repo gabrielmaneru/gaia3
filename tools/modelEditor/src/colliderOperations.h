@@ -6,12 +6,12 @@
 #include <math/shapes/convexHull.h>
 #include <math/shapes/plane.h>
 #include <math/vector.h>
-#include <physics/colliderAsset.h>
+#include <physics/colliderData.h>
 
 #include <string>
 #include <vector>
 
-// What the Collider tab does to one convex piece. It is built again from its corners each time, so it is always convex
+// What the Collider tab does to one shape. A hull is built again from its corners each time, so it is always convex
 namespace ColliderOperations
 {
 constexpr u32 kMinCorners = 4;
@@ -36,27 +36,31 @@ ConvexHull Generate( const std::vector<Vec3>& points, const ColliderSettings& se
 
 FarthestPoint FindFarthestPoint( const ConvexHull& hull, const std::vector<Vec3>& points );
 
-// Note: Out of all the pieces, as what is out of one can be inside another
-FarthestPoint FindFarthestPoint( const std::vector<ColliderPiece>& pieces, const std::vector<Vec3>& points );
+// Note: Out of all the shapes, as what is out of one can be inside another
+FarthestPoint FindFarthestPoint( const ColliderData& data, const std::vector<Vec3>& points );
+
+// Note: A box, a capsule or another solid around its hull, or a hull again from the model. False, changing nothing, when there is no
+// solid to make it from
+bool SetType( ColliderShape& shape, ColliderType type, const ModelAsset& asset );
 
 // Note: What is behind the plane, with a flat face on it. Empty when nothing is
 ConvexHull Cut( const ConvexHull& hull, const Plane& plane );
 
-// Note: Each half is made again from the part of the model on its side, so it is closer to it than half of the piece. False
+// Note: Each half is made again from the part of the model on its side, so it is closer to it than half of the shape. False
 // when one of them has nothing solid
-bool CutInTwo( const ColliderPiece& piece, const ModelAsset& asset, const Plane& plane, ColliderPiece& outBehind, ColliderPiece& outFront );
+bool CutInTwo( const ColliderShape& shape, const ModelAsset& asset, const Plane& plane, ColliderShape& outBehind, ColliderShape& outFront );
 
 // Note: One added or moved is pinned. False, changing nothing, when the point is inside or there is no room for more
-bool AddCorner( ColliderPiece& piece, const Vec3& point );
+bool AddCorner( ColliderShape& shape, const Vec3& point );
 
 // Note: One moved inside is gone. False, changing nothing, when no solid is left
-bool MoveCorner( ColliderPiece& piece, const Vec3& corner, const Vec3& position );
-bool DeleteCorner( ColliderPiece& piece, const Vec3& corner );
+bool MoveCorner( ColliderShape& shape, const Vec3& corner, const Vec3& position );
+bool DeleteCorner( ColliderShape& shape, const Vec3& corner );
 
 bool HasCorner( const ConvexHull& hull, const Vec3& corner );
-bool IsPinned( const ColliderPiece& piece, const Vec3& corner );
-void SetPinned( ColliderPiece& piece, const Vec3& corner, bool bPinned );
+bool IsPinned( const ColliderShape& shape, const Vec3& corner );
+void SetPinned( ColliderShape& shape, const Vec3& corner, bool bPinned );
 
 // Note: With its pinned corners and planes, and each cut on the side it goes to
-void Transform( ColliderPiece& piece, const Matrix44& matrix );
+void Transform( ColliderShape& shape, const Matrix44& matrix );
 } // namespace ColliderOperations

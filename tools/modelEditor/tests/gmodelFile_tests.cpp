@@ -44,16 +44,20 @@ TEST( GModelFileTests, ASavedModelLoadsBackWithWhatOnlyTheEditorKeeps )
 	saved.materialLibraries.push_back( "props.mtl" );
 	saved.bones[1].bDeform = false;
 
-	ColliderPiece piece;
-	piece.settings.maxCorners = 12;
-	piece.settings.cuts       = { ColliderCut{ 3, 0.1f } };
-	piece.settings.meshes     = { "Cube" };
-	piece.hull                = ConvexHull( saved.meshes[0].geometry.positions );
-	saved.collider.push_back( piece );
+	ColliderShape shape;
+	shape.settings.maxCorners = 12;
+	shape.settings.cuts       = { ColliderCut{ 3, 0.1f } };
+	shape.settings.meshes     = { "Cube" };
+	shape.hull                = ConvexHull( saved.meshes[0].geometry.positions );
+	saved.collider.bodies.resize( 2 );
+	saved.collider.bodies[0].shapes.push_back( shape );
 
-	piece.settings.planes = { Plane( Vec3::V_Up, 0.25f ) };
-	piece.density         = 3.0f;
-	saved.collider.push_back( piece );
+	shape.settings.planes = { Plane( Vec3::V_Up, 0.25f ) };
+	shape.density         = 3.0f;
+	saved.collider.bodies[1].shapes.push_back( shape );
+	saved.collider.bodies[1].bone             = 1;
+	saved.collider.bodies[1].boneLabel        = "Cylinder";
+	saved.collider.joints.emplace_back().cone = 0.5f;
 
 	const std::string path = GetTestPath( "gmodelFile_tests.gmodel" );
 	ASSERT_TRUE( GModelFile::Save( path, saved ) );
@@ -87,14 +91,20 @@ TEST( GModelFileTests, ASavedModelLoadsBackWithWhatOnlyTheEditorKeeps )
 	EXPECT_TRUE( loaded.materialLibraries == std::vector<std::string>{ "props.mtl" } );
 	EXPECT_TRUE( loaded.meshes[0].geometry.GetMaterialSlots() == std::vector<std::string>{ "metal" } );
 
-	ASSERT_EQ( loaded.collider.size(), 2u );
-	EXPECT_TRUE( loaded.collider[1].settings.planes == piece.settings.planes );
-	EXPECT_EQ( loaded.collider[1].density, 3.0f );
-	EXPECT_EQ( loaded.collider[0].settings.maxCorners, 12u );
-	ASSERT_EQ( loaded.collider[0].settings.cuts.size(), 1u );
-	EXPECT_EQ( loaded.collider[0].settings.cuts[0].side, 3u );
-	EXPECT_TRUE( loaded.collider[0].settings.meshes == std::vector<std::string>{ "Cube" } );
-	EXPECT_TRUE( loaded.collider[0].hull.GetCorners() == piece.hull.GetCorners() );
+	ASSERT_EQ( loaded.collider.bodies.size(), 2u );
+	EXPECT_EQ( loaded.collider.bodies[1].bone, 1u );
+	EXPECT_EQ( loaded.collider.bodies[1].boneLabel, "Cylinder" );
+	ASSERT_EQ( loaded.collider.joints.size(), 1u );
+	EXPECT_EQ( loaded.collider.joints[0].cone, 0.5f );
+	const std::vector<const ColliderShape*> shapes = loaded.collider.GetShapes();
+	ASSERT_EQ( shapes.size(), 2u );
+	EXPECT_TRUE( shapes[1]->settings.planes == shape.settings.planes );
+	EXPECT_EQ( shapes[1]->density, 3.0f );
+	EXPECT_EQ( shapes[0]->settings.maxCorners, 12u );
+	ASSERT_EQ( shapes[0]->settings.cuts.size(), 1u );
+	EXPECT_EQ( shapes[0]->settings.cuts[0].side, 3u );
+	EXPECT_TRUE( shapes[0]->settings.meshes == std::vector<std::string>{ "Cube" } );
+	EXPECT_TRUE( shapes[0]->hull.GetCorners() == shape.hull.GetCorners() );
 }
 
 TEST( GModelFileTests, AnFbxWithoutTheEditorsNodeIsntAGModel )

@@ -109,6 +109,7 @@ struct Vec3
 	float&       operator[]( int i ) { return ( &x )[i]; }
 	const float& operator[]( int i ) const { return ( &x )[i]; }
 
+	// Note: Everything with a front, models too, looks to V_Front, -Z, with its right at +X
 	static const Vec3 V_Zero;
 	static const Vec3 V_One;
 	static const Vec3 V_Right;
@@ -200,7 +201,7 @@ struct Vec4
 	float Dot( const Vec4& other ) const;
 
 	// Note: Of x, y and z, w is 0
-	Vec4  Cross( const Vec4& other ) const;
+	Vec4 Cross( const Vec4& other ) const;
 
 	// Note: Asserts the length isn't 0
 	void Normalize();

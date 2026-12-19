@@ -63,7 +63,7 @@ constexpr const char* kAssetWindow      = "Asset";
 constexpr const char* kGroundModel = "plane";
 
 // Note: From high up and to one side, so shapes read well
-const Vec3 kSunDirection = Normalize( Vec3( -0.4f, -0.8f, -0.6f ) );
+const Vec3 kSunDirection = Normalize( Vec3( 0.4f, -0.8f, 0.6f ) );
 
 // Note: Of one sub-mesh when subMeshIndex is not -1
 BoundingBox GetSelectionBoundingVolume( const ModelData& data, int meshIndex, int subMeshIndex )
@@ -828,7 +828,13 @@ void ModelEditor::CreatePreviewScene()
 	}
 
 	Entity* camera = level->CreateEntity( "Camera" );
-	camera->AddComponent<OrbitCameraComponent>()->SetHorizontalFOV( 70.0f );
+	// Note: From the front and a bit to its right
+	constexpr float kYaw   = 145.0f;
+	constexpr float kPitch = -25.0f;
+
+	shared<OrbitCameraComponent> orbit = camera->AddComponent<OrbitCameraComponent>();
+	orbit->SetHorizontalFOV( 70.0f );
+	orbit->SetOrbit( orbit->GetTarget(), orbit->GetDistance(), kYaw, kPitch );
 	m_CameraId = camera->GetId();
 
 	Entity* model = level->CreateEntity( "Model" );
@@ -1408,8 +1414,7 @@ void ModelEditor::OnViewportPicked( const PickResult& result, Vec2 pixel )
 	m_SelectedSubMesh          = static_cast<int>( ModelSelection::GetSubMeshIndex( mesh, polygon ) );
 	switch( m_SelectionMode )
 	{
-	case SelectionMode::Vertex:
-	{
+	case SelectionMode::Vertex: {
 		const u32 vertex = ModelSelection::FindNearestVertex( mesh, polygon, GetScreenProjection(), pixel );
 		if( vertex != PolygonVertex::kNoIndex )
 		{
@@ -1417,8 +1422,7 @@ void ModelEditor::OnViewportPicked( const PickResult& result, Vec2 pixel )
 		}
 		break;
 	}
-	case SelectionMode::Edge:
-	{
+	case SelectionMode::Edge: {
 		PolygonEdge edge;
 		if( ModelSelection::FindNearestEdge( mesh, polygon, GetScreenProjection(), pixel, edge ) )
 		{
@@ -1858,7 +1862,7 @@ bool ModelEditor::DrawViewportOverlay( Vec2 position, Vec2 size )
 	const std::string viewPreview = std::string( ViewPresets::GetName( m_View ) ) + ( IsOrthographic() ? " Ortho" : " Persp" );
 	const bool        bViewOpen   = ImGui::BeginCombo( "##View", viewPreview.c_str(), ImGuiComboFlags_WidthFitPreview );
 	bOver |= ImGui::IsItemHovered();
-	ShowTooltip( "Looks at the model from the front, a side, the top or the bottom, orthographic until the view is turned away, like Blender's numpad views. F1, F2 and F3, with Ctrl for the opposite side, and F4 switches between orthographic and perspective" );
+	ShowTooltip( "Looks at the model from the front, which is -Z, a side, the top or the bottom, orthographic until the view is turned away, like Blender's numpad views. F1, F2 and F3, with Ctrl for the opposite side, and F4 switches between orthographic and perspective" );
 	if( bViewOpen )
 	{
 		static const char* kShortcuts[kViewPresetCount] = { "", "F1", "Ctrl+F1", "F2", "Ctrl+F2", "F3", "Ctrl+F3" };
@@ -2060,7 +2064,7 @@ void ModelEditor::DrawDebugShapes()
 	DrawGrid();
 	if( const Entity* camera = FindPreviewEntity( m_CameraId ) )
 	{
-		m_ColliderPanel.DrawShapes( matrix, camera->GetPosition() );
+		m_ColliderPanel.DrawInViewport( matrix, camera->GetPosition() );
 	}
 
 	// Note: Outlines show through the model, normals hide behind its surfaces
@@ -2480,8 +2484,7 @@ bool ModelEditor::SplitSubMesh( int bone, int subMeshIndex )
 	u32       added     = ModelAsset::kNoIndex;
 	if( meshIndex < 0 || !ApplyEdit( "Split Sub-mesh", [meshIndex, subMeshIndex, &added]( EditableModelAsset& asset ) {
 		    added = asset.SplitSubMesh( static_cast<u32>( meshIndex ), static_cast<u64>( subMeshIndex ) );
-		    return added != ModelAsset::kNoIndex;
-	    } ) )
+		    return added != ModelAsset::kNoIndex; } ) )
 		return false;
 
 	SelectBone( static_cast<int>( added ) );
@@ -4730,7 +4733,15 @@ void ModelEditor::DrawColliderPanel()
 			selected.push_back( mesh.name );
 		}
 	}
-	m_ColliderPanel.Draw( selected );
+	std::vector<u32> bones;
+	for( u32 bone = 0; bone < m_Model.GetAsset().GetBoneCount(); ++bone )
+	{
+		if( IsBoneSelected( static_cast<int>( bone ) ) )
+		{
+			bones.push_back( bone );
+		}
+	}
+	m_ColliderPanel.Draw( selected, bones );
 }
 
 std::optional<Vec3> ModelEditor::GetSurfacePoint( const PickResult& result, Vec2 pixel ) const
@@ -4801,6 +4812,15 @@ void ModelEditor::DrawAssetTools()
 	}
 	ShowTooltip( "Grows the model 100 times, undoing cm to m" );
 
+	ImGui::SeparatorText( "Front" );
+	if( ToolButton( "Turn around", "Turns the model half a turn with its bones, clips and collider, for one that looks to +Z. Models look to -Z in the engine, and the Front view shows their face" ) )
+	{
+		ApplyEdit( "Turn Around", []( EditableModelAsset& asset ) {
+			asset.TurnAround();
+			return true;
+		} );
+	}
+
 	ImGui::SeparatorText( "Geometry" );
 
 	// Note: Edits that change the surface smooth the polygons they touch with the angle too
@@ -4868,6 +4888,10 @@ void ModelEditor::UpdateAnimation()
 {
 	// Note: Edit mode shows the mesh at rest, where its vertices are, the test pose waits for Object mode
 	m_AnimationPanel.Update( m_EditorMode == EditorMode::Object );
+	if( m_EditorMode == EditorMode::Object && !m_AnimationPanel.IsClipShown() )
+	{
+		m_AnimationPanel.BendBones( m_ColliderPanel.GetBentBones() );
+	}
 
 	Entity*                modelEntity = FindPreviewEntity( m_ModelId );
 	PreviewModelComponent* preview     = modelEntity != nullptr ? modelEntity->GetComponent<PreviewModelComponent>() : nullptr;

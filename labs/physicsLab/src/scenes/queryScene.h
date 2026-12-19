@@ -32,8 +32,8 @@ private:
 		Count
 	};
 
-	// Which pieces of the compound a ray or a shape looks for
-	enum class Pieces : u8
+	// Which shapes of the compound a query looks for
+	enum class Shapes : u8
 	{
 		All,
 		Simple,
@@ -80,7 +80,7 @@ private:
 	u32          m_End     = 0;
 	Query        m_Query   = Query::Raycast;
 	ColliderType m_Type    = ColliderType::Box;
-	Pieces       m_Pieces  = Pieces::All;
+	Shapes       m_Shapes  = Shapes::All;
 	bool         m_bPaused = false;
 
 	PhysicsWorld                m_World;
