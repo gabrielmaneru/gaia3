@@ -44,6 +44,7 @@ public:
 	BodyType GetType() const { return m_Type; }
 	void     SetType( BodyType type );
 	void     SetLockedRotation( bool bX, bool bY, bool bZ );
+	void     SetCanSleep( bool bCanSleep );
 
 	// Note: The whole one, that each body has a share of by its volume and density
 	void SetMass( float mass );
@@ -88,16 +89,17 @@ private:
 	// Note: Null without a collider
 	void UpdateMass( const ColliderComponent* collider );
 
-	// Note: The type and the locked rotation
+	// Note: The type, the locked rotation and whether they can sleep
 	void UpdateSettings();
 	void PlaceAtEntity();
 	void PoseBones();
 
-	BodyType m_Type     = BodyType::Dynamic;
-	float    m_Mass     = 1.0f;
-	bool     m_bLockedX = false;
-	bool     m_bLockedY = false;
-	bool     m_bLockedZ = false;
+	BodyType m_Type      = BodyType::Dynamic;
+	float    m_Mass      = 1.0f;
+	bool     m_bLockedX  = false;
+	bool     m_bLockedY  = false;
+	bool     m_bLockedZ  = false;
+	bool     m_bCanSleep = true;
 	Vec3     m_InitialLinearVelocity;
 	Vec3     m_InitialAngularVelocity;
 
@@ -106,6 +108,9 @@ private:
 
 	// Note: Where the bodies are from the entity at rest, the collider's local pose with the scale
 	RigidTransform m_LocalPose;
+
+	// Note: Since the bones were last placed
+	bool m_bBodiesMoved = true;
 
 	// Note: While the first body moves its entity, which would otherwise move the bodies back
 	bool m_bMovingEntity = false;

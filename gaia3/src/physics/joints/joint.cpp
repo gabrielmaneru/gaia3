@@ -23,6 +23,17 @@ Joint::Joint( RigidBody* first, RigidBody* second, const RigidTransform& place )
 	m_SecondFrame = Inverse( GetBodyPose( second ) ) * place;
 }
 
+void Joint::WakeBodies()
+{
+	for( RigidBody* body : { m_First, m_Second } )
+	{
+		if( body != nullptr )
+		{
+			body->WakeUp();
+		}
+	}
+}
+
 RigidTransform Joint::GetFirstPlace() const
 {
 	return GetBodyPose( m_First ) * m_FirstFrame;

@@ -414,6 +414,82 @@ TEST_F( MultiBodyTests, QueriesAndDetectionsSayWhichBody )
 	EXPECT_EQ( listener.started[0].otherBody, last );
 }
 
+TEST_F( MultiBodyTests, ARagdollSleepsAndWakesAsOne )
+{
+	AddFloor();
+	RigidBodyComponent& component = AddRagdoll( ScaledTransform( Vec3( 0.0f, 0.5f, 0.0f ), Quat::V_Identity, Vec3::V_One ) );
+	RunSteps( 900 );
+	ASSERT_EQ( GetWorld().GetAsleepCount(), m_Data.bodies.size() );
+	const ScaledTransform asleep = component.GetOwner()->GetTransform();
+	RunSteps( 300 );
+	EXPECT_TRUE( component.GetOwner()->GetPosition() == asleep.position );
+	EXPECT_TRUE( component.GetOwner()->GetRotation() == asleep.rotation );
+
+	component.GetBody( component.GetBodyCount() - 1 ).ApplyImpulse( Vec3( 0.0f, 5.0f, 0.0f ) );
+	RunSteps( 1 );
+	EXPECT_EQ( GetWorld().GetAsleepCount(), 0u );
+}
+
+TEST_F( MultiBodyTests, WhetherItCanSleepIsSaved )
+{
+	AddFloor();
+	AddRagdoll( ScaledTransform() ).SetCanSleep( false );
+	LevelSnapshot snapshot;
+	ASSERT_TRUE( m_Level.TakeSnapshot( snapshot ) );
+	ASSERT_TRUE( m_Level.RestoreSnapshot( snapshot ) );
+	RunSteps( 900 );
+	EXPECT_EQ( GetWorld().GetBodies().size(), m_Data.bodies.size() );
+	EXPECT_EQ( GetWorld().GetAsleepCount(), 0u );
+}
+
+// Note: As the inspector and the gizmo do it
+TEST_F( MultiBodyTests, ChangingTheFloorsEntityWakesWhatIsOnIt )
+{
+	Entity* floor = m_Level.CreateEntity( "Floor" );
+	floor->SetPosition( Vec3( 0.0f, -0.5f, 0.0f ) );
+	ColliderComponent& floorCollider = *floor->AddComponent<ColliderComponent>();
+	floorCollider.SetBox( Vec3( 20.0f, 1.0f, 20.0f ) );
+	Entity* box = m_Level.CreateEntity( "Box" );
+	box->SetPosition( Vec3( 0.0f, 0.5f, 0.0f ) );
+	box->AddComponent<ColliderComponent>()->SetBox( Vec3::V_One );
+	const RigidBody& body = box->AddComponent<RigidBodyComponent>()->GetBody();
+
+	for( int change = 0; change < 6; ++change )
+	{
+		RunSteps( 240 );
+		ASSERT_TRUE( body.IsAsleep() ) << change;
+		switch( change )
+		{
+		case 0:
+			floorCollider.SetFriction( 0.2f );
+			break;
+		case 1:
+			floor->SetScale( Vec3( 0.5f, 1.0f, 0.5f ) );
+			break;
+		case 2:
+			floor->SetRotation( GetQuatFromEuler( Vec3( 0.0f, 10.0f, 0.0f ) ) );
+			break;
+		case 3:
+			box->GetComponent<ColliderComponent>()->SetRestitution( 0.1f );
+			break;
+		case 4:
+			floor->SetPosition( Vec3( 0.0f, -1.5f, 0.0f ) );
+			break;
+		case 5:
+			m_Level.RemoveEntity( floor->GetId() );
+			break;
+		}
+		EXPECT_FALSE( body.IsAsleep() ) << change;
+		if( change == 4 )
+		{
+			RunSteps( 120 );
+			EXPECT_NEAR( box->GetPosition().y, -0.5f, 0.02f );
+		}
+	}
+	RunSteps( 60 );
+	EXPECT_LT( box->GetPosition().y, -3.0f );
+}
+
 // Two boxes without a joint, from a .collider of its own
 class TwoBoxesTests : public testing::Test
 {

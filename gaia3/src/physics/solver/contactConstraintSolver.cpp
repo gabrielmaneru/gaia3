@@ -20,6 +20,9 @@ void ContactConstraintSolver::Prepare( std::vector<Contact>& contacts, float sub
 	m_Constraints.clear();
 	for( Contact& contact : contacts )
 	{
+		if( !CanPush( contact.first->GetBody() ) && !CanPush( contact.second->GetBody() ) )
+			continue;
+
 		ContactConstraint& constraint = m_Constraints.emplace_back();
 		constraint.contact            = &contact;
 		constraint.first              = GetMovingBody( *contact.first );

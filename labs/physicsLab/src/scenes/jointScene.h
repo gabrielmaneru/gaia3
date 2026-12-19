@@ -108,7 +108,8 @@ private:
 	float m_Damping   = 0.2f;
 	float m_Longest   = 2.0f;
 
-	bool m_bDrawJoints = true;
+	bool m_bDrawJoints  = true;
+	bool m_bShowIslands = false;
 
 	// Note: Between different entities, or with the world
 	std::vector<unique<BallJoint>>   m_Balls;

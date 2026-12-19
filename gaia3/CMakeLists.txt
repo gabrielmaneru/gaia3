@@ -99,6 +99,7 @@ add_library(gaia3 STATIC
     src/physics/contacts/roundContacts.cpp
     src/physics/contacts/satContacts.cpp
     src/physics/contacts/surfaceContacts.cpp
+    src/physics/islandFinder.cpp
     src/physics/joints/ballJoint.cpp
     src/physics/joints/hingeJoint.cpp
     src/physics/joints/joint.cpp

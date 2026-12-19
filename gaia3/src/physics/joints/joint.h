@@ -48,8 +48,8 @@ public:
 	// Note: In its body's space
 	const RigidTransform& GetFirstFrame() const { return m_FirstFrame; }
 	const RigidTransform& GetSecondFrame() const { return m_SecondFrame; }
-	void                  SetFirstFrame( const RigidTransform& frame ) { m_FirstFrame = frame; }
-	void                  SetSecondFrame( const RigidTransform& frame ) { m_SecondFrame = frame; }
+	void                  SetFirstFrame( const RigidTransform& frame ) { Change( m_FirstFrame, frame ); }
+	void                  SetSecondFrame( const RigidTransform& frame ) { Change( m_SecondFrame, frame ); }
 
 	// Note: The frames in the world, where the bodies are after the last step
 	RigidTransform GetFirstPlace() const;
@@ -57,13 +57,24 @@ public:
 
 	// Note: The most torque it holds one from turning against the other with. Without any they swing forever
 	float GetFriction() const { return m_Friction; }
-	void  SetFriction( float torque ) { m_Friction = torque; }
+	void  SetFriction( float torque ) { Change( m_Friction, torque ); }
 
 	// Note: By default their colliders go through each other
 	bool DoBodiesCollide() const { return m_bBodiesCollide; }
-	void SetBodiesCollide( bool bCollide ) { m_bBodiesCollide = bCollide; }
+	void SetBodiesCollide( bool bCollide ) { Change( m_bBodiesCollide, bCollide ); }
 
 protected:
+	// Note: What every setter uses, as its bodies wake when something of it changes. The same value again, like every frame, doesn't
+	template <typename TValue>
+	void Change( TValue& value, const TValue& newValue )
+	{
+		if( value != newValue )
+		{
+			value = newValue;
+			WakeBodies();
+		}
+	}
+
 	// Note: False for one that lets their points come apart
 	virtual bool HoldsPoint() const { return true; }
 
@@ -87,6 +98,8 @@ protected:
 private:
 	friend class JointConstraintSolver;
 	friend class PhysicsWorld;
+
+	void WakeBodies();
 
 	RigidBody*     m_First  = nullptr;
 	RigidBody*     m_Second = nullptr;

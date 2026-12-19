@@ -188,9 +188,11 @@ void LevelEditor::DrawPhysicsMenu()
 	{
 		ImGui::SeparatorText( "Show" );
 		ImGui::MenuItem( "Colliders", nullptr, &m_PhysicsDraw.bColliders );
-		ImGui::SetItemTooltip( "Static in blue, kinematic in pink and dynamic in green.\nOrange for those that only detect or ignore" );
+		ImGui::SetItemTooltip( "Static in blue, kinematic in pink and dynamic in green, darker while asleep.\nOrange for those that only detect or ignore" );
 		ImGui::MenuItem( "Contacts", nullptr, &m_PhysicsDraw.bContacts );
 		ImGui::SetItemTooltip( "Where the last step pushed, with an arrow along each push" );
+		ImGui::MenuItem( "Islands", nullptr, &m_PhysicsDraw.bIslands );
+		ImGui::SetItemTooltip( "Bodies that touch or are joined, in gray when asleep" );
 		ImGui::MenuItem( "Trees", nullptr, &m_PhysicsDraw.bTrees );
 		ImGui::SetItemTooltip( "The boxes the broad phase finds near colliders with.\nGray for what never moves, cyan for the rest" );
 
@@ -198,7 +200,7 @@ void LevelEditor::DrawPhysicsMenu()
 		{
 			const PhysicsWorld& world = level->GetPhysicsWorld();
 			ImGui::SeparatorText( "Last step" );
-			ImGui::TextDisabled( "Bodies %llu, colliders %llu", world.GetBodies().size(), world.GetColliders().size() );
+			ImGui::TextDisabled( "Bodies %llu, %llu asleep, colliders %llu", world.GetBodies().size(), world.GetAsleepCount(), world.GetColliders().size() );
 			ImGui::TextDisabled( "Pairs %llu, contacts %llu, detected %llu", world.GetPairs().size(), world.GetContacts().size(), world.GetDetectedPairs().size() );
 		}
 

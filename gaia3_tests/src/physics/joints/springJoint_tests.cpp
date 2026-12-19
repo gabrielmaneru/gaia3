@@ -60,6 +60,8 @@ TEST_F( SpringJointTests, AWeightSinksAsFarAsItShould )
 
 TEST_F( SpringJointTests, SwingsAtItsFrequency )
 {
+	// Note: The last swings are slower than what counts as still
+	m_World.SetCanSleep( false );
 	for( const float frequency : { 0.5f, 1.0f, 2.0f } )
 	{
 		SCOPED_TRACE( frequency );

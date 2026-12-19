@@ -21,7 +21,7 @@ void JointConstraintSolver::Prepare( const std::vector<Joint*>& joints, float su
 		constraint.joint  = joint;
 		constraint.first  = GetMovingBody( joint->GetFirst() );
 		constraint.second = GetMovingBody( joint->GetSecond() );
-		if( constraint.first->GetType() == BodyType::Dynamic || constraint.second->GetType() == BodyType::Dynamic )
+		if( CanPush( constraint.first ) || CanPush( constraint.second ) )
 		{
 			m_Constraints.push_back( constraint );
 		}

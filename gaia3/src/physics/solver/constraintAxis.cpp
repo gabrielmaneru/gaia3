@@ -35,8 +35,6 @@ float ConstraintAxis::GetSpeed( const RigidBody& first, const RigidBody& second 
 
 void ConstraintAxis::Push( RigidBody& first, RigidBody& second, float impulse ) const
 {
-	first.SetLinearVelocity( first.GetLinearVelocity() - direction * Scalar( impulse * first.GetInverseMass() ) );
-	first.SetAngularVelocity( first.GetAngularVelocity() - firstTurn * Scalar( impulse ) );
-	second.SetLinearVelocity( second.GetLinearVelocity() + direction * Scalar( impulse * second.GetInverseMass() ) );
-	second.SetAngularVelocity( second.GetAngularVelocity() + secondTurn * Scalar( impulse ) );
+	first.AddVelocity( -direction * Scalar( impulse * first.GetInverseMass() ), -firstTurn * Scalar( impulse ) );
+	second.AddVelocity( direction * Scalar( impulse * second.GetInverseMass() ), secondTurn * Scalar( impulse ) );
 }

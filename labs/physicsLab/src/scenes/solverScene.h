@@ -34,6 +34,7 @@ private:
 		Compounds,
 		Locked,
 		Rolling,
+		Crowd,
 		Count
 	};
 
@@ -50,6 +51,8 @@ private:
 	void BuildCylinders();
 	void BuildLocked();
 	void BuildRolling();
+	void BuildCrowd();
+	void AddPyramid( const Vec3& place );
 	void DrawRollingEnds() const;
 
 	void    AddShapes( int count, float height, Shapes shapes );

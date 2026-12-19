@@ -100,6 +100,7 @@ public:
 	const CollisionFlags& GetCollisionFlags() const { return m_CollisionFlags; }
 	virtual void          SetCollisionFlags( const CollisionFlags& flags ) { m_CollisionFlags = flags; }
 
+	// Note: Call PhysicsWorld::WakeAround after changing any of these three, or the flags, for bodies asleep to notice
 	// Note: 0 slides like ice and 1 holds on a slope of up to 45 degrees, with another the same
 	float GetFriction() const { return m_Friction; }
 	void  SetFriction( float friction ) { m_Friction = friction; }

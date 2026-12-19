@@ -72,3 +72,17 @@ void EntityScene::DrawPauseSettings()
 	ImGui::SetItemTooltip( "Goes on for a sixtieth of a second" );
 	ImGui::EndDisabled();
 }
+
+void EntityScene::DrawSleepSettings( bool& bShowIslands )
+{
+	bool bCanSleep = GetWorld().CanSleep();
+	if( ImGui::Checkbox( "Sleeping", &bCanSleep ) )
+	{
+		GetWorld().SetCanSleep( bCanSleep );
+	}
+	ImGui::SetItemTooltip( "Bodies at rest aren't simulated until something wakes them. Those asleep are darker" );
+	ImGui::SameLine();
+	ImGui::Checkbox( "Show islands", &bShowIslands );
+	ImGui::SetItemTooltip( "Bodies that touch or are joined, in gray when asleep" );
+	ImGui::Text( "%llu of %llu bodies asleep, %llu islands", GetWorld().GetAsleepCount(), GetWorld().GetBodies().size(), GetWorld().GetIslands().size() );
+}

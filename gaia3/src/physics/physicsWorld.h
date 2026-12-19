@@ -6,6 +6,7 @@
 #include <math/spatial/dynamicBvh.h>
 #include <math/vector.h>
 #include <physics/collisionFlags.h>
+#include <physics/islandFinder.h>
 #include <physics/solver/solver.h>
 
 #include <set>
@@ -73,25 +74,38 @@ public:
 	const std::vector<Joint*>& GetJoints() const { return m_Joints; }
 
 	// Note: Both go through each other, like two parts that overlap. They can still detect each other
-	void IgnorePair( const RigidBody* first, const RigidBody* second );
+	void IgnorePair( RigidBody* first, RigidBody* second );
 
 	// Note: After its size or pose changes, and also its body's pose for queries to find it there. Steps update those
-	// with a body
+	// with a body that is awake
 	void UpdateCollider( Collider* collider );
+
+	// Note: After anything else of it changes, like its friction. Wakes its body, or those near one that nothing moves
+	void WakeAround( const Collider& collider );
+
+	// Note: On by default, so bodies that have been still for half a second aren't simulated until something wakes them. Those
+	// that touch or are joined sleep and wake together
+	bool CanSleep() const { return m_bCanSleep; }
+	void SetCanSleep( bool bCanSleep );
+	u64  GetAsleepCount() const;
 
 	// Note: As the last step started. The boxes around them overlap, both resolve each other, or some shape of each, at least
 	// one is Dynamic, as nothing pushes the others, and they aren't ignored
 	const std::vector<ColliderPair>& GetPairs() const { return m_Pairs; }
 
-	// Note: Where those pairs touch, also as the last step started, and what that step pushed them apart with
+	// Note: Where those pairs touch, also as the last step started, and what that step pushed them apart with. Between those
+	// asleep, the last step that moved them
 	const std::vector<Contact>& GetContacts() const { return m_Contacts; }
 
 	// Note: Those that touch and whose response is Detect, as the last step started. At least one has to move, so two
 	// Static ones are never found. Compounds can also be in GetPairs, with other shapes
 	const std::vector<ColliderPair>& GetDetectedPairs() const { return m_DetectedPairs; }
 
+	// Note: Of every Dynamic body, as the last step started
+	const std::vector<Island>& GetIslands() const { return m_Islands; }
+
 	// Note: The broad phase's, where each collider's handle is in a box a bit larger than it. Those without a Dynamic or
-	// Kinematic body are in the static one
+	// Kinematic body, or with one asleep, are in the static one
 	const DynamicBvh& GetMovingTree() const { return m_MovingTree; }
 	const DynamicBvh& GetStaticTree() const { return m_StaticTree; }
 
@@ -102,7 +116,7 @@ public:
 	std::vector<Collider*> Overlap( const Collider& collider, const QueryFilter& filter = {} ) const;
 
 	Vec3 GetGravity() const { return m_Gravity; }
-	void SetGravity( const Vec3& gravity ) { m_Gravity = gravity; }
+	void SetGravity( const Vec3& gravity );
 
 	const SolverSettings& GetSolverSettings() const { return m_Solver.GetSettings(); }
 	void                  SetSolverSettings( const SolverSettings& settings ) { m_Solver.SetSettings( settings ); }
@@ -150,6 +164,21 @@ private:
 	// Note: Those that already touched in the last step keep what they pushed with
 	void FindContacts();
 
+	// Note: From those that touched in the last step, and then in this one. Wakes those with a body that isn't at rest
+	void FindIslands();
+	void SleepAtRest();
+
+	void WakeAll();
+
+	// Note: Every body that touched it in the last step, also those it only detected
+	void WakeTouching( const RigidBody* body );
+	void WakeTouching( const Collider* collider );
+
+	void PlaceCollider( Collider* collider );
+
+	// Note: Whether neither has moved since the last step, so they touch as they did
+	static bool AreAsleep( const Collider& first, const Collider& second );
+
 	// Note: Those near enough that really touch. Tells both of each pair what changed since the last step
 	void UpdateDetections();
 
@@ -166,6 +195,7 @@ private:
 	std::vector<ColliderPair> m_Pairs;
 	std::vector<Contact>      m_Contacts;
 	std::vector<ColliderPair> m_DetectedPairs;
+	std::vector<Island>       m_Islands;
 
 	// Note: Near enough to touch, for UpdateDetections
 	std::vector<ColliderPair> m_DetectCandidates;
@@ -177,5 +207,6 @@ private:
 	Vec3        m_Gravity = Vec3( 0.0f, -9.81f, 0.0f );
 	Solver      m_Solver;
 	PhysicsTime m_Time;
-	float       m_StepCost = 0.0f;
+	float       m_StepCost  = 0.0f;
+	bool        m_bCanSleep = true;
 };

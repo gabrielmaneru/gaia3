@@ -48,6 +48,7 @@ struct Color
 	static const Color V_Navy;
 	static const Color V_LightBlue;
 	static const Color V_SkyBlue;
+	static const Color V_SteelBlue;
 	static const Color V_LightGreen;
 	static const Color V_DarkGreen;
 
@@ -79,5 +80,6 @@ inline constexpr Color Color::V_Teal       = FromHexRGB( 0x008080 );
 inline constexpr Color Color::V_Navy       = FromHexRGB( 0x000080 );
 inline constexpr Color Color::V_LightBlue  = FromHexRGB( 0xADD8E6 );
 inline constexpr Color Color::V_SkyBlue    = FromHexRGB( 0x87CEEB );
+inline constexpr Color Color::V_SteelBlue  = FromHexRGB( 0x4682B4 );
 inline constexpr Color Color::V_LightGreen = FromHexRGB( 0x90EE90 );
 inline constexpr Color Color::V_DarkGreen  = FromHexRGB( 0x006400 );

@@ -20,21 +20,21 @@ SpringJoint::SpringJoint( RigidBody* first, RigidBody* second, const Vec3& onFir
 void SpringJoint::SetLength( float length )
 {
 	GAIA_ASSERT( length >= 0.0f );
-	m_Length = length;
+	Change( m_Length, length );
 }
 
 void SpringJoint::SetSpring( float frequency, float damping )
 {
 	GAIA_ASSERT( frequency >= 0.0f && damping >= 0.0f );
-	m_Frequency = frequency;
-	m_Damping   = damping;
+	Change( m_Frequency, frequency );
+	Change( m_Damping, damping );
 }
 
 void SpringJoint::SetRange( float shortest, float longest )
 {
 	GAIA_ASSERT( shortest >= 0.0f && shortest <= longest );
-	m_Shortest = shortest;
-	m_Longest  = longest;
+	Change( m_Shortest, shortest );
+	Change( m_Longest, longest );
 }
 
 float SpringJoint::GetDistance() const

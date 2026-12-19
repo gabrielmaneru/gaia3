@@ -443,6 +443,14 @@ void ColliderComponent::UpdateSettings()
 			}
 		}
 	}
+
+	if( !HasOwner() )
+		return;
+
+	for( const unique<Collider>& collider : m_PhysicsColliders )
+	{
+		GetOwner()->GetLevel()->GetPhysicsWorld().WakeAround( *collider );
+	}
 }
 
 void ColliderComponent::PlaceAtEntity()

@@ -315,7 +315,8 @@ void JointScene::Update()
 	}
 
 	PhysicsDrawSettings settings;
-	settings.bJoints = m_bDrawJoints;
+	settings.bIslands = m_bShowIslands;
+	settings.bJoints  = m_bDrawJoints;
 	DrawPhysicsWorld( App::GetEditor()->GetDebugDraw(), GetWorld(), settings );
 }
 
@@ -378,6 +379,7 @@ void JointScene::DrawWindow()
 	ImGui::SliderFloat( "Push", &m_Push, 0.0f, 100.0f, "%.1f kg m/s" );
 	DrawPauseSettings();
 	ImGui::Checkbox( "Draw joints", &m_bDrawJoints );
+	DrawSleepSettings( m_bShowIslands );
 	ImGui::Text( "Most stretched joint %.2f mm", GetMostStretched() * 1000.0f );
 	ImGui::Text( "Step %.3f ms", GetWorld().GetStepCost() );
 }

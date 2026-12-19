@@ -11,6 +11,11 @@ enum class BodyType : u8
 	Dynamic    // Moved by gravity, forces and impulses
 };
 
+class RigidBody;
+
+// Note: Whether the solver moves it. Those asleep are only with others asleep
+bool CanPush( const RigidBody* body );
+
 // A solid that moves and turns around its center of mass, which can be anywhere in it
 class RigidBody
 {
@@ -29,6 +34,16 @@ public:
 	// Note: Once it has taken a step while not Static
 	bool HasSimulated() const { return m_bSimulated; }
 
+	// Note: The PhysicsWorld doesn't move it until something wakes it, together with those that touch it. It has no velocity
+	bool IsAsleep() const { return m_bAsleep; }
+
+	// Note: What changes it here already does
+	void WakeUp();
+
+	// Note: For one that can be slower than what counts as still, under 5 cm/s. Those that touch it don't sleep either
+	bool CanSleep() const { return m_bCanSleep; }
+	void SetCanSleep( bool bCanSleep );
+
 	// Note: Where to draw it, between its last two steps, see PhysicsWorld::Update
 	const RigidTransform& GetInterpolatedPose() const { return m_InterpolatedPose; }
 
@@ -44,8 +59,8 @@ public:
 	// Note: The linear one is the centroid's, and the angular one is in radians per second around its direction
 	Vec3 GetLinearVelocity() const { return m_LinearVelocity; }
 	Vec3 GetAngularVelocity() const { return m_AngularVelocity; }
-	void SetLinearVelocity( const Vec3& velocity ) { m_LinearVelocity = velocity; }
-	void SetAngularVelocity( const Vec3& velocity ) { m_AngularVelocity = HasLockedRotation() ? RemoveLocked( velocity ) : velocity; }
+	void SetLinearVelocity( const Vec3& velocity );
+	void SetAngularVelocity( const Vec3& velocity );
 
 	// Note: Around those axes of the world nothing turns it while it is Dynamic, and it stops turning around them. Placing
 	// it still does
@@ -69,9 +84,9 @@ public:
 	Vec3  ApplyInverseInertia( const Vec3& angularMomentum ) const;
 
 	// Note: Call them every frame they push. They act for that frame's time, whatever steps it takes
-	void AddForce( const Vec3& force ) { m_Force += force; }
+	void AddForce( const Vec3& force );
 	void AddForceAt( const Vec3& force, const Vec3& point );
-	void AddTorque( const Vec3& torque ) { m_Torque += torque; }
+	void AddTorque( const Vec3& torque );
 
 	// Note: Changes the velocity at once, like a hit
 	void ApplyImpulse( const Vec3& impulse );
@@ -88,8 +103,10 @@ protected:
 	virtual void OnWorldUpdated() {}
 
 private:
+	friend class IslandFinder;
 	friend class PhysicsWorld;
 	friend class Solver;
+	friend struct ConstraintAxis;
 
 	BodyType m_Type = BodyType::Dynamic;
 	float    m_Mass = 1.0f;
@@ -109,6 +126,13 @@ private:
 	// Note: With the centroid at a place
 	RigidTransform GetPoseAround( const Vec3& centroid, const Quat& orientation ) const;
 
+	// Note: The solver's, which doesn't wake it
+	void AddVelocity( const Vec3& linear, const Vec3& angular )
+	{
+		m_LinearVelocity += linear;
+		m_AngularVelocity = HasLockedRotation() ? RemoveLocked( m_AngularVelocity + angular ) : m_AngularVelocity + angular;
+	}
+
 	void StartSimulating();
 	void GatherForces( float deltaTime );
 	void AverageForces( float gatheredTime );
@@ -118,6 +142,12 @@ private:
 	void UpdateVelocity( const Vec3& gravity, float stepTime );
 	void UpdatePose( float stepTime );
 	void UpdateOrientation( float stepTime );
+
+	// Note: Still for long enough to sleep
+	bool  IsAtRest() const;
+	void  FallAsleep();
+	void  UpdateStillTime( float stepTime );
+	float GetOverallSpeed() const;
 
 	// Note: stepFraction is 0 at the step before the last and 1 at the last one
 	void UpdateInterpolatedPose( float stepFraction );
@@ -136,6 +166,14 @@ private:
 	Quat m_InertiaAxes;
 
 	bool m_bSimulated = false;
+
+	// Note: How long it and those that touch it have been still
+	float m_StillTime = 0.0f;
+	bool  m_bAsleep   = false;
+	bool  m_bCanSleep = true;
+
+	// Note: Its place in the world's list, for the IslandFinder
+	u32 m_IslandIndex = 0;
 
 	Vec3 m_Force;
 	Vec3 m_Torque;

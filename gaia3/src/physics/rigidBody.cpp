@@ -6,6 +6,8 @@
 #include <math/quaternionTransforms.h>
 #include <math/vectorTransforms.h>
 
+#include <math.h>
+
 namespace
 {
 Quat Turn( const Quat& orientation, const Vec3& angularVelocity, float time )
@@ -14,15 +16,48 @@ Quat Turn( const Quat& orientation, const Vec3& angularVelocity, float time )
 }
 } // namespace
 
+bool CanPush( const RigidBody* body )
+{
+	return body != nullptr && body->GetType() == BodyType::Dynamic && !body->IsAsleep();
+}
+
 void RigidBody::SetType( BodyType type )
 {
 	// Note: A Kinematic body can be turning around a locked axis
 	m_Type = type;
 	SetAngularVelocity( m_AngularVelocity );
+	WakeUp();
+}
+
+void RigidBody::WakeUp()
+{
+	m_StillTime = 0.0f;
+	m_bAsleep   = false;
+}
+
+void RigidBody::SetCanSleep( bool bCanSleep )
+{
+	m_bCanSleep = bCanSleep;
+	WakeUp();
+}
+
+bool RigidBody::IsAtRest() const
+{
+	// Note: Longer than anything thrown up or swinging stays at its highest point
+	constexpr float kTimeToRest = 0.5f;
+	return m_Type == BodyType::Static || m_StillTime >= kTimeToRest;
+}
+
+void RigidBody::FallAsleep()
+{
+	m_bAsleep         = true;
+	m_LinearVelocity  = Vec3::V_Zero;
+	m_AngularVelocity = Vec3::V_Zero;
 }
 
 void RigidBody::Place( const RigidTransform& pose )
 {
+	WakeUp();
 	const RigidTransform placed( pose.position, NormalizeSafe( pose.rotation ) );
 	RigidTransform*      poses[2] = { &m_Pose, &m_PrevPose };
 	for( u32 i = 0; i < 2; ++i )
@@ -47,6 +82,7 @@ void RigidBody::StartAs( const RigidBody& other )
 {
 	*this = other;
 	ClearForces();
+	WakeUp();
 }
 
 void RigidBody::MovePose( const RigidTransform& offset )
@@ -58,6 +94,27 @@ void RigidBody::MovePose( const RigidTransform& offset )
 	}
 	m_LinearVelocity = GetVelocityAt( GetCentroidAt( m_Pose ) );
 	UpdateMassPose();
+	WakeUp();
+}
+
+// Note: The same one again doesn't wake it, so it can be set every frame
+void RigidBody::SetLinearVelocity( const Vec3& velocity )
+{
+	if( velocity != m_LinearVelocity )
+	{
+		m_LinearVelocity = velocity;
+		WakeUp();
+	}
+}
+
+void RigidBody::SetAngularVelocity( const Vec3& velocity )
+{
+	const Vec3 allowed = HasLockedRotation() ? RemoveLocked( velocity ) : velocity;
+	if( allowed != m_AngularVelocity )
+	{
+		m_AngularVelocity = allowed;
+		WakeUp();
+	}
 }
 
 Vec3 RigidBody::GetVelocityAt( const Vec3& point ) const
@@ -71,6 +128,7 @@ void RigidBody::SetLockedRotation( bool bX, bool bY, bool bZ )
 	m_bLockedY = bY;
 	m_bLockedZ = bZ;
 	SetAngularVelocity( m_AngularVelocity );
+	WakeUp();
 }
 
 void RigidBody::SetMassProperties( float mass, const MassProperties& properties )
@@ -83,6 +141,7 @@ void RigidBody::SetMassProperties( float mass, const MassProperties& properties 
 	m_Inertia        = properties.inertia * Scalar( mass );
 	m_InertiaAxes    = properties.axes;
 	UpdateMassPose();
+	WakeUp();
 }
 
 float RigidBody::GetInverseMass() const
@@ -144,6 +203,24 @@ Vec3 RigidBody::ApplyLockedInverseInertia( const Vec3& angularMomentum ) const
 	return Vec3( momentum.Dot( cross ), momentum.Dot( Cross( columns[2], columns[0] ) ), momentum.Dot( Cross( columns[0], columns[1] ) ) ) / Scalar( determinant );
 }
 
+void RigidBody::AddForce( const Vec3& force )
+{
+	if( force != Vec3::V_Zero )
+	{
+		m_Force += force;
+		WakeUp();
+	}
+}
+
+void RigidBody::AddTorque( const Vec3& torque )
+{
+	if( torque != Vec3::V_Zero )
+	{
+		m_Torque += torque;
+		WakeUp();
+	}
+}
+
 void RigidBody::AddForceAt( const Vec3& force, const Vec3& point )
 {
 	AddForce( force );
@@ -152,13 +229,13 @@ void RigidBody::AddForceAt( const Vec3& force, const Vec3& point )
 
 void RigidBody::ApplyImpulse( const Vec3& impulse )
 {
-	m_LinearVelocity += impulse * Scalar( GetInverseMass() );
+	SetLinearVelocity( m_LinearVelocity + impulse * Scalar( GetInverseMass() ) );
 }
 
 void RigidBody::ApplyImpulseAt( const Vec3& impulse, const Vec3& point )
 {
 	ApplyImpulse( impulse );
-	m_AngularVelocity += ApplyInverseInertia( Cross( point - GetCentroid(), impulse ) );
+	SetAngularVelocity( m_AngularVelocity + ApplyInverseInertia( Cross( point - GetCentroid(), impulse ) ) );
 }
 
 void RigidBody::SetOrientation( const Quat& orientation )
@@ -215,7 +292,7 @@ void RigidBody::ClearForces()
 
 void RigidBody::UpdateVelocity( const Vec3& gravity, float stepTime )
 {
-	if( m_Type != BodyType::Dynamic )
+	if( m_Type != BodyType::Dynamic || m_bAsleep )
 		return;
 
 	m_LinearVelocity += ( gravity + m_Force * Scalar( GetInverseMass() ) ) * Scalar( stepTime );
@@ -257,6 +334,24 @@ void RigidBody::UpdateOrientation( float stepTime )
 	// Note: The whole step, from the start again
 	SetOrientation( Turn( startOrientation, halfVelocity, stepTime ) );
 	m_AngularVelocity = ApplyInverseInertia( angularMomentum );
+}
+
+void RigidBody::UpdateStillTime( float stepTime )
+{
+	constexpr float kStillSpeed = 0.05f;
+
+	// Note: A slow Kinematic one is slow on purpose
+	const float speed  = GetOverallSpeed();
+	const bool  bStill = m_Type == BodyType::Dynamic ? speed < kStillSpeed : speed == 0.0f;
+	m_StillTime        = bStill && m_bCanSleep ? m_StillTime + stepTime : 0.0f;
+}
+
+// Note: How fast it would move without turning, with the same energy
+float RigidBody::GetOverallSpeed() const
+{
+	const Vec3  turning  = GetInertiaAxes().Inverse().Rotate( m_AngularVelocity );
+	const float turnedSq = Dot( turning * turning, m_Inertia ) / m_Mass;
+	return sqrtf( m_LinearVelocity.LengthSq() + turnedSq );
 }
 
 void RigidBody::UpdateInterpolatedPose( float stepFraction )

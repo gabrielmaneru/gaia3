@@ -18,14 +18,14 @@ BallJoint::BallJoint( RigidBody* first, RigidBody* second, const RigidTransform&
 void BallJoint::SetCone( float angle )
 {
 	GAIA_ASSERT( angle > 0.0f );
-	m_Cone = angle;
+	Change( m_Cone, angle );
 }
 
 void BallJoint::SetTwist( float lowest, float highest )
 {
 	GAIA_ASSERT( lowest <= highest );
-	m_LowestTwist  = lowest;
-	m_HighestTwist = highest;
+	Change( m_LowestTwist, lowest );
+	Change( m_HighestTwist, highest );
 }
 
 float BallJoint::GetLean() const

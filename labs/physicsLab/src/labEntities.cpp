@@ -17,12 +17,20 @@ namespace
 constexpr float kModelRadius = 0.5f;
 constexpr float kModelHeight = 2.0f;
 
-const char* GetMaterial( bool bMoving, bool bTouched )
+bool IsAsleep( const Entity& entity )
+{
+	const RigidBodyComponent* body = entity.GetComponent<RigidBodyComponent>();
+	return body != nullptr && body->GetBody().IsAsleep();
+}
+
+const char* GetMaterial( const Entity& entity, bool bTouched )
 {
 	if( bTouched )
 		return "lab_touching";
+	if( entity.GetComponent<RigidBodyComponent>() == nullptr )
+		return "lab_static";
 
-	return bMoving ? "lab_moving" : "lab_static";
+	return IsAsleep( entity ) ? "lab_sleeping" : "lab_moving";
 }
 
 Entity& AddEntity( const char* modelName, const RigidTransform& pose, BodyType type )
@@ -32,7 +40,7 @@ Entity& AddEntity( const char* modelName, const RigidTransform& pose, BodyType t
 
 	const shared<ModelComponent> model = entity.AddComponent<ModelComponent>();
 	model->SetModel( modelName );
-	model->SetMaterialOverride( GetMaterial( type != BodyType::Static, false ) );
+	model->SetMaterialOverride( type != BodyType::Static ? "lab_moving" : "lab_static" );
 
 	entity.AddComponent<ColliderComponent>();
 	if( type != BodyType::Static )
@@ -60,7 +68,7 @@ void ShowModel( Entity& entity, bool bVisible, bool bTouched )
 
 	model->SetVisible( bVisible );
 
-	const char* material = GetMaterial( entity.GetComponent<RigidBodyComponent>() != nullptr, bTouched );
+	const char* material = GetMaterial( entity, bTouched );
 	if( model->GetMaterialOverride() != material )
 	{
 		model->SetMaterialOverride( material );
@@ -153,13 +161,15 @@ void DrawLabEntity( Entity& entity, LabView view, bool bTouched )
 	if( bMesh || ( bModel && view == LabView::Solid ) )
 		return;
 
+	const Color& moving = IsAsleep( entity ) ? Color::V_SteelBlue : Color::V_LightBlue;
+
 	// Note: Where the model is drawn, as the bodies can be a step ahead
 	for( u32 i = 0; i < component.GetColliderCount(); ++i )
 	{
 		const Collider&      collider = component.GetCollider( i );
 		const RigidBody*     body     = collider.GetBody();
 		const RigidTransform pose     = body != nullptr ? body->GetInterpolatedPose() : collider.GetPose();
-		const Color&         color    = body != nullptr ? Color::V_LightBlue : Color::V_Gray;
+		const Color&         color    = body != nullptr ? moving : Color::V_Gray;
 		DrawCollider( App::GetEditor()->GetDebugDraw(), collider, pose, bTouched ? Color::V_Orange : color );
 	}
 }

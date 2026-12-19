@@ -52,6 +52,9 @@ public:
 	// Note: Parents before children, whatever their order. The placed ones stay where they are put, and those under them follow
 	void Pose( const SkeletonData& data, const std::vector<PlacedBone>& placedBones = {} );
 
+	// Note: Whether the last Pose had any, as a Reset takes them back
+	bool HasPlacedBones() const { return m_bPlacedBones; }
+
 	void Clear();
 	bool IsEmpty() const { return m_Locals.empty(); }
 	u64  GetBoneCount() const { return m_Locals.size(); }
@@ -72,4 +75,5 @@ public:
 private:
 	std::vector<ScaledTransform> m_Locals;
 	std::vector<Matrix44>        m_Objects;
+	bool                         m_bPlacedBones = false;
 };

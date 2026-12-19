@@ -1,0 +1,16 @@
+# Note: What sleeps in the labs
+newmtl lab_sleeping
+Kd 0.16 0.25 0.34
+Pr 0.6
+Pm 0
+
+# The humanoid's
+newmtl Body
+Kd 0.16 0.25 0.34
+Pr 0.6
+Pm 0
+
+newmtl Limbs
+Kd 0.11 0.18 0.23
+Pr 0.6
+Pm 0

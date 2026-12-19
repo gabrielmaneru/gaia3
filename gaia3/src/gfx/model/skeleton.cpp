@@ -27,6 +27,8 @@ void Skeleton::Pose( const SkeletonData& data, const std::vector<PlacedBone>& pl
 		ResetLocals( data );
 	}
 
+	m_bPlacedBones = !placedBones.empty();
+
 	// Note: The step limit stops a broken parent loop
 	m_Objects.assign( boneCount, Matrix44() );
 	std::vector<bool> bDone( boneCount, false );
@@ -65,6 +67,7 @@ void Skeleton::Clear()
 {
 	m_Locals.clear();
 	m_Objects.clear();
+	m_bPlacedBones = false;
 }
 
 const ScaledTransform& Skeleton::GetLocalTransform( u32 bone ) const

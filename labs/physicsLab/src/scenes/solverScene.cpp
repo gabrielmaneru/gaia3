@@ -108,6 +108,9 @@ void SolverScene::Build()
 	case Setup::Rolling:
 		BuildRolling();
 		break;
+	case Setup::Crowd:
+		BuildCrowd();
+		break;
 	case Setup::Count:
 		break;
 	}
@@ -211,6 +214,42 @@ void SolverScene::BuildRolling()
 		Entity&    ball = Add( AddLabSphere( kRollingRadius, RigidTransform( place, Quat::V_Identity ) ) );
 		ball.GetComponent<ColliderComponent>()->SetRollingFriction( i == 0 ? 0.0f : 0.01f );
 		ball.GetComponent<RigidBodyComponent>()->GetBody().SetAngularVelocity( Vec3( 0.0f, 10.0f, 0.0f ) );
+	}
+}
+
+void SolverScene::BuildCrowd()
+{
+	constexpr int   kAcross  = 5;
+	constexpr float kSpacing = 3.6f;
+	for( int i = 0; i < kAcross * kAcross; ++i )
+	{
+		const int  middle = kAcross / 2;
+		const Vec3 place( static_cast<float>( i % kAcross - middle ) * kSpacing, kFloorHeight, static_cast<float>( i / kAcross - middle ) * kSpacing );
+		if( i % 2 == 0 )
+		{
+			AddPyramid( place );
+			continue;
+		}
+
+		// Note: Each one falls its own way
+		const Quat turn    = GetQuatFromEuler( Vec3( 0.0f, static_cast<float>( i ) * 70.0f, 0.0f ) );
+		Entity&    ragdoll = Add( AddLabRagdoll( RigidTransform( place, turn ) ) );
+		ragdoll.GetComponent<RigidBodyComponent>()->SetVelocity( turn.Rotate( Vec3::V_Front ), Vec3::V_Zero );
+	}
+}
+
+void SolverScene::AddPyramid( const Vec3& place )
+{
+	constexpr int   kRows = 4;
+	constexpr float kSize = 0.5f;
+	for( int row = 0; row < kRows; ++row )
+	{
+		const int count = kRows - row;
+		for( int i = 0; i < count; ++i )
+		{
+			const Vec3 offset( ( static_cast<float>( i ) - static_cast<float>( count - 1 ) * 0.5f ) * kSize * 1.1f, ( static_cast<float>( row ) + 0.5f ) * kSize, 0.0f );
+			Add( AddLabBox( Vec3( kSize, kSize, kSize ), RigidTransform( place + offset, Quat::V_Identity ) ) );
+		}
 	}
 }
 
@@ -332,7 +371,7 @@ void SolverScene::Update()
 
 void SolverScene::DrawWindow()
 {
-	static const char* const kSetupNames[]    = { "Stack", "Tower hit", "Pile", "Models' hulls", "Bounces", "Friction on a slope", "Cylinders", "Shapes over a mesh", "Compounds", "Locked rotation", "Rolling friction" };
+	static const char* const kSetupNames[]    = { "Stack", "Tower hit", "Pile", "Models' hulls", "Bounces", "Friction on a slope", "Cylinders", "Shapes over a mesh", "Compounds", "Locked rotation", "Rolling friction", "Crowd asleep" };
 	static const char* const kSetupComments[] = {
 	    "Each box carries all the ones above it. Up to about 15 stay still, and 20 sway until they fall. Without starting "
 	    "from the last impulses even 10 fall.",
@@ -356,6 +395,8 @@ void SolverScene::DrawWindow()
 	    "only around Y, and the last one falls. What can't turn slides as far as the hit and its friction take it.",
 	    "Five balls that roll at the same speed, with a rolling friction from 0 to 10 cm. Each stops at its yellow line, and the one "
 	    "without any never does. Beside them two spin in place, and only the one with 1 cm stops.",
+	    "Pyramids and ragdolls that fall asleep, darker, once they come to rest. Then they cost nearly nothing, and a click or a ball "
+	    "only wakes the ones it hits.",
 	};
 
 	int setup = static_cast<int>( m_Setup );
@@ -416,7 +457,7 @@ void SolverScene::DrawWindow()
 	{
 		Build();
 	}
-	if( m_Setup == Setup::Stack || m_Setup == Setup::Pile || m_Setup == Setup::Hulls )
+	if( m_Setup == Setup::Stack || m_Setup == Setup::Pile || m_Setup == Setup::Hulls || m_Setup == Setup::Crowd )
 	{
 		ImGui::SameLine();
 		if( ImGui::Button( "Throw a ball" ) )
@@ -452,6 +493,7 @@ void SolverScene::DrawWindow()
 	ImGui::SameLine();
 	ImGui::Checkbox( "Show trees", &m_DrawSettings.bTrees );
 	ImGui::Checkbox( "Show centroids", &m_bShowCentroids );
+	DrawSleepSettings( m_DrawSettings.bIslands );
 	const std::vector<Contact>& contacts      = GetWorld().GetContacts();
 	const u64                   touchingCount = std::count_if( contacts.begin(), contacts.end(), []( const Contact& contact ) { return contact.manifold.IsTouching(); } );
 	ImGui::Text( "%llu contacts, %llu touching", contacts.size(), touchingCount );

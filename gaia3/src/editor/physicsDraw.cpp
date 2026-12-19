@@ -21,6 +21,7 @@
 #include <physics/shapes/collisionHull.h>
 #include <physics/shapes/collisionMesh.h>
 
+#include <map>
 #include <math.h>
 #include <vector>
 
@@ -34,7 +35,10 @@ const Color& GetColliderColor( const CollisionFlags& flags, const RigidBody* bod
 	if( body == nullptr || body->GetType() == BodyType::Static )
 		return Color::V_SkyBlue;
 
-	return body->GetType() == BodyType::Kinematic ? Color::V_Pink : Color::V_LightGreen;
+	if( body->GetType() == BodyType::Kinematic )
+		return Color::V_Pink;
+
+	return body->IsAsleep() ? Color::V_Teal : Color::V_LightGreen;
 }
 
 void DrawMesh( EditorDebugDraw& draw, const CollisionMesh& mesh, const RigidTransform& pose, const Color& color, bool bDepthTest )
@@ -183,6 +187,10 @@ void DrawPhysicsWorld( EditorDebugDraw& draw, const PhysicsWorld& world, const P
 			DrawContacts( draw, contact.manifold );
 		}
 	}
+	if( settings.bIslands )
+	{
+		DrawIslands( draw, world );
+	}
 	if( settings.bJoints )
 	{
 		for( const Joint* joint : world.GetJoints() )
@@ -247,6 +255,35 @@ void DrawCollider( EditorDebugDraw& draw, const Collider& collider, const RigidT
 	}
 	case ColliderType::Triangle:
 		break;
+	}
+}
+
+void DrawIslands( EditorDebugDraw& draw, const PhysicsWorld& world )
+{
+	std::map<const RigidBody*, BoundingBox> bodyBounds;
+	for( const Collider* collider : world.GetColliders() )
+	{
+		if( collider->GetBody() != nullptr )
+		{
+			bodyBounds[collider->GetBody()].Add( collider->GetBounds() );
+		}
+	}
+
+	for( const Island& island : world.GetIslands() )
+	{
+		BoundingBox bounds;
+		for( const RigidBody* body : island.bodies )
+		{
+			const auto found = bodyBounds.find( body );
+			if( found != bodyBounds.end() )
+			{
+				bounds.Add( found->second );
+			}
+		}
+		if( !bounds.IsEmpty() )
+		{
+			draw.AddAxisAlignedBox( AxisAlignedBox( bounds ), island.bodies.front()->IsAsleep() ? Color::V_Gray : Color::V_Yellow );
+		}
 	}
 }
 

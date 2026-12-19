@@ -134,8 +134,10 @@ TEST( SkeletonTests, APlacedBoneTakesThoseUnderItWithIt )
 	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 0 ) ), Vec3( 10.0f, 0.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 1 ) ), Vec3( 5.0f, 5.0f, 5.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 2 ) ), Vec3( 3.0f, 5.0f, 5.0f ), 1e-5f ) );
+	EXPECT_TRUE( skeleton.HasPlacedBones() );
 
 	skeleton.Pose( data );
+	EXPECT_FALSE( skeleton.HasPlacedBones() );
 	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 1 ) ), Vec3( 10.0f, 1.0f, 0.0f ), 1e-5f ) );
 }
 

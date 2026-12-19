@@ -33,6 +33,9 @@ protected:
 	// Note: Pauses the session, and steps it while paused
 	void DrawPauseSettings();
 
+	// Note: Whether bodies can sleep and how many do, and a checkbox to see their islands
+	void DrawSleepSettings( bool& bShowIslands );
+
 	// Note: In the order they were added
 	std::vector<Entity*> m_Entities;
 };

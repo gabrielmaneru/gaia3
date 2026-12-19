@@ -40,7 +40,7 @@ static_assert( Color::V_White.b == 1.0f && Color::V_Red.g == 0.0f );
 
 TEST( ColorTests, NamedColorsAreOpaqueAndDistinct )
 {
-	const Color named[] = { Color::V_White, Color::V_Black, Color::V_Charcoal, Color::V_Gray, Color::V_LightGray, Color::V_DarkGray, Color::V_Red, Color::V_Green, Color::V_Blue, Color::V_Yellow, Color::V_Cyan, Color::V_Magenta, Color::V_Orange, Color::V_Pink, Color::V_Purple, Color::V_Brown, Color::V_Gold, Color::V_Teal, Color::V_Navy, Color::V_LightBlue, Color::V_SkyBlue, Color::V_LightGreen, Color::V_DarkGreen };
+	const Color named[] = { Color::V_White, Color::V_Black, Color::V_Charcoal, Color::V_Gray, Color::V_LightGray, Color::V_DarkGray, Color::V_Red, Color::V_Green, Color::V_Blue, Color::V_Yellow, Color::V_Cyan, Color::V_Magenta, Color::V_Orange, Color::V_Pink, Color::V_Purple, Color::V_Brown, Color::V_Gold, Color::V_Teal, Color::V_Navy, Color::V_LightBlue, Color::V_SkyBlue, Color::V_SteelBlue, Color::V_LightGreen, Color::V_DarkGreen };
 	for( u64 i = 0; i < std::size( named ); ++i )
 	{
 		EXPECT_FLOAT_EQ( named[i].a, 1.0f ) << i;

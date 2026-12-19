@@ -22,7 +22,8 @@ RTTI_DEFINE_COMP( RigidBodyComponent,
                   RTTI_PROPERTY( m_InitialAngularVelocity ),
                   RTTI_PROPERTY( m_bLockedX ),
                   RTTI_PROPERTY( m_bLockedY ),
-                  RTTI_PROPERTY( m_bLockedZ ) )
+                  RTTI_PROPERTY( m_bLockedZ ),
+                  RTTI_PROPERTY( m_bCanSleep ) )
 
 RigidBodyComponent::RigidBodyComponent()
 {
@@ -90,6 +91,11 @@ void RigidBodyComponent::DrawInspector()
 	if( m_Type == BodyType::Static )
 		return;
 
+	if( Inspector::EditBool( "CanSleep", m_bCanSleep ) )
+	{
+		UpdateSettings();
+	}
+
 	// Note: The ones it starts with, and once it is simulated the ones it has
 	const bool bSimulated      = GetBody().HasSimulated();
 	Vec3       linearVelocity  = bSimulated ? GetBody().GetLinearVelocity() : m_InitialLinearVelocity;
@@ -125,6 +131,12 @@ void RigidBodyComponent::SetLockedRotation( bool bX, bool bY, bool bZ )
 	m_bLockedX = bX;
 	m_bLockedY = bY;
 	m_bLockedZ = bZ;
+	UpdateSettings();
+}
+
+void RigidBodyComponent::SetCanSleep( bool bCanSleep )
+{
+	m_bCanSleep = bCanSleep;
 	UpdateSettings();
 }
 
@@ -172,6 +184,7 @@ void RigidBodyComponent::OnFirstStep( RigidBody& body )
 
 void RigidBodyComponent::OnInterpolatedPoseChanged( const RigidBody& body )
 {
+	m_bBodiesMoved = true;
 	if( &body != &GetBody() )
 		return;
 
@@ -320,11 +333,13 @@ void RigidBodyComponent::UpdateSettings()
 	{
 		body->SetType( m_Type );
 		body->SetLockedRotation( m_bLockedX, m_bLockedY, m_bLockedZ );
+		body->SetCanSleep( m_bCanSleep );
 	}
 }
 
 void RigidBodyComponent::PlaceAtEntity()
 {
+	m_bBodiesMoved = true;
 	RigidTransform pose( GetOwner()->GetTransform() );
 	pose.rotation = NormalizeSafe( pose.rotation );
 
@@ -350,6 +365,12 @@ void RigidBodyComponent::PoseBones()
 	const Model*    model          = modelComponent != nullptr ? modelComponent->GetModel() : nullptr;
 	if( model == nullptr )
 		return;
+
+	// Note: As when they sleep, unless the model changed
+	if( !m_bBodiesMoved && modelComponent->GetSkeleton().HasPlacedBones() )
+		return;
+
+	m_bBodiesMoved = false;
 
 	// Note: A bone without a body stays as it is at rest from the one above it
 	modelComponent->GetSkeleton().ResetLocals( model->GetSkeletonData() );

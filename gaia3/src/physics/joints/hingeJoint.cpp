@@ -18,15 +18,15 @@ HingeJoint::HingeJoint( RigidBody* first, RigidBody* second, const RigidTransfor
 void HingeJoint::SetRange( float lowest, float highest )
 {
 	GAIA_ASSERT( lowest <= highest );
-	m_LowestAngle  = lowest;
-	m_HighestAngle = highest;
+	Change( m_LowestAngle, lowest );
+	Change( m_HighestAngle, highest );
 }
 
 void HingeJoint::SetMotor( float speed, float torque )
 {
 	GAIA_ASSERT( torque >= 0.0f );
-	m_MotorSpeed  = speed;
-	m_MotorTorque = torque;
+	Change( m_MotorSpeed, speed );
+	Change( m_MotorTorque, torque );
 }
 
 float HingeJoint::GetAngle() const

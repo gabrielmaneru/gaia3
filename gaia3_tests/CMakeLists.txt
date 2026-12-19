@@ -81,6 +81,7 @@ add_executable(gaia3_tests
     src/physics/contacts/gjkEpaContacts_tests.cpp
     src/physics/contacts/hullContacts_tests.cpp
     src/physics/contacts/restingPoints_tests.cpp
+    src/physics/islandFinder_tests.cpp
     src/physics/joints/ballJoint_tests.cpp
     src/physics/joints/hingeJoint_tests.cpp
     src/physics/joints/humanoid_tests.cpp
@@ -88,6 +89,7 @@ add_executable(gaia3_tests
     src/physics/massProperties_tests.cpp
     src/physics/physicsWorld_tests.cpp
     src/physics/shapes/collisionMesh_tests.cpp
+    src/physics/sleeping_tests.cpp
     src/physics/solver/contactConstraintSolver_tests.cpp
     src/physics/worldQueries_tests.cpp
     src/scene/authoring_tests.cpp

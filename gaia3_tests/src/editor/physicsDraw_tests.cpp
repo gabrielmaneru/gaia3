@@ -222,6 +222,16 @@ TEST_F( PhysicsDrawTests, AContactHasAnArrowAlongItsNormal )
 	EXPECT_TRUE( m_Draw.GetLines( true ).empty() );
 }
 
+TEST_F( PhysicsDrawTests, AnIslandIsABoxAroundItsBodies )
+{
+	m_Body.Place( RigidTransform( Vec3( 0.0f, -0.01f, 0.0f ), Quat::V_Identity ) );
+	m_World.Update( m_World.GetStepTime() );
+	DrawPhysicsWorld( m_Draw, m_World, { .bIslands = true } );
+	const std::vector<EditorDebugDraw::Line>& lines = m_Draw.GetLines( true );
+	ASSERT_EQ( lines.size(), kBoxLines );
+	EXPECT_TRUE( lines[0].color == Color::V_Yellow );
+}
+
 TEST_F( PhysicsDrawTests, ATreeIsTheBoxOfEachNodeWithParentsFainter )
 {
 	BoxCollider others[3];
