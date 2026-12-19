@@ -35,6 +35,9 @@ public:
 	// Note: Sets the interpolated pose. The body stays ahead of it by as much as it was
 	void Place( const RigidTransform& pose );
 
+	// Note: In the place of another, with its type and its mass, and each point as fast as the other's there. Without its forces
+	void StartAs( const RigidBody& other );
+
 	// Note: From where it is now. Its points go on at the same velocity, as if it had always been there
 	void MovePose( const RigidTransform& offset );
 
@@ -81,6 +84,13 @@ protected:
 	// Note: Called by the PhysicsWorld at most once a frame, after all its steps
 	virtual void OnInterpolatedPoseChanged() {}
 
+	// Note: Called by the PhysicsWorld once a frame, when every body is already where to draw it
+	virtual void OnWorldUpdated() {}
+
+private:
+	friend class PhysicsWorld;
+	friend class Solver;
+
 	BodyType m_Type = BodyType::Dynamic;
 	float    m_Mass = 1.0f;
 	Vec3     m_LinearVelocity;
@@ -88,10 +98,6 @@ protected:
 	bool     m_bLockedX = false;
 	bool     m_bLockedY = false;
 	bool     m_bLockedZ = false;
-
-private:
-	friend class PhysicsWorld;
-	friend class Solver;
 
 	Vec3 RemoveLocked( const Vec3& vector ) const;
 	Vec3 ApplyLockedInverseInertia( const Vec3& angularMomentum ) const;

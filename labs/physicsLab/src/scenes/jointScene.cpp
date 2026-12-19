@@ -1,36 +1,26 @@
 #include "jointScene.h"
 
+#include "labEntities.h"
+
+#include <components/rigidBodyComponent.h>
 #include <core/app.h>
 #include <editor/editorShell.h>
 #include <editor/physicsDraw.h>
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
-#include <physics/collider/boxCollider.h>
-#include <physics/collider/capsuleCollider.h>
-#include <physics/collider/sphereCollider.h>
+#include <physics/physicsWorld.h>
+#include <scene/entity.h>
 
 #include <imgui.h>
 
-#include <chrono>
 #include <math.h>
-#include <utility>
 
 namespace
 {
 constexpr float kFloorHeight = -3.0f;
 constexpr float kTop         = 2.0f;
 } // namespace
-
-JointScene::JointScene()
-{
-	Build();
-}
-
-JointScene::~JointScene()
-{
-	Clear();
-}
 
 const char* JointScene::GetDescription() const
 {
@@ -44,7 +34,7 @@ void JointScene::Build()
 	constexpr float kBallRadius = 0.3f;
 
 	Clear();
-	AddObject( new_unique<BoxCollider>( Vec3( 10.0f, 0.5f, 10.0f ) ), RigidTransform( Vec3( 0.0f, kFloorHeight - 0.5f, 0.0f ), Quat::V_Identity ), 1.0f, BodyType::Static );
+	Keep( AddLabBox( Vec3( 20.0f, 1.0f, 20.0f ), RigidTransform( Vec3( 0.0f, kFloorHeight - 0.5f, 0.0f ), Quat::V_Identity ), BodyType::Static ) );
 	switch( m_Setup )
 	{
 	case Setup::Pendulum:
@@ -55,21 +45,21 @@ void JointScene::Build()
 			const Vec3  top( 0.0f, kTop, ( static_cast<float>( i ) - 2.0f ) * 1.2f );
 			const Quat  turn  = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 40.0f ) );
 			const Vec3  place = top + turn.Rotate( Vec3( 0.0f, -length, 0.0f ) );
-			RigidBody&  ball  = AddObject( new_unique<SphereCollider>( kBallRadius ), RigidTransform( place, turn ), 1.0f );
+			RigidBody&  ball  = AddBody( AddLabSphere( kBallRadius, RigidTransform( place, turn ) ), 1.0f );
 			AddBall( nullptr, &ball, RigidTransform( top, Quat::V_Identity ) );
 		}
 		break;
 	case Setup::Chain: {
 		RigidBody& last = AddChain( Vec3( 0.0f, kTop, 0.0f ), Vec3::V_Right );
 		const Vec3 end  = last.GetPose().position + Vec3( 0.2f, 0.0f, 0.0f );
-		RigidBody& ball = AddObject( new_unique<SphereCollider>( kBallRadius ), RigidTransform( end + Vec3( kBallRadius, 0.0f, 0.0f ), Quat::V_Identity ), m_Weight );
+		RigidBody& ball = AddBody( AddLabSphere( kBallRadius, RigidTransform( end + Vec3( kBallRadius, 0.0f, 0.0f ), Quat::V_Identity ) ), m_Weight );
 		AddBall( &last, &ball, RigidTransform( end, Quat::V_Identity ) );
 		break;
 	}
 	case Setup::FallingChain:
 		// Note: With a push at its top, or it would stay standing
 		AddChain( Vec3( 0.0f, kFloorHeight + 0.5f, 0.0f ), Vec3::V_Up ).SetLinearVelocity( Vec3( 1.0f, 0.0f, 0.5f ) );
-		m_World.RemoveJoint( m_Balls.front().get() );
+		GetWorld().RemoveJoint( m_Balls.front().get() );
 		m_Balls.erase( m_Balls.begin() );
 		break;
 	case Setup::Arm:
@@ -94,23 +84,18 @@ void JointScene::Build()
 
 void JointScene::Clear()
 {
-	for( const unique<Object>& object : m_Objects )
-	{
-		m_World.RemoveCollider( object->collider.get() );
-		m_World.RemoveBody( &object->body );
-	}
+	// Note: The joints leave the world with their bodies
+	EntityScene::Clear();
+	m_Ragdoll = nullptr;
 	m_Balls.clear();
 	m_Springs.clear();
 	m_Door.reset();
-	m_Ragdoll.reset();
-	m_Objects.clear();
-	m_World.Reset();
 }
 
 RigidBody& JointScene::AddChain( const Vec3& start, const Vec3& direction )
 {
 	constexpr float kLinkLength = 0.4f;
-	constexpr float kRadius     = 0.08f;
+	constexpr float kRadius     = kLinkLength * 0.25f;
 	constexpr float kLinkMass   = 1.0f;
 
 	// Note: Its links are along Y, like a capsule
@@ -119,7 +104,7 @@ RigidBody& JointScene::AddChain( const Vec3& start, const Vec3& direction )
 	Vec3       place = start;
 	for( int i = 0; i < m_LinkCount; ++i )
 	{
-		RigidBody& link = AddObject( new_unique<CapsuleCollider>( kRadius, kLinkLength * 0.5f - kRadius ), RigidTransform( place + direction * Scalar( kLinkLength * 0.5f ), turn ), kLinkMass );
+		RigidBody& link = AddBody( AddLabCapsule( kRadius, RigidTransform( place + direction * Scalar( kLinkLength * 0.5f ), turn ) ), kLinkMass );
 		AddBall( last, &link, RigidTransform( place, turn ) );
 		last = &link;
 		place += direction * Scalar( kLinkLength );
@@ -132,7 +117,7 @@ void JointScene::BuildArm()
 	constexpr float kMass = 2.0f;
 
 	const Vec3 shoulder( 0.0f, kTop, 0.0f );
-	RigidBody& arm = AddObject( new_unique<BoxCollider>( Vec3( 0.25f, 1.0f, 0.1f ) ), RigidTransform( shoulder - Vec3( 0.0f, 1.0f, 0.0f ), Quat::V_Identity ), kMass );
+	RigidBody& arm = AddBody( AddLabBox( Vec3( 0.5f, 2.0f, 0.2f ), RigidTransform( shoulder - Vec3( 0.0f, 1.0f, 0.0f ), Quat::V_Identity ) ), kMass );
 	AddBall( nullptr, &arm, RigidTransform( shoulder, Quat::V_Identity ) );
 	UpdateArm();
 }
@@ -155,9 +140,9 @@ void JointScene::BuildDoor()
 
 	// Note: Standing over the floor, with its hinges at its left
 	const Vec3 side( -halfSize.x, kFloorHeight + halfSize.y + 0.1f, 0.0f );
-	RigidBody& door = AddObject( new_unique<BoxCollider>( halfSize ), RigidTransform( side + Vec3( halfSize.x, 0.0f, 0.0f ), Quat::V_Identity ), kMass );
+	RigidBody& door = AddBody( AddLabBox( halfSize * Scalar( 2.0f ), RigidTransform( side + Vec3( halfSize.x, 0.0f, 0.0f ), Quat::V_Identity ) ), kMass );
 	m_Door          = new_unique<HingeJoint>( nullptr, &door, RigidTransform( side, GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) ) );
-	m_World.AddJoint( m_Door.get() );
+	GetWorld().AddJoint( m_Door.get() );
 	UpdateDoor();
 }
 
@@ -171,16 +156,16 @@ void JointScene::UpdateDoor()
 SpringJoint& JointScene::AddSpring( RigidBody* body, const Vec3& onWorld, const Vec3& onBody )
 {
 	SpringJoint& spring = *m_Springs.emplace_back( new_unique<SpringJoint>( nullptr, body, onWorld, onBody ) );
-	m_World.AddJoint( &spring );
+	GetWorld().AddJoint( &spring );
 	return spring;
 }
 
 void JointScene::BuildSprings()
 {
-	constexpr int   kCount    = 4;
-	constexpr float kHalfSize = 0.2f;
-	constexpr float kLength   = 1.5f;
-	constexpr float kSpacing  = 1.2f;
+	constexpr int   kCount   = 4;
+	constexpr float kSize    = 0.4f;
+	constexpr float kLength  = 1.5f;
+	constexpr float kSpacing = 1.2f;
 
 	const float frequencies[kCount] = { 0.5f, 1.0f, 2.0f, 4.0f };
 	const float dampings[kCount]    = { 0.0f, 0.1f, 0.3f, 1.0f };
@@ -191,7 +176,7 @@ void JointScene::BuildSprings()
 		{
 			const Vec3 top( x, kTop, bDamped ? kSpacing : -kSpacing );
 			const Vec3 bottom = top - Vec3( 0.0f, kLength, 0.0f );
-			RigidBody& weight = AddObject( new_unique<BoxCollider>( Vec3( kHalfSize, kHalfSize, kHalfSize ) ), RigidTransform( bottom - Vec3( 0.0f, kHalfSize, 0.0f ), Quat::V_Identity ), 1.0f );
+			RigidBody& weight = AddBody( AddLabBox( Vec3::V_One * Scalar( kSize ), RigidTransform( bottom - Vec3( 0.0f, kSize * 0.5f, 0.0f ), Quat::V_Identity ) ), 1.0f );
 			AddSpring( &weight, top, bottom ).SetSpring( bDamped ? 1.0f : frequencies[i], bDamped ? dampings[i] : 0.0f );
 		}
 	}
@@ -206,7 +191,7 @@ void JointScene::BuildPlatform()
 	const Vec3      center( 0.0f, kFloorHeight + kHeight, 0.0f );
 
 	// Note: Standing on them it would tip over, as a spring only holds along itself
-	RigidBody& platform = AddObject( new_unique<BoxCollider>( halfSize ), RigidTransform( center, Quat::V_Identity ), kMass );
+	RigidBody& platform = AddBody( AddLabBox( halfSize * Scalar( 2.0f ), RigidTransform( center, Quat::V_Identity ) ), kMass );
 	for( const float x : { -halfSize.x, halfSize.x } )
 	{
 		for( const float z : { -halfSize.z, halfSize.z } )
@@ -215,7 +200,7 @@ void JointScene::BuildPlatform()
 		}
 	}
 	UpdatePlatform();
-	AddObject( new_unique<SphereCollider>( 0.3f ), RigidTransform( center + Vec3( 0.8f, 2.0f, 0.3f ), Quat::V_Identity ), kMass * 0.1f );
+	AddBody( AddLabSphere( 0.3f, RigidTransform( center + Vec3( 0.8f, 2.0f, 0.3f ), Quat::V_Identity ) ), kMass * 0.1f );
 }
 
 void JointScene::UpdatePlatform()
@@ -232,22 +217,49 @@ void JointScene::BuildStairs()
 	constexpr int   kSteps  = 10;
 	constexpr float kHeight = 0.2f;
 	constexpr float kDepth  = 0.3f;
-	constexpr float kWidth  = 1.5f;
-	constexpr float kTopEnd = 1.0f;
+	constexpr float kWidth  = 3.0f;
+	constexpr float kTopEnd = 2.0f;
 
 	// Note: They go down to the front, each one a box down to the floor, and the last is a landing to stand on
 	for( int i = 0; i < kSteps; ++i )
 	{
-		const float halfHeight = kHeight * 0.5f * static_cast<float>( i + 1 );
-		const float halfDepth  = i == kSteps - 1 ? kTopEnd : kDepth * 0.5f;
-		const Vec3  center( 0.0f, kFloorHeight + halfHeight, kDepth * static_cast<float>( i ) - kDepth * 0.5f + halfDepth );
-		AddObject( new_unique<BoxCollider>( Vec3( kWidth, halfHeight, halfDepth ) ), RigidTransform( center, Quat::V_Identity ), 1.0f, BodyType::Static );
+		const float height = kHeight * static_cast<float>( i + 1 );
+		const float depth  = i == kSteps - 1 ? kTopEnd : kDepth;
+		const Vec3  center( 0.0f, kFloorHeight + height * 0.5f, kDepth * static_cast<float>( i ) + ( depth - kDepth ) * 0.5f );
+		Keep( AddLabBox( Vec3( kWidth, height, depth ), RigidTransform( center, Quat::V_Identity ), BodyType::Static ) );
 	}
 
 	const Vec3 top( 0.0f, kFloorHeight + kHeight * static_cast<float>( kSteps ), kDepth * static_cast<float>( kSteps ) );
-	m_Ragdoll = new_unique<LabRagdoll>( m_World, RigidTransform( top, Quat::V_Identity ) );
-	m_Ragdoll->SetFriction( m_RagdollFriction );
-	m_Ragdoll->SetVelocity( Vec3( 0.0f, 0.0f, -1.5f ), Vec3::V_Zero );
+	AddRagdoll( RigidTransform( top, Quat::V_Identity ), Vec3( 0.0f, 0.0f, -1.5f ), Vec3::V_Zero );
+}
+
+void JointScene::AddRagdoll( const RigidTransform& place, const Vec3& velocity, const Vec3& turning )
+{
+	if( m_Ragdoll != nullptr )
+	{
+		Remove( *m_Ragdoll->GetOwner() );
+	}
+	m_Ragdoll = Keep( AddLabRagdoll( place ) ).GetComponent<RigidBodyComponent>();
+	m_Ragdoll->SetVelocity( velocity, turning );
+	UpdateRagdoll();
+}
+
+void JointScene::UpdateRagdoll()
+{
+	for( u32 i = 0; i < m_Ragdoll->GetJointCount(); ++i )
+	{
+		m_Ragdoll->GetJoint( i ).SetFriction( m_RagdollFriction );
+	}
+}
+
+float JointScene::GetFastestPart() const
+{
+	float speed = 0.0f;
+	for( u32 i = 0; i < m_Ragdoll->GetBodyCount(); ++i )
+	{
+		speed = Max( speed, m_Ragdoll->GetBody( i ).GetLinearVelocity().Length() );
+	}
+	return speed;
 }
 
 void JointScene::DropRagdoll()
@@ -258,36 +270,28 @@ void JointScene::DropRagdoll()
 	++m_DropCount;
 	const float count = static_cast<float>( m_DropCount );
 	const Vec3  turn( count * 97.0f, count * 61.0f, count * 37.0f );
-	m_Ragdoll.reset();
-	m_Ragdoll = new_unique<LabRagdoll>( m_World, RigidTransform( Vec3( 0.0f, kHeight, 1.5f ), GetQuatFromEuler( turn ) ) );
-	m_Ragdoll->SetFriction( m_RagdollFriction );
-	m_Ragdoll->SetVelocity( Vec3::V_Zero, Vec3( sinf( count ), cosf( count ), sinf( count * 2.0f ) ) * Scalar( 4.0f ) );
+	const Vec3  turning = Vec3( sinf( count ), cosf( count ), sinf( count * 2.0f ) ) * Scalar( 4.0f );
+	AddRagdoll( RigidTransform( Vec3( 0.0f, kHeight, 1.5f ), GetQuatFromEuler( turn ) ), Vec3::V_Zero, turning );
 }
 
-RigidBody& JointScene::AddObject( unique<Collider> collider, const RigidTransform& pose, float mass, BodyType type )
+RigidBody& JointScene::AddBody( Entity& entity, float mass )
 {
-	Object& object  = *m_Objects.emplace_back( new_unique<Object>() );
-	object.collider = std::move( collider );
-	object.collider->SetBody( &object.body );
-	object.body.SetType( type );
-	object.body.SetMassProperties( mass, object.collider->GetMassProperties() );
-	object.body.Place( pose );
-	m_World.AddBody( &object.body );
-	m_World.AddCollider( object.collider.get() );
-	return object.body;
+	RigidBodyComponent* body = Keep( entity ).GetComponent<RigidBodyComponent>();
+	body->SetMass( mass );
+	return body->GetBody();
 }
 
 BallJoint& JointScene::AddBall( RigidBody* first, RigidBody* second, const RigidTransform& place )
 {
 	BallJoint& joint = *m_Balls.emplace_back( new_unique<BallJoint>( first, second, place ) );
-	m_World.AddJoint( &joint );
+	GetWorld().AddJoint( &joint );
 	return joint;
 }
 
 float JointScene::GetMostStretched() const
 {
 	float stretch = 0.0f;
-	for( const Joint* joint : m_World.GetJoints() )
+	for( const Joint* joint : GetWorld().GetJoints() )
 	{
 		// Note: A spring is meant to
 		if( dynamic_cast<const SpringJoint*>( joint ) != nullptr )
@@ -298,17 +302,6 @@ float JointScene::GetMostStretched() const
 	return stretch;
 }
 
-void JointScene::OnClicked( const Ray& ray )
-{
-	constexpr float kReach = 1000.0f;
-
-	QueryHit hit;
-	if( m_World.Raycast( ray, kReach, hit ) )
-	{
-		hit.collider->GetBody()->ApplyImpulseAt( ray.direction * Scalar( m_Push ), hit.point );
-	}
-}
-
 void JointScene::Update()
 {
 	if( !ImGui::GetIO().WantCaptureKeyboard && ImGui::IsKeyPressed( ImGuiKey_R, false ) )
@@ -316,23 +309,14 @@ void JointScene::Update()
 		Build();
 	}
 
-	if( !m_bPaused )
+	for( Entity* entity : m_Entities )
 	{
-		const auto start = std::chrono::steady_clock::now();
-		m_World.Update( m_World.GetStepTime() );
-		m_StepTime = std::chrono::duration<float, std::milli>( std::chrono::steady_clock::now() - start ).count();
-	}
-
-	if( m_Ragdoll != nullptr && m_bDrawModel )
-	{
-		const Color kColor( 0.35f, 0.45f, 0.6f );
-		m_Ragdoll->DrawModel( kColor );
+		DrawLabEntity( *entity, GetView() );
 	}
 
 	PhysicsDrawSettings settings;
-	settings.bColliders = true;
-	settings.bJoints    = m_bDrawJoints;
-	DrawPhysicsWorld( App::GetEditor()->GetDebugDraw(), m_World, settings );
+	settings.bJoints = m_bDrawJoints;
+	DrawPhysicsWorld( App::GetEditor()->GetDebugDraw(), GetWorld(), settings );
 }
 
 void JointScene::DrawWindow()
@@ -345,7 +329,7 @@ void JointScene::DrawWindow()
 	    "Held to the world at its shoulder. Its axis, in yellow, stays inside the cyan cone, and the twist around it between the two "
 	    "pink lines. Click it to push it.",
 	    "It turns around its hinges, between the two pink lines. Its motor opens or closes it when it has any torque. Click it to push it.",
-	    "15 bodies and 14 joints from the labs' humanoid.collider: hinges at its knees and elbows, and balls at the others. "
+	    "One entity with the 15 bodies and 14 joints of the labs' humanoid.collider: hinges at its knees and elbows, and balls at the others. "
 	    "Click it to push it, or drop it in another pose.",
 	    "Each weight at the back swings twice as fast as the one at its left. Those at the front swing once a second, with more damping to the right.",
 	    "It hangs from four springs and a ball falls on it. Click it to push it.",
@@ -392,11 +376,10 @@ void JointScene::DrawWindow()
 		Build();
 	}
 	ImGui::SliderFloat( "Push", &m_Push, 0.0f, 100.0f, "%.1f kg m/s" );
-	ImGui::Checkbox( "Paused", &m_bPaused );
-	ImGui::SameLine();
+	DrawPauseSettings();
 	ImGui::Checkbox( "Draw joints", &m_bDrawJoints );
 	ImGui::Text( "Most stretched joint %.2f mm", GetMostStretched() * 1000.0f );
-	ImGui::Text( "Step %.3f ms", m_StepTime );
+	ImGui::Text( "Step %.3f ms", GetWorld().GetStepCost() );
 }
 
 void JointScene::DrawArmSettings()
@@ -442,7 +425,7 @@ void JointScene::DrawRagdollSettings()
 {
 	if( ImGui::SliderFloat( "Friction", &m_RagdollFriction, 0.0f, 20.0f, "%.1f N m" ) )
 	{
-		m_Ragdoll->SetFriction( m_RagdollFriction );
+		UpdateRagdoll();
 	}
 	ImGui::SliderFloat( "Throw speed", &m_Throw, 0.0f, 15.0f, "%.1f m/s" );
 	if( ImGui::Button( "Throw" ) )
@@ -454,6 +437,5 @@ void JointScene::DrawRagdollSettings()
 	{
 		DropRagdoll();
 	}
-	ImGui::Checkbox( "Draw model", &m_bDrawModel );
-	ImGui::Text( "Fastest part %.3f m/s", m_Ragdoll->GetFastest() );
+	ImGui::Text( "Fastest part %.3f m/s", GetFastestPart() );
 }

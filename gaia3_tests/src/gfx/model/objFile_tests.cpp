@@ -2,6 +2,7 @@
 
 #include <gfx/model/utils/objFile.h>
 #include <gfx/model/polygonMesh.h>
+#include <gfx/model/polygonPrimitives.h>
 #include <math/vectorTransforms.h>
 
 #include <algorithm>
@@ -457,7 +458,7 @@ TEST( ObjFileExportTests, VerticesOnlyWriteWhatTheyHave )
 TEST( ObjFileExportTests, NumbersComeBackExactly )
 {
 	// Note: Values with no short decimal form, which a fixed number of digits would round
-	ModelAsset asset              = MakeSingleMesh( "numbers", { PolygonVertex{ 0 }, PolygonVertex{ 1 }, PolygonVertex{ 2 } }, { Polygon{ 0, 3, "" } } );
+	ModelAsset asset                   = MakeSingleMesh( "numbers", { PolygonVertex{ 0 }, PolygonVertex{ 1 }, PolygonVertex{ 2 } }, { Polygon{ 0, 3, "" } } );
 	asset.meshes[0].geometry.positions = { Vec3( 0.1f, 1.0f / 3.0f, 123456.789f ), Vec3( -1e-8f, 3.4e38f, 0.0f ), Vec3( 2.0f / 3.0f, -0.0f, 7.0f ) };
 
 	ScopedTempDir directory;
@@ -507,13 +508,33 @@ TEST( ObjFileExportTests, MeshesAreWrittenWhereTheirBonesPlaceThem )
 TEST( ObjFileExportTests, TheEngineModelsComeBackTheSame )
 {
 	ScopedTempDir directory;
-	for( const char* name : { "bone", "cube", "dodecahedron", "icosahedron", "octahedron", "plane", "quad", "tetrahedron", "triangle" } )
+	for( const char* name : { "bone", "capsule", "cube", "cylinder", "dodecahedron", "icosahedron", "octahedron", "plane", "quad", "sphere", "tetrahedron", "triangle" } )
 	{
 		ModelAsset original;
 		ASSERT_TRUE( ObjFile::Import( std::string( GAIA3_ASSETS_PATH "models/" ) + name + ".obj", original ) ) << name;
 
 		SCOPED_TRACE( name );
 		ExpectSameAsset( RoundTrip( original, directory ), original );
+	}
+}
+
+// Note: So the bodies of a .collider can move them apart, like a car and its door
+TEST( ObjFileImportTests, OnlyAModelOfSeveralPartsGetsASkeleton )
+{
+	ScopedTempDir directory;
+	for( const u64 partCount : { 1u, 2u } )
+	{
+		ModelAsset asset;
+		for( u64 i = 0; i < partCount; ++i )
+		{
+			asset.AddMesh( "Part" + std::to_string( i ), PolygonPrimitives::MakeCube( 1.0f ) );
+		}
+		ASSERT_TRUE( ObjFile::Export( directory.PathTo( "parts.obj" ), asset ) );
+
+		ModelData data;
+		ASSERT_TRUE( ObjFile::Import( directory.PathTo( "parts.obj" ), data ) );
+		EXPECT_EQ( data.skeletonData.GetBoneCount(), partCount > 1 ? partCount : 0u );
+		EXPECT_EQ( data.boneIndices.size(), partCount > 1 ? data.positions.size() : 0u );
 	}
 }
 

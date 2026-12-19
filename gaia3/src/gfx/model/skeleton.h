@@ -32,6 +32,13 @@ struct SkeletonData
 	bool IsEmpty() const { return bones.empty(); }
 };
 
+// Where something else than its parent puts a bone, in the model
+struct PlacedBone
+{
+	u32      bone = 0;
+	Matrix44 matrix;
+};
+
 // One instance's pose of a SkeletonData, one per model component: each bone's place in its parent, and in the model
 class Skeleton
 {
@@ -42,8 +49,8 @@ public:
 	// Note: Every bone at its default transform, Pose afterwards
 	void ResetLocals( const SkeletonData& data );
 
-	// Note: Parents before children, whatever their order
-	void Pose( const SkeletonData& data );
+	// Note: Parents before children, whatever their order. The placed ones stay where they are put, and those under them follow
+	void Pose( const SkeletonData& data, const std::vector<PlacedBone>& placedBones = {} );
 
 	void Clear();
 	bool IsEmpty() const { return m_Locals.empty(); }

@@ -55,7 +55,7 @@ public:
 	// Note: The body isn't owned, remove it before it is destroyed
 	void AddBody( RigidBody* body );
 
-	// Note: And its joints
+	// Note: And its joints and ignored pairs
 	void RemoveBody( RigidBody* body );
 
 	const std::vector<RigidBody*>& GetBodies() const { return m_Bodies; }
@@ -72,12 +72,15 @@ public:
 
 	const std::vector<Joint*>& GetJoints() const { return m_Joints; }
 
+	// Note: Both go through each other, like two parts that overlap. They can still detect each other
+	void IgnorePair( const RigidBody* first, const RigidBody* second );
+
 	// Note: After its size or pose changes, and also its body's pose for queries to find it there. Steps update those
 	// with a body
 	void UpdateCollider( Collider* collider );
 
 	// Note: As the last step started. The boxes around them overlap, both resolve each other, or some shape of each, at least
-	// one is Dynamic, as nothing pushes the others, and no joint keeps them from colliding
+	// one is Dynamic, as nothing pushes the others, and they aren't ignored
 	const std::vector<ColliderPair>& GetPairs() const { return m_Pairs; }
 
 	// Note: Where those pairs touch, also as the last step started, and what that step pushed them apart with
@@ -106,6 +109,9 @@ public:
 
 	void  SetStepRate( u32 stepsPerSecond );
 	float GetStepTime() const { return m_Time.stepTime; }
+
+	// Note: How long each step of the last update that took any needed to work out, in milliseconds
+	float GetStepCost() const { return m_StepCost; }
 
 	// Note: Takes the whole steps that fit in the time passed, and leaves the rest for the next call. Bodies are drawn
 	// between their last two steps, by how much of the next one has passed, so they move evenly whatever the frames
@@ -138,8 +144,8 @@ private:
 	void UpdateColliders();
 	void FindPairs();
 
-	// Note: Those that a joint keeps from colliding, in both orders
-	std::set<std::pair<const RigidBody*, const RigidBody*>> GetJoinedBodies() const;
+	// Note: Also those that a joint keeps from colliding, in both orders
+	std::set<std::pair<const RigidBody*, const RigidBody*>> GetIgnoredPairs() const;
 
 	// Note: Those that already touched in the last step keep what they pushed with
 	void FindContacts();
@@ -151,6 +157,8 @@ private:
 
 	std::vector<RigidBody*> m_Bodies;
 	std::vector<Joint*>     m_Joints;
+
+	std::vector<std::pair<const RigidBody*, const RigidBody*>> m_IgnoredPairs;
 
 	// Note: Trees know a collider by its handle, its place here, so a removed one leaves a null for the next one added
 	std::vector<Collider*>    m_Colliders;
@@ -169,4 +177,5 @@ private:
 	Vec3        m_Gravity = Vec3( 0.0f, -9.81f, 0.0f );
 	Solver      m_Solver;
 	PhysicsTime m_Time;
+	float       m_StepCost = 0.0f;
 };

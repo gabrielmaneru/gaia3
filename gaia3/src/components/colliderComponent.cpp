@@ -7,6 +7,7 @@
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
+#include <physics/collider/boxCollider.h>
 #include <physics/collider/capsuleCollider.h>
 #include <physics/collider/compoundCollider.h>
 #include <physics/collider/cylinderCollider.h>
@@ -19,6 +20,7 @@
 #include <scene/level.h>
 
 #include <math.h>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -63,6 +65,11 @@ RTTI_DEFINE_COMP( ColliderComponent,
                   RTTI_PROPERTY( m_RollingFriction ),
                   RTTI_PROPERTY( m_CollisionFlags ) )
 
+ColliderComponent::ColliderComponent()
+{
+	m_PhysicsColliders.push_back( MakeCollider( m_Type ) );
+}
+
 void ColliderComponent::OnAddComponent()
 {
 	Subscribe( GetOwner(), &ColliderComponent::OnTransformChanged );
@@ -72,8 +79,11 @@ void ColliderComponent::OnAddComponent()
 
 void ColliderComponent::OnRemoveComponent()
 {
-	GetOwner()->GetLevel()->GetPhysicsWorld().RemoveCollider( m_PhysicsCollider.get() );
-	m_PhysicsCollider->SetBody( nullptr );
+	RemoveFromWorld();
+	for( const unique<Collider>& collider : m_PhysicsColliders )
+	{
+		collider->SetBody( nullptr );
+	}
 	GetOwner()->Trigger( ColliderChanged() );
 }
 
@@ -130,7 +140,12 @@ void ColliderComponent::DrawInspector()
 	}
 
 	// Note: Some shape can resolve with its own flags
-	if( m_PhysicsCollider->GetCollisionFlags().resolve != 0 )
+	u32 resolved = 0;
+	for( const unique<Collider>& collider : m_PhysicsColliders )
+	{
+		resolved |= collider->GetCollisionFlags().resolve;
+	}
+	if( resolved != 0 )
 	{
 		Inspector::EditSlider( "Friction", m_Friction, 0.0f, 1.0f );
 		Inspector::EditSlider( "Restitution", m_Restitution, 0.0f, 1.0f );
@@ -220,15 +235,6 @@ void ColliderComponent::SetRollingFriction( float friction )
 	UpdateSettings();
 }
 
-void ColliderComponent::AttachBody( RigidBody* body )
-{
-	m_PhysicsCollider->SetBody( body );
-	if( HasOwner() )
-	{
-		PlaceAtEntity();
-	}
-}
-
 Entity* ColliderComponent::GetEntity( const Collider* collider )
 {
 	if( collider == nullptr )
@@ -238,19 +244,41 @@ Entity* ColliderComponent::GetEntity( const Collider* collider )
 	return component != nullptr ? component->GetOwner() : nullptr;
 }
 
-void ColliderComponent::OnCollisionStarted( Collider& other )
+u32 ColliderComponent::GetBodyIndex( const Collider* collider )
 {
-	if( const Entity* entity = GetEntity( &other ) )
+	const ColliderComponent* component = collider != nullptr ? dynamic_cast<const ColliderComponent*>( collider->GetListener() ) : nullptr;
+	if( component == nullptr )
+		return 0;
+
+	for( u32 i = 0; i < component->GetColliderCount(); ++i )
 	{
-		GetOwner()->QueueEvent( CollisionStarted{ entity->GetId() } );
+		if( &component->GetCollider( i ) == collider )
+			return i;
+	}
+	return 0;
+}
+
+const ColliderData* ColliderComponent::GetColliderData() const
+{
+	return m_Type == ColliderType::Compound && m_Collider.Get() != nullptr ? &m_Collider.Get()->GetData() : nullptr;
+}
+
+void ColliderComponent::OnCollisionStarted( Collider& collider, Collider& other )
+{
+	// Note: Its own bodies can touch each other
+	const Entity* entity = GetEntity( &other );
+	if( entity != nullptr && entity != GetOwner() )
+	{
+		GetOwner()->QueueEvent( CollisionStarted{ entity->GetId(), GetBodyIndex( &collider ), GetBodyIndex( &other ) } );
 	}
 }
 
-void ColliderComponent::OnCollisionEnded( Collider& other )
+void ColliderComponent::OnCollisionEnded( Collider& collider, Collider& other )
 {
-	if( const Entity* entity = GetEntity( &other ) )
+	const Entity* entity = GetEntity( &other );
+	if( entity != nullptr && entity != GetOwner() )
 	{
-		GetOwner()->QueueEvent( CollisionEnded{ entity->GetId() } );
+		GetOwner()->QueueEvent( CollisionEnded{ entity->GetId(), GetBodyIndex( &collider ), GetBodyIndex( &other ) } );
 	}
 }
 
@@ -260,7 +288,7 @@ void ColliderComponent::OnTransformChanged( const TransformChanged& event )
 	{
 		UpdateShape();
 	}
-	else if( m_PhysicsCollider->GetBody() == nullptr )
+	else if( GetCollider().GetBody() == nullptr )
 	{
 		PlaceAtEntity();
 	}
@@ -268,9 +296,37 @@ void ColliderComponent::OnTransformChanged( const TransformChanged& event )
 
 void ColliderComponent::AddToWorld()
 {
-	m_PhysicsCollider->SetListener( this );
 	UpdateSettings();
-	GetOwner()->GetLevel()->GetPhysicsWorld().AddCollider( m_PhysicsCollider.get() );
+	for( const unique<Collider>& collider : m_PhysicsColliders )
+	{
+		collider->SetListener( this );
+		GetOwner()->GetLevel()->GetPhysicsWorld().AddCollider( collider.get() );
+	}
+}
+
+void ColliderComponent::RemoveFromWorld()
+{
+	for( const unique<Collider>& collider : m_PhysicsColliders )
+	{
+		GetOwner()->GetLevel()->GetPhysicsWorld().RemoveCollider( collider.get() );
+	}
+}
+
+void ColliderComponent::MakeColliders()
+{
+	const ColliderData* data  = GetColliderData();
+	const u64           count = data != nullptr && !data->IsEmpty() ? data->bodies.size() : 1;
+	if( GetCollider().GetType() == m_Type && m_PhysicsColliders.size() == count )
+		return;
+
+	// Note: The new ones get their bodies back with the event
+	RemoveFromWorld();
+	m_PhysicsColliders.clear();
+	for( u64 i = 0; i < count; ++i )
+	{
+		m_PhysicsColliders.push_back( MakeCollider( m_Type ) );
+	}
+	AddToWorld();
 }
 
 void ColliderComponent::UpdateShape()
@@ -279,14 +335,12 @@ void ColliderComponent::UpdateShape()
 	if( !HasOwner() )
 		return;
 
-	// Note: The new one gets its body back with the event
-	if( m_PhysicsCollider->GetType() != m_Type )
+	if( m_Type == ColliderType::Compound && !m_Collider.Resolve( App::GetSession().GetResourceManager() ) )
 	{
-		GetOwner()->GetLevel()->GetPhysicsWorld().RemoveCollider( m_PhysicsCollider.get() );
-		m_PhysicsCollider = MakeCollider( m_Type );
-		AddToWorld();
+		GAIA_ERROR( "ColliderComponent: failed to load {}", m_Collider.GetName() );
 	}
 
+	MakeColliders();
 	UpdateSizes();
 	PlaceAtEntity();
 	GetOwner()->Trigger( ColliderChanged{ this } );
@@ -297,18 +351,19 @@ void ColliderComponent::UpdateSizes()
 	const Vec3  entityScale = GetOwner()->GetScale();
 	const Vec3  scale       = Max( entityScale, -entityScale );
 	const float acrossScale = Max( scale.x, scale.z );
+	Collider&   collider    = *m_PhysicsColliders.front();
 
 	switch( m_Type )
 	{
 	case ColliderType::Sphere:
-		static_cast<SphereCollider&>( *m_PhysicsCollider ).SetRadius( Max( m_Radius * Max( acrossScale, scale.y ), kMinSize ) );
+		static_cast<SphereCollider&>( collider ).SetRadius( Max( m_Radius * Max( acrossScale, scale.y ), kMinSize ) );
 		break;
 	case ColliderType::Box:
-		static_cast<BoxCollider&>( *m_PhysicsCollider ).SetHalfSize( Max( m_Size * scale * Scalar( 0.5f ), Vec3( kMinSize, kMinSize, kMinSize ) ) );
+		static_cast<BoxCollider&>( collider ).SetHalfSize( Max( m_Size * scale * Scalar( 0.5f ), Vec3( kMinSize, kMinSize, kMinSize ) ) );
 		break;
 	case ColliderType::Capsule: {
 		const float radius = Max( m_Radius * acrossScale, kMinSize );
-		static_cast<CapsuleCollider&>( *m_PhysicsCollider ).SetSize( radius, Max( m_Height * scale.y * 0.5f - radius, 0.0f ) );
+		static_cast<CapsuleCollider&>( collider ).SetSize( radius, Max( m_Height * scale.y * 0.5f - radius, 0.0f ) );
 		break;
 	}
 	case ColliderType::Mesh:
@@ -318,7 +373,7 @@ void ColliderComponent::UpdateSizes()
 		UpdateCompound();
 		break;
 	case ColliderType::Cylinder:
-		static_cast<CylinderCollider&>( *m_PhysicsCollider ).SetSize( Max( m_Radius * acrossScale, kMinSize ), Max( m_Height * scale.y * 0.5f, kMinSize ) );
+		static_cast<CylinderCollider&>( collider ).SetSize( Max( m_Radius * acrossScale, kMinSize ), Max( m_Height * scale.y * 0.5f, kMinSize ) );
 		break;
 	case ColliderType::Hull:
 	case ColliderType::Triangle:
@@ -339,29 +394,27 @@ void ColliderComponent::UpdateMesh()
 		const TriangleBvh& triangles = m_Model.Get()->GetTriangles();
 		mesh                         = new_shared<CollisionMesh>( triangles.GetPositions(), triangles.GetIndices(), GetOwner()->GetScale() );
 	}
-	static_cast<MeshCollider&>( *m_PhysicsCollider ).SetMesh( mesh );
+	static_cast<MeshCollider&>( *m_PhysicsColliders.front() ).SetMesh( mesh );
 }
 
 void ColliderComponent::UpdateCompound()
 {
-	if( !m_Collider.Resolve( App::GetSession().GetResourceManager() ) )
+	const ColliderData* data = GetColliderData();
+	for( u64 i = 0; i < m_PhysicsColliders.size(); ++i )
 	{
-		GAIA_ERROR( "ColliderComponent: failed to load {}", m_Collider.GetName() );
-	}
+		CompoundCollider& compound = static_cast<CompoundCollider&>( *m_PhysicsColliders[i] );
+		while( compound.GetShapeCount() > 0 )
+		{
+			compound.RemoveShape( compound.GetShapeCount() - 1 );
+		}
+		if( data == nullptr || data->IsEmpty() )
+			continue;
 
-	CompoundCollider& compound = static_cast<CompoundCollider&>( *m_PhysicsCollider );
-	while( compound.GetShapeCount() > 0 )
-	{
-		compound.RemoveShape( compound.GetShapeCount() - 1 );
-	}
-	if( m_Collider.Get() != nullptr )
-	{
-		// Todo: A collider for each body. For now they are all as one
-		for( const ColliderShape* shape : m_Collider.Get()->GetData().GetShapes() )
+		for( const ColliderShape& shape : data->bodies[i].shapes )
 		{
 			RigidTransform   pose;
-			unique<Collider> collider = MakeCollider( *shape, GetOwner()->GetScale(), pose );
-			compound.AddShape( std::move( collider ), pose, shape->density );
+			unique<Collider> collider = MakeCollider( shape, GetOwner()->GetScale(), pose );
+			compound.AddShape( std::move( collider ), pose, shape.density );
 		}
 	}
 	UpdateSettings();
@@ -369,20 +422,25 @@ void ColliderComponent::UpdateCompound()
 
 void ColliderComponent::UpdateSettings()
 {
-	m_PhysicsCollider->SetFriction( m_Friction );
-	m_PhysicsCollider->SetRestitution( m_Restitution );
-	m_PhysicsCollider->SetRollingFriction( m_RollingFriction );
-	m_PhysicsCollider->SetCollisionFlags( m_CollisionFlags );
-	if( m_PhysicsCollider->GetType() != ColliderType::Compound || m_Collider.Get() == nullptr )
-		return;
-
-	CompoundCollider&                       compound = static_cast<CompoundCollider&>( *m_PhysicsCollider );
-	const std::vector<const ColliderShape*> shapes   = m_Collider.Get()->GetData().GetShapes();
-	for( u32 i = 0; i < compound.GetShapeCount(); ++i )
+	const ColliderData* data = GetColliderData();
+	for( u64 i = 0; i < m_PhysicsColliders.size(); ++i )
 	{
-		if( shapes[i]->flags.has_value() )
+		Collider& collider = *m_PhysicsColliders[i];
+		collider.SetFriction( m_Friction );
+		collider.SetRestitution( m_Restitution );
+		collider.SetRollingFriction( m_RollingFriction );
+		collider.SetCollisionFlags( m_CollisionFlags );
+		if( collider.GetType() != ColliderType::Compound || data == nullptr )
+			continue;
+
+		CompoundCollider& compound = static_cast<CompoundCollider&>( collider );
+		for( u32 shape = 0; shape < compound.GetShapeCount(); ++shape )
 		{
-			compound.SetShapeFlags( i, *shapes[i]->flags );
+			const std::optional<CollisionFlags>& flags = data->bodies[i].shapes[shape].flags;
+			if( flags.has_value() )
+			{
+				compound.SetShapeFlags( shape, *flags );
+			}
 		}
 	}
 }
@@ -391,6 +449,9 @@ void ColliderComponent::PlaceAtEntity()
 {
 	RigidTransform pose( GetOwner()->GetTransform() );
 	pose.rotation = NormalizeSafe( pose.rotation );
-	m_PhysicsCollider->SetPose( pose * GetScaledLocalPose() );
-	GetOwner()->GetLevel()->GetPhysicsWorld().UpdateCollider( m_PhysicsCollider.get() );
+	for( const unique<Collider>& collider : m_PhysicsColliders )
+	{
+		collider->SetPose( pose * GetScaledLocalPose() );
+		GetOwner()->GetLevel()->GetPhysicsWorld().UpdateCollider( collider.get() );
+	}
 }

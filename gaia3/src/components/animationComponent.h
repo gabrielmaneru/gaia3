@@ -8,7 +8,8 @@
 class ModelComponent;
 
 // Plays a clip of the ModelComponent's model on the same entity, posing its skeleton as the game
-// advances. Without a ModelComponent, or with a model nothing moves, it does nothing
+// advances. Without a ModelComponent, or with a model nothing moves, it does nothing.
+// Neither does it while the bodies of a RigidBodyComponent pose the model
 class AnimationComponent : public Component
 {
 	RTTI_DECLARE_COMP( AnimationComponent, Component )
@@ -33,6 +34,7 @@ public:
 private:
 	// Note: Looked up every time, a level can list the components in any order
 	ModelComponent* FindModelComponent() const;
+	bool            IsPosedByBodies() const;
 
 	// Note: A negative speed plays backwards
 	std::string m_Animation;

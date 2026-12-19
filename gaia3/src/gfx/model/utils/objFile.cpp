@@ -333,7 +333,8 @@ bool ObjFile::Import( std::string_view path, ModelData& outData )
 	if( !Import( path, asset ) )
 		return false;
 
-	asset.BuildModelData( outData );
+	// Note: One of several bones can be moved by the bodies of a .collider
+	asset.BuildModelData( outData, nullptr, asset.GetBoneCount() > 1 );
 	return true;
 }
 

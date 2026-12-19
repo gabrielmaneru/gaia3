@@ -1,0 +1,16 @@
+# Note: What never moves in the labs
+newmtl lab_static
+Kd 0.45 0.45 0.47
+Pr 0.9
+Pm 0
+
+# The humanoid's
+newmtl Body
+Kd 0.45 0.45 0.47
+Pr 0.9
+Pm 0
+
+newmtl Limbs
+Kd 0.32 0.32 0.33
+Pr 0.9
+Pm 0

@@ -1,25 +1,21 @@
 #pragma once
 
-#include "labRagdoll.h"
-#include "labScene.h"
+#include "entityScene.h"
 
 #include <core/types.h>
-#include <physics/collider/collider.h>
 #include <physics/joints/ballJoint.h>
 #include <physics/joints/hingeJoint.h>
 #include <physics/joints/springJoint.h>
-#include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
 
 #include <vector>
 
-// Bodies held together by joints, in a PhysicsWorld of their own
-class JointScene : public LabScene
+class RigidBodyComponent;
+
+// Entities held together by joints, and one with joints of its own
+class JointScene : public EntityScene
 {
 public:
-	JointScene();
-	~JointScene() override;
-
 	const char* GetName() const override { return "Joints"; }
 	const char* GetDescription() const override;
 
@@ -27,7 +23,7 @@ public:
 	void DrawWindow() override;
 
 	// Note: Pushes the body under it
-	void OnClicked( const Ray& ray ) override;
+	void OnClicked( const Ray& ray ) override { PushAt( ray, m_Push ); }
 
 private:
 	enum class Setup : u8
@@ -43,14 +39,8 @@ private:
 		Count
 	};
 
-	struct Object
-	{
-		RigidBody        body;
-		unique<Collider> collider;
-	};
-
-	void Build();
-	void Clear();
+	void Build() override;
+	void Clear() override;
 
 	// Note: From start along direction, held to the world at its start. Returns the last link
 	RigidBody& AddChain( const Vec3& start, const Vec3& direction );
@@ -65,8 +55,13 @@ private:
 	// Note: At the top of some stairs, about to fall down them
 	void BuildStairs();
 
+	// Note: Instead of the one there was
+	void AddRagdoll( const RigidTransform& place, const Vec3& velocity, const Vec3& turning );
+
 	// Note: High over the stairs, turned and turning in another way each time
-	void DropRagdoll();
+	void  DropRagdoll();
+	void  UpdateRagdoll();
+	float GetFastestPart() const;
 
 	// Note: A row of weights, each one swinging twice as fast as the last, and another with more and more damping
 	void         BuildSprings();
@@ -80,7 +75,7 @@ private:
 	void DrawRagdollSettings();
 	void DrawPlatformSettings();
 
-	RigidBody& AddObject( unique<Collider> collider, const RigidTransform& pose, float mass, BodyType type = BodyType::Dynamic );
+	RigidBody& AddBody( Entity& entity, float mass );
 	BallJoint& AddBall( RigidBody* first, RigidBody* second, const RigidTransform& place );
 
 	float GetMostStretched() const;
@@ -88,7 +83,6 @@ private:
 	Setup m_Setup     = Setup::Pendulum;
 	int   m_LinkCount = 10;
 	float m_Weight    = 10.0f;
-	bool  m_bPaused   = false;
 	float m_Push      = 5.0f;
 
 	// Note: Of the arm, in degrees
@@ -107,7 +101,6 @@ private:
 
 	float m_RagdollFriction = 3.0f;
 	float m_Throw           = 6.0f;
-	bool  m_bDrawModel      = true;
 	int   m_DropCount       = 0;
 
 	// Note: Of the platform
@@ -117,13 +110,11 @@ private:
 
 	bool m_bDrawJoints = true;
 
-	PhysicsWorld                     m_World;
-	std::vector<unique<Object>>      m_Objects;
+	// Note: Between different entities, or with the world
 	std::vector<unique<BallJoint>>   m_Balls;
 	std::vector<unique<SpringJoint>> m_Springs;
 	unique<HingeJoint>               m_Door;
-	unique<LabRagdoll>               m_Ragdoll;
 
-	// Note: Of the last step, in milliseconds
-	float m_StepTime = 0.0f;
+	// Note: Null in the other setups
+	RigidBodyComponent* m_Ragdoll = nullptr;
 };

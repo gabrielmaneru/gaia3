@@ -1,6 +1,6 @@
 # Lab models
 
-Models shared by the labs, for testing geometry and rendering on meshes larger than the engine's primitives. All but the humanoid are an OBJ with one object, Y up and facing -Z, the engine's front, with normals and no UVs or materials. The colliders in `../colliders` are made from them with the Model Editor, `*_hull.collider` is one hull around the model and `*_comp.collider` has it cut in several shapes. So what follows applies to them too.
+Models shared by the labs, for testing geometry and rendering on meshes larger than the engine's primitives. All but the humanoid are an OBJ with one object, Y up and facing -Z, the engine's front, with normals and no UVs or materials. The colliders in `../colliders` of the first four are made from them with the Model Editor, `*_hull.collider` is one hull around the model and `*_comp.collider` has it cut in several shapes. So what follows applies to them too.
 
 | File | Triangles | Source |
 |---|---|---|
@@ -8,6 +8,10 @@ Models shared by the labs, for testing geometry and rendering on meshes larger t
 | `dragon.obj` | 201,031 | Stanford Dragon, `dragon_vrip_res2.ply` |
 | `suzanne.obj` | 15,744 | Blender's Suzanne |
 | `teapot.obj` | 6,320 | The Utah teapot, from Blender |
+| `table.obj` | 60 | Made for gaia3 |
+| `corner.obj` | 24 | Made for gaia3 |
+| `dumbbell.obj` | 2,044 | Made for gaia3 |
+| `hammer.obj` | 136 | Made for gaia3 |
 | `humanoid.fbx` | 2,436 | Made for gaia3 |
 
 ## Stanford Bunny and Dragon
@@ -24,8 +28,12 @@ Blender's monkey head, made with Add > Mesh > Monkey in [Blender](https://www.bl
 
 The Utah teapot, modeled by Martin Newell in 1975 and widely shared since. Made with Teapot+ from Blender's Extra Mesh Objects extension.
 
+## Table, corner, dumbbell and hammer
+
+Made of the same boxes, spheres and cylinders as the `.collider` of the same name, to try colliders of several shapes with. They also have UVs.
+
 ## Humanoid
 
 A person of 1.8 m made of boxes and capsules, Y up and facing -Z, to try skeletons and ragdolls with. It is one skinned mesh with two materials, and each part of it follows only one bone.
 
-`../colliders/humanoid.collider` has its ragdoll: a body for each of its 15 bones and 14 joints between them, hinges at the knees and elbows and balls at the others. Both can be edited in the Model Editor, which finds the bones again by their names.
+`../colliders/humanoid.collider` has its ragdoll: a body for each of its 15 bones and 14 joints between them, hinges at the knees and elbows and balls at the others. Both can be edited in the Model Editor, which finds the bones again by their names. An entity with the model, the collider and a RigidBodyComponent is a ragdoll.

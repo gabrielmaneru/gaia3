@@ -43,6 +43,12 @@ void RigidBody::Place( const RigidTransform& pose )
 	UpdateMassPose();
 }
 
+void RigidBody::StartAs( const RigidBody& other )
+{
+	*this = other;
+	ClearForces();
+}
+
 void RigidBody::MovePose( const RigidTransform& offset )
 {
 	for( RigidTransform* pose : { &m_Pose, &m_PrevPose, &m_InterpolatedPose } )

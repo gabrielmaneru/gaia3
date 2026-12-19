@@ -1,53 +1,27 @@
 #include "queryScene.h"
 
 #include "labColliders.h"
-#include "labModels.h"
+#include "labEntities.h"
 
+#include <components/colliderComponent.h>
+#include <components/rigidBodyComponent.h>
 #include <core/containers.h>
 #include <editor/debugDraw.h>
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
-#include <physics/collider/boxCollider.h>
-#include <physics/collider/compoundCollider.h>
-#include <physics/collider/meshCollider.h>
-#include <physics/shapes/collisionMesh.h>
+#include <scene/entity.h>
 
 #include <imgui.h>
 
 #include <chrono>
 #include <random>
-#include <utility>
-
-namespace
-{
-constexpr u32 kSimpleType   = 1u << 1;
-constexpr u32 kDetailedType = 1u << 2;
-} // namespace
 
 QueryScene::QueryScene()
 {
 	m_Start                                 = AddHandle( "Start", Vec3( -5.0f, 1.5f, 1.5f ) );
 	m_End                                   = AddHandle( "End", Vec3( 5.0f, -0.5f, 0.0f ) );
 	GetHandle( m_Start ).transform.rotation = GetQuatFromEuler( Vec3( 20.0f, 30.0f, 0.0f ) );
-
-	m_World.SetGravity( Vec3::V_Zero );
-	AddObjects();
-	AddCompound();
-}
-
-QueryScene::~QueryScene()
-{
-	if( m_Zone != nullptr )
-	{
-		m_World.RemoveCollider( m_Zone.get() );
-	}
-	m_World.RemoveCollider( m_Compound.get() );
-	for( const unique<Object>& object : m_Objects )
-	{
-		m_World.RemoveCollider( object->collider.get() );
-		m_World.RemoveBody( &object->body );
-	}
 }
 
 const char* QueryScene::GetDescription() const
@@ -55,15 +29,34 @@ const char* QueryScene::GetDescription() const
 	return "What a world answers about the colliders in it, in orange. Move Start, and End for a ray.";
 }
 
-void QueryScene::AddObjects()
+void QueryScene::Build()
 {
-	const ModelData& model = GetLabModel( LabModel::Suzanne );
-	m_Objects.push_back( new_unique<Object>() );
-	m_Objects[0]->collider = new_unique<MeshCollider>( new_shared<CollisionMesh>( model.positions, model.indices ) );
-	m_World.AddCollider( m_Objects[0]->collider.get() );
-	m_World.AddBody( &m_Objects[0]->body );
+	constexpr float kMeshSize = 2.66f;
 
-	constexpr int                         kCount = 30;
+	Clear();
+	GetWorld().SetGravity( Vec3::V_Zero );
+	Keep( AddLabMesh( "suzanne", kMeshSize, RigidTransform() ) );
+	AddShapes();
+}
+
+void QueryScene::Clear()
+{
+	if( m_Zone != nullptr )
+	{
+		GetWorld().RemoveCollider( m_Zone.get() );
+		m_Zone.reset();
+	}
+	m_Touched.clear();
+	m_bHit = false;
+	EntityScene::Clear();
+}
+
+void QueryScene::AddShapes()
+{
+	constexpr int          kCount   = 30;
+	constexpr float        kSize    = 0.8f;
+	constexpr ColliderType kTypes[] = { ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule };
+
 	std::mt19937                          random( 1 );
 	std::uniform_real_distribution<float> unit( -1.0f, 1.0f );
 	for( int i = 0; i < kCount; ++i )
@@ -72,53 +65,9 @@ void QueryScene::AddObjects()
 		const Vec3 place( 3.5f + unit( random ) * 1.5f, unit( random ) * 2.0f, 0.0f );
 		const Vec3 degrees = Vec3( unit( random ), unit( random ), unit( random ) ) * Scalar( 180.0f );
 
-		Object& object = *m_Objects.emplace_back( new_unique<Object>() );
-		object.body.SetType( BodyType::Kinematic );
-		object.body.Place( RigidTransform( around.Rotate( place ), GetQuatFromEuler( degrees ) ) );
-		object.collider = MakeLabCollider( static_cast<ColliderType>( i % 3 ), Vec3::V_One * Scalar( 0.8f ) );
-		object.collider->SetBody( &object.body );
-		m_World.AddBody( &object.body );
-		m_World.AddCollider( object.collider.get() );
+		Entity& entity = Keep( AddLabShape( kTypes[i % 3], kSize, RigidTransform( around.Rotate( place ), GetQuatFromEuler( degrees ) ) ) );
+		entity.GetComponent<RigidBodyComponent>()->SetType( BodyType::Kinematic );
 	}
-}
-
-void QueryScene::AddCompound()
-{
-	unique<HullCollider> detailed = MakeLabHull( LabModel::Dragon );
-	const BoundingBox    bounds   = detailed->GetBounds();
-
-	unique<CompoundCollider> compound = new_unique<CompoundCollider>();
-	compound->AddShape( new_unique<BoxCollider>( bounds.GetSize() * Scalar( 0.5f ) ), RigidTransform( bounds.GetCenter(), Quat::V_Identity ) );
-	compound->AddShape( std::move( detailed ) );
-
-	CollisionFlags flags;
-	flags.types = kSimpleType;
-	compound->SetShapeFlags( 0, flags );
-	flags.types = kDetailedType;
-	compound->SetShapeFlags( 1, flags );
-
-	m_Compound = std::move( compound );
-	m_Compound->SetPose( RigidTransform( Vec3( -3.0f, 1.0f, 1.2f ), Quat::V_Identity ) );
-	m_World.AddCollider( m_Compound.get() );
-}
-
-void QueryScene::DrawCompound() const
-{
-	for( u32 i = 0; i < m_Compound->GetShapeCount(); ++i )
-	{
-		const bool bTouched = IsTouched( *m_Compound ) && ( !m_bHit || m_Hit.shape == i );
-		DrawLabCollider( m_Compound->GetShape( i ), bTouched ? Color::V_Orange : Color::V_LightBlue );
-	}
-}
-
-QueryFilter QueryScene::MakeFilter() const
-{
-	QueryFilter filter;
-	if( m_Shapes != Shapes::All )
-	{
-		filter.types &= ~( m_Shapes == Shapes::Simple ? kDetailedType : kSimpleType );
-	}
-	return filter;
 }
 
 RigidTransform QueryScene::GetStart() const
@@ -133,9 +82,9 @@ unique<Collider> QueryScene::MakeCollider() const
 	return collider;
 }
 
-bool QueryScene::IsTouched( const Collider& collider ) const
+bool QueryScene::IsTouched( const Entity& entity ) const
 {
-	return Contains( m_Touched, &collider );
+	return Contains( m_Touched, &entity.GetComponent<ColliderComponent>()->GetCollider() );
 }
 
 void QueryScene::UpdateZone()
@@ -143,7 +92,7 @@ void QueryScene::UpdateZone()
 	const Vec3 scale = GetHandles()[m_Start].transform.scale;
 	if( m_Zone != nullptr && ( m_Query != Query::Detect || m_Zone->GetType() != m_Type || !( scale == m_ZoneScale ) ) )
 	{
-		m_World.RemoveCollider( m_Zone.get() );
+		GetWorld().RemoveCollider( m_Zone.get() );
 		m_Zone.reset();
 	}
 
@@ -160,10 +109,10 @@ void QueryScene::UpdateZone()
 		flags.SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
 		m_Zone->SetCollisionFlags( flags );
 		m_Zone->SetListener( &m_ZoneCounter );
-		m_World.AddCollider( m_Zone.get() );
+		GetWorld().AddCollider( m_Zone.get() );
 	}
 	m_Zone->SetPose( GetStart() );
-	m_World.UpdateCollider( m_Zone.get() );
+	GetWorld().UpdateCollider( m_Zone.get() );
 }
 
 void QueryScene::RunQuery()
@@ -178,16 +127,16 @@ void QueryScene::RunQuery()
 	switch( m_Query )
 	{
 	case Query::Raycast:
-		m_bHit = m_World.Raycast( Ray( start.position, direction ), move.Length(), m_Hit, MakeFilter() );
+		m_bHit = GetWorld().Raycast( Ray( start.position, direction ), move.Length(), m_Hit );
 		break;
 	case Query::Overlap:
-		for( const Collider* collider : m_World.Overlap( *MakeCollider(), MakeFilter() ) )
+		for( const Collider* collider : GetWorld().Overlap( *MakeCollider() ) )
 		{
 			m_Touched.push_back( collider );
 		}
 		break;
 	case Query::Detect:
-		for( const ColliderPair& pair : m_World.GetDetectedPairs() )
+		for( const ColliderPair& pair : GetWorld().GetDetectedPairs() )
 		{
 			m_Touched.push_back( pair.first == m_Zone.get() ? pair.second : pair.first );
 		}
@@ -206,27 +155,22 @@ void QueryScene::RunQuery()
 void QueryScene::Update()
 {
 	UpdateZone();
-	if( !m_bPaused )
+
+	// Note: Around the mesh, always facing it the same way
+	const Vec3 turn( 0.0f, ToRadians( 20.0f ), 0.0f );
+	for( Entity* entity : m_Entities )
 	{
-		// Note: Around the mesh, always facing it the same way
-		const Vec3 turn( 0.0f, ToRadians( 20.0f ), 0.0f );
-		for( const unique<Object>& object : m_Objects )
+		if( RigidBodyComponent* body = entity->GetComponent<RigidBodyComponent>() )
 		{
-			object->body.SetLinearVelocity( Cross( turn, object->body.GetCentroid() ) );
-			object->body.SetAngularVelocity( turn );
+			body->SetVelocity( Cross( turn, body->GetCentroid() ), turn );
 		}
-		m_World.Update( m_World.GetStepTime() );
 	}
 	RunQuery();
 
-	const ModelData& model = GetLabModel( LabModel::Suzanne );
-	DrawLabModel( model, model.positions, IsTouched( *m_Objects[0]->collider ) ? Color::V_Orange : Color::V_Gray );
-	for( const unique<Object>& object : m_Objects )
+	for( Entity* entity : m_Entities )
 	{
-		DrawLabCollider( *object->collider, IsTouched( *object->collider ) ? Color::V_Orange : Color::V_LightBlue );
+		DrawLabEntity( *entity, GetView(), IsTouched( *entity ) );
 	}
-
-	DrawCompound();
 
 	const RigidTransform start = GetStart();
 	if( m_Query != Query::Raycast )
@@ -271,15 +215,7 @@ void QueryScene::DrawWindow()
 	{
 		EditLabColliderType( "Shape", m_Type );
 	}
-	if( m_Query != Query::Detect )
-	{
-		int shapes = static_cast<int>( m_Shapes );
-		ImGui::Combo( "Shapes", &shapes, "All\0Simple\0Detailed\0" );
-		m_Shapes = static_cast<Shapes>( shapes );
-		ImGui::TextWrapped( "The compound has two shapes with a type each, the dragon's hull and a simple box around it. The query can "
-		                    "look for only one of them." );
-	}
-	ImGui::Checkbox( "Paused", &m_bPaused );
+	DrawPauseSettings();
 
 	ImGui::Separator();
 	if( m_Query == Query::Detect )

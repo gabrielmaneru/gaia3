@@ -28,8 +28,8 @@ public:
 	{
 	}
 
-	void OnCollisionStarted( Collider& other ) override { m_Calls.push_back( m_Name + " + " + GetName( other ) ); }
-	void OnCollisionEnded( Collider& other ) override { m_Calls.push_back( m_Name + " - " + GetName( other ) ); }
+	void OnCollisionStarted( Collider& collider, Collider& other ) override { m_Calls.push_back( m_Name + " + " + GetName( other ) ); }
+	void OnCollisionEnded( Collider& collider, Collider& other ) override { m_Calls.push_back( m_Name + " - " + GetName( other ) ); }
 
 private:
 	static const std::string& GetName( const Collider& collider ) { return static_cast<const TestListener*>( collider.GetListener() )->m_Name; }

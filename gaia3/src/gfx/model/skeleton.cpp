@@ -19,18 +19,25 @@ void Skeleton::ResetLocals( const SkeletonData& data )
 	}
 }
 
-void Skeleton::Pose( const SkeletonData& data )
+void Skeleton::Pose( const SkeletonData& data, const std::vector<PlacedBone>& placedBones )
 {
 	const u64 boneCount = data.GetBoneCount();
 	if( m_Locals.size() != boneCount )
 	{
-		Reset( data );
-		return;
+		ResetLocals( data );
 	}
 
 	// Note: The step limit stops a broken parent loop
 	m_Objects.assign( boneCount, Matrix44() );
 	std::vector<bool> bDone( boneCount, false );
+	for( const PlacedBone& placed : placedBones )
+	{
+		if( placed.bone < boneCount )
+		{
+			m_Objects[placed.bone] = placed.matrix;
+			bDone[placed.bone]     = true;
+		}
+	}
 	for( u64 i = 0; i < boneCount; ++i )
 	{
 		std::vector<u32> chain;

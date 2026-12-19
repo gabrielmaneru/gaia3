@@ -724,6 +724,24 @@ TEST( ModelComponentTests, MaterialOverrideIsSavedAsAResourceName )
 	EXPECT_EQ( json[0]["m_Data"]["m_MaterialOverride"].asString(), "error" );
 }
 
+TEST( ModelComponentTests, IsVisibleUntilHiddenAndSavesIt )
+{
+	Level   level;
+	Entity* entity = level.CreateEntity( "Model" );
+
+	shared<ModelComponent> model = entity->AddComponent<ModelComponent>();
+	EXPECT_TRUE( model->IsVisible() );
+	model->SetVisible( false );
+
+	Json::Value json;
+	ASSERT_TRUE( entity->SerializeComponents( json ) );
+
+	Entity* loaded = level.CreateEntity( "Loaded" );
+	ASSERT_TRUE( loaded->DeserializeComponents( json ) );
+	ASSERT_NE( loaded->GetComponent<ModelComponent>(), nullptr );
+	EXPECT_FALSE( loaded->GetComponent<ModelComponent>()->IsVisible() );
+}
+
 TEST( ModelComponentTests, ClearingTheMaterialOverrideSavesItEmpty )
 {
 	Level   level;

@@ -218,7 +218,10 @@ void LevelEditor::DrawPhysics()
 	const ColliderComponent* collider = entity != nullptr ? entity->GetComponent<ColliderComponent>() : nullptr;
 	if( collider != nullptr && !m_PhysicsDraw.bColliders && App::GetSession().GetPlayState() != PlayState::Playing )
 	{
-		DrawCollider( GetDebugDraw(), collider->GetCollider() );
+		for( u32 i = 0; i < collider->GetColliderCount(); ++i )
+		{
+			DrawCollider( GetDebugDraw(), collider->GetCollider( i ) );
+		}
 	}
 }
 

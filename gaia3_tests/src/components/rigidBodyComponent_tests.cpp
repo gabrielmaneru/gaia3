@@ -74,7 +74,7 @@ TEST_F( RigidBodyComponentTests, FallsWithItsEntityWhileTheGameAdvances )
 	Step();
 	Step();
 	EXPECT_LT( m_Entity->GetPosition().y, 0.0f );
-	EXPECT_TRUE( IsClose( m_Entity->GetPosition(), body->GetInterpolatedPose().position, 1e-6f ) );
+	EXPECT_TRUE( IsClose( m_Entity->GetPosition(), body->GetBody().GetInterpolatedPose().position, 1e-6f ) );
 	EXPECT_TRUE( m_Entity->GetScale() == Vec3( 2.0f, 2.0f, 2.0f ) );
 }
 
@@ -82,15 +82,15 @@ TEST_F( RigidBodyComponentTests, TheBodyFollowsItsEntityMovedByTheGame )
 {
 	m_Entity->AddComponent<ColliderComponent>()->SetLocalPose( RigidTransform( Vec3( 1.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
 	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
-	body->SetLinearVelocity( Vec3( 0.0f, 0.0f, 4.0f ) );
+	body->GetBody().SetLinearVelocity( Vec3( 0.0f, 0.0f, 4.0f ) );
 
 	const Quat turned = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) );
 	m_Entity->SetPosition( Vec3( 0.0f, 10.0f, 0.0f ) );
 	m_Entity->SetRotation( turned );
 
-	EXPECT_TRUE( IsClose( body->GetCentroid(), Vec3( 0.0f, 11.0f, 0.0f ), 1e-5f ) );
-	EXPECT_NEAR( body->GetOrientation().Dot( turned ), 1.0f, 1e-5f );
-	EXPECT_TRUE( body->GetLinearVelocity() == Vec3( 0.0f, 0.0f, 4.0f ) );
+	EXPECT_TRUE( IsClose( body->GetBody().GetCentroid(), Vec3( 0.0f, 11.0f, 0.0f ), 1e-5f ) );
+	EXPECT_NEAR( body->GetBody().GetOrientation().Dot( turned ), 1.0f, 1e-5f );
+	EXPECT_TRUE( body->GetBody().GetLinearVelocity() == Vec3( 0.0f, 0.0f, 4.0f ) );
 }
 
 // Note: It turns around the collider's center, so the entity goes around it
@@ -99,14 +99,14 @@ TEST_F( RigidBodyComponentTests, TurnsAroundItsCollidersCenter )
 	m_Entity->AddComponent<ColliderComponent>()->SetLocalPose( RigidTransform( Vec3( 1.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
 	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
 	body->SetType( BodyType::Kinematic );
-	body->SetAngularVelocity( Vec3( 0.0f, 0.0f, ToRadians( 180.0f ) ) );
+	body->GetBody().SetAngularVelocity( Vec3( 0.0f, 0.0f, ToRadians( 180.0f ) ) );
 
 	// Note: The entity is drawn one step behind
 	for( int i = 0; i < 61; ++i )
 	{
 		Step();
 	}
-	EXPECT_TRUE( IsClose( body->GetCentroid(), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( body->GetBody().GetCentroid(), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( m_Entity->GetPosition(), Vec3( 2.0f, 0.0f, 0.0f ), 1e-3f ) );
 }
 
@@ -124,19 +124,19 @@ TEST_F( RigidBodyComponentTests, MovingItsColliderDoesntMoveOrPushIt )
 	}
 
 	const Vec3 point( 4.0f, 5.0f, 6.0f );
-	const Vec3 velocity = body->GetVelocityAt( point );
+	const Vec3 velocity = body->GetBody().GetVelocityAt( point );
 	const Vec3 position = m_Entity->GetPosition();
 	collider->SetLocalPose( RigidTransform( Vec3( 0.0f, 2.0f, 0.0f ), Quat::V_Identity ) );
 	EXPECT_TRUE( m_Entity->GetPosition() == position );
-	EXPECT_TRUE( IsClose( body->GetVelocityAt( point ), velocity, 1e-5f ) );
-	EXPECT_TRUE( body->GetCentroid() == body->GetPose().position );
+	EXPECT_TRUE( IsClose( body->GetBody().GetVelocityAt( point ), velocity, 1e-5f ) );
+	EXPECT_TRUE( body->GetBody().GetCentroid() == body->GetBody().GetPose().position );
 
 	// Note: From a body ahead of its entity, so a step later it is where it would have been anyway
-	const RigidTransform entityPose = body->GetPose() * Inverse( collider->GetLocalPose() );
+	const RigidTransform entityPose = body->GetBody().GetPose() * Inverse( collider->GetLocalPose() );
 	collider->SetLocalPose( RigidTransform( Vec3( 0.0f, 2.0f, 0.0f ), GetQuatFromEuler( Vec3( 20.0f, 40.0f, 60.0f ) ) ) );
 	EXPECT_TRUE( m_Entity->GetPosition() == position );
-	EXPECT_TRUE( IsClose( body->GetVelocityAt( point ), velocity, 1e-5f ) );
-	const RigidTransform turned = body->GetPose() * Inverse( collider->GetLocalPose() );
+	EXPECT_TRUE( IsClose( body->GetBody().GetVelocityAt( point ), velocity, 1e-5f ) );
+	const RigidTransform turned = body->GetBody().GetPose() * Inverse( collider->GetLocalPose() );
 	EXPECT_TRUE( IsClose( turned.position, entityPose.position, 1e-5f ) );
 	EXPECT_NEAR( fabsf( turned.rotation.Dot( entityPose.rotation ) ), 1.0f, 1e-5f );
 }
@@ -150,22 +150,22 @@ TEST_F( RigidBodyComponentTests, ALeaningColliderLeavesItsEntityUpright )
 	collider->SetLocalPose( RigidTransform( Vec3( 0.0f, 0.9f, 0.0f ), GetQuatFromEuler( Vec3( 30.0f, 0.0f, 0.0f ) ) ) );
 	shared<RigidBodyComponent> body  = m_Entity->AddComponent<RigidBodyComponent>();
 	const Quat                 leans = GetQuatFromEuler( Vec3( 30.0f, 0.0f, 0.0f ) );
-	EXPECT_TRUE( IsClose( body->GetCentroid(), Vec3( 3.0f, 5.9f, 1.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( body->GetBody().GetCentroid(), Vec3( 3.0f, 5.9f, 1.0f ), 1e-5f ) );
 	for( int i = 0; i < 30; ++i )
 	{
 		Step();
 	}
 	EXPECT_LT( m_Entity->GetPosition().y, 4.5f );
 	EXPECT_NEAR( fabsf( m_Entity->GetRotation().Dot( Quat::V_Identity ) ), 1.0f, 1e-6f );
-	EXPECT_NEAR( fabsf( body->GetOrientation().Dot( leans ) ), 1.0f, 1e-6f );
+	EXPECT_NEAR( fabsf( body->GetBody().GetOrientation().Dot( leans ) ), 1.0f, 1e-6f );
 
 	// Note: A turn of the body is one of the entity, around the middle of the capsule
-	body->SetAngularVelocity( Vec3( 0.0f, 2.0f, 0.0f ) );
+	body->GetBody().SetAngularVelocity( Vec3( 0.0f, 2.0f, 0.0f ) );
 	for( int i = 0; i < 30; ++i )
 	{
 		Step();
 	}
-	const RigidTransform expected = body->GetInterpolatedPose() * Inverse( collider->GetLocalPose() );
+	const RigidTransform expected = body->GetBody().GetInterpolatedPose() * Inverse( collider->GetLocalPose() );
 	EXPECT_TRUE( IsClose( m_Entity->GetPosition(), expected.position, 1e-5f ) );
 	EXPECT_LT( fabsf( m_Entity->GetRotation().Dot( Quat::V_Identity ) ), 0.95f );
 
@@ -173,7 +173,7 @@ TEST_F( RigidBodyComponentTests, ALeaningColliderLeavesItsEntityUpright )
 	const Vec3 position = m_Entity->GetPosition();
 	ASSERT_TRUE( m_Entity->RemoveComponent<ColliderComponent>() );
 	EXPECT_TRUE( m_Entity->GetPosition() == position );
-	EXPECT_TRUE( IsClose( body->GetInterpolatedPose().position, position, 1e-5f ) );
+	EXPECT_TRUE( IsClose( body->GetBody().GetInterpolatedPose().position, position, 1e-5f ) );
 }
 
 TEST_F( RigidBodyComponentTests, ItsLockedRotationIsSavedAndKeepsItsEntityUpright )
@@ -242,10 +242,10 @@ TEST_F( RigidBodyComponentTests, OnlyWhereTheShapeIsCounts )
 	for( int i = 0; i < 180; ++i )
 	{
 		Step();
-		ASSERT_TRUE( IsClose( movedBody->GetCentroid() + Vec3( 0.0f, 0.0f, 10.0f ), plainBody->GetCentroid(), 1e-2f ) ) << i;
-		ASSERT_NEAR( fabsf( movedBody->GetOrientation().Dot( plainBody->GetOrientation() ) ), 1.0f, 1e-3f ) << i;
+		ASSERT_TRUE( IsClose( movedBody->GetBody().GetCentroid() + Vec3( 0.0f, 0.0f, 10.0f ), plainBody->GetBody().GetCentroid(), 1e-2f ) ) << i;
+		ASSERT_NEAR( fabsf( movedBody->GetBody().GetOrientation().Dot( plainBody->GetBody().GetOrientation() ) ), 1.0f, 1e-3f ) << i;
 	}
-	EXPECT_LT( movedBody->GetCentroid().y, 1.0f );
+	EXPECT_LT( movedBody->GetBody().GetCentroid().y, 1.0f );
 }
 
 TEST_F( RigidBodyComponentTests, ItsColliderIsTheSameWithOrWithoutABody )
@@ -274,35 +274,35 @@ TEST_F( RigidBodyComponentTests, TurningTheEntityEachFrameDoesntSlowItsBody )
 {
 	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
 	body->SetType( BodyType::Kinematic );
-	body->SetLinearVelocity( Vec3::V_Right );
+	body->GetBody().SetLinearVelocity( Vec3::V_Right );
 	for( int i = 0; i < 60; ++i )
 	{
 		m_Entity->SetRotation( GetQuatFromEuler( Vec3( 0.0f, static_cast<float>( i ), 0.0f ) ) );
 		Step();
 	}
-	EXPECT_NEAR( body->GetCentroid().x, 1.0f, 1e-3f );
-	EXPECT_NEAR( body->GetOrientation().Dot( GetQuatFromEuler( Vec3( 0.0f, 59.0f, 0.0f ) ) ), 1.0f, 1e-5f );
+	EXPECT_NEAR( body->GetBody().GetCentroid().x, 1.0f, 1e-3f );
+	EXPECT_NEAR( body->GetBody().GetOrientation().Dot( GetQuatFromEuler( Vec3( 0.0f, 59.0f, 0.0f ) ) ), 1.0f, 1e-5f );
 }
 
 TEST_F( RigidBodyComponentTests, ItsInertiaFollowsTheColliderWhicheverIsAddedFirst )
 {
 	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
 	body->SetMass( 6.0f );
-	const Vec3 withoutCollider = body->GetInertia();
+	const Vec3 withoutCollider = body->GetBody().GetInertia();
 
 	shared<ColliderComponent> collider = m_Entity->AddComponent<ColliderComponent>();
-	EXPECT_TRUE( IsClose( body->GetInertia(), Vec3( 1.0f, 1.0f, 1.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( body->GetBody().GetInertia(), Vec3( 1.0f, 1.0f, 1.0f ), 1e-5f ) );
 	collider->SetBox( Vec3( 1.0f, 2.0f, 1.0f ) );
-	EXPECT_TRUE( IsClose( body->GetInertia(), Vec3( 2.5f, 1.0f, 2.5f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( body->GetBody().GetInertia(), Vec3( 2.5f, 1.0f, 2.5f ), 1e-5f ) );
 
 	Entity* other = m_Level.CreateEntity( "Other" );
 	other->AddComponent<ColliderComponent>()->SetBox( Vec3( 1.0f, 2.0f, 1.0f ) );
 	shared<RigidBodyComponent> otherBody = other->AddComponent<RigidBodyComponent>();
 	otherBody->SetMass( 6.0f );
-	EXPECT_TRUE( otherBody->GetInertia() == body->GetInertia() );
+	EXPECT_TRUE( otherBody->GetBody().GetInertia() == body->GetBody().GetInertia() );
 
 	ASSERT_TRUE( m_Entity->RemoveComponent<ColliderComponent>() );
-	EXPECT_TRUE( body->GetInertia() == withoutCollider );
+	EXPECT_TRUE( body->GetBody().GetInertia() == withoutCollider );
 }
 
 TEST_F( RigidBodyComponentTests, TheEntitysScaleStretchesTheCollider )
@@ -311,7 +311,7 @@ TEST_F( RigidBodyComponentTests, TheEntitysScaleStretchesTheCollider )
 	shared<RigidBodyComponent> body     = m_Entity->AddComponent<RigidBodyComponent>();
 	body->SetMass( 6.0f );
 	m_Entity->SetScale( Vec3( 1.0f, -2.0f, 1.0f ) );
-	EXPECT_TRUE( IsClose( body->GetInertia(), Vec3( 2.5f, 1.0f, 2.5f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( body->GetBody().GetInertia(), Vec3( 2.5f, 1.0f, 2.5f ), 1e-5f ) );
 
 	m_Entity->SetScale( Vec3( 2.0f, 3.0f, 1.0f ) );
 	collider->SetCapsule( 0.5f, 2.0f );
@@ -331,8 +331,8 @@ TEST_F( RigidBodyComponentTests, NoMassOrSizeStillGivesABodyThatMoves )
 	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
 	body->SetMass( 0.0f );
 
-	EXPECT_GT( body->GetMass(), 0.0f );
-	EXPECT_GT( body->GetInertia().x, 0.0f );
+	EXPECT_GT( body->GetBody().GetMass(), 0.0f );
+	EXPECT_GT( body->GetBody().GetInertia().x, 0.0f );
 }
 
 TEST_F( RigidBodyComponentTests, LeavesTheWorldWithItsComponentOrEntity )
@@ -358,7 +358,7 @@ TEST_F( RigidBodyComponentTests, ASnapshotBringsTheBodyBackAsItWas )
 	body->SetMass( 4.0f );
 	body->SetInitialLinearVelocity( Vec3( 1.0f, 2.0f, 3.0f ) );
 	body->SetInitialAngularVelocity( Vec3( 0.5f, 0.0f, 0.0f ) );
-	const Vec3 inertia = body->GetInertia();
+	const Vec3 inertia = body->GetBody().GetInertia();
 
 	LevelSnapshot snapshot;
 	ASSERT_TRUE( m_Level.TakeSnapshot( snapshot ) );
@@ -390,20 +390,20 @@ TEST_F( RigidBodyComponentTests, ItsInitialVelocityIsOnlyForTheFirstStep )
 	body->SetInitialLinearVelocity( Vec3::V_Right );
 	body->SetInitialAngularVelocity( Vec3::V_Up );
 	m_Level.Update( UpdateGroup::Always, 1.0f );
-	EXPECT_TRUE( body->GetLinearVelocity() == Vec3::V_Zero );
+	EXPECT_TRUE( body->GetBody().GetLinearVelocity() == Vec3::V_Zero );
 
 	// Note: What pushed it before counts too, like a bullet just fired
-	body->ApplyImpulse( Vec3::V_Back );
+	body->GetBody().ApplyImpulse( Vec3::V_Back );
 	Step();
-	EXPECT_TRUE( IsClose( body->GetLinearVelocity(), Vec3::V_Right + Vec3::V_Back, 1e-6f ) );
-	EXPECT_TRUE( IsClose( body->GetAngularVelocity(), Vec3::V_Up, 1e-6f ) );
-	EXPECT_GT( body->GetCentroid().x, 0.0f );
+	EXPECT_TRUE( IsClose( body->GetBody().GetLinearVelocity(), Vec3::V_Right + Vec3::V_Back, 1e-6f ) );
+	EXPECT_TRUE( IsClose( body->GetBody().GetAngularVelocity(), Vec3::V_Up, 1e-6f ) );
+	EXPECT_GT( body->GetBody().GetCentroid().x, 0.0f );
 
-	body->SetLinearVelocity( Vec3::V_Zero );
-	body->SetAngularVelocity( Vec3::V_Zero );
+	body->GetBody().SetLinearVelocity( Vec3::V_Zero );
+	body->GetBody().SetAngularVelocity( Vec3::V_Zero );
 	Step();
-	EXPECT_TRUE( body->GetLinearVelocity() == Vec3::V_Zero );
-	EXPECT_TRUE( body->GetAngularVelocity() == Vec3::V_Zero );
+	EXPECT_TRUE( body->GetBody().GetLinearVelocity() == Vec3::V_Zero );
+	EXPECT_TRUE( body->GetBody().GetAngularVelocity() == Vec3::V_Zero );
 }
 
 TEST_F( RigidBodyComponentTests, AStaticOneKeepsItsInitialVelocityUntilItCanMove )
@@ -412,11 +412,11 @@ TEST_F( RigidBodyComponentTests, AStaticOneKeepsItsInitialVelocityUntilItCanMove
 	body->SetInitialLinearVelocity( Vec3::V_Right );
 	body->SetType( BodyType::Static );
 	Step();
-	EXPECT_TRUE( body->GetLinearVelocity() == Vec3::V_Zero );
+	EXPECT_TRUE( body->GetBody().GetLinearVelocity() == Vec3::V_Zero );
 
 	body->SetType( BodyType::Kinematic );
 	Step();
-	EXPECT_TRUE( body->GetLinearVelocity() == Vec3::V_Right );
+	EXPECT_TRUE( body->GetBody().GetLinearVelocity() == Vec3::V_Right );
 }
 
 TEST_F( RigidBodyComponentTests, TheColliderFollowsItsBodyOrItsEntity )
@@ -622,7 +622,7 @@ TEST_F( RigidBodyComponentTests, AnotherTypeKeepsTheBodyAndTheSettings )
 
 	const Collider& collider = component->GetCollider();
 	EXPECT_EQ( collider.GetType(), ColliderType::Sphere );
-	EXPECT_EQ( collider.GetBody(), body.get() );
+	EXPECT_EQ( collider.GetBody(), &body->GetBody() );
 	EXPECT_EQ( collider.GetFriction(), 0.1f );
 	EXPECT_EQ( ColliderComponent::GetEntity( &collider ), m_Entity );
 	EXPECT_EQ( m_Level.GetPhysicsWorld().GetColliders(), std::vector<Collider*>{ const_cast<Collider*>( &collider ) } );

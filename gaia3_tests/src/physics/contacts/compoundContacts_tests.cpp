@@ -126,8 +126,8 @@ protected:
 	// Note: Counts what its collider is told
 	struct Counter : public ColliderListener
 	{
-		void OnCollisionStarted( Collider& other ) override { ++started; }
-		void OnCollisionEnded( Collider& other ) override { ++ended; }
+		void OnCollisionStarted( Collider& collider, Collider& other ) override { ++started; }
+		void OnCollisionEnded( Collider& collider, Collider& other ) override { ++ended; }
 
 		int started = 0;
 		int ended   = 0;

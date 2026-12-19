@@ -122,6 +122,23 @@ TEST( SkeletonTests, ParentsArePosedBeforeChildrenWhateverTheirOrder )
 	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 0 ) ), Vec3( 5.0f, 1.0f, 0.0f ), 1e-5f ) );
 }
 
+TEST( SkeletonTests, APlacedBoneTakesThoseUnderItWithIt )
+{
+	// Note: One more under the second, and another that isn't in the skeleton
+	SkeletonData data = MakeTwoBones();
+	data.bones.push_back( BoneData{ "Tip", 1, MakeOffset( Vec3( 0.0f, 2.0f, 0.0f ) ) } );
+	const Matrix44 place = MakeTranslation( Vec3( 5.0f, 5.0f, 5.0f ) ) * MakeRotation( GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) );
+
+	Skeleton skeleton;
+	skeleton.Pose( data, { PlacedBone{ 1, place }, PlacedBone{ 7, place } } );
+	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 0 ) ), Vec3( 10.0f, 0.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 1 ) ), Vec3( 5.0f, 5.0f, 5.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 2 ) ), Vec3( 3.0f, 5.0f, 5.0f ), 1e-5f ) );
+
+	skeleton.Pose( data );
+	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 1 ) ), Vec3( 10.0f, 1.0f, 0.0f ), 1e-5f ) );
+}
+
 TEST( SkeletonTests, AParentLoopStillPoses )
 {
 	const SkeletonData data = MakeSkeleton( { { 1, ScaledTransform() }, { 0, ScaledTransform() } } );

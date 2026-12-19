@@ -11,6 +11,7 @@
 #include <physics/solver/lastImpulses.h>
 
 #include <algorithm>
+#include <chrono>
 #include <set>
 #include <utility>
 
@@ -31,19 +32,19 @@ bool IsFound( const Collider& collider, const QueryFilter& filter )
 	return flags.resolve != 0 || ( filter.bDetectors && flags.detect != 0 );
 }
 
-void SendCollisionStarted( const Collider& collider, Collider& other )
+void SendCollisionStarted( Collider& collider, Collider& other )
 {
 	if( collider.GetListener() != nullptr )
 	{
-		collider.GetListener()->OnCollisionStarted( other );
+		collider.GetListener()->OnCollisionStarted( collider, other );
 	}
 }
 
-void SendCollisionEnded( const Collider& collider, Collider& other )
+void SendCollisionEnded( Collider& collider, Collider& other )
 {
 	if( collider.GetListener() != nullptr )
 	{
-		collider.GetListener()->OnCollisionEnded( other );
+		collider.GetListener()->OnCollisionEnded( collider, other );
 	}
 }
 
@@ -90,7 +91,13 @@ void PhysicsWorld::RemoveBody( RigidBody* body )
 			RemoveJoint( joint );
 		}
 	}
+	std::erase_if( m_IgnoredPairs, [body]( const auto& pair ) { return pair.first == body || pair.second == body; } );
 	std::erase( m_Bodies, body );
+}
+
+void PhysicsWorld::IgnorePair( const RigidBody* first, const RigidBody* second )
+{
+	m_IgnoredPairs.push_back( { first, second } );
 }
 
 void PhysicsWorld::AddJoint( Joint* joint )
@@ -213,19 +220,26 @@ void PhysicsWorld::Update( float deltaTime )
 	{
 		body->UpdateInterpolatedPose( m_Time.GetStepFraction() );
 	}
+	for( RigidBody* body : m_Bodies )
+	{
+		body->OnWorldUpdated();
+	}
 }
 
 void PhysicsWorld::TakeSteps()
 {
+	const auto start = std::chrono::steady_clock::now();
 	for( RigidBody* body : m_Bodies )
 	{
 		body->StartSimulating();
 		body->AverageForces( m_Time.gatheredTime );
 	}
 
+	u32 steps = 0;
 	while( m_Time.TakeStep() )
 	{
 		Step();
+		++steps;
 	}
 
 	// Note: For the queries made until the next step
@@ -235,6 +249,7 @@ void PhysicsWorld::TakeSteps()
 	{
 		body->ClearForces();
 	}
+	m_StepCost = std::chrono::duration<float, std::milli>( std::chrono::steady_clock::now() - start ).count() / static_cast<float>( steps );
 }
 
 void PhysicsWorld::Reset()
@@ -298,23 +313,28 @@ void PhysicsWorld::UpdateColliders()
 	}
 }
 
-std::set<std::pair<const RigidBody*, const RigidBody*>> PhysicsWorld::GetJoinedBodies() const
+std::set<std::pair<const RigidBody*, const RigidBody*>> PhysicsWorld::GetIgnoredPairs() const
 {
-	std::set<std::pair<const RigidBody*, const RigidBody*>> joined;
+	std::set<std::pair<const RigidBody*, const RigidBody*>> ignored;
+	for( const auto& [first, second] : m_IgnoredPairs )
+	{
+		ignored.insert( { first, second } );
+		ignored.insert( { second, first } );
+	}
 	for( const Joint* joint : m_Joints )
 	{
 		if( !joint->DoBodiesCollide() )
 		{
-			joined.insert( { joint->GetFirst(), joint->GetSecond() } );
-			joined.insert( { joint->GetSecond(), joint->GetFirst() } );
+			ignored.insert( { joint->GetFirst(), joint->GetSecond() } );
+			ignored.insert( { joint->GetSecond(), joint->GetFirst() } );
 		}
 	}
-	return joined;
+	return ignored;
 }
 
 void PhysicsWorld::FindPairs()
 {
-	const std::set<std::pair<const RigidBody*, const RigidBody*>> joined = GetJoinedBodies();
+	const std::set<std::pair<const RigidBody*, const RigidBody*>> ignored = GetIgnoredPairs();
 	m_Pairs.clear();
 	m_DetectCandidates.clear();
 	std::vector<std::pair<u32, u32>>       nearPairs   = m_MovingTree.GetPairs();
@@ -333,14 +353,14 @@ void PhysicsWorld::FindPairs()
 		if( response == CollisionResponse::Ignore || !Intersects( AxisAlignedBox( first->m_Bounds.Grown( GetContactMargin( *first, *second ) ) ), AxisAlignedBox( second->m_Bounds ) ) )
 			continue;
 
-		const bool bJoined = first->GetBody() != nullptr && second->GetBody() != nullptr && joined.contains( { first->GetBody(), second->GetBody() } );
+		const bool bIgnored = first->GetBody() != nullptr && second->GetBody() != nullptr && ignored.contains( { first->GetBody(), second->GetBody() } );
 
 		// Note: Compounds can do both, when some of their shapes push and others only detect
 		if( HasShapes( *first, *second, detectsFn ) )
 		{
 			m_DetectCandidates.push_back( { first, second } );
 		}
-		if( !bJoined && HasShapes( *first, *second, resolvesFn ) && ( HasBodyOfType( *first, BodyType::Dynamic ) || HasBodyOfType( *second, BodyType::Dynamic ) ) )
+		if( !bIgnored && HasShapes( *first, *second, resolvesFn ) && ( HasBodyOfType( *first, BodyType::Dynamic ) || HasBodyOfType( *second, BodyType::Dynamic ) ) )
 		{
 			m_Pairs.push_back( { first, second } );
 		}

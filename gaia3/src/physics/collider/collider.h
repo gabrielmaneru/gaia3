@@ -29,15 +29,15 @@ enum class ColliderType : u8
 	Triangle // Only for the contacts of a surface
 };
 
-// Told when its collider starts and stops touching each other one they detect, also when that one is removed. The
+// Told when one of its colliders starts and stops touching each other one they detect, also when that one is removed. The
 // PhysicsWorld calls it in the middle of a step, so it can't change anything in it
 class ColliderListener
 {
 public:
 	virtual ~ColliderListener() = default;
 
-	virtual void OnCollisionStarted( Collider& other ) = 0;
-	virtual void OnCollisionEnded( Collider& other )   = 0;
+	virtual void OnCollisionStarted( Collider& collider, Collider& other ) = 0;
+	virtual void OnCollisionEnded( Collider& collider, Collider& other )   = 0;
 };
 
 // Something solid in the PhysicsWorld that others touch, with a class for each shape. It moves with its body, and without one it stays where it is put

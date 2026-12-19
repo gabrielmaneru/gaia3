@@ -8,7 +8,6 @@
 #include <math/matrixTransforms.h>
 #include <physics/collider/boxCollider.h>
 #include <physics/collider/capsuleCollider.h>
-#include <physics/collider/compoundCollider.h>
 #include <physics/collider/cylinderCollider.h>
 #include <physics/collider/sphereCollider.h>
 #include <physics/colliderAsset.h>
@@ -25,15 +24,15 @@ namespace
 // Note: About as big as the other colliders
 constexpr float kModelSize = 1.4f;
 
-const std::vector<ColliderShape>& GetLabShapes( LabModel model, bool bInShapes )
+const std::vector<ColliderShape>& GetLabShapes( LabModel model )
 {
 	constexpr const char* kFiles[] = { "", "teapot", "suzanne", "bunny", "dragon" };
-	static ColliderData   files[std::size( kFiles )][2];
+	static ColliderData   files[std::size( kFiles )];
 
-	ColliderData& data = files[static_cast<u32>( model )][bInShapes ? 1 : 0];
+	ColliderData& data = files[static_cast<u32>( model )];
 	if( data.IsEmpty() )
 	{
-		ColliderAsset::ReadFile( std::string( LABS_ASSETS_PATH "colliders/" ) + kFiles[static_cast<u32>( model )] + ( bInShapes ? "_comp.collider" : "_hull.collider" ), data );
+		ColliderAsset::ReadFile( std::string( LABS_ASSETS_PATH "colliders/" ) + kFiles[static_cast<u32>( model )] + "_hull.collider", data );
 	}
 	static const std::vector<ColliderShape> kNone;
 	return data.IsEmpty() ? kNone : data.bodies[0].shapes;
@@ -56,7 +55,7 @@ unique<Collider> MakeLabCollider( ColliderType type, const Vec3& scale )
 
 unique<HullCollider> MakeLabHull( LabModel model, const Vec3& scale )
 {
-	const std::vector<ColliderShape>& shapes = GetLabShapes( model, false );
+	const std::vector<ColliderShape>& shapes = GetLabShapes( model );
 	if( shapes.empty() )
 		return new_unique<HullCollider>();
 
@@ -66,30 +65,6 @@ unique<HullCollider> MakeLabHull( LabModel model, const Vec3& scale )
 
 	const Vec3 size = hull.GetBounds().GetSize();
 	return new_unique<HullCollider>( new_shared<CollisionHull>( centered, scale * Scalar( kModelSize / Max( size.x, Max( size.y, size.z ) ) ) ) );
-}
-
-unique<Collider> MakeLabCompound( LabModel model, const Vec3& scale, bool bInShapes )
-{
-	unique<CompoundCollider>          compound = new_unique<CompoundCollider>();
-	const std::vector<ColliderShape>& shapes   = GetLabShapes( model, bInShapes && model != LabModel::Dragon );
-	if( shapes.size() < 2 )
-	{
-		compound->AddShape( MakeLabHull( model, scale ) );
-		return compound;
-	}
-
-	BoundingBox bounds;
-	for( const ColliderShape& shape : shapes )
-	{
-		bounds.Add( shape.hull.GetBounds() );
-	}
-	const Vec3 size = bounds.GetSize();
-	for( const ColliderShape& shape : shapes )
-	{
-		const ConvexHull centered = shape.hull.Transformed( MakeTranslation( -bounds.GetCenter() ) );
-		compound->AddShape( new_unique<HullCollider>( new_shared<CollisionHull>( centered, scale * Scalar( kModelSize / Max( size.x, Max( size.y, size.z ) ) ) ) ) );
-	}
-	return compound;
 }
 
 void DrawLabCollider( const Collider& collider, const Color& color )

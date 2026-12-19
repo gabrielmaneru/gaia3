@@ -30,10 +30,15 @@ public:
 	BoundingBox GetWorldBoundingBox() const override;
 	bool        RaycastWorld( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle ) const override;
 
+	// Note: A hidden one keeps its model and pose, but nothing draws it, picks it or hits it
+	bool IsVisible() const { return m_bVisible; }
+	void SetVisible( bool bVisible ) { m_bVisible = bVisible; }
+
 	void SetModel( std::string_view modelName );
 
 	// Note: An empty name goes back to the model's own material libraries
-	bool SetMaterialOverride( std::string_view libraryName );
+	bool               SetMaterialOverride( std::string_view libraryName );
+	const std::string& GetMaterialOverride() const { return m_MaterialOverride.GetName(); }
 
 	// Note: Null until a model is set and loaded
 	const Model* GetModel() const;
@@ -41,6 +46,9 @@ public:
 	// Note: Empty for a model nothing moves, at rest until something like an AnimationComponent poses it
 	Skeleton&       GetSkeleton() { return m_Skeleton; }
 	const Skeleton& GetSkeleton() const { return m_Skeleton; }
+
+	// Note: Back to rest, once nothing poses it
+	void ResetSkeleton();
 
 	// Note: Built from the skeleton once a frame for the draws
 	const SkeletonPose& GetPose() const { return m_Pose; }
@@ -59,6 +67,8 @@ private:
 
 	// Note: Looked up once when the override or the model changes, so drawing doesn't search by name
 	std::vector<const MaterialEntry*> m_SubMeshOverrides;
+
+	bool m_bVisible = true;
 
 	Skeleton     m_Skeleton;
 	SkeletonPose m_Pose;

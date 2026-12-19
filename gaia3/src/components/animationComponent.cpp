@@ -1,6 +1,7 @@
 #include "animationComponent.h"
 
 #include <components/modelComponent.h>
+#include <components/rigidBodyComponent.h>
 #include <editor/inspector.h>
 #include <gfx/model.h>
 #include <math/mathHelpers.h>
@@ -17,10 +18,9 @@ RTTI_DEFINE_COMP( AnimationComponent,
 void AnimationComponent::OnRemoveComponent()
 {
 	// Note: The model goes back to rest once nothing poses it
-	ModelComponent* modelComponent = FindModelComponent();
-	if( modelComponent != nullptr && modelComponent->GetModel() != nullptr && !modelComponent->GetSkeleton().IsEmpty() )
+	if( ModelComponent* modelComponent = FindModelComponent() )
 	{
-		modelComponent->GetSkeleton().Reset( modelComponent->GetModel()->GetSkeletonData() );
+		modelComponent->ResetSkeleton();
 	}
 }
 
@@ -34,6 +34,10 @@ void AnimationComponent::OnPropertyChanged( std::string_view propertyName )
 
 void AnimationComponent::Update( float deltaTime )
 {
+	// Todo: Blend both, so a character can go from its animation to a ragdoll and back
+	if( IsPosedByBodies() )
+		return;
+
 	ModelComponent* modelComponent = FindModelComponent();
 	const Model*    model          = modelComponent != nullptr ? modelComponent->GetModel() : nullptr;
 	if( model == nullptr || model->GetSkeletonData().IsEmpty() )
@@ -76,6 +80,10 @@ void AnimationComponent::DrawInspector()
 	{
 		Inspector::ShowNote( "This model has no clips" );
 	}
+	if( IsPosedByBodies() )
+	{
+		Inspector::ShowNote( "The bodies of the RigidBodyComponent pose this model, so it plays no clips" );
+	}
 
 	std::vector<std::string> clipNames;
 	if( model != nullptr )
@@ -104,4 +112,10 @@ void AnimationComponent::SetAnimation( std::string_view clipName )
 ModelComponent* AnimationComponent::FindModelComponent() const
 {
 	return HasOwner() ? GetOwner()->GetComponent<ModelComponent>() : nullptr;
+}
+
+bool AnimationComponent::IsPosedByBodies() const
+{
+	const RigidBodyComponent* body = HasOwner() ? GetOwner()->GetComponent<RigidBodyComponent>() : nullptr;
+	return body != nullptr && body->PosesBones();
 }

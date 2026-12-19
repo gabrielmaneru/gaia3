@@ -17,6 +17,14 @@ struct LabHandle
 	ScaledTransform transform;
 };
 
+// How a scene with models shows its bodies: their colliders' lines, their models, or both
+enum class LabView : u8
+{
+	Wireframe,
+	Solid,
+	Both
+};
+
 // One page of the lab: the handles it moves, the tests it runs on them, its window contents and its drawing
 class LabScene
 {
@@ -28,7 +36,16 @@ public:
 	virtual const char* GetName() const        = 0;
 	virtual const char* GetDescription() const = 0;
 
-	// Note: Runs the scene's tests and draws its shapes with debugDraw, every frame
+	// Note: When it is shown, in a new level with only a camera and its lights. For a scene that fills it with entities
+	virtual void Open() {}
+
+	// Note: Before its level goes
+	virtual void Close() {}
+
+	// Note: True when it can be seen in more than wireframe, so the editor lets its view change
+	virtual bool HasModels() const { return false; }
+
+	// Note: Runs the scene's tests and draws its shapes with debugDraw, every frame, once the level has updated
 	virtual void Update() = 0;
 
 	// Note: The scene's settings and results, inside the Scene window
@@ -49,6 +66,9 @@ public:
 	u32  GetSelected() const { return m_Selected; }
 	void SetSelected( u32 handle ) { m_Selected = handle; }
 
+	LabView GetView() const { return m_View; }
+	void    SetView( LabView view ) { m_View = view; }
+
 	Matrix44 GetHandleMatrix( u32 handle ) const;
 
 protected:
@@ -58,4 +78,5 @@ protected:
 private:
 	std::vector<LabHandle> m_Handles;
 	u32                    m_Selected = kNoHandle;
+	LabView                m_View     = LabView::Wireframe;
 };

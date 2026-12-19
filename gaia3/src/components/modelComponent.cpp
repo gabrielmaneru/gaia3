@@ -10,7 +10,8 @@
 
 RTTI_DEFINE_COMP( ModelComponent,
                   RTTI_PROPERTY( m_Model ),
-                  RTTI_PROPERTY( m_MaterialOverride ) )
+                  RTTI_PROPERTY( m_MaterialOverride ),
+                  RTTI_PROPERTY( m_bVisible ) )
 
 void ModelComponent::OnAddComponent()
 {
@@ -82,11 +83,21 @@ void ModelComponent::DrawInspector()
 	{
 		SetMaterialOverride( overrideName );
 	}
+
+	Inspector::EditBool( "Visible", m_bVisible );
 }
 
 const Model* ModelComponent::GetModel() const
 {
 	return m_Model.Get().get();
+}
+
+void ModelComponent::ResetSkeleton()
+{
+	if( GetModel() != nullptr )
+	{
+		m_Skeleton.Reset( GetModel()->GetSkeletonData() );
+	}
 }
 
 void ModelComponent::ResolveResources()
@@ -155,7 +166,7 @@ BoundingBox ModelComponent::GetWorldBoundingBox() const
 
 bool ModelComponent::RaycastWorld( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle ) const
 {
-	return m_Model.Get() != nullptr && m_Model.Get()->RaycastWorld( ray, GetModelMatrix(), maxDistance, outHit, outTriangle );
+	return m_bVisible && m_Model.Get() != nullptr && m_Model.Get()->RaycastWorld( ray, GetModelMatrix(), maxDistance, outHit, outTriangle );
 }
 
 void ModelComponent::SetModel( std::string_view modelName )
@@ -191,7 +202,7 @@ bool ModelComponent::SetMaterialOverride( std::string_view libraryName )
 
 void ModelComponent::GatherDrawables( DrawableWriter& writer ) const
 {
-	if( m_Model.Get() != nullptr )
+	if( m_bVisible && m_Model.Get() != nullptr )
 	{
 		m_Model.Get()->GatherDrawables( writer, m_SubMeshOverrides, &m_Pose );
 	}
@@ -207,7 +218,7 @@ void ModelComponent::Draw( const DrawContext& context, const Drawable& drawable,
 
 void ModelComponent::DrawPick( const DrawContext& context, const Shader& pickShader ) const
 {
-	if( m_Model.Get() != nullptr )
+	if( m_bVisible && m_Model.Get() != nullptr )
 	{
 		m_Model.Get()->DrawPick( context, m_SubMeshOverrides, pickShader, &m_PoseBuffer );
 	}

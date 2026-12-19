@@ -363,25 +363,25 @@ TEST_F( CompoundComponentTests, ABodyTurnsAroundItsCenterOfMass )
 	m_Entity->SetScale( Vec3( 1.0f, 2.0f, 1.0f ) );
 	m_Entity->SetRotation( GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) );
 	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
-	EXPECT_TRUE( IsClose( body->GetCentroid(), Vec3( 1.0f, 3.0f, -1.5f ), 1e-4f ) );
+	EXPECT_TRUE( IsClose( body->GetBody().GetCentroid(), Vec3( 1.0f, 3.0f, -1.5f ), 1e-4f ) );
 
 	// Note: A box of 1, 6 and 2, around the axes of the mass
 	body->SetMass( 12.0f );
-	const Vec3 inertia = body->GetInertia();
+	const Vec3 inertia = body->GetBody().GetInertia();
 	EXPECT_NEAR( inertia.x + inertia.y + inertia.z, 2.0f * ( 1.0f + 36.0f + 4.0f ), 1e-2f );
 	EXPECT_NEAR( Min( Min( inertia.x, inertia.y ), inertia.z ), 5.0f, 1e-2f );
 
 	body->SetType( BodyType::Kinematic );
-	body->SetAngularVelocity( Vec3( 1.0f, 2.0f, 3.0f ) );
+	body->GetBody().SetAngularVelocity( Vec3( 1.0f, 2.0f, 3.0f ) );
 	for( int i = 0; i < 30; ++i )
 	{
 		m_Level.Update( UpdateGroup::Game, m_Level.GetPhysicsWorld().GetStepTime() );
 	}
-	EXPECT_TRUE( IsClose( body->GetCentroid(), Vec3( 1.0f, 3.0f, -1.5f ), 1e-3f ) );
+	EXPECT_TRUE( IsClose( body->GetBody().GetCentroid(), Vec3( 1.0f, 3.0f, -1.5f ), 1e-3f ) );
 
 	// Note: The entity is a step behind, and goes around the center with the body
 	const Vec3 center = TransformPoint( GetMatrix44FromScaledTransform( m_Entity->GetTransform() ), Vec3( 1.5f, 1.5f, 1.0f ) );
-	EXPECT_TRUE( IsClose( center, body->GetCentroid(), 1e-3f ) );
+	EXPECT_TRUE( IsClose( center, body->GetBody().GetCentroid(), 1e-3f ) );
 	EXPECT_TRUE( IsClose( m_Entity->GetScale(), Vec3( 1.0f, 2.0f, 1.0f ), 1e-5f ) );
 }
 
@@ -404,7 +404,7 @@ TEST_F( CompoundComponentTests, AMissingColliderOnlyLogsIt )
 	EXPECT_TRUE( log.Contains( "ColliderComponent: failed to load missing" ) );
 
 	shared<RigidBodyComponent> body = m_Entity->AddComponent<RigidBodyComponent>();
-	EXPECT_GT( body->GetInertia().x, 0.0f );
+	EXPECT_GT( body->GetBody().GetInertia().x, 0.0f );
 }
 
 TEST_F( CompoundComponentTests, EveryShapeOfItsFileIsThere )

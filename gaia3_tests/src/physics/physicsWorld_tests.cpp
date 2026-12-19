@@ -119,6 +119,15 @@ TEST_F( PhysicsWorldTests, StepsTheSameWhateverTheFrames )
 	EXPECT_TRUE( m_Body.GetLinearVelocity() == other.GetLinearVelocity() );
 }
 
+TEST_F( PhysicsWorldTests, MeasuresOnlyUpdatesThatTakeAStep )
+{
+	m_World.Update( kStep * 0.5f );
+	EXPECT_EQ( m_World.GetStepCost(), 0.0f );
+
+	m_World.Update( kStep );
+	EXPECT_GT( m_World.GetStepCost(), 0.0f );
+}
+
 TEST_F( PhysicsWorldTests, TellsABodyItMovedOnceAFrame )
 {
 	m_World.Update( kStep * 0.5f );

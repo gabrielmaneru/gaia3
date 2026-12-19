@@ -426,16 +426,16 @@ TEST_F( PlayTests, StepAdvancesTheSameTimeAtAnyPhysicsRate )
 {
 	shared<RigidBodyComponent> body = GetPlayer().AddComponent<RigidBodyComponent>();
 	body->SetType( BodyType::Kinematic );
-	body->SetLinearVelocity( Vec3::V_Right );
+	body->GetBody().SetLinearVelocity( Vec3::V_Right );
 	ASSERT_TRUE( m_Session.Play() );
 	m_Session.Pause();
 	for( const u32 rate : { 60u, 240u } )
 	{
 		m_Session.SetPhysicsRate( rate );
-		const float start = body->GetCentroid().x;
+		const float start = body->GetBody().GetCentroid().x;
 		m_Session.Step();
 		RunFrame( 0.05f );
-		EXPECT_FLOAT_EQ( body->GetCentroid().x - start, Session::kStepTime ) << rate;
+		EXPECT_FLOAT_EQ( body->GetBody().GetCentroid().x - start, Session::kStepTime ) << rate;
 	}
 }
 

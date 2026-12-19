@@ -86,7 +86,7 @@ TEST( ModelDataTests, SquashedUVsStillGiveATangentAlongTheSurface )
 
 TEST( ModelDataTests, TheEngineShapesGetTangentsAlongTheirSurface )
 {
-	for( const char* shape : { "cube", "tetrahedron", "octahedron", "icosahedron", "dodecahedron", "quad", "triangle", "plane" } )
+	for( const char* shape : { "cube", "tetrahedron", "octahedron", "icosahedron", "dodecahedron", "sphere", "cylinder", "capsule", "quad", "triangle", "plane" } )
 	{
 		ModelData data;
 		ASSERT_TRUE( ObjFile::Import( std::string( GAIA3_ASSETS_PATH "models/" ) + shape + ".obj", data ) ) << shape;
@@ -107,7 +107,7 @@ TEST( ModelDataTests, TheEngineShapesGetTangentsAlongTheirSurface )
 TEST( ModelDataTests, TheEngineShapesFaceTheirNormals )
 {
 	// Note: Otherwise culling hides the lit side
-	for( const char* shape : { "cube", "tetrahedron", "octahedron", "icosahedron", "dodecahedron", "quad", "triangle", "plane" } )
+	for( const char* shape : { "cube", "tetrahedron", "octahedron", "icosahedron", "dodecahedron", "sphere", "cylinder", "capsule", "quad", "triangle", "plane" } )
 	{
 		ModelData data;
 		ASSERT_TRUE( ObjFile::Import( std::string( GAIA3_ASSETS_PATH "models/" ) + shape + ".obj", data ) ) << shape;
@@ -121,6 +121,20 @@ TEST( ModelDataTests, TheEngineShapesFaceTheirNormals )
 			const Vec3 storedTotal = data.normals[a] + data.normals[b] + data.normals[c];
 			EXPECT_GT( Dot( faceNormal, storedTotal ), 0.0f ) << shape << " triangle " << i / 3;
 		}
+	}
+}
+
+TEST( ModelDataTests, RoundShapesMeasureAsTheCollidersByDefault )
+{
+	const std::pair<const char*, float> kHeights[] = { { "sphere", 1.0f }, { "cylinder", 2.0f }, { "capsule", 2.0f } };
+	for( const auto& [shape, height] : kHeights )
+	{
+		ModelData data;
+		ASSERT_TRUE( ObjFile::Import( std::string( GAIA3_ASSETS_PATH "models/" ) + shape + ".obj", data ) ) << shape;
+
+		const BoundingBox box = data.GetBoundingVolume();
+		EXPECT_NEAR( box.min.DistanceSq( Vec3( -0.5f, -height * 0.5f, -0.5f ) ), 0.0f, 1e-8f ) << shape;
+		EXPECT_NEAR( box.max.DistanceSq( Vec3( 0.5f, height * 0.5f, 0.5f ) ), 0.0f, 1e-8f ) << shape;
 	}
 }
 
@@ -179,8 +193,8 @@ ModelData MakeTwoMeshes()
 
 TEST( ModelDataTests, BoundingVolumeCoversTheVerticesTrianglesUse )
 {
-	const ModelData data           = MakeTwoMeshes();
-	const BoundingBox      boundingVolume = data.GetBoundingVolume();
+	const ModelData   data           = MakeTwoMeshes();
+	const BoundingBox boundingVolume = data.GetBoundingVolume();
 
 	EXPECT_TRUE( boundingVolume.min == Vec3( -5.0f, 0.0f, 0.0f ) );
 	EXPECT_TRUE( boundingVolume.max == Vec3( 3.0f, 6.0f, 3.0f ) );

@@ -1,20 +1,18 @@
 #pragma once
 
-#include "labScene.h"
+#include "entityScene.h"
 
 #include <core/types.h>
 #include <physics/collider/collider.h>
 #include <physics/physicsWorld.h>
-#include <physics/rigidBody.h>
 
 #include <vector>
 
-// Asks a PhysicsWorld of shapes going around a mesh what a ray or a shape touches
-class QueryScene : public LabScene
+// Asks the world of shapes going around a mesh what a ray or a shape touches
+class QueryScene : public EntityScene
 {
 public:
 	QueryScene();
-	~QueryScene() override;
 
 	const char* GetName() const override { return "Queries and detection"; }
 	const char* GetDescription() const override;
@@ -32,41 +30,21 @@ private:
 		Count
 	};
 
-	// Which shapes of the compound a query looks for
-	enum class Shapes : u8
-	{
-		All,
-		Simple,
-		Detailed,
-		Count
-	};
-
-	struct Object
-	{
-		RigidBody        body;
-		unique<Collider> collider;
-	};
-
 	// Counts what it is told
 	class CollisionCounter : public ColliderListener
 	{
 	public:
-		void OnCollisionStarted( Collider& other ) override { ++startedCount; }
-		void OnCollisionEnded( Collider& other ) override { ++endedCount; }
+		void OnCollisionStarted( Collider& collider, Collider& other ) override { ++startedCount; }
+		void OnCollisionEnded( Collider& collider, Collider& other ) override { ++endedCount; }
 
 		int startedCount = 0;
 		int endedCount   = 0;
 	};
 
-	void AddObjects();
+	void Build() override;
+	void Clear() override;
+	void AddShapes();
 	void RunQuery();
-
-	// Note: The dragon's hull and a box around it, with a type each
-	void AddCompound();
-	void DrawCompound() const;
-
-	// Note: The others always count
-	QueryFilter MakeFilter() const;
 
 	// Note: Only there while it is the chosen query, and another one when its type or size changes
 	void UpdateZone();
@@ -74,22 +52,14 @@ private:
 	// Note: The shape that asks, where Start is
 	unique<Collider> MakeCollider() const;
 	RigidTransform   GetStart() const;
-	bool             IsTouched( const Collider& collider ) const;
+	bool             IsTouched( const Entity& entity ) const;
 
-	u32          m_Start   = 0;
-	u32          m_End     = 0;
-	Query        m_Query   = Query::Raycast;
-	ColliderType m_Type    = ColliderType::Box;
-	Shapes       m_Shapes  = Shapes::All;
-	bool         m_bPaused = false;
+	u32          m_Start = 0;
+	u32          m_End   = 0;
+	Query        m_Query = Query::Raycast;
+	ColliderType m_Type  = ColliderType::Box;
 
-	PhysicsWorld                m_World;
-	std::vector<unique<Object>> m_Objects;
-
-	// Note: Never moves, like the mesh
-	unique<Collider> m_Compound;
-
-	// Note: Detects everything
+	// Note: Detects everything. Not an entity, as it asks like the shape of an overlap does
 	unique<Collider> m_Zone;
 	CollisionCounter m_ZoneCounter;
 	Vec3             m_ZoneScale = Vec3::V_One;

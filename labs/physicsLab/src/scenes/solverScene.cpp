@@ -1,92 +1,42 @@
 #include "solverScene.h"
 
-#include "labColliders.h"
-#include "labModels.h"
+#include "labEntities.h"
 
+#include <components/colliderComponent.h>
+#include <components/rigidBodyComponent.h>
 #include <core/app.h>
 #include <editor/debugDraw.h>
 #include <editor/editorShell.h>
 #include <math/conversions.h>
-#include <math/matrixTransforms.h>
 #include <math/vectorTransforms.h>
-#include <physics/collider/boxCollider.h>
-#include <physics/collider/capsuleCollider.h>
-#include <physics/collider/compoundCollider.h>
-#include <physics/collider/cylinderCollider.h>
-#include <physics/collider/meshCollider.h>
-#include <physics/collider/sphereCollider.h>
-#include <physics/shapes/collisionMesh.h>
+#include <physics/physicsWorld.h>
+#include <scene/entity.h>
 
 #include <imgui.h>
 
 #include <algorithm>
-#include <chrono>
 #include <random>
-#include <utility>
+#include <vector>
 
 namespace
 {
 constexpr float kFloorHeight = -3.0f;
 
 // Note: From the bottom of each ball to the floor
-constexpr float kBounceDrop = 4.0f;
+constexpr float kBounceDrop   = 4.0f;
+constexpr float kBounceRadius = 0.42f;
+
+constexpr float kMeshSize = 5.0f;
 
 constexpr float kRollingRadius = 0.5f;
 constexpr float kRollingSpeed  = 3.0f;
 constexpr float kRollingStart  = -9.0f;
 
-unique<Collider> MakeBox( const Vec3& size )
-{
-	return new_unique<BoxCollider>( size * Scalar( 0.5f ) );
-}
-
 RigidTransform MakePlace( float x, float y, float z = 0.0f )
 {
 	return RigidTransform( Vec3( x, y, z ), Quat::V_Identity );
 }
-
-// Note: A table, an L, a dumbbell, a hammer with its weight in the head, and a box
-unique<Collider> MakeCompound( int shape )
-{
-	unique<CompoundCollider> compound = new_unique<CompoundCollider>();
-	switch( shape % 5 )
-	{
-	case 0:
-		compound->AddShape( MakeBox( Vec3( 0.8f, 0.1f, 0.6f ) ), MakePlace( 0.0f, 0.25f ) );
-		for( int i = 0; i < 4; ++i )
-		{
-			compound->AddShape( MakeBox( Vec3( 0.1f, 0.5f, 0.1f ) ), MakePlace( i % 2 == 0 ? -0.35f : 0.35f, -0.05f, i < 2 ? -0.25f : 0.25f ) );
-		}
-		break;
-	case 1:
-		compound->AddShape( MakeBox( Vec3( 0.8f, 0.25f, 0.3f ) ), MakePlace( 0.0f, -0.25f ) );
-		compound->AddShape( MakeBox( Vec3( 0.25f, 0.5f, 0.3f ) ), MakePlace( -0.275f, 0.125f ) );
-		break;
-	case 2:
-		compound->AddShape( new_unique<SphereCollider>( 0.2f ), MakePlace( 0.0f, -0.35f ) );
-		compound->AddShape( new_unique<CylinderCollider>( 0.07f, 0.35f ) );
-		compound->AddShape( new_unique<SphereCollider>( 0.2f ), MakePlace( 0.0f, 0.35f ) );
-		break;
-	case 3:
-		compound->AddShape( new_unique<CylinderCollider>( 0.06f, 0.4f ), RigidTransform::V_Identity, 0.3f );
-		compound->AddShape( MakeBox( Vec3( 0.5f, 0.25f, 0.25f ) ), MakePlace( 0.0f, 0.45f ), 4.0f );
-		break;
-	default:
-		return MakeBox( Vec3( 0.6f, 0.5f, 0.5f ) );
-	}
-	return compound;
-}
 } // namespace
-
-SolverScene::SolverScene()
-{
-	Build();
-}
-
-SolverScene::~SolverScene()
-{
-	Clear();
-}
 
 const char* SolverScene::GetDescription() const
 {
@@ -97,7 +47,7 @@ const char* SolverScene::GetDescription() const
 void SolverScene::Build()
 {
 	Clear();
-	AddObject( MakeBox( Vec3( 20.0f, 1.0f, 20.0f ) ), RigidTransform( Vec3( 0.0f, kFloorHeight - 0.5f, 0.0f ), Quat::V_Identity ), BodyType::Static );
+	Add( AddLabBox( Vec3( 20.0f, 1.0f, 20.0f ), MakePlace( 0.0f, kFloorHeight - 0.5f ), BodyType::Static ) );
 	switch( m_Setup )
 	{
 	case Setup::Stack:
@@ -118,27 +68,26 @@ void SolverScene::Build()
 		break;
 	case Setup::Bounce:
 		// Note: The bouncier of two counts, so the floor doesn't bounce
-		m_Objects[0]->collider->SetRestitution( 0.0f );
+		m_Entities[0]->GetComponent<ColliderComponent>()->SetRestitution( 0.0f );
 		for( int i = 0; i <= 5; ++i )
 		{
-			unique<Collider> ball = MakeLabCollider( ColliderType::Sphere, Vec3::V_One * Scalar( 0.7f ) );
-			const Vec3       place( ( static_cast<float>( i ) - 2.5f ) * 1.5f, kFloorHeight + kBounceDrop + ball->GetRadius(), 0.0f );
-			AddObject( std::move( ball ), RigidTransform( place, Quat::V_Identity ) ).collider->SetRestitution( static_cast<float>( i ) * 0.2f );
+			const Vec3 place( ( static_cast<float>( i ) - 2.5f ) * 1.5f, kFloorHeight + kBounceDrop + kBounceRadius, 0.0f );
+			Add( AddLabSphere( kBounceRadius, RigidTransform( place, Quat::V_Identity ) ) ).GetComponent<ColliderComponent>()->SetRestitution( static_cast<float>( i ) * 0.2f );
 		}
 		break;
 	case Setup::Slope: {
 		constexpr int kCount   = 5;
 		const Quat    rotation = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 25.0f ) );
-		Object&       slope    = AddObject( MakeBox( Vec3( 12.0f, 0.4f, 8.0f ) ), RigidTransform( Vec3::V_Zero, rotation ), BodyType::Static );
-		slope.collider->SetFriction( 1.0f );
+		Entity&       slope    = Add( AddLabBox( Vec3( 12.0f, 0.4f, 8.0f ), RigidTransform( Vec3::V_Zero, rotation ), BodyType::Static ) );
+		slope.GetComponent<ColliderComponent>()->SetFriction( 1.0f );
 
 		// Note: Two colliders use the square root of both frictions multiplied, so against the slope it is just friction
 		for( int i = 0; i < kCount; ++i )
 		{
 			const Vec3  place( 4.0f, 0.5f, ( static_cast<float>( i ) - 2.0f ) * 1.5f );
-			Object&     box      = AddObject( MakeBox( Vec3( 1.0f, 0.6f, 1.0f ) ), RigidTransform( rotation.Rotate( place ), rotation ) );
+			Entity&     box      = Add( AddLabBox( Vec3( 1.0f, 0.6f, 1.0f ), RigidTransform( rotation.Rotate( place ), rotation ) ) );
 			const float friction = static_cast<float>( i ) * 0.2f;
-			box.collider->SetFriction( friction * friction );
+			box.GetComponent<ColliderComponent>()->SetFriction( friction * friction );
 		}
 		break;
 	}
@@ -146,11 +95,11 @@ void SolverScene::Build()
 		BuildCylinders();
 		break;
 	case Setup::Mesh:
-		BuildMesh();
+		Add( AddLabMesh( "suzanne", kMeshSize, MakePlace( 0.0f, -1.0f ) ) );
 		AddShapes( m_PileCount, 2.5f, Shapes::Simple );
 		break;
 	case Setup::Compounds:
-		BuildMesh();
+		Add( AddLabMesh( "suzanne", kMeshSize, MakePlace( 0.0f, -1.0f ) ) );
 		AddShapes( m_PileCount, 2.5f, Shapes::Compounds );
 		break;
 	case Setup::Locked:
@@ -170,7 +119,8 @@ void SolverScene::AddTower( float x, int count, float speed )
 	for( int i = 0; i < count; ++i )
 	{
 		const Vec3 place( x, kFloorHeight + ( static_cast<float>( i ) + 0.5f ) * kSize, 0.0f );
-		AddObject( MakeBox( Vec3( kSize, kSize, kSize ) ), RigidTransform( place, Quat::V_Identity ) ).body.SetLinearVelocity( Vec3( speed, 0.0f, 0.0f ) );
+		Entity&    box = Add( AddLabBox( Vec3( kSize, kSize, kSize ), RigidTransform( place, Quat::V_Identity ) ) );
+		box.GetComponent<RigidBodyComponent>()->GetBody().SetLinearVelocity( Vec3( speed, 0.0f, 0.0f ) );
 	}
 }
 
@@ -184,17 +134,9 @@ void SolverScene::AddWalls()
 	for( u32 i = 0; i < 2; ++i )
 	{
 		const float side = i == 0 ? -kDistance : kDistance;
-		AddObject( MakeBox( Vec3( kWidth, kHeight, kLength ) ), RigidTransform( Vec3( side, kMiddle, 0.0f ), Quat::V_Identity ), BodyType::Static );
-		AddObject( MakeBox( Vec3( kLength, kHeight, kWidth ) ), RigidTransform( Vec3( 0.0f, kMiddle, side ), Quat::V_Identity ), BodyType::Static );
+		Add( AddLabBox( Vec3( kWidth, kHeight, kLength ), MakePlace( side, kMiddle ), BodyType::Static ) );
+		Add( AddLabBox( Vec3( kLength, kHeight, kWidth ), MakePlace( 0.0f, kMiddle, side ), BodyType::Static ) );
 	}
-}
-
-void SolverScene::BuildMesh()
-{
-	const ModelData& model = GetLabModel( LabModel::Suzanne );
-	m_MeshPoints           = GetLabModelPoints( model, MakeTranslation( Vec3( 0.0f, -1.0f, 0.0f ) ) * MakeScale( Vec3( 2.5f, 2.5f, 2.5f ) ) );
-
-	AddObject( new_unique<MeshCollider>( new_shared<CollisionMesh>( m_MeshPoints, model.indices ) ), RigidTransform(), BodyType::Static );
 }
 
 void SolverScene::BuildCylinders()
@@ -202,89 +144,87 @@ void SolverScene::BuildCylinders()
 	constexpr float kAside      = 4.0f;
 	constexpr int   kStackCount = 6;
 
-	const auto addCylinder = [&]( float radius, float halfHeight, const Vec3& place, const Quat& rotation ) {
-		AddObject( new_unique<CylinderCollider>( radius, halfHeight ), RigidTransform( place, rotation ) );
+	const auto addCylinder = [this]( float radius, float height, const Vec3& place, const Quat& rotation ) {
+		Add( AddLabCylinder( radius, height, RigidTransform( place, rotation ) ) );
 	};
 	const Quat lying = GetQuatFromEuler( Vec3( 90.0f, 0.0f, 0.0f ) );
-	addCylinder( 0.5f, 0.7f, Vec3( 3.0f, kFloorHeight + 0.7f, kAside ), Quat::V_Identity );
-	addCylinder( 0.5f, 0.7f, Vec3( 0.0f, kFloorHeight + 0.5f, kAside ), lying );
+	addCylinder( 0.5f, 1.4f, Vec3( 3.0f, kFloorHeight + 0.7f, kAside ), Quat::V_Identity );
+	addCylinder( 0.5f, 1.4f, Vec3( 0.0f, kFloorHeight + 0.5f, kAside ), lying );
 	for( int i = 0; i < kStackCount; ++i )
 	{
-		addCylinder( 0.5f, 0.3f, Vec3( -3.0f, kFloorHeight + 0.3f + static_cast<float>( i ) * 0.6f, kAside ), Quat::V_Identity );
+		addCylinder( 0.5f, 0.6f, Vec3( -3.0f, kFloorHeight + 0.3f + static_cast<float>( i ) * 0.6f, kAside ), Quat::V_Identity );
 	}
 
 	const Vec3 size( 8.0f, 0.4f, 7.0f );
 	const Vec3 center( 5.0f, kFloorHeight + 1.0f, -2.0f );
 	const Quat slope = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 15.0f ) );
-	AddObject( MakeBox( size ), RigidTransform( center, slope ), BodyType::Static );
+	Add( AddLabBox( size, RigidTransform( center, slope ), BodyType::Static ) );
 	for( int i = 0; i < 3; ++i )
 	{
 		const float radius = 0.25f + static_cast<float>( i ) * 0.2f;
-		addCylinder( radius, 0.8f, center + slope.Rotate( Vec3( 3.0f, size.y * 0.5f + radius, ( static_cast<float>( i ) - 1.0f ) * 2.2f ) ), slope * lying );
+		addCylinder( radius, 1.6f, center + slope.Rotate( Vec3( 3.0f, size.y * 0.5f + radius, ( static_cast<float>( i ) - 1.0f ) * 2.2f ) ), slope * lying );
 	}
 }
 
 void SolverScene::BuildLocked()
 {
-	constexpr float kRadius     = 0.35f;
-	constexpr float kHalfHeight = 0.55f;
+	constexpr float kRadius     = 0.45f;
 	constexpr float kBallRadius = 0.3f;
 	constexpr float kSpacing    = 2.0f;
 
 	// Note: A pair each with everything locked, with only Y free and with nothing locked, one straight and one leaning aside
 	for( int i = 0; i < 6; ++i )
 	{
-		const bool       bLeans  = i % 2 == 1;
-		const float      aside   = ( static_cast<float>( i ) - 2.5f ) * kSpacing;
-		const Quat       lean    = GetQuatFromEuler( Vec3( bLeans ? 30.0f : 0.0f, 0.0f, 0.0f ) );
-		unique<Collider> capsule = new_unique<CapsuleCollider>( kRadius, kHalfHeight );
-		const float      height  = kFloorHeight + kRadius + kHalfHeight * lean.Rotate( Vec3::V_Up ).y;
-		Object&          object  = AddObject( std::move( capsule ), RigidTransform( Vec3( 0.0f, height, aside ), lean ) );
-		object.body.SetLockedRotation( i < 4, i < 2, i < 4 );
+		const bool  bLeans  = i % 2 == 1;
+		const float aside   = ( static_cast<float>( i ) - 2.5f ) * kSpacing;
+		const Quat  lean    = GetQuatFromEuler( Vec3( bLeans ? 30.0f : 0.0f, 0.0f, 0.0f ) );
+		const float height  = kFloorHeight + kRadius + kRadius * lean.Rotate( Vec3::V_Up ).y;
+		Entity&     capsule = Add( AddLabCapsule( kRadius, RigidTransform( Vec3( 0.0f, height, aside ), lean ) ) );
+		capsule.GetComponent<RigidBodyComponent>()->SetLockedRotation( i < 4, i < 2, i < 4 );
 
 		// Note: At its upper end, so it turns whatever can
-		const Vec3 target = object.body.GetCentroid() + lean.Rotate( Vec3( 0.0f, kHalfHeight, 0.0f ) );
-		Object&    ball   = AddObject( new_unique<SphereCollider>( kBallRadius ), RigidTransform( target - Vec3( 5.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
-		ball.body.SetLinearVelocity( Vec3( 8.0f, 2.0f, 0.0f ) );
+		const Vec3 target = capsule.GetPosition() + lean.Rotate( Vec3( 0.0f, kRadius, 0.0f ) );
+		Entity&    ball   = Add( AddLabSphere( kBallRadius, RigidTransform( target - Vec3( 5.0f, 0.0f, 0.0f ), Quat::V_Identity ) ) );
+		ball.GetComponent<RigidBodyComponent>()->GetBody().SetLinearVelocity( Vec3( 8.0f, 2.0f, 0.0f ) );
 	}
 }
 
 void SolverScene::BuildRolling()
 {
 	// Note: The largest of two counts, so the floor has none
-	m_Objects[0]->collider->SetRollingFriction( 0.0f );
+	m_Entities[0]->GetComponent<ColliderComponent>()->SetRollingFriction( 0.0f );
 
 	constexpr float kFrictions[] = { 0.0f, 0.02f, 0.03f, 0.05f, 0.1f };
 	for( int i = 0; i < 5; ++i )
 	{
 		const Vec3 place( kRollingStart, kFloorHeight + kRollingRadius, ( static_cast<float>( i ) - 2.5f ) * 1.5f );
-		Object&    ball = AddObject( new_unique<SphereCollider>( kRollingRadius ), RigidTransform( place, Quat::V_Identity ) );
-		ball.collider->SetRollingFriction( kFrictions[i] );
-		ball.body.SetLinearVelocity( Vec3( kRollingSpeed, 0.0f, 0.0f ) );
-		ball.body.SetAngularVelocity( Vec3( 0.0f, 0.0f, -kRollingSpeed / kRollingRadius ) );
+		Entity&    ball = Add( AddLabSphere( kRollingRadius, RigidTransform( place, Quat::V_Identity ) ) );
+		ball.GetComponent<ColliderComponent>()->SetRollingFriction( kFrictions[i] );
+		ball.GetComponent<RigidBodyComponent>()->GetBody().SetLinearVelocity( Vec3( kRollingSpeed, 0.0f, 0.0f ) );
+		ball.GetComponent<RigidBodyComponent>()->GetBody().SetAngularVelocity( Vec3( 0.0f, 0.0f, -kRollingSpeed / kRollingRadius ) );
 	}
 
 	// Note: Spinning in place, one that goes on and one that stops
 	for( int i = 0; i < 2; ++i )
 	{
 		const Vec3 place( static_cast<float>( i ) * 2.0f, kFloorHeight + kRollingRadius, 5.0f );
-		Object&    ball = AddObject( new_unique<SphereCollider>( kRollingRadius ), RigidTransform( place, Quat::V_Identity ) );
-		ball.collider->SetRollingFriction( i == 0 ? 0.0f : 0.01f );
-		ball.body.SetAngularVelocity( Vec3( 0.0f, 10.0f, 0.0f ) );
+		Entity&    ball = Add( AddLabSphere( kRollingRadius, RigidTransform( place, Quat::V_Identity ) ) );
+		ball.GetComponent<ColliderComponent>()->SetRollingFriction( i == 0 ? 0.0f : 0.01f );
+		ball.GetComponent<RigidBodyComponent>()->GetBody().SetAngularVelocity( Vec3( 0.0f, 10.0f, 0.0f ) );
 	}
 }
 
 void SolverScene::DrawRollingEnds() const
 {
-	for( const unique<Object>& object : m_Objects )
+	for( const Entity* entity : m_Entities )
 	{
-		const float friction = object->collider->GetRollingFriction();
-		const float aside    = object->body.GetCentroid().z;
+		const float friction = entity->GetComponent<ColliderComponent>()->GetCollider().GetRollingFriction();
+		const float aside    = entity->GetPosition().z;
 		if( friction == 0.0f || aside > 4.0f )
 			continue;
 
 		// Note: Where the energy of a solid ball that rolls is spent
-		const float distance = 0.7f * kRollingSpeed * kRollingSpeed * kRollingRadius / ( friction * m_World.GetGravity().Length() );
+		const float distance = 0.7f * kRollingSpeed * kRollingSpeed * kRollingRadius / ( friction * GetWorld().GetGravity().Length() );
 		const Vec3  middle( kRollingStart + distance, kFloorHeight, aside );
 		debugDraw::DrawLine( middle - Vec3( 0.0f, 0.0f, 0.5f ), middle + Vec3( 0.0f, 0.0f, 0.5f ), Color::V_Yellow );
 	}
@@ -295,9 +235,6 @@ void SolverScene::AddShapes( int count, float height, Shapes shapes )
 	constexpr int   kAcross  = 4;
 	constexpr float kSpacing = 1.1f;
 
-	constexpr ColliderType kTypes[]  = { ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule, ColliderType::Cylinder };
-	constexpr LabModel     kModels[] = { LabModel::Teapot, LabModel::Suzanne, LabModel::Bunny, LabModel::Dragon };
-
 	std::mt19937                          random( 1 );
 	std::uniform_real_distribution<float> unit( -1.0f, 1.0f );
 	for( int i = 0; i < count; ++i )
@@ -305,73 +242,50 @@ void SolverScene::AddShapes( int count, float height, Shapes shapes )
 		const Vec3 place( static_cast<float>( i % kAcross ) - 1.5f, static_cast<float>( i / ( kAcross * kAcross ) ), static_cast<float>( i / kAcross % kAcross ) - 1.5f );
 		const Vec3 euler = Vec3( unit( random ), unit( random ), unit( random ) ) * Scalar( 180.0f );
 
-		const Vec3       scale = Vec3::V_One * Scalar( 0.6f );
-		unique<Collider> collider;
-		switch( shapes )
-		{
-		case Shapes::Simple:
-			collider = MakeLabCollider( kTypes[( i + i / kAcross ) % 4], scale );
-			break;
-		case Shapes::Models:
-			collider = MakeLabCompound( kModels[i % 4], scale, m_bInShapes );
-			break;
-		case Shapes::Compounds:
-			collider = MakeCompound( i );
-			break;
-		}
-		AddObject( std::move( collider ), RigidTransform( Vec3( 0.0f, height, 0.0f ) + place * Scalar( kSpacing ), GetQuatFromEuler( euler ) ) );
+		Add( AddShape( i, shapes, RigidTransform( Vec3( 0.0f, height, 0.0f ) + place * Scalar( kSpacing ), GetQuatFromEuler( euler ) ) ) );
 	}
 }
 
-SolverScene::Object& SolverScene::AddObject( unique<Collider> collider, const RigidTransform& pose, BodyType type )
+Entity& SolverScene::AddShape( int index, Shapes shapes, const RigidTransform& pose )
 {
-	Object& object  = *m_Objects.emplace_back( new_unique<Object>() );
-	object.collider = std::move( collider );
-	object.collider->SetFriction( m_Friction );
-	object.collider->SetRestitution( m_Restitution );
-	object.collider->SetRollingFriction( m_RollingFriction );
-	object.collider->SetBody( &object.body );
-	object.body.SetType( type );
-	object.body.Place( pose );
-	if( type == BodyType::Dynamic )
+	if( shapes == Shapes::Models )
 	{
-		object.body.SetMassProperties( 1.0f, object.collider->GetMassProperties() );
+		constexpr float       kSize       = 0.84f;
+		constexpr const char* kModels[]   = { "teapot", "suzanne", "bunny", "dragon" };
+		constexpr const char* kHulls[]    = { "teapot_hull", "suzanne_hull", "bunny_hull", "dragon_hull" };
+		constexpr const char* kInShapes[] = { "teapot_comp", "suzanne_comp", "bunny_comp", "dragon_hull" };
+		return AddLabModel( kModels[index % 4], m_bInShapes ? kInShapes[index % 4] : kHulls[index % 4], kSize, pose );
 	}
-	m_World.AddBody( &object.body );
-	m_World.AddCollider( object.collider.get() );
-	return object;
+	if( shapes == Shapes::Compounds )
+	{
+		// Note: And a box as the fifth
+		constexpr const char* kCompounds[] = { "table", "corner", "dumbbell", "hammer" };
+		return index % 5 < 4 ? AddLabCompound( kCompounds[index % 5], pose ) : AddLabBox( Vec3( 0.6f, 0.5f, 0.5f ), pose );
+	}
+
+	// Note: Each row starts with the next one
+	constexpr float        kShapeSize = 0.6f;
+	constexpr ColliderType kTypes[]   = { ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule, ColliderType::Cylinder };
+	return AddLabShape( kTypes[( index + index / 4 ) % 4], kShapeSize, pose );
+}
+
+Entity& SolverScene::Add( Entity& entity )
+{
+	ColliderComponent* collider = entity.GetComponent<ColliderComponent>();
+	collider->SetFriction( m_Friction );
+	collider->SetRestitution( m_Restitution );
+	collider->SetRollingFriction( m_RollingFriction );
+	return Keep( entity );
 }
 
 void SolverScene::ThrowBall()
 {
-	constexpr float kMass = 5.0f;
+	constexpr float kMass   = 5.0f;
+	constexpr float kRadius = 0.6f;
 
-	Object& ball = AddObject( MakeLabCollider( ColliderType::Sphere ), RigidTransform( Vec3( -8.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
-	ball.body.SetMassProperties( kMass, ball.collider->GetMassProperties() );
-	ball.body.SetLinearVelocity( Vec3( 15.0f, 2.0f, 0.0f ) );
-}
-
-void SolverScene::OnClicked( const Ray& ray )
-{
-	constexpr float kReach = 1000.0f;
-
-	QueryHit hit;
-	if( m_World.Raycast( ray, kReach, hit ) )
-	{
-		hit.collider->GetBody()->ApplyImpulseAt( ray.direction * Scalar( m_Push ), hit.point );
-	}
-}
-
-void SolverScene::Clear()
-{
-	for( const unique<Object>& object : m_Objects )
-	{
-		m_World.RemoveCollider( object->collider.get() );
-		m_World.RemoveBody( &object->body );
-	}
-	m_Objects.clear();
-	m_MeshPoints.clear();
-	m_World.Reset();
+	RigidBodyComponent* ball = Add( AddLabSphere( kRadius, MakePlace( -8.0f, 0.0f ) ) ).GetComponent<RigidBodyComponent>();
+	ball->SetMass( kMass );
+	ball->GetBody().SetLinearVelocity( Vec3( 15.0f, 2.0f, 0.0f ) );
 }
 
 void SolverScene::Update()
@@ -381,36 +295,31 @@ void SolverScene::Update()
 		Build();
 	}
 
-	if( !m_bPaused )
+	GetWorld().SetSolverSettings( m_SolverSettings );
+	for( Entity* entity : m_Entities )
 	{
-		const auto start = std::chrono::steady_clock::now();
-		m_World.SetSolverSettings( m_SolverSettings );
-		m_World.Update( m_World.GetStepTime() );
-		m_StepTime = std::chrono::duration<float, std::milli>( std::chrono::steady_clock::now() - start ).count();
+		DrawLabEntity( *entity, GetView() );
 	}
-
-	if( !m_MeshPoints.empty() )
+	if( m_bShowCentroids )
 	{
-		DrawLabModel( GetLabModel( LabModel::Suzanne ), m_MeshPoints, Color::V_Gray );
-	}
-	for( const unique<Object>& object : m_Objects )
-	{
-		DrawLabCollider( *object->collider, object->body.GetType() == BodyType::Static ? Color::V_Gray : Color::V_LightBlue );
-		if( m_bShowCentroids && object->body.GetType() != BodyType::Static )
+		for( const Entity* entity : m_Entities )
 		{
-			DrawLabPoint( object->body.GetCentroid(), Color::V_Orange );
+			if( const RigidBodyComponent* body = entity->GetComponent<RigidBodyComponent>() )
+			{
+				DrawLabPoint( body->GetCentroid(), Color::V_Orange );
+			}
 		}
 	}
 	if( m_Setup == Setup::Bounce )
 	{
 		// Note: Where the bottom of each ball should reach after its first bounce
-		for( const unique<Object>& object : m_Objects )
+		for( const Entity* entity : m_Entities )
 		{
-			if( object->body.GetType() == BodyType::Static )
+			if( entity->GetComponent<RigidBodyComponent>() == nullptr )
 				continue;
 
-			const float restitution = object->collider->GetRestitution();
-			const Vec3  middle( object->body.GetCentroid().x, kFloorHeight + kBounceDrop * restitution * restitution, 0.0f );
+			const float restitution = entity->GetComponent<ColliderComponent>()->GetCollider().GetRestitution();
+			const Vec3  middle( entity->GetPosition().x, kFloorHeight + kBounceDrop * restitution * restitution, 0.0f );
 			debugDraw::DrawLine( middle - Vec3( 0.5f, 0.0f, 0.0f ), middle + Vec3( 0.5f, 0.0f, 0.0f ), Color::V_Yellow );
 		}
 	}
@@ -418,7 +327,7 @@ void SolverScene::Update()
 	{
 		DrawRollingEnds();
 	}
-	DrawPhysicsWorld( App::GetEditor()->GetDebugDraw(), m_World, m_DrawSettings );
+	DrawPhysicsWorld( App::GetEditor()->GetDebugDraw(), GetWorld(), m_DrawSettings );
 }
 
 void SolverScene::DrawWindow()
@@ -483,23 +392,23 @@ void SolverScene::DrawWindow()
 	// Note: These change the bodies as they are. The slope and the bounces set their own
 	if( m_Setup != Setup::Slope && m_Setup != Setup::Bounce && ImGui::SliderFloat( "Friction", &m_Friction, 0.0f, 1.0f, "%.2f" ) )
 	{
-		for( const unique<Object>& object : m_Objects )
+		for( Entity* entity : m_Entities )
 		{
-			object->collider->SetFriction( m_Friction );
+			entity->GetComponent<ColliderComponent>()->SetFriction( m_Friction );
 		}
 	}
 	if( m_Setup != Setup::Bounce && ImGui::SliderFloat( "Restitution", &m_Restitution, 0.0f, 1.0f, "%.2f" ) )
 	{
-		for( const unique<Object>& object : m_Objects )
+		for( Entity* entity : m_Entities )
 		{
-			object->collider->SetRestitution( m_Restitution );
+			entity->GetComponent<ColliderComponent>()->SetRestitution( m_Restitution );
 		}
 	}
 	if( m_Setup != Setup::Rolling && ImGui::SliderFloat( "Rolling friction", &m_RollingFriction, 0.0f, 0.1f, "%.3f m" ) )
 	{
-		for( const unique<Object>& object : m_Objects )
+		for( Entity* entity : m_Entities )
 		{
-			object->collider->SetRollingFriction( m_RollingFriction );
+			entity->GetComponent<ColliderComponent>()->SetRollingFriction( m_RollingFriction );
 		}
 	}
 
@@ -538,14 +447,13 @@ void SolverScene::DrawWindow()
 	ImGui::Checkbox( "Start from the last impulses", &m_SolverSettings.bWarmStart );
 
 	ImGui::Separator();
-	ImGui::Checkbox( "Paused", &m_bPaused );
-	ImGui::SameLine();
+	DrawPauseSettings();
 	ImGui::Checkbox( "Show contacts", &m_DrawSettings.bContacts );
 	ImGui::SameLine();
 	ImGui::Checkbox( "Show trees", &m_DrawSettings.bTrees );
 	ImGui::Checkbox( "Show centroids", &m_bShowCentroids );
-	const std::vector<Contact>& contacts      = m_World.GetContacts();
+	const std::vector<Contact>& contacts      = GetWorld().GetContacts();
 	const u64                   touchingCount = std::count_if( contacts.begin(), contacts.end(), []( const Contact& contact ) { return contact.manifold.IsTouching(); } );
 	ImGui::Text( "%llu contacts, %llu touching", contacts.size(), touchingCount );
-	ImGui::Text( "Step %.3f ms", m_StepTime );
+	ImGui::Text( "Step %.3f ms", GetWorld().GetStepCost() );
 }
