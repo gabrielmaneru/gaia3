@@ -60,6 +60,7 @@ RTTI_DEFINE_COMP( ColliderComponent,
                   RTTI_PROPERTY( m_Collider ),
                   RTTI_PROPERTY( m_Friction ),
                   RTTI_PROPERTY( m_Restitution ),
+                  RTTI_PROPERTY( m_RollingFriction ),
                   RTTI_PROPERTY( m_CollisionFlags ) )
 
 void ColliderComponent::OnAddComponent()
@@ -133,6 +134,7 @@ void ColliderComponent::DrawInspector()
 	{
 		Inspector::EditSlider( "Friction", m_Friction, 0.0f, 1.0f );
 		Inspector::EditSlider( "Restitution", m_Restitution, 0.0f, 1.0f );
+		Inspector::EditSlider( "RollingFriction", m_RollingFriction, 0.0f, 0.1f, "%.3f m" );
 	}
 
 	Inspector::EditCollisionFlags( m_CollisionFlags );
@@ -209,6 +211,12 @@ void ColliderComponent::SetFriction( float friction )
 void ColliderComponent::SetRestitution( float restitution )
 {
 	m_Restitution = restitution;
+	UpdateSettings();
+}
+
+void ColliderComponent::SetRollingFriction( float friction )
+{
+	m_RollingFriction = friction;
 	UpdateSettings();
 }
 
@@ -360,6 +368,7 @@ void ColliderComponent::UpdateSettings()
 {
 	m_PhysicsCollider->SetFriction( m_Friction );
 	m_PhysicsCollider->SetRestitution( m_Restitution );
+	m_PhysicsCollider->SetRollingFriction( m_RollingFriction );
 	m_PhysicsCollider->SetCollisionFlags( m_CollisionFlags );
 	if( m_PhysicsCollider->GetType() != ColliderType::Compound || m_Collider.Get() == nullptr )
 		return;

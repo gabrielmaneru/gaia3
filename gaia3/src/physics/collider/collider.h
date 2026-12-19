@@ -108,6 +108,11 @@ public:
 	float GetRestitution() const { return m_Restitution; }
 	void  SetRestitution( float restitution ) { m_Restitution = restitution; }
 
+	// Note: How hard it is to roll or to spin in place, in meters, as how far ahead of its middle a real wheel presses the ground.
+	// Of two colliders the largest counts
+	float GetRollingFriction() const { return m_RollingFriction; }
+	void  SetRollingFriction( float friction ) { m_RollingFriction = friction; }
+
 	// Note: How far it can move in the step the PhysicsWorld takes, so a contact is found before it gets there
 	float GetReach() const { return m_Reach; }
 
@@ -122,8 +127,9 @@ private:
 	ColliderListener* m_Listener = nullptr;
 
 	CollisionFlags m_CollisionFlags;
-	float          m_Friction    = 0.5f;
-	float          m_Restitution = 0.0f;
+	float          m_Friction        = 0.5f;
+	float          m_Restitution     = 0.0f;
+	float          m_RollingFriction = 0.01f;
 
 	// Note: Set by the PhysicsWorld, its place there and its leaf in one of the trees, kNoHandle while out of it
 	u32         m_Handle      = kNoHandle;

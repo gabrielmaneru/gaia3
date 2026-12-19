@@ -26,6 +26,7 @@ void ContactConstraintSolver::Prepare( std::vector<Contact>& contacts, float sub
 		constraint.second             = GetMovingBody( *contact.second );
 		constraint.friction           = sqrtf( contact.first->GetFriction() * contact.second->GetFriction() );
 		constraint.restitution        = Max( contact.first->GetRestitution(), contact.second->GetRestitution() );
+		constraint.rollingFriction    = Max( contact.first->GetRollingFriction(), contact.second->GetRollingFriction() );
 
 		const RigidBody& first  = *constraint.first;
 		const RigidBody& second = *constraint.second;
@@ -44,6 +45,15 @@ void ContactConstraintSolver::Prepare( std::vector<Contact>& contacts, float sub
 			point.onSecond            = second.GetOrientation().Inverse().Rotate( position - second.GetPose().position );
 			point.hitSpeed            = -point.normal.GetSpeed( first, second );
 		}
+
+		if( constraint.rollingFriction == 0.0f )
+		{
+			contact.turnImpulse = Vec3::V_Zero;
+			continue;
+		}
+		constraint.turns[0] = ConstraintAxis::MakeTurn( first, second, Vec3::V_Right );
+		constraint.turns[1] = ConstraintAxis::MakeTurn( first, second, Vec3::V_Up );
+		constraint.turns[2] = ConstraintAxis::MakeTurn( first, second, Vec3::V_Front );
 	}
 }
 
@@ -66,6 +76,11 @@ void ContactConstraintSolver::WarmStart()
 				tangent.Push( *constraint.first, *constraint.second, impulse.friction.Dot( tangent.direction ) );
 			}
 		}
+
+		for( const ConstraintAxis& turn : constraint.turns )
+		{
+			turn.Push( *constraint.first, *constraint.second, constraint.contact->turnImpulse.Dot( turn.secondTorque ) );
+		}
 	}
 }
 
@@ -73,6 +88,7 @@ void ContactConstraintSolver::ClearImpulses()
 {
 	for( ContactConstraint& constraint : m_Constraints )
 	{
+		constraint.contact->turnImpulse = Vec3::V_Zero;
 		for( ContactImpulse& impulse : constraint.contact->impulses )
 		{
 			impulse = ContactImpulse();
@@ -85,6 +101,7 @@ void ContactConstraintSolver::Solve( bool bPushOut )
 	// Note: The normals last, as bodies going into each other is worse than sliding
 	for( ContactConstraint& constraint : m_Constraints )
 	{
+		SolveRolling( constraint );
 		for( u32 i = 0; i < constraint.contact->manifold.pointCount; ++i )
 		{
 			SolveFriction( constraint, i );
@@ -114,6 +131,40 @@ void ContactConstraintSolver::Bounce()
 			PushApart( constraint, i, bounce );
 		}
 	}
+}
+
+void ContactConstraintSolver::SolveRolling( ContactConstraint& constraint )
+{
+	if( constraint.rollingFriction == 0.0f )
+		return;
+
+	// Note: One axis after the other, as a long body that leans turns around the others too
+	Vec3& turnImpulse = constraint.contact->turnImpulse;
+	for( const ConstraintAxis& turn : constraint.turns )
+	{
+		const float push = -turn.GetSpeed( *constraint.first, *constraint.second ) * turn.mass;
+		turn.Push( *constraint.first, *constraint.second, push );
+		turnImpulse += turn.secondTorque * Scalar( push );
+	}
+
+	float pressed = 0.0f;
+	for( const ContactImpulse& impulse : constraint.contact->impulses )
+	{
+		pressed += impulse.normal;
+	}
+
+	// Note: Takes back what is over the limit
+	const float maxTurn = constraint.rollingFriction * pressed;
+	const float length  = turnImpulse.Length();
+	if( length <= maxTurn )
+		return;
+
+	const Vec3 excess = turnImpulse * Scalar( 1.0f - maxTurn / length );
+	for( const ConstraintAxis& turn : constraint.turns )
+	{
+		turn.Push( *constraint.first, *constraint.second, -excess.Dot( turn.secondTorque ) );
+	}
+	turnImpulse -= excess;
 }
 
 void ContactConstraintSolver::SolveFriction( ContactConstraint& constraint, u32 pointIndex )

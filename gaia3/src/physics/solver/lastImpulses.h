@@ -25,7 +25,15 @@ private:
 		ContactImpulse impulse;
 	};
 
+	struct PairImpulses
+	{
+		std::vector<PointImpulse> points;
+
+		// Note: Of all its contacts together, as each one turns the same two bodies
+		Vec3 turn = Vec3::V_Zero;
+	};
+
 	static const ContactImpulse* FindImpulse( const std::vector<PointImpulse>& points, const ContactFeature& feature );
 
-	std::map<std::pair<const Collider*, const Collider*>, std::vector<PointImpulse>> m_PointsOfPair;
+	std::map<std::pair<const Collider*, const Collider*>, PairImpulses> m_Pairs;
 };

@@ -31,6 +31,10 @@ constexpr float kFloorHeight = -3.0f;
 // Note: From the bottom of each ball to the floor
 constexpr float kBounceDrop = 4.0f;
 
+constexpr float kRollingRadius = 0.5f;
+constexpr float kRollingSpeed  = 3.0f;
+constexpr float kRollingStart  = -9.0f;
+
 unique<Collider> MakeBox( const Vec3& size )
 {
 	return new_unique<BoxCollider>( size * Scalar( 0.5f ) );
@@ -152,6 +156,9 @@ void SolverScene::Build()
 	case Setup::Locked:
 		BuildLocked();
 		break;
+	case Setup::Rolling:
+		BuildRolling();
+		break;
 	case Setup::Count:
 		break;
 	}
@@ -242,6 +249,47 @@ void SolverScene::BuildLocked()
 	}
 }
 
+void SolverScene::BuildRolling()
+{
+	// Note: The largest of two counts, so the floor has none
+	m_Objects[0]->collider->SetRollingFriction( 0.0f );
+
+	constexpr float kFrictions[] = { 0.0f, 0.02f, 0.03f, 0.05f, 0.1f };
+	for( int i = 0; i < 5; ++i )
+	{
+		const Vec3 place( kRollingStart, kFloorHeight + kRollingRadius, ( static_cast<float>( i ) - 2.5f ) * 1.5f );
+		Object&    ball = AddObject( new_unique<SphereCollider>( kRollingRadius ), RigidTransform( place, Quat::V_Identity ) );
+		ball.collider->SetRollingFriction( kFrictions[i] );
+		ball.body.SetLinearVelocity( Vec3( kRollingSpeed, 0.0f, 0.0f ) );
+		ball.body.SetAngularVelocity( Vec3( 0.0f, 0.0f, -kRollingSpeed / kRollingRadius ) );
+	}
+
+	// Note: Spinning in place, one that goes on and one that stops
+	for( int i = 0; i < 2; ++i )
+	{
+		const Vec3 place( static_cast<float>( i ) * 2.0f, kFloorHeight + kRollingRadius, 5.0f );
+		Object&    ball = AddObject( new_unique<SphereCollider>( kRollingRadius ), RigidTransform( place, Quat::V_Identity ) );
+		ball.collider->SetRollingFriction( i == 0 ? 0.0f : 0.01f );
+		ball.body.SetAngularVelocity( Vec3( 0.0f, 10.0f, 0.0f ) );
+	}
+}
+
+void SolverScene::DrawRollingEnds() const
+{
+	for( const unique<Object>& object : m_Objects )
+	{
+		const float friction = object->collider->GetRollingFriction();
+		const float aside    = object->body.GetCentroid().z;
+		if( friction == 0.0f || aside > 4.0f )
+			continue;
+
+		// Note: Where the energy of a solid ball that rolls is spent
+		const float distance = 0.7f * kRollingSpeed * kRollingSpeed * kRollingRadius / ( friction * m_World.GetGravity().Length() );
+		const Vec3  middle( kRollingStart + distance, kFloorHeight, aside );
+		debugDraw::DrawLine( middle - Vec3( 0.0f, 0.0f, 0.5f ), middle + Vec3( 0.0f, 0.0f, 0.5f ), Color::V_Yellow );
+	}
+}
+
 void SolverScene::AddShapes( int count, float height, Shapes shapes )
 {
 	constexpr int   kAcross  = 4;
@@ -281,6 +329,7 @@ SolverScene::Object& SolverScene::AddObject( unique<Collider> collider, const Ri
 	object.collider = std::move( collider );
 	object.collider->SetFriction( m_Friction );
 	object.collider->SetRestitution( m_Restitution );
+	object.collider->SetRollingFriction( m_RollingFriction );
 	object.collider->SetBody( &object.body );
 	object.body.SetType( type );
 	object.body.Place( pose );
@@ -365,19 +414,23 @@ void SolverScene::Update()
 			debugDraw::DrawLine( middle - Vec3( 0.5f, 0.0f, 0.0f ), middle + Vec3( 0.5f, 0.0f, 0.0f ), Color::V_Yellow );
 		}
 	}
+	if( m_Setup == Setup::Rolling )
+	{
+		DrawRollingEnds();
+	}
 	DrawPhysicsWorld( App::GetEditor()->GetDebugDraw(), m_World, m_DrawSettings );
 }
 
 void SolverScene::DrawWindow()
 {
-	static const char* const kSetupNames[]    = { "Stack", "Tower hit", "Pile", "Models' hulls", "Bounces", "Friction on a slope", "Cylinders", "Shapes over a mesh", "Compounds", "Locked rotation" };
+	static const char* const kSetupNames[]    = { "Stack", "Tower hit", "Pile", "Models' hulls", "Bounces", "Friction on a slope", "Cylinders", "Shapes over a mesh", "Compounds", "Locked rotation", "Rolling friction" };
 	static const char* const kSetupComments[] = {
 	    "Each box carries all the ones above it. Up to about 15 stay still, and 20 sway until they fall. Without starting "
 	    "from the last impulses even 10 fall.",
 	    "A tower thrown at two others. The push goes through the near one to the far one. Without restitution they move on "
 	    "together, and with more the far one takes most of the speed.",
-	    "Many contacts at once, inside four walls. Boxes come to rest, while round shapes roll until something stops them, as nothing "
-	    "slows their rolling yet.",
+	    "Many contacts at once, inside four walls. Boxes come to rest, and round shapes roll until something stops them or "
+	    "their rolling friction does.",
 	    "The colliders of the teapot, Suzanne, the bunny and the dragon, hulls of about 32 corners that touch with GJK and EPA. Most "
 	    "roll a bit until they find a face to rest on.",
 	    "Six balls with a restitution from 0 to 1. Each should come back up to its restitution squared times the drop, the "
@@ -392,6 +445,8 @@ void SolverScene::DrawWindow()
 	    "the gaps between their pieces, and a hammer turns around its head, where its weight is.",
 	    "The same ball hits the top of six capsules, in pairs of a straight and a leaning one. The first pair can't turn, the second "
 	    "only around Y, and the last one falls. What can't turn slides as far as the hit and its friction take it.",
+	    "Five balls that roll at the same speed, with a rolling friction from 0 to 10 cm. Each stops at its yellow line, and the one "
+	    "without any never does. Beside them two spin in place, and only the one with 1 cm stops.",
 	};
 
 	int setup = static_cast<int>( m_Setup );
@@ -438,6 +493,13 @@ void SolverScene::DrawWindow()
 		for( const unique<Object>& object : m_Objects )
 		{
 			object->collider->SetRestitution( m_Restitution );
+		}
+	}
+	if( m_Setup != Setup::Rolling && ImGui::SliderFloat( "Rolling friction", &m_RollingFriction, 0.0f, 0.1f, "%.3f m" ) )
+	{
+		for( const unique<Object>& object : m_Objects )
+		{
+			object->collider->SetRollingFriction( m_RollingFriction );
 		}
 	}
 

@@ -13,6 +13,19 @@ ConstraintAxis::ConstraintAxis( const RigidBody& first, const RigidBody& second,
 	mass         = 1.0f / ( first.GetInverseMass() + second.GetInverseMass() + firstTorque.Dot( firstTurn ) + secondTorque.Dot( secondTurn ) );
 }
 
+ConstraintAxis ConstraintAxis::MakeTurn( const RigidBody& first, const RigidBody& second, const Vec3& axis )
+{
+	ConstraintAxis turn;
+	turn.firstTorque  = axis;
+	turn.secondTorque = axis;
+	turn.firstTurn    = first.ApplyInverseInertia( axis );
+	turn.secondTurn   = second.ApplyInverseInertia( axis );
+
+	const float inverseMass = axis.Dot( turn.firstTurn + turn.secondTurn );
+	turn.mass               = inverseMass > 0.0f ? 1.0f / inverseMass : 0.0f;
+	return turn;
+}
+
 float ConstraintAxis::GetSpeed( const RigidBody& first, const RigidBody& second ) const
 {
 	return direction.Dot( second.GetLinearVelocity() - first.GetLinearVelocity() ) + secondTorque.Dot( second.GetAngularVelocity() ) - firstTorque.Dot( first.GetAngularVelocity() );

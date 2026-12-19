@@ -70,6 +70,7 @@ public:
 	void                  SetCollisionFlags( const CollisionFlags& flags );
 	void                  SetFriction( float friction );
 	void                  SetRestitution( float restitution );
+	void                  SetRollingFriction( float friction );
 
 	ColliderType GetType() const { return m_Type; }
 
@@ -100,7 +101,7 @@ private:
 	void UpdateMesh();
 	void UpdateCompound();
 
-	// Note: The friction, the restitution and the flags, of each piece that has none in its .collider
+	// Note: The frictions, the restitution and the flags, of each piece that has none in its .collider
 	void UpdateSettings();
 
 	ColliderType   m_Type = ColliderType::Box;
@@ -118,8 +119,9 @@ private:
 	// Note: Of a compound
 	ResourceRef<ColliderAsset> m_Collider;
 
-	float          m_Friction    = 0.5f;
-	float          m_Restitution = 0.0f;
+	float          m_Friction        = 0.5f;
+	float          m_Restitution     = 0.0f;
+	float          m_RollingFriction = 0.01f;
 	CollisionFlags m_CollisionFlags;
 
 	unique<Collider> m_PhysicsCollider = new_unique<BoxCollider>();

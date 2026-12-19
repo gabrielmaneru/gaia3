@@ -29,6 +29,9 @@ struct Contact
 
 	// Note: One for each of the manifold's points
 	ContactImpulse impulses[ContactManifold::kMaxPoints];
+
+	// Note: What the rolling friction turned the second body with, and the first the other way
+	Vec3 turnImpulse = Vec3::V_Zero;
 };
 
 // The Solver's part that keeps touching bodies apart, by pushing at each contact point just enough to stop them from
@@ -67,17 +70,22 @@ private:
 
 	struct ContactConstraint
 	{
-		Contact*        contact     = nullptr;
-		RigidBody*      first       = nullptr;
-		RigidBody*      second      = nullptr;
-		float           friction    = 0.0f;
-		float           restitution = 0.0f;
+		Contact*        contact         = nullptr;
+		RigidBody*      first           = nullptr;
+		RigidBody*      second          = nullptr;
+		float           friction        = 0.0f;
+		float           restitution     = 0.0f;
+		float           rollingFriction = 0.0f;
 		PointConstraint points[ContactManifold::kMaxPoints];
+
+		// Note: Around the world's axes. Only with rolling friction
+		ConstraintAxis turns[3];
 	};
 
 	// Note: The ground for a collider that never moves
 	RigidBody* GetMovingBody( const Collider& collider );
 
+	static void SolveRolling( ContactConstraint& constraint );
 	static void SolveFriction( ContactConstraint& constraint, u32 pointIndex );
 	void        SolveNormal( ContactConstraint& constraint, u32 pointIndex, bool bPushOut ) const;
 	static void PushApart( ContactConstraint& constraint, u32 pointIndex, const ConstraintSpring& spring );

@@ -601,9 +601,11 @@ TEST_F( RigidBodyComponentTests, ItsColliderHasTheSettingsOfTheComponent )
 
 	component->SetFriction( 0.1f );
 	component->SetRestitution( 0.7f );
+	component->SetRollingFriction( 0.05f );
 	component->SetCollisionFlags( MakeDetectFlags() );
 	EXPECT_EQ( collider.GetFriction(), 0.1f );
 	EXPECT_EQ( collider.GetRestitution(), 0.7f );
+	EXPECT_EQ( collider.GetRollingFriction(), 0.05f );
 	EXPECT_EQ( collider.GetCollisionFlags().resolve, 0u );
 	EXPECT_EQ( collider.GetCollisionFlags().detect, CollisionFlags::kAll );
 

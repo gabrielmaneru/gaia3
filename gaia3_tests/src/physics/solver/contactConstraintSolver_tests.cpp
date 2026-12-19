@@ -119,6 +119,14 @@ protected:
 
 	void RunSeconds( float seconds ) { RunSteps( static_cast<int>( roundf( seconds / m_World.GetStepTime() ) ) ); }
 
+	void SetRollingFriction( float friction )
+	{
+		for( const unique<Object>& object : m_Objects )
+		{
+			object->collider->SetRollingFriction( friction );
+		}
+	}
+
 	float GetDeepest() const
 	{
 		float deepest = 0.0f;
@@ -524,6 +532,7 @@ TEST_F( ContactConstraintSolverTests, FrictionTurnsASlidingBallIntoARollingOne )
 {
 	AddFloor();
 	Object& ball = AddObject( MakeSphere( 0.5f ), Vec3( 0.0f, 0.5f, 0.0f ) );
+	SetRollingFriction( 0.0f );
 	ball.body.SetLinearVelocity( Vec3( 7.0f, 0.0f, 0.0f ) );
 	RunSeconds( 2.0f );
 	EXPECT_NEAR( ball.body.GetLinearVelocity().x, 5.0f, 0.05f );
@@ -551,7 +560,8 @@ TEST_F( ContactConstraintSolverTests, ACylinderStaysLyingAndRollsStraight )
 		const float angle   = static_cast<float>( i ) * 10.0f;
 		Object&     rolling = AddObject( new_unique<CylinderCollider>( 0.5f, 0.6f ), Vec3( 15.0f, 0.5f, 0.0f ), Vec3( 90.0f, angle, 0.0f ) );
 		const Vec3  axis    = rolling.body.GetPose().rotation.Rotate( Vec3::V_Up );
-		const Vec3  forward = Cross( axis, Vec3::V_Up ) * Scalar( Cross( axis, Vec3::V_Up ).x > 0.0f ? 1.0f : -1.0f );
+		SetRollingFriction( 0.0f );
+		const Vec3 forward = Cross( axis, Vec3::V_Up ) * Scalar( Cross( axis, Vec3::V_Up ).x > 0.0f ? 1.0f : -1.0f );
 		rolling.body.SetLinearVelocity( forward * Scalar( kSpeed ) );
 		rolling.body.SetAngularVelocity( Cross( Vec3::V_Up, forward ) * Scalar( kSpeed / 0.5f ) );
 		RunSeconds( 4.0f );
@@ -560,6 +570,118 @@ TEST_F( ContactConstraintSolverTests, ACylinderStaysLyingAndRollsStraight )
 		EXPECT_NEAR( moved.Dot( axis ), 0.0f, 0.03f );
 		rolling.body.Place( RigidTransform( Vec3( 0.0f, 5.0f + static_cast<float>( i ) * 3.0f, 20.0f ), Quat::V_Identity ) );
 	}
+}
+
+// Note: The energy of a solid ball that rolls, spent by a torque of the lever times its weight
+TEST_F( ContactConstraintSolverTests, ARollingBallStopsWhereItsRollingFrictionSays )
+{
+	constexpr float kSpeed  = 2.0f;
+	constexpr float kRadius = 0.5f;
+
+	AddFloor();
+	AddStatic( MakeMeshFloor(), Vec3( 0.0f, 0.0f, 100.0f ) );
+	for( const float aside : { 0.0f, 100.0f } )
+	{
+		for( const float friction : { 0.02f, 0.05f } )
+		{
+			SCOPED_TRACE( testing::Message() << aside << " " << friction );
+			Object& ball = AddObject( MakeSphere( kRadius ), Vec3( -5.0f, kRadius, aside + friction * 60.0f ) );
+			ball.collider->SetRollingFriction( friction );
+			ball.body.SetLinearVelocity( Vec3( kSpeed, 0.0f, 0.0f ) );
+			ball.body.SetAngularVelocity( Vec3( 0.0f, 0.0f, -kSpeed / kRadius ) );
+			RunSeconds( 10.0f );
+			const float distance = 0.7f * kSpeed * kSpeed * kRadius / ( friction * 9.81f );
+			EXPECT_NEAR( ball.body.GetCentroid().x, distance - 5.0f, distance * 0.02f );
+			EXPECT_LT( ball.body.GetLinearVelocity().Length(), 1e-3f );
+			EXPECT_LT( ball.body.GetAngularVelocity().Length(), 1e-3f );
+		}
+	}
+}
+
+TEST_F( ContactConstraintSolverTests, ABallSpinningInPlaceStops )
+{
+	constexpr float kSpin   = 5.0f;
+	constexpr float kRadius = 0.5f;
+
+	AddFloor().collider->SetRollingFriction( 0.0f );
+	Object& stops = AddObject( MakeSphere( kRadius ), Vec3( 0.0f, kRadius, 0.0f ) );
+	Object& goes  = AddObject( MakeSphere( kRadius ), Vec3( 3.0f, kRadius, 0.0f ) );
+	goes.collider->SetRollingFriction( 0.0f );
+	stops.body.SetAngularVelocity( Vec3( 0.0f, kSpin, 0.0f ) );
+	goes.body.SetAngularVelocity( Vec3( 0.0f, kSpin, 0.0f ) );
+
+	const float slowing = stops.collider->GetRollingFriction() * 9.81f / ( 0.4f * kRadius * kRadius );
+	RunSeconds( 2.0f );
+	EXPECT_NEAR( stops.body.GetAngularVelocity().y, kSpin - slowing * 2.0f, 0.05f );
+	RunSeconds( kSpin / slowing );
+	EXPECT_NEAR( stops.body.GetAngularVelocity().Length(), 0.0f, 1e-3f );
+	EXPECT_NEAR( goes.body.GetAngularVelocity().y, kSpin, 1e-3f );
+}
+
+// Note: It rolls from the angle whose tangent is the lever over the radius, 5.7 degrees here
+TEST_F( ContactConstraintSolverTests, RollingFrictionHoldsABallOnAGentleSlope )
+{
+	constexpr float kFriction = 0.05f;
+	constexpr float kRadius   = 0.5f;
+
+	for( const float angle : { 5.0f, 8.0f } )
+	{
+		SCOPED_TRACE( angle );
+		const Vec3 euler( 0.0f, 0.0f, angle );
+		const Vec3 place( 0.0f, angle * 10.0f, 0.0f );
+		const Quat turn = GetQuatFromEuler( euler );
+		AddStatic( MakeBox( Vec3( 30.0f, 1.0f, 5.0f ) ), place, euler );
+		const Vec3 start = place + turn.Rotate( Vec3( 0.0f, 0.5f + kRadius, 0.0f ) );
+		Object&    ball  = AddObject( MakeSphere( kRadius ), start );
+		ball.collider->SetRollingFriction( kFriction );
+		RunSeconds( 2.0f );
+
+		const float slope = ToRadians( angle );
+		const float pull  = 9.81f * Max( sinf( slope ) - kFriction / kRadius * cosf( slope ), 0.0f ) / 1.4f;
+		EXPECT_NEAR( ( ball.body.GetCentroid() - start ).Length(), pull * 2.0f, 0.02f );
+	}
+}
+
+TEST_F( ContactConstraintSolverTests, RollingFrictionDoesNotSlowASlidingBox )
+{
+	AddFloor().collider->SetRollingFriction( 0.0f );
+	for( int i = 0; i < 2; ++i )
+	{
+		Object& box = AddObject( MakeBox( Vec3( 1.0f, 0.4f, 1.0f ) ), Vec3( 0.0f, 0.2f, static_cast<float>( i ) * 5.0f ) );
+		box.collider->SetRollingFriction( i == 0 ? 0.0f : 0.1f );
+		box.body.SetLinearVelocity( Vec3( 4.0f, 0.0f, 0.0f ) );
+	}
+	RunSeconds( 3.0f );
+	EXPECT_NEAR( m_Objects[1]->body.GetCentroid().x, m_Objects[2]->body.GetCentroid().x, 0.01f );
+}
+
+// Note: A long one that leans, as turning it around one axis also turns it around the others
+TEST_F( ContactConstraintSolverTests, RollingFrictionKeepsTheAngularMomentum )
+{
+	m_World.SetGravity( Vec3::V_Zero );
+	Object& ball    = AddObject( MakeSphere( 0.5f ), Vec3( -1.0f, 0.0f, 0.0f ) );
+	Object& capsule = AddObject( new_unique<CapsuleCollider>( 0.2f, 1.0f ), Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 40.0f, 0.0f, 30.0f ) );
+	SetRollingFriction( 0.1f );
+	ball.body.SetLinearVelocity( Vec3( 2.0f, 0.0f, 0.0f ) );
+	ball.body.SetAngularVelocity( Vec3( 10.0f, 5.0f, -3.0f ) );
+
+	const Vec3 start = GetAngularMomentum( ball.body ) + GetAngularMomentum( capsule.body );
+	RunSeconds( 1.0f );
+	EXPECT_LT( ball.body.GetAngularVelocity().x, 9.5f );
+	EXPECT_TRUE( IsClose( GetAngularMomentum( ball.body ) + GetAngularMomentum( capsule.body ), start, 0.01f ) );
+}
+
+TEST_F( ContactConstraintSolverTests, ALockedBallSlidesWithRollingFriction )
+{
+	AddFloor();
+	Object& ball = AddObject( MakeSphere( 0.5f ), Vec3( 0.0f, 0.5f, 0.0f ) );
+	ball.body.SetLockedRotation( true, true, true );
+	ball.body.SetLinearVelocity( Vec3( 3.0f, 0.0f, 0.0f ) );
+	RunSeconds( 2.0f );
+
+	// Note: Only its friction stops it
+	EXPECT_NEAR( ball.body.GetCentroid().x, 3.0f * 3.0f / ( 2.0f * 0.5f * 9.81f ), 0.05f );
+	EXPECT_EQ( ball.body.GetAngularVelocity(), Vec3::V_Zero );
 }
 
 // Note: The triangles beside the one it is on would slow it down
@@ -573,6 +695,7 @@ TEST_F( ContactConstraintSolverTests, ACylinderKeepsRollingOverAMesh )
 		const Quat turn    = GetQuatFromEuler( Vec3( 0.0f, static_cast<float>( i ) * 15.0f - 20.0f, 0.0f ) );
 		const Vec3 forward = turn.Rotate( Vec3::V_Right );
 		Object&    rolling = AddObject( new_unique<CylinderCollider>( 0.5f, 0.6f ), Vec3::V_Zero );
+		SetRollingFriction( 0.0f );
 		rolling.body.Place( RigidTransform( Vec3( -8.0f, 0.5f, 0.0f ), turn * GetQuatFromEuler( Vec3( 90.0f, 0.0f, 0.0f ) ) ) );
 		rolling.body.SetLinearVelocity( forward * Scalar( kSpeed ) );
 		rolling.body.SetAngularVelocity( Cross( Vec3::V_Up, forward ) * Scalar( kSpeed / 0.5f ) );

@@ -6,10 +6,11 @@ LastImpulses::LastImpulses( const std::vector<Contact>& contacts )
 {
 	for( const Contact& contact : contacts )
 	{
-		std::vector<PointImpulse>& points = m_PointsOfPair[{ contact.first, contact.second }];
+		PairImpulses& pair = m_Pairs[{ contact.first, contact.second }];
+		pair.turn += contact.turnImpulse;
 		for( u32 i = 0; i < contact.manifold.pointCount; ++i )
 		{
-			points.push_back( { contact.manifold.points[i].feature, contact.impulses[i] } );
+			pair.points.push_back( { contact.manifold.points[i].feature, contact.impulses[i] } );
 		}
 	}
 }
@@ -19,12 +20,15 @@ void LastImpulses::Restore( std::vector<Contact>& contacts, u64 firstContact ) c
 	if( firstContact >= contacts.size() )
 		return;
 
-	const auto pair = m_PointsOfPair.find( { contacts[firstContact].first, contacts[firstContact].second } );
-	if( pair == m_PointsOfPair.end() )
+	const auto found = m_Pairs.find( { contacts[firstContact].first, contacts[firstContact].second } );
+	if( found == m_Pairs.end() )
 		return;
 
+	const PairImpulses& pair      = found->second;
+	const float         turnShare = 1.0f / static_cast<float>( contacts.size() - firstContact );
+
 	float pushLeft = 0.0f;
-	for( const PointImpulse& point : pair->second )
+	for( const PointImpulse& point : pair.points )
 	{
 		pushLeft += point.impulse.normal;
 	}
@@ -32,11 +36,12 @@ void LastImpulses::Restore( std::vector<Contact>& contacts, u64 firstContact ) c
 	std::vector<ContactImpulse*> newImpulses;
 	for( u64 i = firstContact; i < contacts.size(); ++i )
 	{
-		Contact& contact = contacts[i];
+		Contact& contact    = contacts[i];
+		contact.turnImpulse = pair.turn * Scalar( turnShare );
 		for( u32 k = 0; k < contact.manifold.pointCount; ++k )
 		{
 			const ContactPoint&   point = contact.manifold.points[k];
-			const ContactImpulse* last  = FindImpulse( pair->second, point.feature );
+			const ContactImpulse* last  = FindImpulse( pair.points, point.feature );
 			if( last != nullptr )
 			{
 				contact.impulses[k] = *last;

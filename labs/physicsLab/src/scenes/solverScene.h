@@ -39,6 +39,7 @@ private:
 		Mesh,
 		Compounds,
 		Locked,
+		Rolling,
 		Count
 	};
 
@@ -62,22 +63,25 @@ private:
 	void BuildMesh();
 	void BuildCylinders();
 	void BuildLocked();
+	void BuildRolling();
+	void DrawRollingEnds() const;
 
 	void    AddShapes( int count, float height, Shapes shapes );
 	Object& AddObject( unique<Collider> collider, const RigidTransform& pose, BodyType type = BodyType::Dynamic );
 	void    ThrowBall();
 
-	Setup          m_Setup          = Setup::Stack;
-	int            m_StackHeight    = 10;
-	float          m_TowerSpeed     = 10.0f;
-	int            m_PileCount      = 100;
-	float          m_Friction       = 0.5f;
-	float          m_Restitution    = 0.0f;
-	bool           m_bPaused        = false;
-	bool           m_bShowCentroids = false;
-	bool           m_bInPieces      = false;
-	float          m_Push           = 5.0f;
-	SolverSettings m_SolverSettings = {};
+	Setup          m_Setup           = Setup::Stack;
+	int            m_StackHeight     = 10;
+	float          m_TowerSpeed      = 10.0f;
+	int            m_PileCount       = 100;
+	float          m_Friction        = 0.5f;
+	float          m_Restitution     = 0.0f;
+	float          m_RollingFriction = 0.01f;
+	bool           m_bPaused         = false;
+	bool           m_bShowCentroids  = false;
+	bool           m_bInPieces       = false;
+	float          m_Push            = 5.0f;
+	SolverSettings m_SolverSettings  = {};
 
 	// Note: The scene draws the colliders itself
 	PhysicsDrawSettings m_DrawSettings;
