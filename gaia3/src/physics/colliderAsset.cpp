@@ -157,7 +157,7 @@ void AddHull( const ColliderShape& shape, Json::Value& outValue )
 	}
 
 	Json::Value cuts( Json::arrayValue );
-	for( const ColliderCut& cut : shape.settings.cuts )
+	for( const ColliderCut& cut : shape.Editor_settings.cuts )
 	{
 		Json::Value& value = cuts.append( Json::Value( Json::objectValue ) );
 		value["side"]      = cut.side;
@@ -165,13 +165,13 @@ void AddHull( const ColliderShape& shape, Json::Value& outValue )
 	}
 
 	Json::Value meshes( Json::arrayValue );
-	for( const std::string& mesh : shape.settings.meshes )
+	for( const std::string& mesh : shape.Editor_settings.meshes )
 	{
 		meshes.append( mesh );
 	}
 
 	Json::Value planes( Json::arrayValue );
-	for( const Plane& plane : shape.settings.planes )
+	for( const Plane& plane : shape.Editor_settings.planes )
 	{
 		Json::Value& value = planes.append( MakeArray( { plane.normal } )[0] );
 		value.append( plane.distance );
@@ -179,9 +179,9 @@ void AddHull( const ColliderShape& shape, Json::Value& outValue )
 
 	outValue["corners"]    = MakeArray( shape.hull.GetCorners() );
 	outValue["faces"]      = std::move( faces );
-	outValue["maxCorners"] = shape.settings.maxCorners;
-	outValue["fit"]        = shape.settings.fit;
-	outValue["pinned"]     = MakeArray( shape.settings.pinned );
+	outValue["maxCorners"] = shape.Editor_settings.maxCorners;
+	outValue["fit"]        = shape.Editor_settings.fit;
+	outValue["pinned"]     = MakeArray( shape.Editor_settings.pinned );
 	outValue["cuts"]       = std::move( cuts );
 	outValue["meshes"]     = std::move( meshes );
 	outValue["planes"]     = std::move( planes );
@@ -221,14 +221,14 @@ Json::Value MakeShape( const ColliderShape& shape )
 Json::Value MakeBody( const ColliderBody& body )
 {
 	Json::Value value( Json::objectValue );
-	value["label"] = body.label;
+	value["label"] = body.Editor_label;
 	if( body.bone != ColliderBody::kNoBone )
 	{
 		value["bone"] = body.bone;
 	}
-	if( !body.boneLabel.empty() )
+	if( !body.Editor_boneLabel.empty() )
 	{
-		value["boneLabel"] = body.boneLabel;
+		value["boneLabel"] = body.Editor_boneLabel;
 	}
 
 	Json::Value& shapes = value["shapes"] = Json::Value( Json::arrayValue );
@@ -362,7 +362,7 @@ bool ReadHull( const Json::Value& value, ColliderShape& outShape )
 		return false;
 
 	outShape.hull = ConvexHull::FromFaces( std::move( corners ), faces );
-	return !outShape.hull.IsEmpty() && ReadSettings( value, outShape.settings );
+	return !outShape.hull.IsEmpty() && ReadSettings( value, outShape.Editor_settings );
 }
 
 bool ReadSizes( const Json::Value& value, ColliderShape& outShape )
@@ -420,7 +420,7 @@ bool ReadBodies( const Json::Value& array, std::vector<ColliderBody>& outBodies 
 		const u64          index = outBodies.size();
 		ColliderBody&      body  = outBodies.emplace_back();
 		const Json::Value& bone  = value.isObject() ? value["bone"] : value;
-		if( !value.isObject() || !ReadText( value["label"], body.label ) || !ReadText( value["boneLabel"], body.boneLabel ) || ( !bone.isNull() && !bone.isUInt() ) )
+		if( !value.isObject() || !ReadText( value["label"], body.Editor_label ) || !ReadText( value["boneLabel"], body.Editor_boneLabel ) || ( !bone.isNull() && !bone.isUInt() ) )
 		{
 			GAIA_ERROR( "Collider: body {} isn't valid", index );
 			return false;
@@ -528,7 +528,40 @@ bool ColliderAsset::ReadText( const std::string& text, ColliderData& outData )
 	return true;
 }
 
-std::string ColliderAsset::WriteText( const ColliderData& data )
+bool ColliderAsset::ReadFile( std::string_view path, ColliderData& outData )
+{
+	std::ifstream file( std::filesystem::path( path ), std::ios::binary );
+	return file.is_open() && ReadText( std::string( std::istreambuf_iterator<char>( file ), {} ), outData );
+}
+
+bool ColliderAsset::LoadInternal()
+{
+	if( !ReadFile( GetPath(), m_Data ) )
+	{
+		GAIA_ERROR( "ColliderAsset {}: {} isn't a valid collider", GetName(), GetPath() );
+		return false;
+	}
+	return true;
+}
+
+bool ColliderAsset::UnloadInternal()
+{
+	m_Data = ColliderData();
+	return true;
+}
+
+bool ColliderAsset::Editor_WriteFile( std::string_view path, const ColliderData& data )
+{
+	const std::filesystem::path filePath( path );
+	std::error_code             error;
+	std::filesystem::create_directories( filePath.parent_path(), error );
+
+	std::ofstream file( filePath, std::ios::binary );
+	file << Editor_WriteText( data );
+	return file.good();
+}
+
+std::string ColliderAsset::Editor_WriteText( const ColliderData& data )
 {
 	Json::Value bodies( Json::arrayValue );
 	for( const ColliderBody& body : data.bodies )
@@ -554,42 +587,9 @@ std::string ColliderAsset::WriteText( const ColliderData& data )
 	return Json::writeString( builder, json ) + "\n";
 }
 
-bool ColliderAsset::ReadFile( std::string_view path, ColliderData& outData )
+bool ColliderAsset::Editor_SaveAsInternal( std::string_view path )
 {
-	std::ifstream file( std::filesystem::path( path ), std::ios::binary );
-	return file.is_open() && ReadText( std::string( std::istreambuf_iterator<char>( file ), {} ), outData );
-}
-
-bool ColliderAsset::WriteFile( std::string_view path, const ColliderData& data )
-{
-	const std::filesystem::path filePath( path );
-	std::error_code             error;
-	std::filesystem::create_directories( filePath.parent_path(), error );
-
-	std::ofstream file( filePath, std::ios::binary );
-	file << WriteText( data );
-	return file.good();
-}
-
-bool ColliderAsset::LoadInternal()
-{
-	if( !ReadFile( GetPath(), m_Data ) )
-	{
-		GAIA_ERROR( "ColliderAsset {}: {} isn't a valid collider", GetName(), GetPath() );
-		return false;
-	}
-	return true;
-}
-
-bool ColliderAsset::UnloadInternal()
-{
-	m_Data = ColliderData();
-	return true;
-}
-
-bool ColliderAsset::SaveAsInternal( std::string_view path )
-{
-	if( !WriteFile( path, m_Data ) )
+	if( !Editor_WriteFile( path, m_Data ) )
 	{
 		GAIA_ERROR( "ColliderAsset {}: failed to write {}", GetName(), path );
 		return false;

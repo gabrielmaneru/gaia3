@@ -12,7 +12,7 @@ class PhysicsEntity
 public:
 	virtual ~PhysicsEntity() = default;
 
-	// Note: Where to draw it, at most once a frame, after all its steps. It doesn't have to place the actor, which is already there
+	// Note: Where to draw it, at most once a frame, after all its steps. It doesn't have to move the actor, which is already there
 	virtual void SetPoseFromPhysics( const RigidTransform& pose ) = 0;
 
 	// Note: When one of its bodies starts and stops touching one of another actor that it detects, also when that one is removed. Those

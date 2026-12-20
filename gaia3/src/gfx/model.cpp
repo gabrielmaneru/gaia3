@@ -314,16 +314,6 @@ std::vector<const MaterialEntry*> Model::FindMaterials( const Material& library 
 	return materials;
 }
 
-std::vector<const MaterialEntry*> Model::GetMaterials() const
-{
-	std::vector<const MaterialEntry*> materials;
-	for( const SubMesh& subMesh : m_SubMeshes )
-	{
-		materials.push_back( subMesh.material );
-	}
-	return materials;
-}
-
 BoundingBox Model::GetPosedBounds( const MatrixPalette* palette ) const
 {
 	return Fits( palette ) ? palette->GetPosedBounds( m_Bounds ) : m_Bounds;
@@ -346,6 +336,16 @@ bool Model::BindPose( const PoseBuffer* poseBuffer ) const
 
 	poseBuffer->Bind();
 	return true;
+}
+
+std::vector<const MaterialEntry*> Model::GetMaterials() const
+{
+	std::vector<const MaterialEntry*> materials;
+	for( const SubMesh& subMesh : m_SubMeshes )
+	{
+		materials.push_back( subMesh.material );
+	}
+	return materials;
 }
 
 void Model::GatherDrawables( DrawableWriter& writer, const std::vector<const MaterialEntry*>& overrideMaterials, const MatrixPalette* palette ) const
@@ -380,7 +380,7 @@ void Model::Draw( const DrawContext& context, const Drawable& drawable, DrawPass
 	glBindVertexArray( 0 );
 }
 
-void Model::DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader, const PoseBuffer* poseBuffer ) const
+void Model::Editor_DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader, const PoseBuffer* poseBuffer ) const
 {
 	const bool     bOverride      = overrideMaterials.size() == m_SubMeshes.size();
 	const bool     bPosed         = BindPose( poseBuffer );

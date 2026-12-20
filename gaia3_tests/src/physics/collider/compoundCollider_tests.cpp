@@ -104,14 +104,14 @@ TEST( CompoundColliderTests, TwoHalvesOfABoxAreTheWholeOne )
 
 	whole.SetPose( kPose );
 	halves.SetPose( kPose );
-	halves.PlaceShapes();
+	halves.UpdateShapePosesFromCollider();
 	ExpectSameShape( halves, whole );
 
 	RigidBody body;
-	body.Place( RigidTransform( Vec3( -4.0f, 1.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 20.0f, 60.0f ) ) ) );
+	body.SetInterpolatedPose( RigidTransform( Vec3( -4.0f, 1.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 20.0f, 60.0f ) ) ) );
 	whole.SetBody( &body );
 	halves.SetBody( &body );
-	halves.PlaceShapes();
+	halves.UpdateShapePosesFromCollider();
 	ExpectSameShape( halves, whole );
 }
 
@@ -180,7 +180,7 @@ TEST( CompoundColliderTests, MovingOrRemovingAShapeLeavesTheBodyInItsPlace )
 	const Collider& first  = compound.AddShape( new_unique<BoxCollider>( Vec3( 0.5f, 0.5f, 0.5f ) ) );
 	const Collider& second = compound.AddShape( new_unique<BoxCollider>( Vec3( 0.5f, 0.5f, 0.5f ) ), MakePlace( Vec3( 2.0f, 0.0f, 0.0f ) ) );
 	body.SetMassProperties( 1.0f, compound.GetMassProperties() );
-	body.Place( kPose );
+	body.SetInterpolatedPose( kPose );
 	EXPECT_TRUE( IsClose( body.GetCentroid(), TransformPoint( kPose, Vec3( 1.0f, 0.0f, 0.0f ) ), 1e-5f ) );
 
 	compound.SetShapePose( 1, MakePlace( Vec3( 0.0f, 4.0f, 0.0f ) ) );
@@ -222,7 +222,7 @@ TEST( CompoundColliderTests, ItsShapesFollowItInTheWorld )
 	}
 	EXPECT_GT( body.GetPose().position.Distance( Vec3::V_Zero ), 0.5f );
 
-	actor.Place( kPose );
+	actor.SetInterpolatedPose( kPose );
 	EXPECT_EQ( compound.GetShape( 0 ).GetPose(), body.GetPose() * compound.GetShapePose( 0 ) );
 }
 

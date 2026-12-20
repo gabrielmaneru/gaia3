@@ -15,8 +15,8 @@ public:
 	void OnAddComponent() override { RenderCamera::Register(); }
 	void OnRemoveComponent() override { RenderCamera::Unregister(); }
 
-	// Note: The camera is the editor's, so it moves the same whether the game advances or not
-	UpdateGroup GetUpdateGroup() const override { return UpdateGroup::Always; }
+	// Note: It moves the same whether the game advances or not
+	void Editor_Update( float deltaTime ) override { Update( deltaTime ); }
 
 	Matrix44 GetProjectionMatrix( rect canvas ) const override;
 	Matrix44 GetViewMatrix() const override;
@@ -46,7 +46,7 @@ public:
 	void OnAddComponent() override;
 	void Update( float deltaTime ) override;
 
-	void DrawInspector() override;
+	void Editor_DrawInspector() override;
 
 	float GetNearPlane() const override { return m_NearPlane; }
 	void  SetNearPlane( float distance ) { m_NearPlane = distance; }
@@ -96,8 +96,6 @@ public:
 
 	Matrix44 GetProjectionMatrix( rect canvas ) const override;
 
-	void Frame( const BoundingBox& boundingVolume );
-
 	const Vec3& GetTarget() const { return m_Target; }
 	float       GetDistance() const { return m_Distance; }
 	float       GetYaw() const { return m_Yaw; }
@@ -105,8 +103,6 @@ public:
 
 	// Note: 0 yaw looks along -Z, negative pitch looks down, -90 straight down with -Z up the screen
 	void SetOrbit( const Vec3& target, float distance, float yaw, float pitch );
-
-	void LookFrom( const Vec3& position, const Vec3& direction, float distance );
 
 	bool IsOrthographic() const { return m_bOrthographic; }
 	void SetOrthographic( bool bOrthographic ) { m_bOrthographic = bOrthographic; }
@@ -118,7 +114,9 @@ public:
 	float GetNearPlane() const override { return m_Distance * 0.001f; }
 	float GetFarPlane() const override { return m_Distance * 100.0f; }
 
-	static float GetFramingDistance( const BoundingBox& boundingVolume, float horizontalFOV );
+	void         Editor_Frame( const BoundingBox& boundingVolume );
+	void         Editor_LookFrom( const Vec3& position, const Vec3& direction, float distance );
+	static float Editor_GetFramingDistance( const BoundingBox& boundingVolume, float horizontalFOV );
 
 private:
 	void ApplyToOwner();

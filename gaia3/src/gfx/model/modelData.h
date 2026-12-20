@@ -54,8 +54,8 @@ struct ModelData
 
 	// Note: Empty for an index out of range or a model without triangles
 	BoundingBox GetBoundingVolume() const;
-	BoundingBox GetMeshBoundingVolume( u64 meshIndex ) const;
-	BoundingBox GetSubMeshBoundingVolume( u64 meshIndex, u64 subMeshIndex ) const;
+	BoundingBox Editor_GetMeshBoundingVolume( u64 meshIndex ) const;
+	BoundingBox Editor_GetSubMeshBoundingVolume( u64 meshIndex, u64 subMeshIndex ) const;
 
 	u64 GetTriangleCount() const { return indices.size() / 3; }
 };

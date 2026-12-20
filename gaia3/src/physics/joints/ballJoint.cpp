@@ -30,8 +30,8 @@ void BallJoint::SetTwist( float lowest, float highest )
 
 float BallJoint::GetLean() const
 {
-	const Vec3 firstAxis  = GetFirstPlace().rotation.Rotate( Vec3::V_Up );
-	const Vec3 secondAxis = GetSecondPlace().rotation.Rotate( Vec3::V_Up );
+	const Vec3 firstAxis  = GetFirstWorldFrame().rotation.Rotate( Vec3::V_Up );
+	const Vec3 secondAxis = GetSecondWorldFrame().rotation.Rotate( Vec3::V_Up );
 	return atan2f( Cross( firstAxis, secondAxis ).Length(), firstAxis.Dot( secondAxis ) );
 }
 
@@ -54,9 +54,9 @@ void BallJoint::UpdateCone( const RigidBody& first, const RigidBody& second )
 		return;
 
 	// Note: Around the axis that brings the second's back to the first's
-	const RigidTransform place = GetFirstPlace();
-	const Vec3           back  = Cross( GetSecondPlace().rotation.Rotate( Vec3::V_Up ), place.rotation.Rotate( Vec3::V_Up ) );
-	limit.axis                 = ConstraintAxis::MakeTurn( first, second, NormalizeSafe( back, place.rotation.Rotate( Vec3::V_Right ) ) );
+	const RigidTransform frame = GetFirstWorldFrame();
+	const Vec3           back  = Cross( GetSecondWorldFrame().rotation.Rotate( Vec3::V_Up ), frame.rotation.Rotate( Vec3::V_Up ) );
+	limit.axis                 = ConstraintAxis::MakeTurn( first, second, NormalizeSafe( back, frame.rotation.Rotate( Vec3::V_Right ) ) );
 	limit.distance             = GetLean() - m_Cone;
 }
 
@@ -65,8 +65,8 @@ void BallJoint::UpdateTwist( const RigidBody& first, const RigidBody& second )
 	// Note: How fast the twist changes, as it leans part of the turn around either axis isn't a twist. Not for the opposite way,
 	// where there is no telling a lean from a twist
 	constexpr float kMinShare  = 0.1f;
-	const Vec3      firstAxis  = GetFirstPlace().rotation.Rotate( Vec3::V_Up );
-	const Vec3      secondAxis = GetSecondPlace().rotation.Rotate( Vec3::V_Up );
+	const Vec3      firstAxis  = GetFirstWorldFrame().rotation.Rotate( Vec3::V_Up );
+	const Vec3      secondAxis = GetSecondWorldFrame().rotation.Rotate( Vec3::V_Up );
 	const Vec3      axis       = ( firstAxis + secondAxis ) / Scalar( Max( 1.0f + firstAxis.Dot( secondAxis ), kMinShare ) );
 
 	UpdateRange( m_Limits[kLowTwist], m_Limits[kHighTwist], first, second, axis, GetTwist(), m_LowestTwist, m_HighestTwist );

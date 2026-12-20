@@ -146,7 +146,7 @@ TEST_F( BroadPhaseTests, MatchesTestingEveryPairWhileEverythingChanges )
 		}
 		else
 		{
-			changed->Place( RigidTransform( makeVector(), GetQuatFromEuler( makeVector() * Scalar( 30.0f ) ) ) );
+			changed->SetInterpolatedPose( RigidTransform( makeVector(), GetQuatFromEuler( makeVector() * Scalar( 30.0f ) ) ) );
 		}
 
 		// Note: Back inside, or they would soon be too far apart to meet

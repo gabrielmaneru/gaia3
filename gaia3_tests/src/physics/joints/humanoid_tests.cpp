@@ -67,7 +67,7 @@ TEST_F( HumanoidTests, EachBodyMovesTheBoneOfItsLabel )
 	for( const ColliderBody& body : m_Data.bodies )
 	{
 		ASSERT_LT( body.bone, m_Asset.GetBoneCount() );
-		EXPECT_EQ( m_Asset.skeleton.bones[body.bone].name, body.boneLabel );
+		EXPECT_EQ( m_Asset.skeleton.bones[body.bone].name, body.Editor_boneLabel );
 		EXPECT_TRUE( m_Asset.bones[body.bone].bJoint );
 	}
 
@@ -86,11 +86,11 @@ TEST_F( HumanoidTests, LooksToTheFront )
 	for( const ColliderBody& body : m_Data.bodies )
 	{
 		const Vec3 bone( m_Asset.GetBoneMatrix( body.bone ).col[3] );
-		if( body.label == "Foot.L" || body.label == "Foot.R" )
+		if( body.Editor_label == "Foot.L" || body.Editor_label == "Foot.R" )
 		{
 			EXPECT_GT( ( body.shapes[0].pose.position - bone ).Dot( Vec3::V_Front ), 0.0f );
 		}
-		if( body.label == "Hand.R" )
+		if( body.Editor_label == "Hand.R" )
 		{
 			EXPECT_GT( bone.Dot( Vec3::V_Right ), 0.0f );
 		}
@@ -117,8 +117,8 @@ TEST_F( HumanoidTests, ItsShapesAreAroundTheModel )
 		const unique<Collider> collider = MakeCollider( body.shapes[0], Vec3::V_One, pose );
 		collider->SetPose( pose );
 		const BoundingBox bounds = collider->GetBounds();
-		EXPECT_TRUE( IsClose( modelBounds[body.bone].min, bounds.min, kReach ) ) << body.label;
-		EXPECT_TRUE( IsClose( modelBounds[body.bone].max, bounds.max, kReach ) ) << body.label;
+		EXPECT_TRUE( IsClose( modelBounds[body.bone].min, bounds.min, kReach ) ) << body.Editor_label;
+		EXPECT_TRUE( IsClose( modelBounds[body.bone].max, bounds.max, kReach ) ) << body.Editor_label;
 	}
 }
 

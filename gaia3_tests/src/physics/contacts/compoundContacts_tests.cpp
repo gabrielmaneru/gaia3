@@ -90,10 +90,10 @@ shared<const CollisionHull> MakeHull()
 	return new_shared<CollisionHull>( ConvexHull( points ) );
 }
 
-void Place( Collider& collider, const RigidTransform& pose )
+void SetColliderPose( Collider& collider, const RigidTransform& pose )
 {
 	collider.SetPose( pose );
-	collider.PlaceShapes();
+	collider.UpdateShapePosesFromCollider();
 }
 
 std::vector<ContactManifold> GetContacts( const Collider& first, const Collider& second, float margin = 0.0f, const ContactFilterFn& filterFn = nullptr )
@@ -189,8 +189,8 @@ TEST_F( CompoundContactsTests, TwoHalvesOfABoxTouchLikeTheWholeOne )
 		const RigidTransform     pose( Vec3( 0.2f, 0.59f, 0.1f ), GetQuatFromEuler( Vec3( 0.0f, turn, 0.0f ) ) );
 		unique<CompoundCollider> halves = MakeTwoBoxes( halfSize );
 		BoxCollider              whole( halfSize );
-		Place( *halves, pose );
-		Place( whole, pose * MakePlace( Vec3( 0.0f, -halfSize.y, 0.0f ) ) );
+		SetColliderPose( *halves, pose );
+		SetColliderPose( whole, pose * MakePlace( Vec3( 0.0f, -halfSize.y, 0.0f ) ) );
 
 		BoxCollider box( Vec3( 5.0f, 1.0f, 5.0f ) );
 		box.SetPose( MakePlace( Vec3( 0.0f, -1.0f, 0.0f ) ) );
@@ -259,8 +259,8 @@ TEST_F( CompoundContactsTests, EachPointIsOneOfItsShapes )
 		const unique<Collider> compound = makeAnyFn( 6 + i % 5 );
 		const unique<Collider> other    = makeAnyFn( i % 7 );
 		const float            margin   = i % 2 == 0 ? 0.0f : 0.05f;
-		Place( *compound, makePoseFn( 1.5f ) );
-		Place( *other, makePoseFn( 1.0f ) );
+		SetColliderPose( *compound, makePoseFn( 1.5f ) );
+		SetColliderPose( *other, makePoseFn( 1.0f ) );
 
 		const std::vector<ContactManifold> contacts = GetContacts( *compound, *other, margin );
 		const std::vector<ContactManifold> flipped  = GetContacts( *other, *compound, margin );
@@ -312,7 +312,7 @@ TEST_F( CompoundContactsTests, NothingTouchesItsGap )
 {
 	unique<CompoundCollider> table = MakeTable();
 	EXPECT_TRUE( GetContacts( *table, BoxCollider( Vec3( 0.5f, 0.5f, 0.5f ) ) ).empty() );
-	table->PlaceShapes();
+	table->UpdateShapePosesFromCollider();
 
 	BoxCollider under( Vec3( 0.6f, 0.3f, 0.6f ) );
 	under.SetPose( MakePlace( Vec3( 0.0f, 0.4f, 0.0f ) ) );
@@ -536,10 +536,10 @@ TEST_F( CompoundContactsTests, ManyShapesAreOneCollision )
 	EXPECT_EQ( counter.ended, 0 );
 
 	// Note: Still by two of its legs, and then by none
-	m_Objects[0]->GetBody().Place( MakePlace( Vec3( 20.0f, -0.05f, 0.0f ) ) );
+	m_Objects[0]->GetBody().SetInterpolatedPose( MakePlace( Vec3( 20.0f, -0.05f, 0.0f ) ) );
 	Step( 5 );
 	EXPECT_EQ( counter.ended, 0 );
-	m_Objects[0]->GetBody().Place( MakePlace( Vec3( 0.0f, 3.0f, 0.0f ) ) );
+	m_Objects[0]->GetBody().SetInterpolatedPose( MakePlace( Vec3( 0.0f, 3.0f, 0.0f ) ) );
 	Step( 5 );
 	EXPECT_EQ( counter.started, 1 );
 	EXPECT_EQ( counter.ended, 1 );

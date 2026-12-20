@@ -355,7 +355,7 @@ float JointScene::GetMostStretched() const
 		if( joint->GetType() == JointType::Spring )
 			continue;
 
-		stretch = Max( stretch, ( joint->GetSecondPlace().position - joint->GetFirstPlace().position ).Length() );
+		stretch = Max( stretch, ( joint->GetSecondWorldFrame().position - joint->GetFirstWorldFrame().position ).Length() );
 	}
 	return stretch;
 }
@@ -373,7 +373,7 @@ void JointScene::Update()
 
 	for( Entity* entity : m_Entities )
 	{
-		DrawLabEntity( *entity, GetView() );
+		DrawLabEntity( *entity, IsWireframe() );
 	}
 
 	PhysicsDrawSettings settings;
@@ -449,7 +449,7 @@ void JointScene::DrawWindow()
 	ImGui::Checkbox( "Draw joints", &m_bDrawJoints );
 	DrawSleepSettings( m_bShowIslands );
 	ImGui::Text( "Most stretched joint %.2f mm", GetMostStretched() * 1000.0f );
-	ImGui::Text( "Step %.3f ms", GetWorld().GetStepCost() );
+	ImGui::Text( "Step %.3f ms", GetWorld().Editor_GetStepCost() );
 }
 
 void JointScene::DrawArmSettings()

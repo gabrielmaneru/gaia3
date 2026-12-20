@@ -27,21 +27,8 @@ public:
 	template <typename TResource>
 	shared<TResource> FindResource( std::string_view resourceId, bool forceLoad = false );
 	template <typename TResource>
-	bool SaveResourceAs( const shared<TResource>& resource, std::string_view fileName );
-	template <typename TResource>
 	std::vector<std::string> GetResourceNames() const;
 	std::vector<std::string> GetResourceNamesByTypeId( u64 typeId ) const;
-
-	// Note: Named as a scan would, empty for an unknown type or a name already taken
-	std::string AddFile( std::string_view filePath );
-
-	// Note: Every file of one folder, also those another folder's hide, sorted by name
-	template <typename TResource>
-	std::vector<ResourceFile> GetFiles( std::string_view folder ) const;
-
-	// Note: The path of the file an app with only that folder would find, empty without one
-	template <typename TResource>
-	std::string FindFile( std::string_view resourceId, std::string_view folder ) const;
 
 	// Note: Empty without one
 	const std::string& GetAppPath() const { return m_AppPath; }
@@ -50,30 +37,44 @@ public:
 	// Note: The common, extra and app folders, in the order they are scanned
 	const std::vector<std::string>& GetFolders() const { return m_Folders; }
 
+	template <typename TResource>
+	bool Editor_SaveResourceAs( const shared<TResource>& resource, std::string_view fileName );
+
+	// Note: Named as a scan would, empty for an unknown type or a name already taken
+	std::string Editor_AddFile( std::string_view filePath );
+
+	// Note: Every file of one folder, also those another folder's hide, sorted by name
+	template <typename TResource>
+	std::vector<ResourceFile> Editor_GetFiles( std::string_view folder ) const;
+
+	// Note: The path of the file an app with only that folder would find, empty without one
+	template <typename TResource>
+	std::string Editor_FindFile( std::string_view resourceId, std::string_view folder ) const;
+
 	// Note: The one the file is in, empty outside them all
-	std::string FindFolder( std::string_view filePath ) const;
+	std::string Editor_FindFolder( std::string_view filePath ) const;
 
 private:
 	using ResourceMap = std::unordered_map<std::string, shared<Resource>>;
 
 	shared<Resource> FindResourceByTypeId( u64 typeId, std::string_view resourceId, bool forceLoad );
-	bool             SaveResourceAsType( u64 typeId, const shared<Resource>& resource, std::string_view fileName );
 
 	bool IsInTypeFolder( std::string_view filePath, const std::string& folder ) const;
 	bool WinsNameClash( const Resource::TypeDescriptor& descriptor, const std::string& resourceKey, const std::string& filePath ) const;
 
-	std::vector<ResourceFile> GetFilesByTypeId( u64 typeId, std::string_view folder ) const;
-	std::string               FindFileByTypeId( u64 typeId, std::string_view resourceId, std::string_view folder ) const;
-	void                      RecordFile( u64 typeId, const std::string& folder, const std::string& name, const std::string& path );
-
 	void RegisterResource( u64 typeId, const std::string& resourceKey, shared<Resource> resource );
-	void ReleaseResourceEntries( u64 typeId, const shared<Resource>& resource, std::string_view previousPath );
+
+	bool                      Editor_SaveResourceAsType( u64 typeId, const shared<Resource>& resource, std::string_view fileName );
+	void                      Editor_ReleaseResourceEntries( u64 typeId, const shared<Resource>& resource, std::string_view previousPath );
+	std::vector<ResourceFile> Editor_GetFilesByTypeId( u64 typeId, std::string_view folder ) const;
+	std::string               Editor_FindFileByTypeId( u64 typeId, std::string_view resourceId, std::string_view folder ) const;
+	void                      Editor_RecordFile( u64 typeId, const std::string& folder, const std::string& name, const std::string& path );
 
 	std::unordered_map<u64, ResourceMap> m_ResourceMaps;
 	std::string                          m_CommonPath;
 	std::string                          m_AppPath;
 	std::vector<std::string>             m_Folders;
-	std::vector<ResourceFile>            m_Files;
+	std::vector<ResourceFile>            m_Editor_Files;
 };
 
 template <typename TResource>
@@ -84,21 +85,21 @@ shared<TResource> ResourceManager::FindResource( std::string_view resourceId, bo
 }
 
 template <typename TResource>
-bool ResourceManager::SaveResourceAs( const shared<TResource>& resource, std::string_view fileName )
+bool ResourceManager::Editor_SaveResourceAs( const shared<TResource>& resource, std::string_view fileName )
 {
-	return SaveResourceAsType( GetTypeId<TResource>(), resource, fileName );
+	return Editor_SaveResourceAsType( GetTypeId<TResource>(), resource, fileName );
 }
 
 template <typename TResource>
-std::vector<ResourceFile> ResourceManager::GetFiles( std::string_view folder ) const
+std::vector<ResourceFile> ResourceManager::Editor_GetFiles( std::string_view folder ) const
 {
-	return GetFilesByTypeId( GetTypeId<TResource>(), folder );
+	return Editor_GetFilesByTypeId( GetTypeId<TResource>(), folder );
 }
 
 template <typename TResource>
-std::string ResourceManager::FindFile( std::string_view resourceId, std::string_view folder ) const
+std::string ResourceManager::Editor_FindFile( std::string_view resourceId, std::string_view folder ) const
 {
-	return FindFileByTypeId( GetTypeId<TResource>(), resourceId, folder );
+	return Editor_FindFileByTypeId( GetTypeId<TResource>(), resourceId, folder );
 }
 
 template <typename TResource>

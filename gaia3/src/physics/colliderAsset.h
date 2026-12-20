@@ -15,17 +15,18 @@ public:
 
 	// Note: False when it isn't valid, like with a shape that isn't a closed convex solid, and the log says why
 	static bool ReadFile( std::string_view path, ColliderData& outData );
-	static bool WriteFile( std::string_view path, const ColliderData& data );
 
 	// Note: What is in the file
-	static bool        ReadText( const std::string& text, ColliderData& outData );
-	static std::string WriteText( const ColliderData& data );
+	static bool ReadText( const std::string& text, ColliderData& outData );
 
 	bool LoadInternal() override;
 	bool UnloadInternal() override;
-	bool SaveAsInternal( std::string_view path ) override;
 
 	const ColliderData& GetData() const { return m_Data; }
+
+	static bool        Editor_WriteFile( std::string_view path, const ColliderData& data );
+	static std::string Editor_WriteText( const ColliderData& data );
+	bool               Editor_SaveAsInternal( std::string_view path ) override;
 
 private:
 	ColliderData m_Data;

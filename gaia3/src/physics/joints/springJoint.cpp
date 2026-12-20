@@ -39,14 +39,14 @@ void SpringJoint::SetRange( float shortest, float longest )
 
 float SpringJoint::GetDistance() const
 {
-	return ( GetSecondPlace().position - GetFirstPlace().position ).Length();
+	return ( GetSecondWorldFrame().position - GetFirstWorldFrame().position ).Length();
 }
 
 void SpringJoint::UpdateLimits( const RigidBody& first, const RigidBody& second )
 {
 	// Note: Both are pushed along the line between their points, so any place on it turns them the same
-	const Vec3  onFirst  = GetFirstPlace().position;
-	const Vec3  along    = NormalizeSafe( GetSecondPlace().position - onFirst, Vec3::V_Up );
+	const Vec3  onFirst  = GetFirstWorldFrame().position;
+	const Vec3  along    = NormalizeSafe( GetSecondWorldFrame().position - onFirst, Vec3::V_Up );
 	const float distance = GetDistance();
 
 	JointLimit& spring = m_Limits[kSpring];

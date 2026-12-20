@@ -8,13 +8,6 @@
 
 class Entity;
 
-// When a component updates
-enum class UpdateGroup
-{
-	Always, // Every frame, also while the game is stopped or paused, like the camera
-	Game    // Only while the game advances
-};
-
 class Component : public EventListener
 {
 public:
@@ -23,15 +16,18 @@ public:
 	virtual void OnAddComponent() {};
 	virtual void OnRemoveComponent() {};
 
-	// Note: deltaTime is the frame's seconds for UpdateGroup::Always, the game's for UpdateGroup::Game
-	virtual void        Update( float deltaTime ) {};
-	virtual UpdateGroup GetUpdateGroup() const { return UpdateGroup::Game; }
+	// Note: Each frame that the game advances, with its seconds
+	virtual void Update( float deltaTime ) {};
+
+	// Note: The ones with Editor_ are only for the editor, a game never needs them.
+	// Each frame that the game doesn't advance, as it is stopped or paused, with the frame's seconds
+	virtual void Editor_Update( float deltaTime ) {};
 
 	// Called after the editor changes a property
-	virtual void OnPropertyChanged( std::string_view propertyName ) {};
+	virtual void Editor_OnPropertyChanged( std::string_view propertyName ) {};
 
 	// The default edits every RTTI property, override it to build a dedicated editing experience
-	virtual void DrawInspector();
+	virtual void Editor_DrawInspector();
 
 	// Forces derived components to use RTTI_DECLARE_COMP
 	virtual const rtti::TypeInfo& GetTypeInfo() const = 0;

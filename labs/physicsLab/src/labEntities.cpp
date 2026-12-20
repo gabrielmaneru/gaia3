@@ -73,7 +73,7 @@ void ShowModel( Entity& entity, bool bVisible, bool bTouched )
 Entity& AddLabBox( const Vec3& size, const RigidTransform& pose, BodyType type )
 {
 	Entity& entity = AddEntity( "cube", pose, type );
-	entity.GetComponent<PhysicsComponent>()->SetBox( Vec3::V_One );
+	entity.GetComponent<PhysicsComponent>()->Editor_SetBox( Vec3::V_One );
 	entity.SetScale( size );
 	return entity;
 }
@@ -81,7 +81,7 @@ Entity& AddLabBox( const Vec3& size, const RigidTransform& pose, BodyType type )
 Entity& AddLabSphere( float radius, const RigidTransform& pose )
 {
 	Entity& entity = AddEntity( "sphere", pose, BodyType::Dynamic );
-	entity.GetComponent<PhysicsComponent>()->SetSphere( kModelRadius );
+	entity.GetComponent<PhysicsComponent>()->Editor_SetSphere( kModelRadius );
 	entity.SetScale( Vec3::V_One * Scalar( radius / kModelRadius ) );
 	return entity;
 }
@@ -89,7 +89,7 @@ Entity& AddLabSphere( float radius, const RigidTransform& pose )
 Entity& AddLabCylinder( float radius, float height, const RigidTransform& pose )
 {
 	Entity& entity = AddEntity( "cylinder", pose, BodyType::Dynamic );
-	entity.GetComponent<PhysicsComponent>()->SetCylinder( kModelRadius, kModelHeight );
+	entity.GetComponent<PhysicsComponent>()->Editor_SetCylinder( kModelRadius, kModelHeight );
 	entity.SetScale( Vec3( radius / kModelRadius, height / kModelHeight, radius / kModelRadius ) );
 	return entity;
 }
@@ -97,7 +97,7 @@ Entity& AddLabCylinder( float radius, float height, const RigidTransform& pose )
 Entity& AddLabCapsule( float radius, const RigidTransform& pose )
 {
 	Entity& entity = AddEntity( "capsule", pose, BodyType::Dynamic );
-	entity.GetComponent<PhysicsComponent>()->SetCapsule( kModelRadius, kModelHeight );
+	entity.GetComponent<PhysicsComponent>()->Editor_SetCapsule( kModelRadius, kModelHeight );
 	entity.SetScale( Vec3::V_One * Scalar( radius / kModelRadius ) );
 	return entity;
 }
@@ -118,7 +118,7 @@ Entity& AddLabModel( const char* modelName, const char* colliderName, float size
 {
 	Entity& entity = AddEntity( modelName, pose, BodyType::Dynamic );
 	SetModelSize( entity, size );
-	entity.GetComponent<PhysicsComponent>()->SetCompound( colliderName );
+	entity.GetComponent<PhysicsComponent>()->Editor_SetCompound( colliderName );
 	return entity;
 }
 
@@ -126,14 +126,14 @@ Entity& AddLabMesh( const char* modelName, float size, const RigidTransform& pos
 {
 	Entity& entity = AddEntity( modelName, pose, BodyType::Static );
 	SetModelSize( entity, size );
-	entity.GetComponent<PhysicsComponent>()->SetMesh( modelName );
+	entity.GetComponent<PhysicsComponent>()->Editor_SetMesh( modelName );
 	return entity;
 }
 
 Entity& AddLabCompound( const char* name, const RigidTransform& pose )
 {
 	Entity& entity = AddEntity( name, pose, BodyType::Dynamic );
-	entity.GetComponent<PhysicsComponent>()->SetCompound( name );
+	entity.GetComponent<PhysicsComponent>()->Editor_SetCompound( name );
 	return entity;
 }
 
@@ -146,13 +146,13 @@ Entity& AddLabRagdoll( const RigidTransform& pose )
 	return entity;
 }
 
-void DrawLabEntity( Entity& entity, LabView view, bool bTouched )
+void DrawLabEntity( Entity& entity, bool bWireframe, bool bTouched )
 {
 	const PhysicsComponent& physics = *entity.GetComponent<PhysicsComponent>();
 	const bool              bMesh   = physics.GetColliderType() == ColliderType::Mesh;
 	const bool              bModel  = entity.GetComponent<ModelComponent>() != nullptr;
-	ShowModel( entity, bMesh || view != LabView::Wireframe, bTouched );
-	if( bMesh || ( bModel && view == LabView::Solid ) )
+	ShowModel( entity, bMesh || !bWireframe, bTouched );
+	if( bMesh || ( bModel && !bWireframe ) )
 		return;
 
 	const bool   bStatic = physics.GetBodyType() == BodyType::Static;

@@ -246,7 +246,7 @@ TEST_F( EditorTests, TheSelectionStaysThroughStop )
 	LevelEditor editor;
 	editor.SelectEntity( entity );
 	ASSERT_TRUE( App::GetSession().Play() );
-	ASSERT_TRUE( App::GetSession().Stop() );
+	ASSERT_TRUE( App::GetSession().Editor_Stop() );
 
 	ASSERT_NE( editor.GetSelectedEntity(), nullptr );
 	EXPECT_EQ( editor.GetSelectedEntity()->GetName(), "Entity" );
@@ -342,7 +342,7 @@ TEST( EditorLevelTests, OpenLevelClearsTheSelection )
 	{
 		Level saved;
 		saved.CreateEntity( "Other" );
-		ASSERT_TRUE( saved.SaveAs( directory.PathTo( "other.lvl" ) ) );
+		ASSERT_TRUE( saved.Editor_SaveAs( directory.PathTo( "other.lvl" ) ) );
 	}
 
 	ASSERT_TRUE( App::GetSession().Init( "", "", directory.GetPath() ) );

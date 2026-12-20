@@ -98,8 +98,8 @@ public:
 	// Note: A feature of the whole collider, from one of a shape's own
 	virtual u32 MakeShapeFeature( u32 shape, u32 feature ) const { return feature; }
 
-	// Note: Puts the shapes of a compound where it is now, as the PhysicsWorld does
-	virtual void PlaceShapes() {}
+	// Note: Those of a compound, to where it is now, as the PhysicsWorld does
+	virtual void UpdateShapePosesFromCollider() {}
 
 	void SetBody( RigidBody* body ) { m_Body = body; }
 
@@ -155,6 +155,6 @@ private:
 	BoundingBox m_Bounds;
 	float       m_Reach = 0.0f;
 
-	// Note: Where its body was then
-	RigidTransform m_PlacedPose;
+	// Note: Its body's when the bounds were made
+	RigidTransform m_LastBodyPose;
 };

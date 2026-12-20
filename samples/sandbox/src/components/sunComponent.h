@@ -13,8 +13,8 @@ public:
 	SunComponent() = default;
 
 	void OnAddComponent() override;
-	void OnPropertyChanged( std::string_view propertyName ) override;
-	void DrawInspector() override;
+	void Editor_OnPropertyChanged( std::string_view propertyName ) override;
+	void Editor_DrawInspector() override;
 
 	const Vec3& GetOrigin() const { return m_Origin; }
 	void        SetOrigin( const Vec3& origin );

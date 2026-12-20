@@ -252,7 +252,7 @@ TEST_F( BallJointTests, StaysInsideItsTwistAlsoWhileItLeans )
 			BallJoint& joint = AddBall( nullptr, &arm, RigidTransform::V_Identity );
 			joint.SetTwist( kLowest, kHighest );
 			const Quat turn = GetQuatFromEuler( Vec3( lean, 0.0f, 0.0f ) );
-			arm.Place( RigidTransform( turn.Rotate( Vec3( 0.0f, -0.5f, 0.0f ) ), turn ) );
+			arm.SetInterpolatedPose( RigidTransform( turn.Rotate( Vec3( 0.0f, -0.5f, 0.0f ) ), turn ) );
 			arm.SetAngularVelocity( turn.Rotate( Vec3( 0.0f, spin, 0.0f ) ) );
 
 			float lowest  = 0.0f;
@@ -373,7 +373,7 @@ TEST_F( BallJointTests, ABodyPutFarAwayComesBackWithoutFlyingOff )
 {
 	RigidBody& arm   = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
 	BallJoint& joint = AddBall( nullptr, &arm, RigidTransform::V_Identity );
-	arm.Place( MakePlace( Vec3( 2.0f, 1.0f, 0.0f ) ) );
+	arm.SetInterpolatedPose( MakePlace( Vec3( 2.0f, 1.0f, 0.0f ) ) );
 	float fastest = 0.0f;
 	for( int step = 0; step < 300; ++step )
 	{

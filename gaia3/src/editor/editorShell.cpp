@@ -262,13 +262,13 @@ void EditorShell::DrawRenderSettings()
 		renderer.SetCullingEnabled( !renderer.IsCullingEnabled() );
 	}
 
-	const CullStats& stats = renderer.GetCullStats();
+	const CullStats& stats = renderer.Editor_GetCullStats();
 	ImGui::TextDisabled( "Drawn %u, culled %u", stats.drawn, stats.culled );
 	ImGui::TextDisabled( "Shadows drawn %u, culled %u", stats.shadowDrawn, stats.shadowCulled );
 
 	ImGui::SeparatorText( "Draw List" );
-	const DrawPassStats& mainStats   = renderer.GetDrawStats( DrawPass::Main );
-	const DrawPassStats& shadowStats = renderer.GetDrawStats( DrawPass::Shadow );
+	const DrawPassStats& mainStats   = renderer.Editor_GetDrawStats( DrawPass::Main );
+	const DrawPassStats& shadowStats = renderer.Editor_GetDrawStats( DrawPass::Shadow );
 	ImGui::TextDisabled( "Draws %u, shaders %u, materials %u", mainStats.draws, mainStats.shaderSwitches, mainStats.materialSwitches );
 	ImGui::TextDisabled( "Shadow draws %u, materials %u", shadowStats.draws, shadowStats.materialSwitches );
 }
@@ -442,7 +442,7 @@ void EditorShell::PickAt( Vec2 position, Vec2 size, Vec2 screen )
 	// Note: In pixels at a 100% display
 	constexpr float kPickRadius = 3.0f;
 	const Vec2      pixel       = ToTargetPixel( position, size, screen );
-	OnViewportPicked( App::GetRenderer().Pick( pixel, static_cast<int>( kPickRadius * m_DisplayScale ) ), pixel );
+	OnViewportPicked( App::GetRenderer().Editor_Pick( pixel, static_cast<int>( kPickRadius * m_DisplayScale ) ), pixel );
 }
 
 void EditorShell::UpdateBoxSelect( Vec2 position, Vec2 size )

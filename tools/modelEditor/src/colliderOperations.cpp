@@ -198,14 +198,14 @@ void AddInnerCorners( const std::vector<std::vector<Vec3>>& polygons, const std:
 ColliderShape MakeHalf( const ColliderShape& shape, const ModelAsset& asset, const Plane& plane )
 {
 	ColliderShape half = shape;
-	half.settings.planes.push_back( plane );
-	std::erase_if( half.settings.pinned, [&plane]( const Vec3& corner ) { return plane.GetSignedDistance( corner ) > 0.0f; } );
+	half.Editor_settings.planes.push_back( plane );
+	std::erase_if( half.Editor_settings.pinned, [&plane]( const Vec3& corner ) { return plane.GetSignedDistance( corner ) > 0.0f; } );
 
 	// Note: A flat end stays in the half that has that side
 	constexpr float kSameWay = 0.7f;
-	std::erase_if( half.settings.cuts, [&plane]( const ColliderCut& cut ) { return GetSideNormal( cut.side ).Dot( plane.normal ) > kSameWay; } );
+	std::erase_if( half.Editor_settings.cuts, [&plane]( const ColliderCut& cut ) { return GetSideNormal( cut.side ).Dot( plane.normal ) > kSameWay; } );
 
-	half.hull = Generate( GetModelPoints( asset, half.settings.meshes, half.settings.planes ), half.settings );
+	half.hull = Generate( GetModelPoints( asset, half.Editor_settings.meshes, half.Editor_settings.planes ), half.Editor_settings );
 	return half;
 }
 
@@ -236,7 +236,7 @@ float GetSignedDistance( const ColliderShape& shape, const Vec3& point )
 
 void Unpin( ColliderShape& shape, const Vec3& corner )
 {
-	std::erase( shape.settings.pinned, corner );
+	std::erase( shape.Editor_settings.pinned, corner );
 }
 } // namespace
 
@@ -437,7 +437,7 @@ bool HasCorner( const ConvexHull& hull, const Vec3& corner )
 
 bool IsPinned( const ColliderShape& shape, const Vec3& corner )
 {
-	return Contains( shape.settings.pinned, corner );
+	return Contains( shape.Editor_settings.pinned, corner );
 }
 
 void SetPinned( ColliderShape& shape, const Vec3& corner, bool bPinned )
@@ -445,7 +445,7 @@ void SetPinned( ColliderShape& shape, const Vec3& corner, bool bPinned )
 	Unpin( shape, corner );
 	if( bPinned )
 	{
-		shape.settings.pinned.push_back( corner );
+		shape.Editor_settings.pinned.push_back( corner );
 	}
 }
 
@@ -453,7 +453,7 @@ bool SetType( ColliderShape& shape, ColliderType type, const ModelAsset& asset )
 {
 	if( type == ColliderType::Hull )
 	{
-		const ConvexHull hull = Generate( GetModelPoints( asset, shape.settings.meshes, shape.settings.planes ), shape.settings );
+		const ConvexHull hull = Generate( GetModelPoints( asset, shape.Editor_settings.meshes, shape.Editor_settings.planes ), shape.Editor_settings );
 		if( hull.IsEmpty() )
 			return false;
 
@@ -493,17 +493,17 @@ bool SetType( ColliderShape& shape, ColliderType type, const ModelAsset& asset )
 void Transform( ColliderShape& shape, const Matrix44& matrix )
 {
 	shape.Transform( matrix );
-	for( Vec3& corner : shape.settings.pinned )
+	for( Vec3& corner : shape.Editor_settings.pinned )
 	{
 		corner = TransformPoint( matrix, corner );
 	}
 
-	for( Plane& plane : shape.settings.planes )
+	for( Plane& plane : shape.Editor_settings.planes )
 	{
 		plane = plane.Transformed( matrix );
 	}
 
-	for( ColliderCut& cut : shape.settings.cuts )
+	for( ColliderCut& cut : shape.Editor_settings.cuts )
 	{
 		const Vec3 direction = TransformDirection( matrix, GetSideNormal( cut.side ) );
 		float      most      = 0.0f;

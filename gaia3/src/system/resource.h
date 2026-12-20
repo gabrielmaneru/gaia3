@@ -25,7 +25,7 @@ public:
 
 	bool Load();
 	bool Unload();
-	bool SaveAs( std::string_view path );
+	bool Editor_SaveAs( std::string_view path );
 
 	ResourceState GetState() const { return m_State; }
 	bool          IsLoaded() const { return m_State == ResourceState::Loaded; }
@@ -51,7 +51,7 @@ public:
 protected:
 	virtual bool LoadInternal() { return true; }
 	virtual bool UnloadInternal() { return true; }
-	virtual bool SaveAsInternal( std::string_view path ) { return true; }
+	virtual bool Editor_SaveAsInternal( std::string_view path ) { return true; }
 
 	ResourceState m_State = ResourceState::NotLoaded;
 	std::string   m_Name;

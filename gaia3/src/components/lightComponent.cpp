@@ -30,9 +30,9 @@ LightParameters DirectionalLightComponent::GetLightParameters() const
 	return light;
 }
 
-void DirectionalLightComponent::DrawInspector()
+void DirectionalLightComponent::Editor_DrawInspector()
 {
-	Component::DrawInspector();
+	Component::Editor_DrawInspector();
 
 	const Renderer& renderer = App::GetRenderer();
 	if( renderer.GetShadowCaster() == this )

@@ -18,8 +18,8 @@ Vec3 AnyPerpendicular( const Vec3& normal )
 // Note: Indices past the vertices are skipped, so a half-edited model still gives a bounding volume
 BoundingBox GetIndexRangeBoundingVolume( const ModelData& data, u64 indexOffset, u64 indexCount )
 {
-	BoundingBox      boundingVolume;
-	const u64 end = Min<u64>( indexOffset + indexCount, data.indices.size() );
+	BoundingBox boundingVolume;
+	const u64   end = Min<u64>( indexOffset + indexCount, data.indices.size() );
 	for( u64 i = indexOffset; i < end; ++i )
 	{
 		const u32 vertex = data.indices[i];
@@ -37,7 +37,7 @@ BoundingBox ModelData::GetBoundingVolume() const
 	return GetIndexRangeBoundingVolume( *this, 0, indices.size() );
 }
 
-BoundingBox ModelData::GetMeshBoundingVolume( u64 meshIndex ) const
+BoundingBox ModelData::Editor_GetMeshBoundingVolume( u64 meshIndex ) const
 {
 	BoundingBox boundingVolume;
 	if( meshIndex >= meshes.size() )
@@ -50,7 +50,7 @@ BoundingBox ModelData::GetMeshBoundingVolume( u64 meshIndex ) const
 	return boundingVolume;
 }
 
-BoundingBox ModelData::GetSubMeshBoundingVolume( u64 meshIndex, u64 subMeshIndex ) const
+BoundingBox ModelData::Editor_GetSubMeshBoundingVolume( u64 meshIndex, u64 subMeshIndex ) const
 {
 	if( meshIndex >= meshes.size() || subMeshIndex >= meshes[meshIndex].subMeshes.size() )
 		return BoundingBox();

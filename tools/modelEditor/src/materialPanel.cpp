@@ -257,7 +257,7 @@ void MaterialPanel::DrawSource() const
 	ResourceManager&       manager = App::GetSession().GetResourceManager();
 	const shared<Material> library = manager.FindResource<Material>( m_EditedLibrary );
 	const std::string      path( library != nullptr ? library->GetPath() : "" );
-	ImGui::Text( "%s.mtl in %s", m_EditedLibrary.c_str(), AssetFolders::GetName( manager.FindFolder( path ) ).c_str() );
+	ImGui::Text( "%s.mtl in %s", m_EditedLibrary.c_str(), AssetFolders::GetName( manager.Editor_FindFolder( path ) ).c_str() );
 	ShowTooltip( path );
 }
 
@@ -268,12 +268,12 @@ bool MaterialPanel::ApplyEdit()
 
 	// Note: Updated where it is loaded, so every model drawing with it changes at once
 	const shared<Material> library = App::GetSession().GetResourceManager().FindResource<Material>( m_EditedLibrary, true );
-	if( library == nullptr || !library->UpdateEntry( m_Edited ) )
+	if( library == nullptr || !library->Editor_UpdateEntry( m_Edited ) )
 	{
 		GAIA_ERROR( "Model Editor: material {} of {} couldn't be changed", m_Edited.name, m_EditedLibrary );
 		return false;
 	}
-	if( !library->SaveEntries() )
+	if( !library->Editor_SaveEntries() )
 		return false;
 
 	GAIA_INFO( "Model Editor: saved material {} to {}", m_Edited.name, library->GetPath() );
@@ -352,7 +352,7 @@ bool MaterialPanel::Create()
 
 	MaterialData material;
 	material.name = name;
-	if( !Material::WriteMtl( path.string(), { material } ) || App::GetSession().GetResourceManager().AddFile( path.string() ).empty() )
+	if( !Material::Editor_WriteMtl( path.string(), { material } ) || App::GetSession().GetResourceManager().Editor_AddFile( path.string() ).empty() )
 		return false;
 
 	const std::string libraryFile = name + ".mtl";

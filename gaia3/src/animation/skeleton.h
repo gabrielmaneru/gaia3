@@ -40,7 +40,7 @@ struct SkeletonData
 };
 
 // Where something else than its parent puts a bone, in the model
-struct PlacedBone
+struct BoneMatrix
 {
 	u32      bone = 0;
 	Matrix44 matrix;
@@ -56,9 +56,9 @@ public:
 	// Note: Null without any bones
 	const SkeletonData* GetData() const { return m_Data; }
 
-	// Note: A pose of other bones, or an empty one, is the one at rest. The placed bones stay where they are put, and those
+	// Note: A pose of other bones, or an empty one, is the one at rest. The bones with a matrix stay there, and those
 	// under them follow
-	void                SetPose( const SkeletonPose& pose, const std::vector<PlacedBone>& placedBones = {} );
+	void                SetPose( const SkeletonPose& pose, const std::vector<BoneMatrix>& boneMatrices = {} );
 	const SkeletonPose& GetPose() const { return m_Pose; }
 
 	void Clear();

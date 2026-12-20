@@ -54,8 +54,7 @@ struct ColliderShape
 	ColliderType type = ColliderType::Hull;
 
 	// Note: Only of a hull
-	ColliderSettings settings;
-	ConvexHull       hull;
+	ConvexHull hull;
 
 	// Note: Only of the others. They stand along Y, and a capsule's height is the whole one, round ends included
 	RigidTransform pose;
@@ -69,7 +68,9 @@ struct ColliderShape
 	// Note: Without them it takes the PhysicsComponent's
 	std::optional<CollisionFlags> flags;
 
-	// Note: The settings of a hull stay as they are, the Model Editor moves them itself
+	// Note: What the hull was made with. Transform leaves it as it is, the Model Editor moves it itself
+	ColliderSettings Editor_settings;
+
 	void Transform( const Matrix44& matrix );
 };
 
@@ -82,8 +83,8 @@ struct ColliderBody
 	u32                        bone = kNoBone;
 
 	// Note: Only for the Model Editor. It finds the bone again by its label when a model comes back with them in another order
-	std::string label;
-	std::string boneLabel;
+	std::string Editor_label;
+	std::string Editor_boneLabel;
 };
 
 // How two bodies hold each other, known by their index. See the class of each type for what its values are
@@ -119,7 +120,7 @@ struct ColliderJoint
 	float shortest  = 0.0f;
 	float longest   = FLT_MAX;
 
-	void Transform( const Matrix44& matrix );
+	void Editor_Transform( const Matrix44& matrix );
 };
 
 // What a .collider has. The first body is the main one, that goes with the entity

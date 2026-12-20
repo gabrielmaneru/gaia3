@@ -80,7 +80,7 @@ protected:
 		float stretch = 0.0f;
 		for( const Joint* joint : m_World.GetJoints() )
 		{
-			stretch = Max( stretch, ( joint->GetSecondPlace().position - joint->GetFirstPlace().position ).Length() );
+			stretch = Max( stretch, ( joint->GetSecondWorldFrame().position - joint->GetFirstWorldFrame().position ).Length() );
 		}
 		return stretch;
 	}
@@ -233,16 +233,16 @@ TEST_F( ActorJointsTests, PlacingItTakesItsLocksToTheWorldAlong )
 	const std::vector<PhysicsActor*> links = AddChain( Vec3::V_Zero, 2 );
 	const Joint&                     held  = links[0]->GetJoint( 0 );
 	RunSeconds( 1.0f );
-	EXPECT_EQ( held.GetFirstPlace().position, Vec3::V_Zero );
+	EXPECT_EQ( held.GetFirstWorldFrame().position, Vec3::V_Zero );
 
-	links[0]->Place( RigidTransform( Vec3( 3.0f, 1.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) );
-	const Vec3 moved = held.GetFirstPlace().position;
+	links[0]->SetInterpolatedPose( RigidTransform( Vec3( 3.0f, 1.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) );
+	const Vec3 moved = held.GetFirstWorldFrame().position;
 	EXPECT_TRUE( IsClose( moved, Vec3( 3.0f, 1.2f, 0.0f ), 1e-3f ) );
-	EXPECT_LT( ( held.GetSecondPlace().position - moved ).Length(), 1e-3f );
+	EXPECT_LT( ( held.GetSecondWorldFrame().position - moved ).Length(), 1e-3f );
 
 	// Note: What is joined to it isn't placed, so the joint brings it. Physics never moves the place
 	RunSeconds( 5.0f );
-	EXPECT_EQ( held.GetFirstPlace().position, moved );
+	EXPECT_EQ( held.GetFirstWorldFrame().position, moved );
 	EXPECT_LT( GetMostStretched(), 0.01f );
 }
 

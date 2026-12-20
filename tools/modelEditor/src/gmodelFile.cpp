@@ -42,7 +42,7 @@ double GetNumber( const FbxNode& node, u64 index )
 
 bool GModelFile::Save( std::string_view path, const EditableModelAsset& asset )
 {
-	std::vector<FbxNode> children = { MakeNode( "Materials", { FbxProperty::MakeString( Material::ToMtl( asset.materials ) ) } ) };
+	std::vector<FbxNode> children = { MakeNode( "Materials", { FbxProperty::MakeString( Material::Editor_ToMtl( asset.materials ) ) } ) };
 
 	std::vector<FbxProperty> libraries;
 	for( const std::string& library : asset.materialLibraries )
@@ -54,7 +54,7 @@ bool GModelFile::Save( std::string_view path, const EditableModelAsset& asset )
 	std::vector<FbxProperty> stillBones;
 	for( u64 bone = 0; bone < asset.bones.size(); ++bone )
 	{
-		if( !asset.bones[bone].bDeform )
+		if( !asset.bones[bone].Editor_bDeform )
 		{
 			stillBones.push_back( FbxProperty::MakeInt32( static_cast<i32>( bone ) ) );
 		}
@@ -70,7 +70,7 @@ bool GModelFile::Save( std::string_view path, const EditableModelAsset& asset )
 
 	if( !asset.collider.IsEmpty() )
 	{
-		children.push_back( MakeNode( "Collider", { FbxProperty::MakeString( ColliderAsset::WriteText( asset.collider ) ) } ) );
+		children.push_back( MakeNode( "Collider", { FbxProperty::MakeString( ColliderAsset::Editor_WriteText( asset.collider ) ) } ) );
 	}
 
 	FbxDocument document = FbxFile::ToDocument( asset );
@@ -120,7 +120,7 @@ bool GModelFile::Load( std::string_view path, EditableModelAsset& outAsset )
 			{
 				if( static_cast<u64>( bone.integer ) < asset.bones.size() )
 				{
-					asset.bones[static_cast<u64>( bone.integer )].bDeform = false;
+					asset.bones[static_cast<u64>( bone.integer )].Editor_bDeform = false;
 				}
 			}
 		}

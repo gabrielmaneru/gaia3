@@ -59,7 +59,7 @@ void PhysicsActor::RemoveColliders()
 void PhysicsActor::UpdateShape()
 {
 	UpdateBodies();
-	PlaceColliders();
+	UpdateColliderPosesAndWake();
 	UpdateMass();
 }
 
@@ -249,7 +249,7 @@ void PhysicsActor::SetBodyType( BodyType type )
 	}
 
 	// Note: Those that can move are in another tree of the world
-	PlaceColliders();
+	UpdateColliderPosesAndWake();
 }
 
 void PhysicsActor::SetLockedRotation( bool bX, bool bY, bool bZ )
@@ -308,37 +308,37 @@ RigidTransform PhysicsActor::GetInterpolatedPose() const
 	return GetBody().GetInterpolatedPose() * Inverse( m_LocalPose );
 }
 
-void PhysicsActor::Place( const RigidTransform& pose )
+void PhysicsActor::SetInterpolatedPose( const RigidTransform& pose )
 {
 	const RigidTransform previous = GetBody().GetInterpolatedPose();
 	const RigidTransform toFirst  = Inverse( previous );
-	GetBody().Place( RigidTransform( pose.position, NormalizeSafe( pose.rotation ) ) * m_LocalPose );
+	GetBody().SetInterpolatedPose( RigidTransform( pose.position, NormalizeSafe( pose.rotation ) ) * m_LocalPose );
 	for( u32 i = 1; i < GetBodyCount(); ++i )
 	{
-		GetBody( i ).Place( GetBody().GetInterpolatedPose() * toFirst * GetBody( i ).GetInterpolatedPose() );
+		GetBody( i ).SetInterpolatedPose( GetBody().GetInterpolatedPose() * toFirst * GetBody( i ).GetInterpolatedPose() );
 	}
 
-	// Note: Only when it really moves, or placing it in the same place many times would add up the rounding
+	// Note: Only when it really moves, or setting the same pose many times would add up the rounding
 	if( GetBody().GetInterpolatedPose() != previous )
 	{
 		MoveJointsToWorld( GetBody().GetInterpolatedPose() * toFirst );
 	}
 	m_bBodiesMoved = true;
-	PlaceColliders();
+	UpdateColliderPosesAndWake();
 }
 
 void PhysicsActor::SetLocalPose( const RigidTransform& pose )
 {
 	GetBody().MovePose( Inverse( m_LocalPose ) * pose );
 	m_LocalPose = pose;
-	PlaceColliders();
+	UpdateColliderPosesAndWake();
 }
 
-void PhysicsActor::PlaceColliders()
+void PhysicsActor::UpdateColliderPosesAndWake()
 {
 	for( const unique<Collider>& collider : m_Colliders )
 	{
-		m_World.UpdateCollider( collider.get() );
+		m_World.UpdateColliderPoseAndWake( collider.get() );
 	}
 }
 
@@ -386,11 +386,11 @@ void PhysicsActor::StartSimulating()
 	}
 }
 
-void PhysicsActor::UpdateInterpolatedPose( float stepFraction )
+void PhysicsActor::InterpolateBodyPoses( float stepFraction )
 {
 	for( u32 i = 0; i < GetBodyCount(); ++i )
 	{
-		if( GetBody( i ).UpdateInterpolatedPose( stepFraction ) )
+		if( GetBody( i ).InterpolatePose( stepFraction ) )
 		{
 			m_bPoseChanged = m_bPoseChanged || i == 0;
 			m_bBodiesMoved = true;
@@ -398,21 +398,20 @@ void PhysicsActor::UpdateInterpolatedPose( float stepFraction )
 	}
 }
 
-void PhysicsActor::UpdateEntity()
+void PhysicsActor::UpdateEntityPoseFromBody()
 {
-	if( m_bPoseChanged && m_Entity != nullptr )
-	{
-		m_bPoseChanged = false;
-		m_Entity->SetPoseFromPhysics( GetInterpolatedPose() );
-	}
-	PoseSkeleton();
+	if( !m_bPoseChanged || m_Entity == nullptr )
+		return;
+
+	m_bPoseChanged = false;
+	m_Entity->SetPoseFromPhysics( GetInterpolatedPose() );
 }
 
 void PhysicsActor::SetSkeleton( unique<Skeleton> skeleton )
 {
 	m_Skeleton     = std::move( skeleton );
 	m_bBodiesMoved = true;
-	PoseSkeleton();
+	UpdateSkeletonPose();
 }
 
 void PhysicsActor::SetBones( const std::vector<u32>& bones, const Vec3& scale )
@@ -431,7 +430,7 @@ bool PhysicsActor::MovesBones() const
 	return false;
 }
 
-void PhysicsActor::PoseSkeleton()
+void PhysicsActor::UpdateSkeletonPose()
 {
 	if( m_Skeleton == nullptr )
 		return;
@@ -439,21 +438,34 @@ void PhysicsActor::PoseSkeleton()
 	// Todo: Blend both, so a character can go from its animation to a ragdoll and back
 	if( MovesBones() )
 	{
-		// Note: A bone without a body stays as it is at rest from the one above it
-		if( m_bBodiesMoved )
-		{
-			m_Skeleton->SetPose( m_Skeleton->GetData()->GetRestPose(), GetPlacedBones() );
-		}
+		UpdateBonePosesFromBodies();
 	}
-	else if( !m_AnimationPose.IsEmpty() )
+	else
 	{
-		m_Skeleton->SetPose( m_AnimationPose );
+		UpdateBonePosesFromAnimation();
 	}
 	m_bBodiesMoved = false;
 	m_AnimationPose.bones.clear();
 }
 
-std::vector<PlacedBone> PhysicsActor::GetPlacedBones() const
+void PhysicsActor::UpdateBonePosesFromBodies()
+{
+	// Note: A bone without a body stays as it is at rest from the one above it
+	if( m_bBodiesMoved )
+	{
+		m_Skeleton->SetPose( m_Skeleton->GetData()->GetRestPose(), GetBoneMatricesFromBodies() );
+	}
+}
+
+void PhysicsActor::UpdateBonePosesFromAnimation()
+{
+	if( !m_AnimationPose.IsEmpty() )
+	{
+		m_Skeleton->SetPose( m_AnimationPose );
+	}
+}
+
+std::vector<BoneMatrix> PhysicsActor::GetBoneMatricesFromBodies() const
 {
 	const Matrix44 scale = MakeScale( m_BonesScale );
 	if( !scale.IsInvertible() )
@@ -465,7 +477,7 @@ std::vector<PlacedBone> PhysicsActor::GetPlacedBones() const
 	// Note: How far each body is from its place at rest next to the first one, which the entity goes with, in the model's space
 	const Matrix44          unscale = Inverse( scale );
 	const RigidTransform    toFirst = m_LocalPose * Inverse( GetBody().GetInterpolatedPose() );
-	std::vector<PlacedBone> placedBones;
+	std::vector<BoneMatrix> boneMatrices;
 	for( u32 i = 0; i < GetBodyCount() && i < m_Bones.size(); ++i )
 	{
 		const u32 bone = m_Bones[i];
@@ -473,7 +485,7 @@ std::vector<PlacedBone> PhysicsActor::GetPlacedBones() const
 			continue;
 
 		const RigidTransform moved = toFirst * GetBody( i ).GetInterpolatedPose() * Inverse( m_LocalPose );
-		placedBones.push_back( { bone, unscale * GetMatrix44FromScaledTransform( ScaledTransform( moved ) ) * scale * rest.GetObjectMatrix( bone ) } );
+		boneMatrices.push_back( { bone, unscale * GetMatrix44FromScaledTransform( ScaledTransform( moved ) ) * scale * rest.GetObjectMatrix( bone ) } );
 	}
-	return placedBones;
+	return boneMatrices;
 }

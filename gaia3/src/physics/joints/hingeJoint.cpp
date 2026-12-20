@@ -36,7 +36,7 @@ float HingeJoint::GetAngle() const
 
 void HingeJoint::UpdateLimits( const RigidBody& first, const RigidBody& second )
 {
-	const Vec3 axis = GetFirstPlace().rotation.Rotate( Vec3::V_Right );
+	const Vec3 axis = GetFirstWorldFrame().rotation.Rotate( Vec3::V_Right );
 	UpdateMotor( first, second );
 	UpdateRange( m_Limits[kLowAngle], m_Limits[kHighAngle], first, second, axis, GetAngle(), m_LowestAngle, m_HighestAngle );
 	UpdateAlign( first, second );
@@ -44,7 +44,7 @@ void HingeJoint::UpdateLimits( const RigidBody& first, const RigidBody& second )
 
 void HingeJoint::UpdateMotor( const RigidBody& first, const RigidBody& second )
 {
-	const Vec3 axis = GetFirstPlace().rotation.Rotate( Vec3::V_Right );
+	const Vec3 axis = GetFirstWorldFrame().rotation.Rotate( Vec3::V_Right );
 
 	JointLimit& motor = m_Limits[kMotor];
 	motor.axis        = ConstraintAxis::MakeTurn( first, second, axis );
@@ -59,9 +59,9 @@ void HingeJoint::UpdateMotor( const RigidBody& first, const RigidBody& second )
 
 void HingeJoint::UpdateAlign( const RigidBody& first, const RigidBody& second )
 {
-	const Quat rotation   = GetFirstPlace().rotation;
+	const Quat rotation   = GetFirstWorldFrame().rotation;
 	const Vec3 firstAxis  = rotation.Rotate( Vec3::V_Right );
-	const Vec3 secondAxis = GetSecondPlace().rotation.Rotate( Vec3::V_Right );
+	const Vec3 secondAxis = GetSecondWorldFrame().rotation.Rotate( Vec3::V_Right );
 	const Vec3 acrossY    = rotation.Rotate( Vec3::V_Up );
 	const Vec3 acrossZ    = rotation.Rotate( Vec3::V_Back );
 

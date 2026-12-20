@@ -26,7 +26,7 @@ struct ModelAsset
 		bool bJoint = false;
 
 		// Note: Like Blender's Deform, a joint without it, like a root under the feet, is left out of automatic weights
-		bool bDeform = true;
+		bool Editor_bDeform = true;
 
 		// Note: Where it was when skins were bound to it, below the root matrix
 		bool     bBound = false;
@@ -79,7 +79,7 @@ struct ModelAsset
 	AnimationLibrary animationLib;
 
 	bool IsEmpty() const;
-	bool HasJoints() const;
+	bool Editor_HasJoints() const;
 	bool HasSkins() const;
 
 	u64 GetBoneCount() const { return skeleton.GetBoneCount(); }

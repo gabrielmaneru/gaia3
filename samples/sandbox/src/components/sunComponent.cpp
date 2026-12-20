@@ -36,18 +36,12 @@ void SunComponent::OnAddComponent()
 	ApplyToOwner();
 }
 
-void SunComponent::OnPropertyChanged( std::string_view propertyName )
+void SunComponent::Editor_OnPropertyChanged( std::string_view propertyName )
 {
 	ApplyToOwner();
 }
 
-void SunComponent::OnTransformChanged( const TransformChanged& event )
-{
-	// Note: Moving the entity by hand doesn't stick
-	ApplyToOwner();
-}
-
-void SunComponent::DrawInspector()
+void SunComponent::Editor_DrawInspector()
 {
 	bool bChanged = Inspector::EditVec3( "Origin", m_Origin );
 	bChanged |= Inspector::EditFloat( "Distance", m_Distance, 0.1f );
@@ -77,6 +71,12 @@ void SunComponent::DrawInspector()
 	const std::string clock   = std::to_string( hours ) + ( minutes < 10 ? ":0" : ":" ) + std::to_string( minutes );
 	const std::string note    = clock + ", elevation " + std::to_string( static_cast<int>( roundf( elevation ) ) ) + " deg, azimuth " + std::to_string( static_cast<int>( roundf( azimuth ) ) ) + " deg" + ( elevation < 0.0f ? ", below the horizon" : "" );
 	Inspector::ShowNote( note.c_str() );
+}
+
+void SunComponent::OnTransformChanged( const TransformChanged& event )
+{
+	// Note: Moving the entity by hand doesn't stick
+	ApplyToOwner();
 }
 
 void SunComponent::SetOrigin( const Vec3& origin )

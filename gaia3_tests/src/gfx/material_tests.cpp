@@ -134,7 +134,7 @@ TEST( MaterialTests, WritingKeepsWhatDidntChange )
 	ASSERT_TRUE( Material::ReadMtl( path, materials ) );
 	materials[0].diffuseColor  = Color( 1.0f, 0.0f, 0.0f );
 	materials[0].emissiveColor = Color( 0.0f, 0.25f, 0.0f );
-	ASSERT_TRUE( Material::WriteMtl( path, materials ) );
+	ASSERT_TRUE( Material::Editor_WriteMtl( path, materials ) );
 
 	std::ifstream     file( path );
 	std::stringstream text;
@@ -164,8 +164,8 @@ TEST( MaterialTests, WrittenMaterialsReadBackTheSame )
 
 	ScopedTempDir     directory;
 	const std::string path = directory.PathTo( "new.mtl" );
-	ASSERT_TRUE( Material::WriteMtl( path, { glow } ) );
-	ASSERT_TRUE( Material::WriteMtl( path, { glow, plain } ) );
+	ASSERT_TRUE( Material::Editor_WriteMtl( path, { glow } ) );
+	ASSERT_TRUE( Material::Editor_WriteMtl( path, { glow, plain } ) );
 
 	std::vector<MaterialData> read;
 	ASSERT_TRUE( Material::ReadMtl( path, read ) );
@@ -198,7 +198,7 @@ TEST( MaterialTests, RemovedValuesLoseTheirLines )
 	materials[0].opacityTexture.clear();
 	materials[0].bTwoSided = false;
 	materials[0].emissiveColor.reset();
-	ASSERT_TRUE( Material::WriteMtl( path, materials ) );
+	ASSERT_TRUE( Material::Editor_WriteMtl( path, materials ) );
 
 	std::vector<MaterialData> read;
 	ASSERT_TRUE( Material::ReadMtl( path, read ) );

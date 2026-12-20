@@ -52,9 +52,12 @@ To write one, override what it needs:
 | Function | When it runs |
 |---|---|
 | `OnAddComponent`, `OnRemoveComponent` | It joins or leaves its entity |
-| `Update( deltaTime )` | Each frame while the game plays. Return `UpdateGroup::Always` from `GetUpdateGroup` to also update while stopped or paused |
-| `OnPropertyChanged` | One of its properties was edited |
-| `DrawInspector` | Draws its own Inspector, with the `Inspector::Edit...` widgets |
+| `Update( deltaTime )` | Each frame while the game plays |
+| `Editor_Update( deltaTime )` | Each frame while the game is stopped or paused |
+| `Editor_OnPropertyChanged` | One of its properties was edited |
+| `Editor_DrawInspector` | Draws its own Inspector, with the `Inspector::Edit...` widgets |
+
+What only the editor uses, and a game never needs, starts with `Editor_`.
 
 Components listen to their entity's events, which are plain structs:
 

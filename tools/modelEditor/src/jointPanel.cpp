@@ -80,7 +80,7 @@ const ColliderData& JointPanel::GetData() const
 
 std::string JointPanel::GetBodyName( u32 body ) const
 {
-	const std::string& label = GetData().bodies[body].label;
+	const std::string& label = GetData().bodies[body].Editor_label;
 	return std::to_string( body ) + " " + ( label.empty() ? "Body" : label );
 }
 
@@ -469,15 +469,15 @@ void JointPanel::DrawInViewport( const Matrix44& toWorld ) const
 			debugDraw::DrawSphere( Sphere( TransformPoint( toWorld, GetBentPosition( joint ) ), kPointRadius ), Color::V_White, false );
 			continue;
 		}
-		joint.Transform( toWorld );
+		joint.Editor_Transform( toWorld );
 
 		// Note: Two bodies only to draw it with, each in the middle of its shapes
 		RigidBody first;
 		RigidBody second;
-		first.Place( RigidTransform( TransformPoint( toWorld, BodyOperations::GetMiddle( GetData().bodies[joint.first] ) ), Quat::V_Identity ) );
-		second.Place( RigidTransform( TransformPoint( toWorld, BodyOperations::GetMiddle( GetData().bodies[joint.second] ) ), Quat::V_Identity ) );
+		first.SetInterpolatedPose( RigidTransform( TransformPoint( toWorld, BodyOperations::GetMiddle( GetData().bodies[joint.first] ) ), Quat::V_Identity ) );
+		second.SetInterpolatedPose( RigidTransform( TransformPoint( toWorld, BodyOperations::GetMiddle( GetData().bodies[joint.second] ) ), Quat::V_Identity ) );
 		const unique<Joint> made = MakeJoint( joint, &first, &second, RigidTransform::V_Identity );
-		second.Place( joint.place * RigidTransform( Vec3::V_Zero, GetTurn( joint ) ) * Inverse( joint.place ) * second.GetPose() );
+		second.SetInterpolatedPose( joint.place * RigidTransform( Vec3::V_Zero, GetTurn( joint ) ) * Inverse( joint.place ) * second.GetPose() );
 		if( EditorShell* editor = App::GetEditor() )
 		{
 			DrawJoint( editor->GetDebugDraw(), *made );

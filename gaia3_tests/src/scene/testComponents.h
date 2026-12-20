@@ -30,15 +30,14 @@ public:
 	float updatedTime = 0.0f;
 };
 
-// Note: Also updates while the game is stopped or paused, and hears its entity move
+// Note: Only updates while the game is stopped or paused, and hears its entity move
 class ArmorComponent : public Component
 {
 	RTTI_DECLARE_COMP( ArmorComponent, Component )
 public:
-	void        OnAddComponent() override { Subscribe( GetOwner(), &ArmorComponent::OnTransformChanged ); }
-	void        OnTransformChanged( const TransformChanged& event ) { moves.push_back( event ); }
-	void        Update( float deltaTime ) override { ++updateCount; }
-	UpdateGroup GetUpdateGroup() const override { return UpdateGroup::Always; }
+	void OnAddComponent() override { Subscribe( GetOwner(), &ArmorComponent::OnTransformChanged ); }
+	void OnTransformChanged( const TransformChanged& event ) { moves.push_back( event ); }
+	void Editor_Update( float deltaTime ) override { ++updateCount; }
 
 	float m_Armor     = 1.5f;
 	int   updateCount = 0;

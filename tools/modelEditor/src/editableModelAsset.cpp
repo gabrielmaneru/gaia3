@@ -66,10 +66,10 @@ bool EditableModelAsset::RenameBone( u32 bone, std::string_view name )
 
 	for( ColliderBody& body : collider.bodies )
 	{
-		body.boneLabel = body.bone == bone ? skeleton.bones[bone].name : body.boneLabel;
+		body.Editor_boneLabel = body.bone == bone ? skeleton.bones[bone].name : body.Editor_boneLabel;
 		for( ColliderShape& shape : body.shapes )
 		{
-			for( std::string& source : shape.settings.meshes )
+			for( std::string& source : shape.Editor_settings.meshes )
 			{
 				const int mesh = IndexOf( before, source );
 				source         = mesh >= 0 ? meshes[mesh].name : source;

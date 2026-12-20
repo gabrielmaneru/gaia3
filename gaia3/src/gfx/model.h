@@ -68,7 +68,7 @@ public:
 	void Draw( const DrawContext& context, const Drawable& drawable, DrawPass pass, const PoseBuffer* poseBuffer = nullptr ) const;
 
 	// Note: The renderer sets which object it is
-	void DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader, const PoseBuffer* poseBuffer = nullptr ) const;
+	void Editor_DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader, const PoseBuffer* poseBuffer = nullptr ) const;
 
 private:
 	struct SubMesh;

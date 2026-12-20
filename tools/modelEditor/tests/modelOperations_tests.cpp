@@ -2015,8 +2015,8 @@ TEST( ModelOperationsTests, AutomaticWeightsShadeOnlyNearTheJointsOfAThickLimb )
 
 TEST( ModelOperationsTests, AutomaticWeightsLeaveOutBonesThatDontDeform )
 {
-	ModelAsset asset       = MakeArm();
-	asset.bones[0].bDeform = false;
+	ModelAsset asset              = MakeArm();
+	asset.bones[0].Editor_bDeform = false;
 	ASSERT_TRUE( ModelOperations::SetAutomaticWeights( asset, 0 ) );
 
 	// Note: Even beside the root, the elbow takes it all
@@ -2032,7 +2032,7 @@ TEST( ModelOperationsTests, AutomaticWeightsLeaveOutBonesThatDontDeform )
 
 	for( ModelAsset::BoneDetails& details : asset.bones )
 	{
-		details.bDeform = false;
+		details.Editor_bDeform = false;
 	}
 	EXPECT_FALSE( ModelOperations::SetAutomaticWeights( asset, 0 ) );
 }

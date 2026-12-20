@@ -26,23 +26,25 @@ class PhysicsComponent : public Component
 public:
 	void OnAddComponent() override;
 	void OnRemoveComponent() override;
-	void OnPropertyChanged( std::string_view propertyName ) override;
 
-	void DrawInspector() override;
+	void Editor_OnPropertyChanged( std::string_view propertyName ) override;
+	void Editor_DrawInspector() override;
 
-	ColliderType GetColliderType() const { return m_ColliderType; }
-	void         SetSphere( float radius );
-	void         SetBox( const Vec3& size );
+	// Note: What its shape is. A game only has the one it was saved with
+	void Editor_SetSphere( float radius );
+	void Editor_SetBox( const Vec3& size );
 
 	// Note: height is the whole capsule's, round ends included
-	void SetCapsule( float radius, float height );
-	void SetCylinder( float radius, float height );
+	void Editor_SetCapsule( float radius, float height );
+	void Editor_SetCylinder( float radius, float height );
 
 	// Note: The model's triangles, as built. For something that never moves, like a floor or a level's walls
-	void SetMesh( std::string_view modelName );
+	void Editor_SetMesh( std::string_view modelName );
 
 	// Note: A .collider's bodies, from the Model Editor. Solid, so they can also move
-	void SetCompound( std::string_view colliderName );
+	void Editor_SetCompound( std::string_view colliderName );
+
+	ColliderType GetColliderType() const { return m_ColliderType; }
 
 	// Note: Null unless it is a compound with its file
 	const ColliderData* GetColliderData() const;
@@ -78,9 +80,9 @@ protected:
 private:
 	void OnTransformChanged( const TransformChanged& event );
 
-	void DrawShapeInspector();
-	void DrawSurfaceInspector();
-	void DrawBodyInspector();
+	void Editor_DrawShapeInspector();
+	void Editor_DrawSurfaceInspector();
+	void Editor_DrawBodyInspector();
 
 	PhysicsWorld& GetWorld() const;
 
@@ -107,10 +109,10 @@ private:
 	void UpdateBodySettings();
 
 	// Note: Where the entity is
-	void PlaceActor();
+	void UpdateActorPoseFromEntity();
 
 	// Note: Those of the .collider, which only move with several bodies
-	void UpdateBones();
+	void SetActorBones();
 
 	ColliderType   m_ColliderType = ColliderType::Box;
 	RigidTransform m_LocalPose;
@@ -119,7 +121,7 @@ private:
 	float          m_Height = 2.0f;
 
 	// Note: Of the local pose in the inspector
-	Inspector::ShownAngles m_ShownAngles;
+	Inspector::ShownAngles m_Editor_ShownAngles;
 
 	// Note: Of a mesh
 	ResourceRef<Model> m_Model;

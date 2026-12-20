@@ -104,7 +104,7 @@ TEST( SkeletonTests, ParentsArePosedBeforeChildrenWhateverTheirOrder )
 	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 0 ) ), Vec3( 5.0f, 1.0f, 0.0f ), 1e-5f ) );
 }
 
-TEST( SkeletonTests, APlacedBoneTakesThoseUnderItWithIt )
+TEST( SkeletonTests, ABoneMatrixTakesThoseUnderItWithIt )
 {
 	// Note: One more under the second, and another that isn't in the skeleton
 	SkeletonData data = MakeTwoBones();
@@ -113,7 +113,7 @@ TEST( SkeletonTests, APlacedBoneTakesThoseUnderItWithIt )
 
 	Skeleton skeleton;
 	skeleton.SetData( data );
-	skeleton.SetPose( data.GetRestPose(), { PlacedBone{ 1, place }, PlacedBone{ 7, place } } );
+	skeleton.SetPose( data.GetRestPose(), { BoneMatrix{ 1, place }, BoneMatrix{ 7, place } } );
 	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 0 ) ), Vec3( 10.0f, 0.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 1 ) ), Vec3( 5.0f, 5.0f, 5.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 2 ) ), Vec3( 3.0f, 5.0f, 5.0f ), 1e-5f ) );

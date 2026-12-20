@@ -71,7 +71,7 @@ BoundingBox GetSelectionBoundingVolume( const ModelData& data, int meshIndex, in
 	if( meshIndex < 0 )
 		return BoundingBox();
 
-	return subMeshIndex < 0 ? data.GetMeshBoundingVolume( meshIndex ) : data.GetSubMeshBoundingVolume( meshIndex, subMeshIndex );
+	return subMeshIndex < 0 ? data.Editor_GetMeshBoundingVolume( meshIndex ) : data.Editor_GetSubMeshBoundingVolume( meshIndex, subMeshIndex );
 }
 
 u64 GetMeshTriangleCount( const MeshData& mesh )
@@ -122,7 +122,7 @@ std::string DrawFileItems()
 	const std::vector<std::string>& folders = manager.GetFolders();
 	for( auto folder = folders.rbegin(); folder != folders.rend(); ++folder )
 	{
-		const std::vector<ResourceFile> files = manager.GetFiles<TResource>( *folder );
+		const std::vector<ResourceFile> files = manager.Editor_GetFiles<TResource>( *folder );
 		if( files.empty() )
 			continue;
 
@@ -293,7 +293,7 @@ bool ModelEditor::SaveModelAs( std::string_view name, const std::string& folder 
 	if( !MakeParentFolder( path ) || !m_Model.SaveAs( path ) )
 		return false;
 
-	App::GetSession().GetResourceManager().AddFile( path );
+	App::GetSession().GetResourceManager().Editor_AddFile( path );
 	return true;
 }
 
@@ -304,7 +304,7 @@ bool ModelEditor::ExportModel( std::string_view name, const std::string& folder 
 		return false;
 
 	ResourceManager& resources = App::GetSession().GetResourceManager();
-	resources.AddFile( path );
+	resources.Editor_AddFile( path );
 	std::string missing;
 	for( const AssetFolders::MissingFile& file : AssetFolders::FindMissingFiles( resources, m_Model.GetAsset(), IsObj( path ), folder ) )
 	{
@@ -349,13 +349,13 @@ void ModelEditor::FrameModel()
 
 	if( OrbitCameraComponent* orbit = camera->GetComponent<OrbitCameraComponent>() )
 	{
-		orbit->Frame( boundingVolume );
+		orbit->Editor_Frame( boundingVolume );
 		m_OrbitDistance = orbit->GetDistance();
 	}
 
 	if( FreeCameraComponent* free = camera->GetComponent<FreeCameraComponent>() )
 	{
-		m_OrbitDistance = OrbitCameraComponent::GetFramingDistance( boundingVolume, free->GetHorizontalFOV() );
+		m_OrbitDistance = OrbitCameraComponent::Editor_GetFramingDistance( boundingVolume, free->GetHorizontalFOV() );
 		camera->SetPosition( boundingVolume.GetCenter() - camera->GetRotation().Rotate( Vec3::V_Front ) * Scalar( m_OrbitDistance ) );
 		FitFreeCamera( *free );
 	}
@@ -396,7 +396,7 @@ void ModelEditor::SetCameraMode( CameraMode mode )
 
 		shared<OrbitCameraComponent> orbit = camera->AddComponent<OrbitCameraComponent>();
 		orbit->SetHorizontalFOV( fov );
-		orbit->LookFrom( position, direction, m_OrbitDistance );
+		orbit->Editor_LookFrom( position, direction, m_OrbitDistance );
 	}
 
 	m_CameraMode        = mode;
@@ -2717,7 +2717,7 @@ std::string ModelEditor::GetRowLabel( int bone ) const
 	if( !asset.bones[bone].bJoint )
 		return name;
 
-	return name + ( asset.bones[bone].bDeform ? "bone" : "bone, no deform" );
+	return name + ( asset.bones[bone].Editor_bDeform ? "bone" : "bone, no deform" );
 }
 
 void ModelEditor::DrawShapeFrame( int bone ) const
@@ -2863,7 +2863,7 @@ void ModelEditor::DrawModelContents()
 	ShowTooltip( "Its assets folder, " + m_Model.GetFolder() );
 	ImGui::Separator();
 
-	const bool bBones = m_Model.GetAsset().HasJoints();
+	const bool bBones = m_Model.GetAsset().Editor_HasJoints();
 	m_ShownRowsBuilding.clear();
 
 	// Note: Up to half the panel, with a skeleton below
@@ -3520,11 +3520,11 @@ void ModelEditor::DrawBoneOperations( int bone )
 
 	if( bJoint )
 	{
-		bool bDeform = m_Model.GetAsset().bones[bone].bDeform;
+		bool bDeform = m_Model.GetAsset().bones[bone].Editor_bDeform;
 		if( ImGui::Checkbox( "Deform", &bDeform ) )
 		{
 			ApplyEdit( bDeform ? "Deform Bone" : "Don't Deform Bone", [bone, bDeform]( EditableModelAsset& edited ) {
-				edited.bones[bone].bDeform = bDeform;
+				edited.bones[bone].Editor_bDeform = bDeform;
 				return true;
 			} );
 		}
@@ -3845,7 +3845,7 @@ void ModelEditor::DrawContextMenu()
 		ShowTooltip( "Joins the selected vertices on the same spot, within the Asset tab's merge distance, like Blender's Merge by Distance, then takes out the faces left doubled on them, like the caps between stacked cylinders" );
 
 		const ModelAsset& asset   = m_Model.GetAsset();
-		const bool        bJoints = asset.HasJoints();
+		const bool        bJoints = asset.Editor_HasJoints();
 		if( ImGui::BeginMenu( "Bind to Bone", bJoints && ( GetSelectedGeometry() != nullptr || !elementMeshes.empty() ) ) )
 		{
 			for( u32 bone = 0; bone < asset.GetBoneCount(); ++bone )
@@ -4285,7 +4285,7 @@ void ModelEditor::SkinToActive()
 bool ModelEditor::CanSetAutomaticWeights() const
 {
 	const bool bMesh = ( m_SelectedBone >= 0 && m_Model.GetBoneMesh( m_SelectedBone ) >= 0 ) || IsOtherMeshSelected();
-	return m_EditorMode == EditorMode::Object && m_Model.GetAsset().HasJoints() && bMesh;
+	return m_EditorMode == EditorMode::Object && m_Model.GetAsset().Editor_HasJoints() && bMesh;
 }
 
 void ModelEditor::SetAutomaticWeights()
@@ -4405,7 +4405,7 @@ void ModelEditor::DrawWeightTools()
 {
 	const PolygonMesh* geometry = GetSelectedGeometry();
 	const ModelAsset&  asset    = m_Model.GetAsset();
-	const bool         bBones   = asset.HasJoints();
+	const bool         bBones   = asset.Editor_HasJoints();
 	if( geometry == nullptr || !bBones )
 		return;
 
@@ -5004,7 +5004,7 @@ void ModelEditor::DrawNamePopup()
 		std::strncpy( m_FileName, start.c_str(), sizeof( m_FileName ) - 1 );
 		m_FileName[sizeof( m_FileName ) - 1] = '\0';
 
-		const std::string exported = App::GetSession().GetResourceManager().FindFolder( m_Model.GetExportPath() );
+		const std::string exported = App::GetSession().GetResourceManager().Editor_FindFolder( m_Model.GetExportPath() );
 		m_FileFolder               = m_NameAction == NameAction::Export && !exported.empty() ? exported : m_Model.GetFolder();
 		m_MissingFilesOf.clear();
 		ImGui::OpenPopup( "###File Name" );

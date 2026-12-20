@@ -21,7 +21,7 @@ std::string SaveTestLevel( const ScopedTempDir& directory )
 	level.CreateEntity( "Empty" );
 
 	const std::string path = directory.PathTo( "test.lvl" );
-	EXPECT_TRUE( level.SaveAs( path ) );
+	EXPECT_TRUE( level.Editor_SaveAs( path ) );
 	return path;
 }
 
@@ -128,7 +128,7 @@ TEST( LevelTests, UpdateReachesEveryEntity )
 	shared<HealthComponent> first  = level.CreateEntity( "First" )->AddComponent<HealthComponent>();
 	shared<HealthComponent> second = level.CreateEntity( "Second" )->AddComponent<HealthComponent>();
 
-	level.Update( UpdateGroup::Game, 0.5f );
+	level.Update( 0.5f );
 
 	EXPECT_EQ( first->updateCount, 1 );
 	EXPECT_EQ( second->updateCount, 1 );
@@ -181,7 +181,7 @@ TEST( LevelTests, SaveAsMarksTheLevelAsLoaded )
 	const std::string path = directory.PathTo( "level.lvl" );
 
 	Level level;
-	ASSERT_TRUE( level.SaveAs( path ) );
+	ASSERT_TRUE( level.Editor_SaveAs( path ) );
 
 	EXPECT_FALSE( level.IsNew() );
 	EXPECT_EQ( level.GetPath(), path );
@@ -195,7 +195,7 @@ TEST( LevelTests, SaveAsCreatesMissingFolders )
 
 	Level level;
 
-	EXPECT_TRUE( level.SaveAs( path ) );
+	EXPECT_TRUE( level.Editor_SaveAs( path ) );
 	EXPECT_TRUE( std::filesystem::exists( path ) );
 }
 
@@ -203,7 +203,7 @@ TEST( LevelTests, SaveAsRejectsEmptyPath )
 {
 	Level level;
 
-	EXPECT_FALSE( level.SaveAs( "" ) );
+	EXPECT_FALSE( level.Editor_SaveAs( "" ) );
 	EXPECT_TRUE( level.IsNew() );
 }
 
@@ -241,7 +241,7 @@ TEST( LevelTests, EmptyLevelRoundTrips )
 	const std::string path = directory.PathTo( "empty.lvl" );
 
 	Level saved;
-	ASSERT_TRUE( saved.SaveAs( path ) );
+	ASSERT_TRUE( saved.Editor_SaveAs( path ) );
 
 	Level level( path );
 	EXPECT_TRUE( level.Load() );
@@ -377,19 +377,19 @@ TEST( LevelTests, QueuedEventsAreSentByEntityAndThenInOrder )
 	EXPECT_TRUE( level.RemoveEntity( gone->GetId() ) );
 
 	// Note: They wait while the game doesn't advance
-	level.Update( UpdateGroup::Always, 0.1f );
+	level.Editor_Update( 0.1f );
 	EXPECT_TRUE( numbers.empty() );
-	level.Update( UpdateGroup::Game, 0.1f );
+	level.Update( 0.1f );
 	EXPECT_EQ( numbers, ( std::vector<int>{ 1, 0, 3, 4 } ) );
 
 	// Note: One queued by an event waits for the next frame
-	level.Update( UpdateGroup::Game, 0.1f );
+	level.Update( 0.1f );
 	EXPECT_EQ( numbers, ( std::vector<int>{ 1, 0, 3, 4, 100 } ) );
 
 	// Note: Entities start again from the same ids, so nothing may be left for them
 	first->QueueEvent( Called{ 6 } );
 	level.ClearEntities();
 	CalledListener onNew( level.CreateEntity( "New" ), numbers );
-	level.Update( UpdateGroup::Game, 0.1f );
+	level.Update( 0.1f );
 	EXPECT_EQ( numbers.size(), 5u );
 }

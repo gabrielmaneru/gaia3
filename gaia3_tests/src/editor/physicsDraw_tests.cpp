@@ -177,7 +177,7 @@ TEST_F( PhysicsDrawTests, ACompoundIsItsShapesWithAColorEach )
 	compound.SetShapeFlags( 1, flags );
 
 	compound.SetPose( RigidTransform( Vec3( 0.0f, 0.0f, 5.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) );
-	compound.PlaceShapes();
+	compound.UpdateShapePosesFromCollider();
 	DrawCollider( m_Draw, compound );
 	const std::vector<EditorDebugDraw::Line>& lines = m_Draw.GetLines( false );
 	ASSERT_EQ( lines.size(), 2 * kBoxLines );
@@ -202,7 +202,7 @@ TEST_F( PhysicsDrawTests, ACompoundIsItsShapesWithAColorEach )
 
 TEST_F( PhysicsDrawTests, AContactHasAnArrowAlongItsNormal )
 {
-	m_Body.Place( RigidTransform( Vec3( 0.0f, -0.01f, 0.0f ), Quat::V_Identity ) );
+	m_Body.SetInterpolatedPose( RigidTransform( Vec3( 0.0f, -0.01f, 0.0f ), Quat::V_Identity ) );
 	m_World.Update( m_World.GetStepTime() );
 	ASSERT_EQ( m_World.GetContacts().size(), 1u );
 	DrawPhysicsWorld( m_Draw, m_World, { .bContacts = true } );
@@ -216,7 +216,7 @@ TEST_F( PhysicsDrawTests, AContactHasAnArrowAlongItsNormal )
 
 TEST_F( PhysicsDrawTests, AnIslandIsABoxAroundItsBodies )
 {
-	m_Body.Place( RigidTransform( Vec3( 0.0f, -0.01f, 0.0f ), Quat::V_Identity ) );
+	m_Body.SetInterpolatedPose( RigidTransform( Vec3( 0.0f, -0.01f, 0.0f ), Quat::V_Identity ) );
 	m_World.Update( m_World.GetStepTime() );
 	DrawPhysicsWorld( m_Draw, m_World, { .bIslands = true } );
 	const std::vector<EditorDebugDraw::Line>& lines = m_Draw.GetLines( true );

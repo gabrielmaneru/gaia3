@@ -48,6 +48,12 @@ public:
 
 	DrawMode GetDrawMode() const { return m_DrawMode; }
 	void     SetDrawMode( DrawMode mode ) { m_DrawMode = mode; }
+	bool     IsAlphaTestEnabled() const { return m_bAlphaTest; }
+	void     SetAlphaTestEnabled( bool bEnabled ) { m_bAlphaTest = bEnabled; }
+
+	// Note: Off draws every renderable in every pass, to compare
+	bool IsCullingEnabled() const { return m_bCulling; }
+	void SetCullingEnabled( bool bEnabled ) { m_bCulling = bEnabled; }
 
 	const ShadowSettings& GetShadowSettings() const { return m_ShadowSettings; }
 	void                  SetShadowSettings( const ShadowSettings& settings ) { m_ShadowSettings = settings; }
@@ -58,18 +64,6 @@ public:
 	// Note: Only for comparing, it isn't kept alive
 	const RenderLight* GetShadowCaster() const { return m_ShadowCaster; }
 	u32                GetShadowMapTexture() const { return m_ShadowMap.GetDepthTexture(); }
-
-	bool IsAlphaTestEnabled() const { return m_bAlphaTest; }
-	void SetAlphaTestEnabled( bool bEnabled ) { m_bAlphaTest = bEnabled; }
-
-	// Note: Off draws every renderable in every pass, to compare
-	bool IsCullingEnabled() const { return m_bCulling; }
-	void SetCullingEnabled( bool bEnabled ) { m_bCulling = bEnabled; }
-
-	const CullStats& GetCullStats() const { return m_CullStats; }
-
-	// Note: Last frame's DrawList, how each pass drew
-	const DrawPassStats& GetDrawStats( DrawPass pass ) const { return m_DrawStats[static_cast<u32>( pass )]; }
 
 	// Note: Each renderable's leaf follows its bounds. An empty box leaves it out of the tree, never culled. Render
 	// calls it after PrepareDraw
@@ -83,12 +77,17 @@ public:
 	Renderable* GetRenderable( u32 handle ) const { return handle < m_Renderables.size() ? m_Renderables[handle] : nullptr; }
 	u32         GetRenderableCount() const { return m_RenderableCount; }
 
-	// Note: On the CPU, through the tree as last updated, then each renderable's own RaycastWorld. Unlike Pick it needs no
+	// Note: On the CPU, through the tree as last updated, then each renderable's own RaycastWorld. Unlike Editor_Pick it needs no
 	// draw, but tests skinned models as built
 	bool RaycastWorld( const Ray& ray, float maxDistance, SceneRayHit& outHit ) const;
 
+	const CullStats& Editor_GetCullStats() const { return m_Editor_CullStats; }
+
+	// Note: Last frame's DrawList, how each pass drew
+	const DrawPassStats& Editor_GetDrawStats( DrawPass pass ) const { return m_Editor_DrawStats[static_cast<u32>( pass )]; }
+
 	// Note: Draws the scene again into the pick pass, so it is meant for clicks rather than every frame
-	PickResult Pick( Vec2 pixel, int radius );
+	PickResult Editor_Pick( Vec2 pixel, int radius );
 
 private:
 	// Note: Fills the context's shadow values and the frustum the light sees. False without a shadow this frame, then
@@ -113,10 +112,15 @@ private:
 	// Note: Bound in frames without a shadow
 	Texture2D m_NoShadowMap;
 
-	PickBuffer         m_PickBuffer;
-	shared<Shader>     m_PickShader;
-	bool               m_bReportedPickShader = false;
-	const RenderLight* m_ShadowCaster        = nullptr;
+	PickBuffer     m_Editor_PickBuffer;
+	shared<Shader> m_Editor_PickShader;
+	bool           m_Editor_bReportedPickShader = false;
+
+	// Note: Of the last frame
+	CullStats     m_Editor_CullStats;
+	DrawPassStats m_Editor_DrawStats[static_cast<u32>( DrawPass::Count )];
+
+	const RenderLight* m_ShadowCaster = nullptr;
 	shared<Shader>     m_ShadowShader;
 	bool               m_bReportedShadowShader = false;
 
@@ -128,9 +132,6 @@ private:
 
 	DynamicBvh m_RenderableTree;
 	bool       m_bCulling = true;
-	CullStats  m_CullStats;
-
-	DrawPassStats m_DrawStats[static_cast<u32>( DrawPass::Count )];
 
 	std::vector<RenderCamera*> m_Cameras;
 	std::vector<RenderLight*>  m_Lights;

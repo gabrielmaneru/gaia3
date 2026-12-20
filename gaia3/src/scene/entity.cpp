@@ -36,14 +36,11 @@ Entity::~Entity()
 	ClearComponents();
 }
 
-void Entity::Update( UpdateGroup group, float deltaTime )
+void Entity::Update( float deltaTime )
 {
 	for( auto& pComp : m_Components )
 	{
-		if( pComp->GetUpdateGroup() == group )
-		{
-			pComp->Update( deltaTime );
-		}
+		pComp->Update( deltaTime );
 	}
 }
 
@@ -51,7 +48,7 @@ void Entity::SetTransform( const ScaledTransform& newTransform )
 {
 	if( m_Actor != nullptr )
 	{
-		m_Actor->Place( RigidTransform( newTransform ) );
+		m_Actor->SetInterpolatedPose( RigidTransform( newTransform ) );
 	}
 	ChangeTransform( newTransform );
 }
@@ -104,7 +101,7 @@ const Skeleton* Entity::GetSkeleton() const
 	return animation != nullptr ? animation->GetSkeleton() : nullptr;
 }
 
-void Entity::UpdateSkeleton()
+void Entity::AssignSkeleton()
 {
 	GiveSkeleton( TakeSkeleton() );
 }
@@ -162,24 +159,6 @@ void Entity::OnCollisionEnded( u32 body, PhysicsActor& other, u32 otherBody )
 	{
 		QueueEvent( CollisionEnded{ entity->GetId(), body, otherBody } );
 	}
-}
-
-Component* Entity::AddComponentByName( std::string_view typeName )
-{
-	shared<Component> component = MakeComponent( typeName );
-	if( component == nullptr || !AddComponentInternal( component ) )
-	{
-		GAIA_ERROR( "Entity {}: failed to add component {}", m_Name, typeName );
-		return nullptr;
-	}
-
-	return component.get();
-}
-
-bool Entity::CanAddComponent( std::string_view typeName ) const
-{
-	const shared<Component> component = MakeComponent( typeName );
-	return component != nullptr && !HasSameBase( *component );
 }
 
 bool Entity::HasComponent( std::string_view typeName ) const
@@ -270,6 +249,32 @@ bool Entity::DeserializeComponents( const Json::Value& inComponents )
 	}
 
 	return allComponentsRestored;
+}
+
+void Entity::Editor_Update( float deltaTime )
+{
+	for( auto& pComp : m_Components )
+	{
+		pComp->Editor_Update( deltaTime );
+	}
+}
+
+Component* Entity::Editor_AddComponentByName( std::string_view typeName )
+{
+	shared<Component> component = MakeComponent( typeName );
+	if( component == nullptr || !AddComponentInternal( component ) )
+	{
+		GAIA_ERROR( "Entity {}: failed to add component {}", m_Name, typeName );
+		return nullptr;
+	}
+
+	return component.get();
+}
+
+bool Entity::Editor_CanAddComponent( std::string_view typeName ) const
+{
+	const shared<Component> component = MakeComponent( typeName );
+	return component != nullptr && !HasSameBase( *component );
 }
 
 void Entity::AttachToLevel( Level* level )

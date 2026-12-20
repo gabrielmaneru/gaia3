@@ -121,7 +121,7 @@ private:
 
 	// Note: Of the part of the model a shape is made from, kept until the model changes
 	const std::vector<Vec3>& GetPoints( const ColliderSettings& settings );
-	const std::vector<Vec3>& GetPoints() { return GetPoints( GetShape()->settings ); }
+	const std::vector<Vec3>& GetPoints() { return GetPoints( GetShape()->Editor_settings ); }
 
 	// Note: Of the selected shape's part of the model, what is farthest out of all the shapes
 	ColliderOperations::FarthestPoint FindFarthestPoint() { return ColliderOperations::FindFarthestPoint( GetData(), GetPoints() ); }

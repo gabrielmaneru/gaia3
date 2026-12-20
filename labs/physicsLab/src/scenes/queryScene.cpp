@@ -132,7 +132,7 @@ void QueryScene::UpdateZone()
 		m_Zone->SetBodyType( BodyType::Static );
 		m_Zone->SetCollider( std::move( collider ) );
 	}
-	m_Zone->Place( GetStart() );
+	m_Zone->SetInterpolatedPose( GetStart() );
 }
 
 void QueryScene::RunQuery()
@@ -196,7 +196,7 @@ void QueryScene::Update()
 
 	for( Entity* entity : m_Entities )
 	{
-		DrawLabEntity( *entity, GetView(), IsTouched( *entity ) );
+		DrawLabEntity( *entity, IsWireframe(), IsTouched( *entity ) );
 	}
 
 	const RigidTransform start = GetStart();

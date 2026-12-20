@@ -27,11 +27,14 @@ public:
 	~Level();
 
 	// Note: Physics steps with the game, once its components have updated. Then the queued events are sent
-	void Update( UpdateGroup group, float deltaTime );
+	void Update( float deltaTime );
 
 	bool LoadInternal() override;
 	bool UnloadInternal() override;
-	bool SaveAsInternal( std::string_view path ) override;
+
+	// Note: While the game is stopped or paused, only the components
+	void Editor_Update( float deltaTime );
+	bool Editor_SaveAsInternal( std::string_view path ) override;
 
 	bool TakeSnapshot( LevelSnapshot& outSnapshot ) const;
 	bool RestoreSnapshot( const LevelSnapshot& snapshot );

@@ -827,7 +827,7 @@ void AnimationPanel::DrawInsertAndDelete( const AnimationClip& clip )
 		u64       added = 0;
 		EditSelectedCurve( "Insert Key", false, [time, &added]( AnimationClip::Curve& edited ) {
 			const u64 count = edited.keys.size();
-			added           = edited.InsertKey( time );
+			added           = edited.Editor_InsertKey( time );
 			return edited.keys.size() != count;
 		} );
 		m_SelectedKey = static_cast<int>( added );
@@ -858,13 +858,13 @@ void AnimationPanel::DrawKeyPlace( const AnimationClip& clip, const AnimationCli
 	if( ImGui::InputInt( "##Frame", &frame ) )
 	{
 		const i64 time = GetKeyTime( clip, frame );
-		EditSelectedCurve( "Move Key", true, [index, time]( AnimationClip::Curve& edited ) { return edited.MoveKey( index, time, edited.keys[index].value ); } );
+		EditSelectedCurve( "Move Key", true, [index, time]( AnimationClip::Curve& edited ) { return edited.Editor_MoveKey( index, time, edited.keys[index].value ); } );
 	}
 	ShowTooltip( "Moves the key to another frame, between the keys either side" );
 	Inspector::PropertyLabel( "Value" );
 	if( ImGui::DragFloat( "##Value", &value, 0.01f ) )
 	{
-		EditSelectedCurve( "Set Key Value", true, [index, value]( AnimationClip::Curve& edited ) { return edited.MoveKey( index, edited.keys[index].time, value ); } );
+		EditSelectedCurve( "Set Key Value", true, [index, value]( AnimationClip::Curve& edited ) { return edited.Editor_MoveKey( index, edited.keys[index].time, value ); } );
 	}
 }
 
@@ -955,7 +955,7 @@ void AnimationPanel::DrawSlopes( const AnimationClip::Curve& curve )
 	if( ImGui::Button( "Auto" ) )
 	{
 		EditSelectedCurve( "Auto Slopes", false, [index]( AnimationClip::Curve& edited ) {
-			edited.SetAutoSlopes( index );
+			edited.Editor_SetAutoSlopes( index );
 			return true;
 		} );
 	}
@@ -1171,7 +1171,7 @@ void AnimationPanel::DragCurve( const AnimationClip& clip, const GraphAxes& axes
 	const u64   index = static_cast<u64>( m_SelectedKey );
 	const i64   time  = axes.time.GetTime( frame );
 	const float value = axes.GetValueAt( mouse.y );
-	EditSelectedCurve( "Move Key", true, [index, time, value]( AnimationClip::Curve& edited ) { return edited.MoveKey( index, time, value ); } );
+	EditSelectedCurve( "Move Key", true, [index, time, value]( AnimationClip::Curve& edited ) { return edited.Editor_MoveKey( index, time, value ); } );
 	GoToFrame( frame );
 }
 

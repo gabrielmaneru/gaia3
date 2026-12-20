@@ -100,14 +100,8 @@ public:
 	// Note: ReadMtl on text already read, source only names it in errors
 	static bool ParseMtl( std::string_view text, std::vector<MaterialData>& outMaterials, std::string_view source = "memory" );
 
-	// Note: Each material as a new block, all its values written
-	static std::string ToMtl( const std::vector<MaterialData>& materials );
-
 	// Note: Fails without its shader, a missing texture only warns
 	static bool MakeEntry( MaterialData data, std::string_view owner, MaterialEntry& outEntry );
-
-	// Note: Keeps the lines a file already has for values it doesn't read or that didn't change
-	static bool WriteMtl( std::string_view path, const std::vector<MaterialData>& materials );
 
 	// Note: The error library with a warning when it is missing
 	static shared<Material> FindOrError( std::string_view libraryName, std::string_view requester );
@@ -121,11 +115,18 @@ public:
 	// Note: The first one for an empty name
 	const MaterialEntry* FindEntry( std::string_view materialName ) const;
 
-	// Note: Models drawing with it keep their pointers
-	bool UpdateEntry( const MaterialData& data );
-
-	bool                              SaveEntries() const;
 	const std::vector<MaterialEntry>& GetEntries() const { return m_Entries; }
+
+	// Note: Each material as a new block, all its values written
+	static std::string Editor_ToMtl( const std::vector<MaterialData>& materials );
+
+	// Note: Keeps the lines a file already has for values it doesn't read or that didn't change
+	static bool Editor_WriteMtl( std::string_view path, const std::vector<MaterialData>& materials );
+
+	// Note: Models drawing with it keep their pointers
+	bool Editor_UpdateEntry( const MaterialData& data );
+
+	bool Editor_SaveEntries() const;
 
 private:
 	std::vector<MaterialEntry> m_Entries;

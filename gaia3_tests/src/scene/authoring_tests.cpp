@@ -37,7 +37,7 @@ TEST( EntityAuthoringTests, AddComponentByNameCreatesARegisteredComponent )
 	Level   level;
 	Entity* entity = level.CreateEntity( "Entity" );
 
-	Component* component = entity->AddComponentByName( "HealthComponent" );
+	Component* component = entity->Editor_AddComponentByName( "HealthComponent" );
 
 	ASSERT_NE( component, nullptr );
 	EXPECT_EQ( component->GetOwner(), entity );
@@ -51,14 +51,14 @@ TEST( EntityAuthoringTests, AddComponentByNameRejectsUnknownTypes )
 	Entity*    entity = level.CreateEntity( "Entity" );
 	LogCapture log;
 
-	EXPECT_EQ( entity->AddComponentByName( "NoSuchComponent" ), nullptr );
+	EXPECT_EQ( entity->Editor_AddComponentByName( "NoSuchComponent" ), nullptr );
 	EXPECT_TRUE( entity->GetComponents().empty() );
 	EXPECT_TRUE( log.Contains( "error: Entity Entity: failed to add component NoSuchComponent" ) );
 }
 
 TEST( EntityAuthoringTests, ComponentTypesAreListedInOrder )
 {
-	const std::vector<std::string> typeNames = ComponentFactory::GetRegisteredTypeNames();
+	const std::vector<std::string> typeNames = ComponentFactory::Editor_GetRegisteredTypeNames();
 
 	EXPECT_TRUE( std::is_sorted( typeNames.begin(), typeNames.end() ) );
 	EXPECT_NE( std::find( typeNames.begin(), typeNames.end(), "HealthComponent" ), typeNames.end() );
@@ -195,7 +195,7 @@ TEST( LevelCloneTests, EntitiesWithTheSameNameSurviveSaving )
 		Level saved;
 		saved.CreateEntity( "Same" );
 		saved.CreateEntity( "Same" );
-		ASSERT_TRUE( saved.SaveAs( path ) );
+		ASSERT_TRUE( saved.Editor_SaveAs( path ) );
 	}
 
 	Level loaded( path );
@@ -224,7 +224,7 @@ TEST( LevelCloneTests, ClonesAreSavedLikeAnyOtherEntity )
 		Entity* source = saved.CreateEntity( "Source" );
 		source->AddComponent<HealthComponent>( 42 );
 		ASSERT_NE( saved.CloneEntity( source->GetId() ), nullptr );
-		ASSERT_TRUE( saved.SaveAs( path ) );
+		ASSERT_TRUE( saved.Editor_SaveAs( path ) );
 	}
 
 	Level loaded( path );
@@ -242,7 +242,7 @@ TEST( SessionNewLevelTests, NewLevelReplacesTheCurrentLevel )
 	ASSERT_TRUE( session.Init( "", "", directory.GetPath() ) );
 	session.GetCurrentLevel()->CreateEntity( "Old" );
 
-	session.NewLevel();
+	session.Editor_NewLevel();
 
 	EXPECT_TRUE( session.GetCurrentLevel()->IsNew() );
 	EXPECT_TRUE( session.GetCurrentLevel()->GetEntities().empty() );
@@ -254,14 +254,14 @@ TEST( SessionNewLevelTests, NewLevelUnloadsALevelFromDisk )
 	{
 		Level saved;
 		saved.CreateEntity( "Saved" );
-		ASSERT_TRUE( saved.SaveAs( directory.PathTo( "start.lvl" ) ) );
+		ASSERT_TRUE( saved.Editor_SaveAs( directory.PathTo( "start.lvl" ) ) );
 	}
 
 	Session session;
 	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
 	const shared<Level> previous = session.GetResourceManager().FindResource<Level>( "start" );
 
-	session.NewLevel();
+	session.Editor_NewLevel();
 
 	EXPECT_FALSE( previous->IsLoaded() );
 	EXPECT_TRUE( previous->GetEntities().empty() );
@@ -336,7 +336,7 @@ TEST_F( AuthoringTests, AnAuthoredLevelSurvivesSavingAndLoading )
 	Entity* entity = m_Editor.CreateEntity( "Hero" );
 	entity->SetName( "Renamed" );
 	entity->SetPosition( Vec3( 1.0f, 2.0f, 3.0f ) );
-	entity->AddComponentByName( "HealthComponent" );
+	entity->Editor_AddComponentByName( "HealthComponent" );
 
 	ASSERT_TRUE( m_Editor.SaveLevelAs( "authored" ) );
 	m_Editor.NewLevel();

@@ -92,7 +92,7 @@ void LabEditor::DrawMenus()
 		ImGui::TextUnformatted( "Middle drag: pan" );
 		ImGui::TextUnformatted( "Wheel: zoom" );
 		ImGui::TextUnformatted( "Left and right arrows: previous and next scene" );
-		ImGui::TextUnformatted( "V: wireframe, solid or both, in a scene with models" );
+		ImGui::TextUnformatted( "V: wireframe on or off, in a scene with models" );
 		ImGui::EndMenu();
 	}
 }
@@ -114,7 +114,7 @@ void LabEditor::DrawPanels()
 	DrawScenesWindow();
 	DrawSceneWindow();
 
-	GetScene().SetView( m_View );
+	GetScene().SetWireframe( m_bWireframe );
 	GetScene().Update();
 	DrawHandles();
 }
@@ -247,7 +247,7 @@ void LabEditor::DrawSceneWindow()
 
 		if( scene.HasModels() )
 		{
-			DrawViewSettings();
+			DrawWireframeToggle();
 		}
 
 		ImGui::Separator();
@@ -256,24 +256,14 @@ void LabEditor::DrawSceneWindow()
 	ImGui::End();
 }
 
-void LabEditor::DrawViewSettings()
+void LabEditor::DrawWireframeToggle()
 {
-	constexpr int kViewCount = 3;
-
-	int view = static_cast<int>( m_View );
-	ImGui::RadioButton( "Wireframe", &view, static_cast<int>( LabView::Wireframe ) );
-	ImGui::SetItemTooltip( "The colliders' lines. V changes the view" );
-	ImGui::SameLine();
-	ImGui::RadioButton( "Solid", &view, static_cast<int>( LabView::Solid ) );
-	ImGui::SetItemTooltip( "The models, lit. A collider without a model stays in wireframe. V changes the view" );
-	ImGui::SameLine();
-	ImGui::RadioButton( "Both", &view, static_cast<int>( LabView::Both ) );
-	ImGui::SetItemTooltip( "The models with their colliders' lines over them. V changes the view" );
+	ImGui::Checkbox( "Wireframe", &m_bWireframe );
+	ImGui::SetItemTooltip( "On shows the colliders' lines, off the models, lit. A collider without a model always shows its lines. V turns it on or off" );
 	if( !ImGui::GetIO().WantCaptureKeyboard && ImGui::IsKeyPressed( ImGuiKey_V, false ) )
 	{
-		view = ( view + 1 ) % kViewCount;
+		m_bWireframe = !m_bWireframe;
 	}
-	m_View = static_cast<LabView>( view );
 }
 
 void LabEditor::DrawHandles()
@@ -325,7 +315,7 @@ void LabEditor::OpenLevel()
 		yaw      = orbit->GetYaw();
 		pitch    = orbit->GetPitch();
 	}
-	session.NewLevel();
+	session.Editor_NewLevel();
 	session.Play();
 
 	Level& level = *session.GetCurrentLevel();

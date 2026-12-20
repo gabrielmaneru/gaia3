@@ -157,7 +157,7 @@ void PhysicsWorld::AddCollider( Collider* collider )
 		m_FreeHandles.pop_back();
 		m_Colliders[collider->m_Handle] = collider;
 	}
-	UpdateCollider( collider );
+	UpdateColliderPoseAndWake( collider );
 }
 
 void PhysicsWorld::RemoveCollider( Collider* collider )
@@ -192,11 +192,11 @@ std::vector<Collider*> PhysicsWorld::GetColliders() const
 	return colliders;
 }
 
-void PhysicsWorld::UpdateCollider( Collider* collider )
+void PhysicsWorld::UpdateColliderPoseAndWake( Collider* collider )
 {
 	// Note: Those near where it was and where it is
 	WakeTouching( collider );
-	PlaceCollider( collider );
+	UpdateColliderPoseFromBody( collider );
 	WakeAround( *collider );
 }
 
@@ -215,7 +215,7 @@ void PhysicsWorld::WakeAround( const Collider& collider )
 		return;
 
 	// Note: Those asleep are all in the static tree
-	for( const u32 handle : m_StaticTree.Query( AxisAlignedBox( collider.GetBounds().Grown( ContactManifold::kMargin ) ) ) )
+	for( const u32 handle : GetStaticTree().Query( AxisAlignedBox( collider.GetBounds().Grown( ContactManifold::kMargin ) ) ) )
 	{
 		m_Colliders[handle]->GetBody()->WakeUp();
 	}
@@ -269,16 +269,6 @@ void PhysicsWorld::SetCanSleep( bool bCanSleep )
 	}
 }
 
-u64 PhysicsWorld::GetAsleepCount() const
-{
-	u64 count = 0;
-	for( const RigidBody* body : GetBodies() )
-	{
-		count += body->IsAsleep() ? 1 : 0;
-	}
-	return count;
-}
-
 void PhysicsWorld::SetGravity( const Vec3& gravity )
 {
 	if( gravity != m_Gravity )
@@ -288,16 +278,16 @@ void PhysicsWorld::SetGravity( const Vec3& gravity )
 	}
 }
 
-void PhysicsWorld::PlaceCollider( Collider* collider )
+void PhysicsWorld::UpdateColliderPoseFromBody( Collider* collider )
 {
 	GAIA_ASSERT( collider->m_Handle != Collider::kNoHandle );
-	collider->PlaceShapes();
+	collider->UpdateShapePosesFromCollider();
 	collider->m_Bounds = collider->GetBounds();
 
 	// Note: Its body can change type or sleep at any time
-	const bool bMoving     = collider->m_Body->GetType() != BodyType::Static && !collider->m_Body->IsAsleep();
-	collider->m_PlacedPose = collider->m_Body->GetPose();
-	collider->m_Reach      = 0.0f;
+	const bool bMoving       = collider->m_Body->GetType() != BodyType::Static && !collider->m_Body->IsAsleep();
+	collider->m_LastBodyPose = collider->m_Body->GetPose();
+	collider->m_Reach        = 0.0f;
 	if( bMoving )
 	{
 		const RigidBody& body  = *collider->m_Body;
@@ -345,11 +335,12 @@ void PhysicsWorld::Update( float deltaTime )
 	// Note: First all of them, so an entity that looks at another actor finds it in its place
 	for( const unique<PhysicsActor>& actor : m_Actors )
 	{
-		actor->UpdateInterpolatedPose( m_Time.GetStepFraction() );
+		actor->InterpolateBodyPoses( m_Time.GetStepFraction() );
 	}
 	for( const unique<PhysicsActor>& actor : m_Actors )
 	{
-		actor->UpdateEntity();
+		actor->UpdateEntityPoseFromBody();
+		actor->UpdateSkeletonPose();
 	}
 }
 
@@ -381,13 +372,13 @@ void PhysicsWorld::TakeSteps( const std::vector<RigidBody*>& bodies )
 	}
 
 	// Note: For the queries made until the next step
-	UpdateColliders();
+	UpdateColliderPosesFromBodies();
 
 	for( RigidBody* body : bodies )
 	{
 		body->ClearForces();
 	}
-	m_StepCost = std::chrono::duration<float, std::milli>( std::chrono::steady_clock::now() - start ).count() / static_cast<float>( steps );
+	m_Editor_StepCost = std::chrono::duration<float, std::milli>( std::chrono::steady_clock::now() - start ).count() / static_cast<float>( steps );
 }
 
 void PhysicsWorld::Reset()
@@ -398,6 +389,16 @@ void PhysicsWorld::Reset()
 	m_MovingTree.Clear();
 	m_StaticTree.Clear();
 	m_Time.Reset();
+}
+
+u64 PhysicsWorld::Editor_GetAsleepCount() const
+{
+	u64 count = 0;
+	for( const RigidBody* body : GetBodies() )
+	{
+		count += body->IsAsleep() ? 1 : 0;
+	}
+	return count;
 }
 
 void PhysicsWorld::PhysicsTime::Advance( float deltaTime )
@@ -429,7 +430,7 @@ void PhysicsWorld::Step( const std::vector<RigidBody*>& bodies )
 {
 	// Note: Also before finding what they touch now, or one that lost what was under it could stay asleep
 	FindIslands( bodies );
-	UpdateColliders();
+	UpdateColliderPosesFromBodies();
 	FindPairs();
 	FindContacts();
 	UpdateDetections();
@@ -449,19 +450,19 @@ void PhysicsWorld::Step( const std::vector<RigidBody*>& bodies )
 	}
 }
 
-void PhysicsWorld::UpdateColliders()
+void PhysicsWorld::UpdateColliderPosesFromBodies()
 {
 	for( Collider* collider : m_Colliders )
 	{
 		if( collider == nullptr )
 			continue;
 
-		// Note: One that has just stopped still has to go to the static tree, and a Static one can be placed by its body
+		// Note: One that has just stopped still has to go to the static tree, and a Static one can be moved by its body
 		const RigidBody& body     = *collider->m_Body;
 		const bool       bCanMove = body.GetType() != BodyType::Static && !body.IsAsleep();
-		if( bCanMove || collider->m_bMovingTree || collider->m_PlacedPose != body.GetPose() )
+		if( bCanMove || collider->m_bMovingTree || collider->m_LastBodyPose != body.GetPose() )
 		{
-			PlaceCollider( collider );
+			UpdateColliderPoseFromBody( collider );
 		}
 	}
 }
@@ -495,8 +496,8 @@ void PhysicsWorld::FindPairs()
 
 	// Note: Those asleep stay as they are, as the trees don't pair them
 	std::erase_if( m_Pairs, []( const ColliderPair& pair ) { return !AreAsleep( *pair.first, *pair.second ); } );
-	std::vector<std::pair<u32, u32>>       nearPairs   = m_MovingTree.GetPairs();
-	const std::vector<std::pair<u32, u32>> staticPairs = m_MovingTree.GetPairs( m_StaticTree );
+	std::vector<std::pair<u32, u32>>       nearPairs   = GetMovingTree().GetPairs();
+	const std::vector<std::pair<u32, u32>> staticPairs = GetMovingTree().GetPairs( GetStaticTree() );
 	nearPairs.insert( nearPairs.end(), staticPairs.begin(), staticPairs.end() );
 	const ContactFilterFn detectsFn  = MakeResponseFilter( CollisionResponse::Detect );
 	const ContactFilterFn resolvesFn = MakeResponseFilter( CollisionResponse::Resolve );
@@ -670,15 +671,15 @@ bool PhysicsWorld::Raycast( const Ray& ray, float maxDistance, QueryHit& outHit,
 		}
 		return bHit;
 	};
-	const bool bMoving = m_MovingTree.Raycast( ray, maxDistance, testColliderFn );
-	return m_StaticTree.Raycast( ray, bMoving ? outHit.distance : maxDistance, testColliderFn ) || bMoving;
+	const bool bMoving = GetMovingTree().Raycast( ray, maxDistance, testColliderFn );
+	return GetStaticTree().Raycast( ray, bMoving ? outHit.distance : maxDistance, testColliderFn ) || bMoving;
 }
 
 std::vector<Collider*> PhysicsWorld::Overlap( const Collider& collider, const QueryFilter& filter ) const
 {
 	const AxisAlignedBox   bounds( collider.GetBounds() );
-	std::vector<u32>       handles       = m_MovingTree.Query( bounds );
-	const std::vector<u32> staticHandles = m_StaticTree.Query( bounds );
+	std::vector<u32>       handles       = GetMovingTree().Query( bounds );
+	const std::vector<u32> staticHandles = GetStaticTree().Query( bounds );
 	handles.insert( handles.end(), staticHandles.begin(), staticHandles.end() );
 
 	const ContactFilterFn  isFoundFn = [&filter]( const Collider& first, const Collider& second ) { return IsFound( second, filter ); };

@@ -11,7 +11,7 @@
 
 struct CollisionFlags;
 
-// Widgets for Component::DrawInspector, so components edit values without depending on ImGui. Each writes the
+// Widgets for Component::Editor_DrawInspector, so components edit values without depending on ImGui. Each writes the
 // value's name before it, a widget drawn with ImGui directly does the same with PropertyLabel and a ## id
 namespace Inspector
 {

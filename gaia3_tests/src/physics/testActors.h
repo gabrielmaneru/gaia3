@@ -21,7 +21,7 @@ inline PhysicsActor& AddActor( PhysicsWorld& world, unique<Collider> collider, c
 	PhysicsActor& actor = *world.CreateActor();
 	actor.SetBodyType( type );
 	actor.SetMass( mass );
-	actor.Place( place );
+	actor.SetInterpolatedPose( place );
 	actor.SetCollider( std::move( collider ) );
 	return actor;
 }

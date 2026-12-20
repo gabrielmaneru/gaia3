@@ -244,7 +244,7 @@ TEST( ShaderTests, ThePickShaderWritesTheObjectAndTriangle )
 	std::string fragment;
 	ASSERT_TRUE( Shader::SplitStages( text.str(), vertex, fragment ) );
 
-	// Note: The uniforms must match MaterialEntry::BindSurface and Renderer::Pick, the output PickBuffer
+	// Note: The uniforms must match MaterialEntry::BindSurface and Renderer::Editor_Pick, the output PickBuffer
 	EXPECT_NE( vertex.find( "layout( location = 0 ) in vec3 aPosition;" ), std::string::npos );
 	EXPECT_NE( vertex.find( "layout( location = 2 ) in vec2 aUV;" ), std::string::npos );
 	EXPECT_NE( vertex.find( "u_ViewProjection" ), std::string::npos );

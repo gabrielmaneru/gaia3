@@ -64,7 +64,7 @@ void FreeCameraComponent::Update( float deltaTime )
 			const float mouseDeltaX = Input::GetMouseDeltaX();
 			const float mouseDeltaY = Input::GetMouseDeltaY();
 
-			SetRotationAngles( m_Yaw + mouseDeltaX * m_AngularSpeed, m_Pitch + mouseDeltaY * m_AngularSpeed );
+			SetRotationAngles( m_Yaw + mouseDeltaX * GetAngularSpeed(), m_Pitch + mouseDeltaY * GetAngularSpeed() );
 		}
 
 		{
@@ -93,19 +93,14 @@ void FreeCameraComponent::Update( float deltaTime )
 				moveDir.Normalize();
 
 				const float  shiftMult = Input::IsKeyDown( eInputKeys::LEFT_SHIFT ) ? 5.0f : 1.0f;
-				const Scalar linearSpeed( m_LinearSpeed * shiftMult );
+				const Scalar linearSpeed( GetLinearSpeed() * shiftMult );
 				GetOwner()->SetPosition( GetOwner()->GetPosition() + ( moveDir * linearSpeed ) );
 			}
 		}
 	}
 }
 
-void FreeCameraComponent::OnTransformChanged( const TransformChanged& event )
-{
-	ComputeAnglesFromRotation();
-}
-
-void FreeCameraComponent::DrawInspector()
+void FreeCameraComponent::Editor_DrawInspector()
 {
 	float yaw   = m_Yaw;
 	float pitch = m_Pitch;
@@ -117,7 +112,12 @@ void FreeCameraComponent::DrawInspector()
 		SetRotationAngles( yaw, pitch );
 	}
 
-	Component::DrawInspector();
+	Component::Editor_DrawInspector();
+}
+
+void FreeCameraComponent::OnTransformChanged( const TransformChanged& event )
+{
+	ComputeAnglesFromRotation();
 }
 
 void FreeCameraComponent::SetRotationAngles( float yaw, float pitch )
@@ -200,26 +200,18 @@ float OrbitCameraComponent::GetViewHalfWidth() const
 	return m_Distance * tanf( ToRadians( m_HorizontalFOV * 0.5f ) );
 }
 
-void OrbitCameraComponent::Frame( const BoundingBox& boundingVolume )
+void OrbitCameraComponent::Editor_Frame( const BoundingBox& boundingVolume )
 {
 	if( boundingVolume.IsEmpty() )
 		return;
 
 	m_Target   = boundingVolume.GetCenter();
-	m_Distance = GetFramingDistance( boundingVolume, m_HorizontalFOV );
+	m_Distance = Editor_GetFramingDistance( boundingVolume, m_HorizontalFOV );
 
 	ApplyToOwner();
 }
 
-float OrbitCameraComponent::GetFramingDistance( const BoundingBox& boundingVolume, float horizontalFOV )
-{
-	// Note: The vertical view is the narrower one for a viewport about 16 by 10
-	const float radius       = Max( boundingVolume.GetRadius(), 0.001f );
-	const float halfVertical = atanf( tanf( ToRadians( horizontalFOV * 0.5f ) ) / 1.6f );
-	return radius / sinf( halfVertical ) * 1.05f;
-}
-
-void OrbitCameraComponent::LookFrom( const Vec3& position, const Vec3& direction, float distance )
+void OrbitCameraComponent::Editor_LookFrom( const Vec3& position, const Vec3& direction, float distance )
 {
 	const Vec3 look = NormalizeSafe( direction, Vec3::V_Front );
 	m_Pitch         = Clamp( ToDegrees( asinf( Clamp( look.y, -1.0f, 1.0f ) ) ), -90.0f, 90.0f );
@@ -230,6 +222,14 @@ void OrbitCameraComponent::LookFrom( const Vec3& position, const Vec3& direction
 	m_Target = position + MakeDirection( m_Yaw, m_Pitch ) * Scalar( m_Distance );
 
 	ApplyToOwner();
+}
+
+float OrbitCameraComponent::Editor_GetFramingDistance( const BoundingBox& boundingVolume, float horizontalFOV )
+{
+	// Note: The vertical view is the narrower one for a viewport about 16 by 10
+	const float radius       = Max( boundingVolume.GetRadius(), 0.001f );
+	const float halfVertical = atanf( tanf( ToRadians( horizontalFOV * 0.5f ) ) / 1.6f );
+	return radius / sinf( halfVertical ) * 1.05f;
 }
 
 void OrbitCameraComponent::SetOrbit( const Vec3& target, float distance, float yaw, float pitch )

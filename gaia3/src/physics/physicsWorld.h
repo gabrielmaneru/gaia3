@@ -72,7 +72,6 @@ public:
 	// that touch or are joined sleep and wake together
 	bool CanSleep() const { return m_bCanSleep; }
 	void SetCanSleep( bool bCanSleep );
-	u64  GetAsleepCount() const;
 
 	// Note: As the last step started. The boxes around them overlap, both resolve each other, or some shape of each, at least
 	// one is Dynamic, as nothing pushes the others, and they aren't ignored
@@ -109,15 +108,17 @@ public:
 	void  SetStepRate( u32 stepsPerSecond );
 	float GetStepTime() const { return m_Time.stepTime; }
 
-	// Note: How long each step of the last update that took any needed to work out, in milliseconds
-	float GetStepCost() const { return m_StepCost; }
-
 	// Note: Takes the whole steps that fit in the time passed, and leaves the rest for the next call. Bodies are drawn
 	// between their last two steps, by how much of the next one has passed, so they move evenly whatever the frames
 	void Update( float deltaTime );
 
 	// Note: Forgets the time left for the next call. Asserts every actor was destroyed
 	void Reset();
+
+	u64 Editor_GetAsleepCount() const;
+
+	// Note: How long each step of the last update that took any needed to work out, in milliseconds
+	float Editor_GetStepCost() const { return m_Editor_StepCost; }
 
 private:
 	friend class PhysicsActor;
@@ -146,7 +147,7 @@ private:
 	void RemoveBody( RigidBody& body );
 
 	// Note: After its size or its body's pose changes, for queries to find it there. Steps update those that can move
-	void UpdateCollider( Collider* collider );
+	void UpdateColliderPoseAndWake( Collider* collider );
 
 	// Note: After anything else of it changes. Wakes its body, or those near one that nothing moves
 	void WakeAround( const Collider& collider );
@@ -158,7 +159,7 @@ private:
 	void Step( const std::vector<RigidBody*>& bodies );
 
 	// Note: To where their bodies are now
-	void UpdateColliders();
+	void UpdateColliderPosesFromBodies();
 	void FindPairs();
 
 	// Note: Also those that a joint keeps from colliding, in both orders
@@ -177,7 +178,7 @@ private:
 	void WakeTouching( const RigidBody& body );
 	void WakeTouching( const Collider* collider );
 
-	void PlaceCollider( Collider* collider );
+	void UpdateColliderPoseFromBody( Collider* collider );
 
 	// Note: Whether neither has moved since the last step, so they touch as they did
 	static bool AreAsleep( const Collider& first, const Collider& second );
@@ -207,6 +208,6 @@ private:
 	Vec3        m_Gravity = Vec3( 0.0f, -9.81f, 0.0f );
 	Solver      m_Solver;
 	PhysicsTime m_Time;
-	float       m_StepCost  = 0.0f;
-	bool        m_bCanSleep = true;
+	float       m_Editor_StepCost = 0.0f;
+	bool        m_bCanSleep       = true;
 };

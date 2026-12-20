@@ -117,23 +117,6 @@ void AnimationClip::Curve::SetSlopes( u64 index, double arriving, double leaving
 	key.data[1] = static_cast<float>( nextArriving );
 }
 
-void AnimationClip::Curve::SetAutoSlopes( u64 index )
-{
-	if( index >= keys.size() )
-		return;
-
-	AnimationClip::Key& key = keys[index];
-	key.flags               = key.flags & ~( AnimationClip::Key::kTangentTCB | AnimationClip::Key::kTangentUser | AnimationClip::Key::kTangentBreak );
-	if( ( key.flags & AnimationClip::Key::kConstant ) == 0 )
-	{
-		key.flags |= AnimationClip::Key::kTangentAuto;
-	}
-	if( index > 0 && ( keys[index - 1].flags & AnimationClip::Key::kTangentUser ) != 0 )
-	{
-		keys[index - 1].data[1] = static_cast<float>( GetAutoSlope( keys, index ) * static_cast<double>( AnimationClip::kTicksPerSecond ) );
-	}
-}
-
 i32 AnimationClip::Curve::GetInterpolation( u64 index ) const
 {
 	if( index >= keys.size() )
@@ -164,7 +147,24 @@ void AnimationClip::Curve::SetInterpolation( u64 index, i32 interpolation )
 	}
 }
 
-bool AnimationClip::Curve::MoveKey( u64 index, i64 time, float value )
+void AnimationClip::Curve::Editor_SetAutoSlopes( u64 index )
+{
+	if( index >= keys.size() )
+		return;
+
+	AnimationClip::Key& key = keys[index];
+	key.flags               = key.flags & ~( AnimationClip::Key::kTangentTCB | AnimationClip::Key::kTangentUser | AnimationClip::Key::kTangentBreak );
+	if( ( key.flags & AnimationClip::Key::kConstant ) == 0 )
+	{
+		key.flags |= AnimationClip::Key::kTangentAuto;
+	}
+	if( index > 0 && ( keys[index - 1].flags & AnimationClip::Key::kTangentUser ) != 0 )
+	{
+		keys[index - 1].data[1] = static_cast<float>( GetAutoSlope( keys, index ) * static_cast<double>( AnimationClip::kTicksPerSecond ) );
+	}
+}
+
+bool AnimationClip::Curve::Editor_MoveKey( u64 index, i64 time, float value )
 {
 	if( index >= keys.size() )
 		return false;
@@ -182,7 +182,7 @@ bool AnimationClip::Curve::MoveKey( u64 index, i64 time, float value )
 	return true;
 }
 
-u64 AnimationClip::Curve::InsertKey( i64 time )
+u64 AnimationClip::Curve::Editor_InsertKey( i64 time )
 {
 	const auto nextIt = std::lower_bound( keys.begin(), keys.end(), time, []( const AnimationClip::Key& key, i64 value ) { return key.time < value; } );
 	const u64  index  = static_cast<u64>( nextIt - keys.begin() );

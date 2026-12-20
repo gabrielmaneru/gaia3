@@ -86,10 +86,10 @@ void PreviewModelComponent::Draw( const DrawContext& context, const Drawable& dr
 	}
 }
 
-void PreviewModelComponent::DrawPick( const DrawContext& context, const Shader& pickShader ) const
+void PreviewModelComponent::Editor_DrawPick( const DrawContext& context, const Shader& pickShader ) const
 {
 	if( m_Model != nullptr )
 	{
-		m_Model->DrawPick( context, GetShownMaterials(), pickShader, &m_PoseBuffer );
+		m_Model->Editor_DrawPick( context, GetShownMaterials(), pickShader, &m_PoseBuffer );
 	}
 }

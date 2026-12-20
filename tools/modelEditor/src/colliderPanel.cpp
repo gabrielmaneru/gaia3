@@ -67,7 +67,7 @@ std::string GetShapeLabel( const ColliderShape& shape )
 	if( shape.type != ColliderType::Hull )
 		return kTypeNames[IndexOf( kTypes, shape.type )];
 
-	return ( shape.settings.meshes.empty() ? "Whole model" : JoinNames( shape.settings.meshes ) ) + ( shape.settings.planes.empty() ? "" : ", cut" );
+	return ( shape.Editor_settings.meshes.empty() ? "Whole model" : JoinNames( shape.Editor_settings.meshes ) ) + ( shape.Editor_settings.planes.empty() ? "" : ", cut" );
 }
 
 // Note: Nothing for an empty one
@@ -179,9 +179,9 @@ const std::vector<Vec3>& ColliderPanel::GetPoints( const ColliderSettings& setti
 
 void ColliderPanel::Generate( const std::vector<std::string>& meshes )
 {
-	ColliderShape shape   = GetShape() != nullptr ? *GetShape() : ColliderShape();
-	shape.settings.meshes = meshes;
-	shape.hull            = ColliderOperations::Generate( GetPoints( shape.settings ), shape.settings );
+	ColliderShape shape          = GetShape() != nullptr ? *GetShape() : ColliderShape();
+	shape.Editor_settings.meshes = meshes;
+	shape.hull                   = ColliderOperations::Generate( GetPoints( shape.Editor_settings ), shape.Editor_settings );
 	if( shape.hull.IsEmpty() )
 	{
 		m_Message = "What it is made from is flat or out of its cuts, so there is no solid around it";
@@ -193,8 +193,8 @@ void ColliderPanel::Generate( const std::vector<std::string>& meshes )
 void ColliderPanel::AddShape( const std::vector<std::string>& meshes, bool bNewBody )
 {
 	ColliderShape shape;
-	shape.settings.meshes = meshes;
-	shape.hull            = ColliderOperations::Generate( GetPoints( shape.settings ), shape.settings );
+	shape.Editor_settings.meshes = meshes;
+	shape.hull                   = ColliderOperations::Generate( GetPoints( shape.Editor_settings ), shape.Editor_settings );
 	if( shape.hull.IsEmpty() )
 	{
 		m_Message = "What it would be made from is flat, so there is no solid around it";
@@ -208,7 +208,7 @@ void ColliderPanel::AddShape( const std::vector<std::string>& meshes, bool bNewB
 		if( !meshes.empty() && mesh.name == meshes[0] )
 		{
 			BodyOperations::SetBone( body, m_Model.GetAsset(), mesh.bone );
-			body.label = mesh.name;
+			body.Editor_label = mesh.name;
 		}
 	}
 
@@ -278,8 +278,8 @@ void ColliderPanel::MoveShape( u32 body, u32 shape, u32 toBody )
 void ColliderPanel::Uncut()
 {
 	ColliderShape shape = *GetShape();
-	shape.settings.planes.clear();
-	shape.hull = ColliderOperations::Generate( GetPoints( shape.settings ), shape.settings );
+	shape.Editor_settings.planes.clear();
+	shape.hull = ColliderOperations::Generate( GetPoints( shape.Editor_settings ), shape.Editor_settings );
 	if( !shape.hull.IsEmpty() )
 	{
 		Apply( "Uncut Collider Shape", shape );
@@ -455,8 +455,8 @@ void ColliderPanel::DrawBonesWithoutBody() const
 void ColliderPanel::DrawBodyRow( u32 body )
 {
 	const ColliderBody& shown = GetData().bodies[body];
-	const std::string   name  = shown.label.empty() ? "Body" : shown.label;
-	const std::string   bone  = shown.boneLabel.empty() || shown.boneLabel == shown.label ? "" : "  (" + shown.boneLabel + ")";
+	const std::string   name  = shown.Editor_label.empty() ? "Body" : shown.Editor_label;
+	const std::string   bone  = shown.Editor_boneLabel.empty() || shown.Editor_boneLabel == shown.Editor_label ? "" : "  (" + shown.Editor_boneLabel + ")";
 	const std::string   label = std::to_string( body ) + "  " + name + bone + "###Body" + std::to_string( body );
 
 	ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen;
@@ -537,7 +537,7 @@ void ColliderPanel::DrawBody()
 
 	ImGui::SeparatorText( "Selected body" );
 	ColliderBody body = *GetBody();
-	if( Inspector::EditString( "Label", body.label ) )
+	if( Inspector::EditString( "Label", body.Editor_label ) )
 	{
 		ApplyBodyLive( "Change Body Label", body );
 	}
@@ -600,9 +600,9 @@ void ColliderPanel::DrawBoneField()
 
 	std::string                    warning;
 	const std::vector<std::string> stray = BodyOperations::GetStrayMeshes( body, asset );
-	if( body.bone == ColliderBody::kNoBone && !body.boneLabel.empty() )
+	if( body.bone == ColliderBody::kNoBone && !body.Editor_boneLabel.empty() )
 	{
-		warning = "The model doesn't have its bone anymore, " + body.boneLabel;
+		warning = "The model doesn't have its bone anymore, " + body.Editor_boneLabel;
 	}
 	else if( !stray.empty() )
 	{
@@ -678,7 +678,7 @@ void ColliderPanel::DrawGenerate( const std::vector<std::string>& selectedMeshes
 	}
 	else
 	{
-		const std::vector<std::string>& meshes = GetShape()->settings.meshes;
+		const std::vector<std::string>& meshes = GetShape()->Editor_settings.meshes;
 		ShowWrappedNote( "Made from " + ( meshes.empty() ? "the whole model" : JoinNames( meshes ) ) );
 	}
 
@@ -697,18 +697,18 @@ void ColliderPanel::DrawGenerate( const std::vector<std::string>& selectedMeshes
 void ColliderPanel::DrawSettings()
 {
 	ColliderShape shape      = *GetShape();
-	int           maxCorners = static_cast<int>( shape.settings.maxCorners );
+	int           maxCorners = static_cast<int>( shape.Editor_settings.maxCorners );
 	Inspector::PropertyLabel( "Corners" );
 	bool bChanged = ImGui::SliderInt( "##Corners", &maxCorners, ColliderOperations::kMinCorners, ColliderOperations::kMaxCorners, "%d", ImGuiSliderFlags_AlwaysClamp );
 	ImGui::SetItemTooltip( "How many it can have. More are closer to the model, and slower to collide with. Pinned ones are kept, and flat ends add a few more" );
 
-	bChanged |= Inspector::EditSlider( "Fit", shape.settings.fit, 0.0f, 1.0f );
+	bChanged |= Inspector::EditSlider( "Fit", shape.Editor_settings.fit, 0.0f, 1.0f );
 	ImGui::SetItemTooltip( "0 is inside the model, so things sink into it a little. 1 is around all of it, so they leave a gap" );
 	if( !bChanged )
 		return;
 
-	shape.settings.maxCorners = static_cast<u32>( maxCorners );
-	shape.hull                = ColliderOperations::Generate( GetPoints(), shape.settings );
+	shape.Editor_settings.maxCorners = static_cast<u32>( maxCorners );
+	shape.hull                       = ColliderOperations::Generate( GetPoints(), shape.Editor_settings );
 	if( !shape.hull.IsEmpty() )
 	{
 		ApplyLive( "Change Collider Shape", shape );
@@ -736,11 +736,11 @@ void ColliderPanel::DrawCorners()
 	ImGui::Checkbox( "Add with a click", &m_bAddOnClick );
 	ImGui::SetItemTooltip( "A click on a part of the model that sticks out, or on the red point, adds a corner there" );
 
-	const u64 pinnedCount = GetShape()->settings.pinned.size();
+	const u64 pinnedCount = GetShape()->Editor_settings.pinned.size();
 	if( pinnedCount > 0 && ToolButton( "Unpin all", "Lets go of every pinned corner, the orange ones, so the shape is made only from the model again" ) )
 	{
 		ColliderShape shape = *GetShape();
-		shape.settings.pinned.clear();
+		shape.Editor_settings.pinned.clear();
 		Apply( "Unpin Collider Corners", shape );
 	}
 
@@ -787,10 +787,10 @@ void ColliderPanel::DrawCuts()
 	ColliderShape shape    = *GetShape();
 	bool          bChanged = false;
 	int           removed  = -1;
-	for( u32 i = 0; i < shape.settings.cuts.size(); ++i )
+	for( u32 i = 0; i < shape.Editor_settings.cuts.size(); ++i )
 	{
 		ImGui::PushID( static_cast<int>( i ) );
-		ColliderCut& cut  = shape.settings.cuts[i];
+		ColliderCut& cut  = shape.Editor_settings.cuts[i];
 		int          side = static_cast<int>( cut.side );
 		bChanged |= Inspector::EditOption( "Side", side, kSideNames );
 		ImGui::SetItemTooltip( "-Y is the bottom" );
@@ -810,16 +810,16 @@ void ColliderPanel::DrawCuts()
 	const bool bAdded = ToolButton( "Add flat end", "Cuts the collider flat on one side, like the bottom of something that has to stand" );
 	if( bAdded )
 	{
-		shape.settings.cuts.push_back( ColliderCut{ 3, 0.02f } );
+		shape.Editor_settings.cuts.push_back( ColliderCut{ 3, 0.02f } );
 	}
 	if( removed >= 0 )
 	{
-		shape.settings.cuts.erase( shape.settings.cuts.begin() + removed );
+		shape.Editor_settings.cuts.erase( shape.Editor_settings.cuts.begin() + removed );
 	}
 	if( !bChanged && !bAdded && removed < 0 )
 		return;
 
-	shape.hull = ColliderOperations::Generate( GetPoints(), shape.settings );
+	shape.hull = ColliderOperations::Generate( GetPoints(), shape.Editor_settings );
 	if( shape.hull.IsEmpty() )
 		return;
 
@@ -842,7 +842,7 @@ void ColliderPanel::DrawPlaneCut()
 		{
 			StartCut();
 		}
-		if( GetShape() != nullptr && !GetShape()->settings.planes.empty() && ToolButton( "Forget its cuts", "Makes the shape again from all of what it is made from. The other shapes stay as they are" ) )
+		if( GetShape() != nullptr && !GetShape()->Editor_settings.planes.empty() && ToolButton( "Forget its cuts", "Makes the shape again from all of what it is made from. The other shapes stay as they are" ) )
 		{
 			Uncut();
 		}
@@ -918,7 +918,7 @@ void ColliderPanel::DrawStatistics()
 		++hullCount;
 		bounds.Add( shape->hull.GetBounds() );
 		volume += shape->hull.GetVolume();
-		farthest = Max( farthest, ColliderOperations::FindFarthestPoint( GetData(), GetPoints( shape->settings ) ).distance );
+		farthest = Max( farthest, ColliderOperations::FindFarthestPoint( GetData(), GetPoints( shape->Editor_settings ) ).distance );
 	}
 	if( hullCount > 1 )
 	{
@@ -947,7 +947,7 @@ void ColliderPanel::DrawOpen()
 	bool                            bAny    = false;
 	for( auto folder = folders.rbegin(); folder != folders.rend(); ++folder )
 	{
-		const std::vector<ResourceFile> files = manager.GetFiles<ColliderAsset>( *folder );
+		const std::vector<ResourceFile> files = manager.Editor_GetFiles<ColliderAsset>( *folder );
 		if( files.empty() )
 			continue;
 
@@ -1041,13 +1041,13 @@ bool ColliderPanel::Export( std::string_view name, const std::string& folder )
 
 	std::filesystem::path path = std::filesystem::path( folder ) / "colliders" / std::string( name );
 	path.replace_extension( ".collider" );
-	if( !ColliderAsset::WriteFile( path.string(), m_Model.GetAsset().collider ) )
+	if( !ColliderAsset::Editor_WriteFile( path.string(), m_Model.GetAsset().collider ) )
 	{
 		GAIA_ERROR( "Model Editor: failed to write {}", path.string() );
 		return false;
 	}
 
-	App::GetSession().GetResourceManager().AddFile( path.string() );
+	App::GetSession().GetResourceManager().Editor_AddFile( path.string() );
 	GAIA_INFO( "Model Editor: exported {}", path.string() );
 	return true;
 }

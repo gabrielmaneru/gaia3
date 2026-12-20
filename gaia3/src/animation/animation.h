@@ -57,16 +57,16 @@ struct AnimationClip
 		// Note: The arriving slope is stored on the key before, so the curve only changes around this key
 		void SetSlopes( u64 index, double arriving, double leaving );
 
-		void SetAutoSlopes( u64 index );
-
 		i32  GetInterpolation( u64 index ) const;
 		void SetInterpolation( u64 index, i32 interpolation );
 
+		void Editor_SetAutoSlopes( u64 index );
+
 		// Note: Kept between the keys either side
-		bool MoveKey( u64 index, i64 time, float value );
+		bool Editor_MoveKey( u64 index, i64 time, float value );
 
 		// Note: Keeps the curve's shape, returns the key already there when there is one
-		u64 InsertKey( i64 time );
+		u64 Editor_InsertKey( i64 time );
 	};
 
 	enum class Target : u8

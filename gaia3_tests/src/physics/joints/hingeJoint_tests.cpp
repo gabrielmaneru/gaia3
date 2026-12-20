@@ -20,8 +20,8 @@ constexpr float kDoorInertia = kDoorMass * ( ( 1.0f + 0.1f * 0.1f ) / 12.0f + 0.
 // Note: How far apart the axes of both are, in radians
 float GetLean( const Joint& joint )
 {
-	const Vec3 first  = joint.GetFirstPlace().rotation.Rotate( Vec3::V_Right );
-	const Vec3 second = joint.GetSecondPlace().rotation.Rotate( Vec3::V_Right );
+	const Vec3 first  = joint.GetFirstWorldFrame().rotation.Rotate( Vec3::V_Right );
+	const Vec3 second = joint.GetSecondWorldFrame().rotation.Rotate( Vec3::V_Right );
 	return atan2f( Cross( first, second ).Length(), first.Dot( second ) );
 }
 
@@ -203,7 +203,7 @@ TEST_F( HingeJointTests, ComesBackFromItsAxisTheOppositeWay )
 {
 	m_World.SetGravity( Vec3::V_Zero );
 	HingeJoint& hinge = AddDoor( Vec3::V_Up );
-	m_Door->Place( RigidTransform( Vec3( -kDoorHalfSize.x, 0.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, 180.0f ) ) ) );
+	m_Door->SetInterpolatedPose( RigidTransform( Vec3( -kDoorHalfSize.x, 0.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, 180.0f ) ) ) );
 	RunSeconds( 5.0f );
 	EXPECT_LT( GetStretch( hinge ), 0.003f );
 	EXPECT_LT( GetLean( hinge ), ToRadians( 1.0f ) );

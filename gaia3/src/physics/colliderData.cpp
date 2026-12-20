@@ -73,7 +73,7 @@ void ColliderShape::Transform( const Matrix44& matrix )
 	height *= moved.stretch.y;
 }
 
-void ColliderJoint::Transform( const Matrix44& matrix )
+void ColliderJoint::Editor_Transform( const Matrix44& matrix )
 {
 	const MovedAxes moved = MoveAxes( matrix, place.rotation );
 	place                 = RigidTransform( TransformPoint( matrix, place.position ), moved.rotation );

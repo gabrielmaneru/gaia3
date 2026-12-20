@@ -28,7 +28,7 @@ const MaterialData* FindMaterial( const std::vector<MaterialData>& materials, st
 template <typename TResource>
 void AddIfMissing( ResourceManager& manager, const std::string& name, std::string_view folder, std::vector<MissingFile>& outMissing )
 {
-	if( name.empty() || !manager.FindFile<TResource>( name, folder ).empty() || !manager.FindFile<TResource>( name, manager.GetCommonPath() ).empty() )
+	if( name.empty() || !manager.Editor_FindFile<TResource>( name, folder ).empty() || !manager.Editor_FindFile<TResource>( name, manager.GetCommonPath() ).empty() )
 		return;
 
 	const shared<TResource> resource = manager.FindResource<TResource>( name );
@@ -38,7 +38,7 @@ void AddIfMissing( ResourceManager& manager, const std::string& name, std::strin
 	const std::string file = std::filesystem::path( resource->GetPath() ).filename().string();
 	if( std::none_of( outMissing.begin(), outMissing.end(), [&file]( const MissingFile& other ) { return other.name == file; } ) )
 	{
-		outMissing.push_back( MissingFile{ file, manager.FindFolder( resource->GetPath() ) } );
+		outMissing.push_back( MissingFile{ file, manager.Editor_FindFolder( resource->GetPath() ) } );
 	}
 }
 } // namespace

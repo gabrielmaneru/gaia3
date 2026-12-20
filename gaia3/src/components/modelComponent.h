@@ -21,9 +21,9 @@ public:
 
 	void OnAddComponent() override;
 	void OnRemoveComponent() override;
-	void OnPropertyChanged( std::string_view propertyName ) override;
 
-	void DrawInspector() override;
+	void Editor_OnPropertyChanged( std::string_view propertyName ) override;
+	void Editor_DrawInspector() override;
 
 	Matrix44    GetModelMatrix() const override;
 	BoundingBox GetWorldBoundingBox() const override;
@@ -52,7 +52,7 @@ private:
 	void PrepareDraw() override;
 	void GatherDrawables( DrawableWriter& writer ) const override;
 	void Draw( const DrawContext& context, const Drawable& drawable, DrawPass pass ) const override;
-	void DrawPick( const DrawContext& context, const Shader& pickShader ) const override;
+	void Editor_DrawPick( const DrawContext& context, const Shader& pickShader ) const override;
 	void ResolveResources();
 
 	const PoseBuffer& GetPoseBuffer() const;

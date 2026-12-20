@@ -92,11 +92,11 @@ TEST( ResourceManagerTests, FilesMadeWhileRunningCanBeAdded )
 
 	const std::string path = directory.Write( "managed/made/new.managed", "" );
 	EXPECT_EQ( manager.FindResource<ManagedResource>( "made/new" ), nullptr );
-	EXPECT_EQ( manager.AddFile( path ), "made/new" );
+	EXPECT_EQ( manager.Editor_AddFile( path ), "made/new" );
 	EXPECT_NE( manager.FindResource<ManagedResource>( "made/new", true ), nullptr );
 
-	EXPECT_EQ( manager.AddFile( path ), "" );
-	EXPECT_EQ( manager.AddFile( directory.Write( "notes.txt", "" ) ), "" );
+	EXPECT_EQ( manager.Editor_AddFile( path ), "" );
+	EXPECT_EQ( manager.Editor_AddFile( directory.Write( "notes.txt", "" ) ), "" );
 }
 
 TEST( ResourceManagerTests, TheTypeFolderCanStillBeWrittenWhenFinding )
@@ -228,7 +228,7 @@ TEST( ResourceManagerTests, SavingWritesIntoTheTypeFolder )
 	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
 
 	shared<ManagedResource> resource = new_shared<ManagedResource>( "", ResourceState::New );
-	ASSERT_TRUE( manager.SaveResourceAs<ManagedResource>( resource, "saved.managed" ) );
+	ASSERT_TRUE( manager.Editor_SaveResourceAs<ManagedResource>( resource, "saved.managed" ) );
 
 	EXPECT_TRUE( std::filesystem::is_directory( directory.PathTo( "managed" ) ) );
 	EXPECT_EQ( std::filesystem::path( resource->GetPath() ), std::filesystem::path( directory.GetPath() ) / "managed" / "saved.managed" );
@@ -320,8 +320,8 @@ TEST( ResourceManagerTests, ExtraFoldersAreBetweenCommonAndApp )
 
 	// Note: Saving only writes to the app's
 	shared<ManagedResource> resource = manager.FindResource<ManagedResource>( "extra", true );
-	ASSERT_TRUE( manager.SaveResourceAs<ManagedResource>( resource, "extra.managed" ) );
-	EXPECT_EQ( manager.FindFolder( resource->GetPath() ), directory.PathTo( "app" ) );
+	ASSERT_TRUE( manager.Editor_SaveResourceAs<ManagedResource>( resource, "extra.managed" ) );
+	EXPECT_EQ( manager.Editor_FindFolder( resource->GetPath() ), directory.PathTo( "app" ) );
 }
 
 TEST( ResourceManagerTests, EachFolderListsItsFilesEvenHiddenOnes )
@@ -339,27 +339,27 @@ TEST( ResourceManagerTests, EachFolderListsItsFilesEvenHiddenOnes )
 	ASSERT_TRUE( manager.Init( common, "", { extra } ) );
 	EXPECT_TRUE( manager.GetFolders() == ( std::vector<std::string>{ common, extra } ) );
 
-	const std::vector<ResourceFile> files = manager.GetFiles<ManagedResource>( extra );
+	const std::vector<ResourceFile> files = manager.Editor_GetFiles<ManagedResource>( extra );
 	ASSERT_EQ( files.size(), 3u );
 	EXPECT_EQ( files[0].name, "item" );
 	EXPECT_EQ( files[1].name, "props/crate" );
 	EXPECT_EQ( files[2].name, "zebra" );
-	ASSERT_EQ( manager.GetFiles<ManagedResource>( common ).size(), 1u );
-	EXPECT_TRUE( std::filesystem::equivalent( manager.GetFiles<ManagedResource>( common )[0].path, directory.PathTo( "common/managed/item.managed" ) ) );
+	ASSERT_EQ( manager.Editor_GetFiles<ManagedResource>( common ).size(), 1u );
+	EXPECT_TRUE( std::filesystem::equivalent( manager.Editor_GetFiles<ManagedResource>( common )[0].path, directory.PathTo( "common/managed/item.managed" ) ) );
 
-	EXPECT_TRUE( std::filesystem::equivalent( manager.FindFile<ManagedResource>( "item.managed", common ), directory.PathTo( "common/managed/item.managed" ) ) );
-	EXPECT_TRUE( std::filesystem::equivalent( manager.FindFile<ManagedResource>( "managed/item", extra ), directory.PathTo( "extra/managed/item.managed" ) ) );
-	EXPECT_TRUE( std::filesystem::equivalent( manager.FindFile<ManagedResource>( "crate", extra ), directory.PathTo( "extra/props/crate.managed" ) ) );
-	EXPECT_EQ( manager.FindFile<ManagedResource>( "zebra", common ), "" );
-	EXPECT_EQ( manager.FindFile<ManagedResource>( "", extra ), "" );
+	EXPECT_TRUE( std::filesystem::equivalent( manager.Editor_FindFile<ManagedResource>( "item.managed", common ), directory.PathTo( "common/managed/item.managed" ) ) );
+	EXPECT_TRUE( std::filesystem::equivalent( manager.Editor_FindFile<ManagedResource>( "managed/item", extra ), directory.PathTo( "extra/managed/item.managed" ) ) );
+	EXPECT_TRUE( std::filesystem::equivalent( manager.Editor_FindFile<ManagedResource>( "crate", extra ), directory.PathTo( "extra/props/crate.managed" ) ) );
+	EXPECT_EQ( manager.Editor_FindFile<ManagedResource>( "zebra", common ), "" );
+	EXPECT_EQ( manager.Editor_FindFile<ManagedResource>( "", extra ), "" );
 
 	// Note: A new one is listed in its folder though its name is taken, and once
 	const std::string added = directory.Write( "common/managed/zebra.managed", "" );
-	EXPECT_EQ( manager.AddFile( added ), "" );
-	EXPECT_EQ( manager.AddFile( added ), "" );
-	EXPECT_EQ( manager.GetFiles<ManagedResource>( common ).size(), 2u );
-	EXPECT_EQ( manager.FindFolder( added ), common );
-	EXPECT_EQ( manager.FindFolder( directory.PathTo( "elsewhere/item.managed" ) ), "" );
+	EXPECT_EQ( manager.Editor_AddFile( added ), "" );
+	EXPECT_EQ( manager.Editor_AddFile( added ), "" );
+	EXPECT_EQ( manager.Editor_GetFiles<ManagedResource>( common ).size(), 2u );
+	EXPECT_EQ( manager.Editor_FindFolder( added ), common );
+	EXPECT_EQ( manager.Editor_FindFolder( directory.PathTo( "elsewhere/item.managed" ) ), "" );
 }
 
 TEST( ResourceManagerTests, AFolderGivenTwiceIsScannedOnceInItsLastPlace )
@@ -374,7 +374,7 @@ TEST( ResourceManagerTests, AFolderGivenTwiceIsScannedOnceInItsLastPlace )
 	ASSERT_TRUE( manager.Init( labs, same, { labs, directory.PathTo( "other" ) } ) );
 	EXPECT_TRUE( manager.GetFolders() == ( std::vector<std::string>{ directory.PathTo( "other" ), same } ) );
 	EXPECT_EQ( manager.GetCommonPath(), same );
-	EXPECT_EQ( manager.GetFiles<ManagedResource>( same ).size(), 1u );
+	EXPECT_EQ( manager.Editor_GetFiles<ManagedResource>( same ).size(), 1u );
 	EXPECT_TRUE( std::filesystem::equivalent( manager.FindResource<ManagedResource>( "item" )->GetPath(), directory.PathTo( "labs/managed/item.managed" ) ) );
 }
 
@@ -470,7 +470,7 @@ TEST( ResourceManagerTests, SavedResourcesCanBeFoundByTheirNewName )
 	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
 
 	shared<ManagedResource> resource = new_shared<ManagedResource>( "", ResourceState::New );
-	ASSERT_TRUE( manager.SaveResourceAs<ManagedResource>( resource, "saved.managed" ) );
+	ASSERT_TRUE( manager.Editor_SaveResourceAs<ManagedResource>( resource, "saved.managed" ) );
 
 	EXPECT_EQ( manager.FindResource<ManagedResource>( "saved" ), resource );
 	EXPECT_TRUE( resource->IsLoaded() );
@@ -486,7 +486,7 @@ TEST( ResourceManagerTests, SavingUnderANewNameKeepsTheOldFileAvailable )
 
 	shared<ManagedResource> resource = manager.FindResource<ManagedResource>( "old", true );
 	ASSERT_NE( resource, nullptr );
-	ASSERT_TRUE( manager.SaveResourceAs<ManagedResource>( resource, "new.managed" ) );
+	ASSERT_TRUE( manager.Editor_SaveResourceAs<ManagedResource>( resource, "new.managed" ) );
 
 	EXPECT_EQ( manager.FindResource<ManagedResource>( "new" ), resource );
 
@@ -507,7 +507,7 @@ TEST( ResourceManagerTests, SavingOverTheSameNameKeepsOneResource )
 
 	shared<ManagedResource> resource = manager.FindResource<ManagedResource>( "same", true );
 	ASSERT_NE( resource, nullptr );
-	ASSERT_TRUE( manager.SaveResourceAs<ManagedResource>( resource, "same.managed" ) );
+	ASSERT_TRUE( manager.Editor_SaveResourceAs<ManagedResource>( resource, "same.managed" ) );
 
 	EXPECT_EQ( manager.FindResource<ManagedResource>( "same" ), resource );
 	EXPECT_EQ( manager.GetResourceNames<ManagedResource>().size(), 1u );
@@ -520,12 +520,12 @@ TEST( ResourceManagerTests, SaveFailsWithoutResourceNameOrAppPath )
 
 	ResourceManager noAppPath;
 	ASSERT_TRUE( noAppPath.Init( "", "" ) );
-	EXPECT_FALSE( noAppPath.SaveResourceAs<ManagedResource>( resource, "file.managed" ) );
+	EXPECT_FALSE( noAppPath.Editor_SaveResourceAs<ManagedResource>( resource, "file.managed" ) );
 
 	ResourceManager manager;
 	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
-	EXPECT_FALSE( manager.SaveResourceAs<ManagedResource>( nullptr, "file.managed" ) );
-	EXPECT_FALSE( manager.SaveResourceAs<ManagedResource>( resource, "" ) );
+	EXPECT_FALSE( manager.Editor_SaveResourceAs<ManagedResource>( nullptr, "file.managed" ) );
+	EXPECT_FALSE( manager.Editor_SaveResourceAs<ManagedResource>( resource, "" ) );
 }
 
 TEST( ResourceManagerTests, GetResourceNamesListsOneTypeInOrder )
@@ -557,7 +557,7 @@ TEST( ResourceManagerTests, SavedResourcesAppearInTheNames )
 	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
 
 	shared<ManagedResource> resource = new_shared<ManagedResource>( "", ResourceState::New );
-	ASSERT_TRUE( manager.SaveResourceAs<ManagedResource>( resource, "saved.managed" ) );
+	ASSERT_TRUE( manager.Editor_SaveResourceAs<ManagedResource>( resource, "saved.managed" ) );
 
 	const std::vector<std::string> expected = { "saved" };
 	EXPECT_EQ( manager.GetResourceNames<ManagedResource>(), expected );

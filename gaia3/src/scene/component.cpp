@@ -2,7 +2,7 @@
 
 #include <editor/inspector.h>
 
-void Component::DrawInspector()
+void Component::Editor_DrawInspector()
 {
 	const rtti::TypeInfo& typeInfo = GetTypeInfo();
 	for( size_t i = 0; i < typeInfo.PropertyCount; ++i )
@@ -10,7 +10,7 @@ void Component::DrawInspector()
 		const rtti::PropertyInfo& property = typeInfo.Properties[i];
 		if( Inspector::EditProperty( this, property ) )
 		{
-			OnPropertyChanged( property.Name );
+			Editor_OnPropertyChanged( property.Name );
 		}
 	}
 }

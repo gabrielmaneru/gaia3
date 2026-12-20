@@ -60,9 +60,9 @@ public:
 	void                  SetFirstFrame( const RigidTransform& frame ) { Change( m_FirstFrame, frame ); }
 	void                  SetSecondFrame( const RigidTransform& frame ) { Change( m_SecondFrame, frame ); }
 
-	// Note: The frames in the world, where the bodies are after the last step
-	RigidTransform GetFirstPlace() const;
-	RigidTransform GetSecondPlace() const;
+	// Note: Where the bodies are after the last step
+	RigidTransform GetFirstWorldFrame() const;
+	RigidTransform GetSecondWorldFrame() const;
 
 	// Note: The most torque it holds one from turning against the other with. Without any they swing forever
 	float GetFriction() const { return m_Friction; }

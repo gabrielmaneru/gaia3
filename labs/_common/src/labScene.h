@@ -17,14 +17,6 @@ struct LabHandle
 	ScaledTransform transform;
 };
 
-// How a scene with models shows its bodies: their colliders' lines, their models, or both
-enum class LabView : u8
-{
-	Wireframe,
-	Solid,
-	Both
-};
-
 // One page of the lab: the handles it moves, the tests it runs on them, its window contents and its drawing
 class LabScene
 {
@@ -42,7 +34,7 @@ public:
 	// Note: Before its level goes
 	virtual void Close() {}
 
-	// Note: True when it can be seen in more than wireframe, so the editor lets its view change
+	// Note: True when it has models to show instead of the wireframe, so the editor has the toggle
 	virtual bool HasModels() const { return false; }
 
 	// Note: Runs the scene's tests and draws its shapes with debugDraw, every frame, once the level has updated
@@ -66,8 +58,9 @@ public:
 	u32  GetSelected() const { return m_Selected; }
 	void SetSelected( u32 handle ) { m_Selected = handle; }
 
-	LabView GetView() const { return m_View; }
-	void    SetView( LabView view ) { m_View = view; }
+	// Note: On shows the colliders' lines, off the models
+	bool IsWireframe() const { return m_bWireframe; }
+	void SetWireframe( bool bWireframe ) { m_bWireframe = bWireframe; }
 
 	Matrix44 GetHandleMatrix( u32 handle ) const;
 
@@ -77,6 +70,6 @@ protected:
 
 private:
 	std::vector<LabHandle> m_Handles;
-	u32                    m_Selected = kNoHandle;
-	LabView                m_View     = LabView::Wireframe;
+	u32                    m_Selected   = kNoHandle;
+	bool                   m_bWireframe = true;
 };

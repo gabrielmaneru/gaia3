@@ -75,7 +75,7 @@ protected:
 		return physics;
 	}
 
-	void Step() { m_Level.Update( UpdateGroup::Game, m_Level.GetPhysicsWorld().GetStepTime() ); }
+	void Step() { m_Level.Update( m_Level.GetPhysicsWorld().GetStepTime() ); }
 
 	Level   m_Level;
 	Entity* m_Entity = nullptr;
@@ -86,7 +86,7 @@ TEST_F( PhysicsComponentTests, FallsWithItsEntityWhileTheGameAdvances )
 {
 	m_Entity->SetScale( Vec3( 2.0f, 2.0f, 2.0f ) );
 	shared<PhysicsComponent> body = Add( m_Entity );
-	m_Level.Update( UpdateGroup::Always, 1.0f );
+	m_Level.Editor_Update( 1.0f );
 	EXPECT_TRUE( m_Entity->GetPosition() == Vec3::V_Zero );
 
 	Step();
@@ -162,7 +162,7 @@ TEST_F( PhysicsComponentTests, ALeaningColliderLeavesItsEntityUpright )
 {
 	m_Entity->SetPosition( Vec3( 3.0f, 5.0f, 1.0f ) );
 	shared<PhysicsComponent> body = Add( m_Entity );
-	body->SetCapsule( 0.3f, 1.8f );
+	body->Editor_SetCapsule( 0.3f, 1.8f );
 	body->SetLocalPose( RigidTransform( Vec3( 0.0f, 0.9f, 0.0f ), GetQuatFromEuler( Vec3( 30.0f, 0.0f, 0.0f ) ) ) );
 	const Quat leans = GetQuatFromEuler( Vec3( 30.0f, 0.0f, 0.0f ) );
 	EXPECT_TRUE( IsClose( body->GetOwner()->GetActor()->GetBody().GetCentroid(), Vec3( 3.0f, 5.9f, 1.0f ), 1e-5f ) );
@@ -188,7 +188,7 @@ TEST_F( PhysicsComponentTests, ALeaningColliderLeavesItsEntityUpright )
 TEST_F( PhysicsComponentTests, ItsLockedRotationIsSavedAndKeepsItsEntityUpright )
 {
 	shared<PhysicsComponent> body = Add( m_Entity );
-	body->SetCapsule( 0.3f, 1.8f );
+	body->Editor_SetCapsule( 0.3f, 1.8f );
 	body->SetLocalPose( RigidTransform( Vec3( 0.0f, 0.9f, 0.0f ), GetQuatFromEuler( Vec3( 30.0f, 0.0f, 0.0f ) ) ) );
 	body->SetLockedRotation( true, false, true );
 	body->SetInitialAngularVelocity( Vec3( 1.0f, 0.0f, 1.0f ) );
@@ -233,7 +233,7 @@ TEST_F( PhysicsComponentTests, OnlyWhereTheShapeIsCounts )
 {
 	const Quat turn  = GetQuatFromEuler( Vec3( 25.0f, 10.0f, 40.0f ) );
 	Entity*    floor = m_Level.CreateEntity( "Floor" );
-	floor->AddComponent<PhysicsComponent>()->SetBox( Vec3( 40.0f, 1.0f, 40.0f ) );
+	floor->AddComponent<PhysicsComponent>()->Editor_SetBox( Vec3( 40.0f, 1.0f, 40.0f ) );
 	floor->SetPosition( Vec3( 0.0f, -0.5f, 0.0f ) );
 
 	Entity* plain = m_Level.CreateEntity( "Plain" );
@@ -243,8 +243,8 @@ TEST_F( PhysicsComponentTests, OnlyWhereTheShapeIsCounts )
 	shared<PhysicsComponent> moved   = Add( m_Entity );
 	shared<PhysicsComponent> unmoved = Add( plain );
 	moved->SetLocalPose( RigidTransform( Vec3( 1.0f, 2.0f, 0.0f ), GetQuatFromEuler( Vec3( 25.0f, 10.0f, 40.0f ) ) ) );
-	moved->SetBox( Vec3( 1.0f, 0.5f, 2.0f ) );
-	unmoved->SetBox( Vec3( 1.0f, 0.5f, 2.0f ) );
+	moved->Editor_SetBox( Vec3( 1.0f, 0.5f, 2.0f ) );
+	unmoved->Editor_SetBox( Vec3( 1.0f, 0.5f, 2.0f ) );
 	for( int i = 0; i < 180; ++i )
 	{
 		Step();
@@ -293,7 +293,7 @@ TEST_F( PhysicsComponentTests, ItsInertiaFollowsItsShape )
 	shared<PhysicsComponent> physics = Add( m_Entity );
 	physics->SetMass( 6.0f );
 	EXPECT_TRUE( IsClose( physics->GetOwner()->GetActor()->GetBody().GetInertia(), Vec3( 1.0f, 1.0f, 1.0f ), 1e-5f ) );
-	physics->SetBox( Vec3( 1.0f, 2.0f, 1.0f ) );
+	physics->Editor_SetBox( Vec3( 1.0f, 2.0f, 1.0f ) );
 	EXPECT_TRUE( IsClose( physics->GetOwner()->GetActor()->GetBody().GetInertia(), Vec3( 2.5f, 1.0f, 2.5f ), 1e-5f ) );
 }
 
@@ -305,21 +305,21 @@ TEST_F( PhysicsComponentTests, TheEntitysScaleStretchesTheCollider )
 	EXPECT_TRUE( IsClose( body->GetOwner()->GetActor()->GetBody().GetInertia(), Vec3( 2.5f, 1.0f, 2.5f ), 1e-5f ) );
 
 	m_Entity->SetScale( Vec3( 2.0f, 3.0f, 1.0f ) );
-	body->SetCapsule( 0.5f, 2.0f );
+	body->Editor_SetCapsule( 0.5f, 2.0f );
 	EXPECT_FLOAT_EQ( body->GetOwner()->GetActor()->GetCollider().GetRadius(), 1.0f );
 	EXPECT_FLOAT_EQ( static_cast<const CapsuleCollider&>( body->GetOwner()->GetActor()->GetCollider() ).GetHalfHeight(), 2.0f );
-	body->SetCylinder( 0.5f, 2.0f );
+	body->Editor_SetCylinder( 0.5f, 2.0f );
 	EXPECT_EQ( body->GetOwner()->GetActor()->GetCollider().GetType(), ColliderType::Cylinder );
 	EXPECT_FLOAT_EQ( static_cast<const CylinderCollider&>( body->GetOwner()->GetActor()->GetCollider() ).GetCylinder( RigidTransform::V_Identity ).radius, 1.0f );
 	EXPECT_FLOAT_EQ( static_cast<const CylinderCollider&>( body->GetOwner()->GetActor()->GetCollider() ).GetHalfHeight(), 3.0f );
-	body->SetSphere( 0.5f );
+	body->Editor_SetSphere( 0.5f );
 	EXPECT_FLOAT_EQ( body->GetOwner()->GetActor()->GetCollider().GetRadius(), 1.5f );
 }
 
 TEST_F( PhysicsComponentTests, NoMassOrSizeStillGivesABodyThatMoves )
 {
 	shared<PhysicsComponent> body = Add( m_Entity );
-	body->SetBox( Vec3::V_Zero );
+	body->Editor_SetBox( Vec3::V_Zero );
 	body->SetMass( 0.0f );
 
 	EXPECT_GT( body->GetOwner()->GetActor()->GetBody().GetMass(), 0.0f );
@@ -374,15 +374,15 @@ TEST_F( PhysicsComponentTests, ItIsAWallUntilItIsToldToMove )
 TEST_F( PhysicsComponentTests, AnEntityHasOnlyOneWhateverItsType )
 {
 	LogCapture log;
-	EXPECT_TRUE( m_Entity->CanAddComponent( "PhysicsComponent" ) );
-	EXPECT_TRUE( m_Entity->CanAddComponent( "WheeledComponent" ) );
-	EXPECT_FALSE( m_Entity->CanAddComponent( "MissingComponent" ) );
+	EXPECT_TRUE( m_Entity->Editor_CanAddComponent( "PhysicsComponent" ) );
+	EXPECT_TRUE( m_Entity->Editor_CanAddComponent( "WheeledComponent" ) );
+	EXPECT_FALSE( m_Entity->Editor_CanAddComponent( "MissingComponent" ) );
 
 	ASSERT_NE( m_Entity->AddComponent<WheeledComponent>(), nullptr );
-	EXPECT_FALSE( m_Entity->CanAddComponent( "PhysicsComponent" ) );
-	EXPECT_FALSE( m_Entity->CanAddComponent( "WheeledComponent" ) );
+	EXPECT_FALSE( m_Entity->Editor_CanAddComponent( "PhysicsComponent" ) );
+	EXPECT_FALSE( m_Entity->Editor_CanAddComponent( "WheeledComponent" ) );
 	EXPECT_EQ( m_Entity->AddComponent<PhysicsComponent>(), nullptr );
-	EXPECT_EQ( m_Entity->AddComponentByName( "PhysicsComponent" ), nullptr );
+	EXPECT_EQ( m_Entity->Editor_AddComponentByName( "PhysicsComponent" ), nullptr );
 	EXPECT_TRUE( log.Contains( "already has a PhysicsComponent" ) );
 	EXPECT_EQ( m_Level.GetPhysicsWorld().GetBodies().size(), 1u );
 
@@ -397,7 +397,7 @@ TEST_F( PhysicsComponentTests, OneThatDerivesFromItIsSavedWhole )
 {
 	shared<WheeledComponent> wheeled = m_Entity->AddComponent<WheeledComponent>();
 	wheeled->SetBodyType( BodyType::Dynamic );
-	wheeled->SetCapsule( 0.25f, 3.0f );
+	wheeled->Editor_SetCapsule( 0.25f, 3.0f );
 	wheeled->m_WheelCount = 6;
 
 	LevelSnapshot snapshot;
@@ -435,7 +435,7 @@ TEST_F( PhysicsComponentTests, ASnapshotBringsTheBodyBackAsItWas )
 {
 	m_Entity->SetPosition( Vec3( 0.0f, 5.0f, 0.0f ) );
 	shared<PhysicsComponent> body = Add( m_Entity );
-	body->SetCapsule( 0.25f, 3.0f );
+	body->Editor_SetCapsule( 0.25f, 3.0f );
 	body->SetMass( 4.0f );
 	body->SetInitialLinearVelocity( Vec3( 1.0f, 2.0f, 3.0f ) );
 	body->SetInitialAngularVelocity( Vec3( 0.5f, 0.0f, 0.0f ) );
@@ -470,7 +470,7 @@ TEST_F( PhysicsComponentTests, ItsInitialVelocityIsOnlyForTheFirstStep )
 	shared<PhysicsComponent> body = Add( m_Entity );
 	body->SetInitialLinearVelocity( Vec3::V_Right );
 	body->SetInitialAngularVelocity( Vec3::V_Up );
-	m_Level.Update( UpdateGroup::Always, 1.0f );
+	m_Level.Editor_Update( 1.0f );
 	EXPECT_TRUE( body->GetOwner()->GetActor()->GetBody().GetLinearVelocity() == Vec3::V_Zero );
 
 	// Note: What pushed it before counts too, like a bullet just fired
@@ -560,14 +560,14 @@ TEST_F( PhysicsComponentTests, EntitiesLandOnOthersAlsoAfterASnapshot )
 {
 	Entity* floor = m_Level.CreateEntity( "Floor" );
 	floor->SetPosition( Vec3( 0.0f, -0.5f, 0.0f ) );
-	floor->AddComponent<PhysicsComponent>()->SetBox( Vec3( 20.0f, 1.0f, 20.0f ) );
+	floor->AddComponent<PhysicsComponent>()->Editor_SetBox( Vec3( 20.0f, 1.0f, 20.0f ) );
 
 	Entity* bouncy = m_Level.CreateEntity( "Bouncy" );
 	bouncy->SetPosition( Vec3( 5.0f, 2.0f, 0.0f ) );
 	m_Entity->SetPosition( Vec3( 0.0f, 2.0f, 0.0f ) );
 	for( Entity* entity : { m_Entity, bouncy } )
 	{
-		Add( entity )->SetBox( Vec3::V_One );
+		Add( entity )->Editor_SetBox( Vec3::V_One );
 	}
 	bouncy->GetComponent<PhysicsComponent>()->SetFriction( 0.25f );
 	bouncy->GetComponent<PhysicsComponent>()->SetRestitution( 1.0f );
@@ -692,7 +692,7 @@ TEST_F( PhysicsComponentTests, AnotherTypeKeepsTheBodyAndTheSettings )
 {
 	shared<PhysicsComponent> component = Add( m_Entity );
 	component->SetFriction( 0.1f );
-	component->SetSphere( 0.25f );
+	component->Editor_SetSphere( 0.25f );
 
 	const Collider& collider = component->GetOwner()->GetActor()->GetCollider();
 	EXPECT_EQ( collider.GetType(), ColliderType::Sphere );
@@ -702,7 +702,7 @@ TEST_F( PhysicsComponentTests, AnotherTypeKeepsTheBodyAndTheSettings )
 	EXPECT_EQ( m_Level.GetPhysicsWorld().GetColliders(), std::vector<Collider*>{ const_cast<Collider*>( &collider ) } );
 
 	// Note: Only another size keeps the collider
-	component->SetSphere( 0.5f );
+	component->Editor_SetSphere( 0.5f );
 	EXPECT_EQ( &component->GetOwner()->GetActor()->GetCollider(), &collider );
 	EXPECT_EQ( collider.GetRadius(), 0.5f );
 }
@@ -759,7 +759,7 @@ TEST_F( PhysicsComponentTests, TouchingAnActorOfNobodySendsNothing )
 	zone.SetCollider( new_unique<SphereCollider>( 1.0f ) );
 	zone.GetCollider().SetCollisionFlags( MakeDetectFlags() );
 	zone.SetBodyType( BodyType::Static );
-	zone.Place( RigidTransform( m_Entity->GetTransform() ) );
+	zone.SetInterpolatedPose( RigidTransform( m_Entity->GetTransform() ) );
 	Step();
 
 	EXPECT_EQ( m_Level.GetPhysicsWorld().GetDetectedPairs().size(), 1u );

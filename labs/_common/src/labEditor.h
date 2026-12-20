@@ -39,7 +39,7 @@ private:
 	// Note: A cross at each handle, the selected one highlighted
 	void DrawHandles();
 
-	void DrawViewSettings();
+	void DrawWireframeToggle();
 
 	// Note: Builds the current scene again, its handles and settings as they started
 	void ReloadScene();
@@ -53,7 +53,7 @@ private:
 	u32                           m_Current = 0;
 
 	// Note: The same for every scene
-	LabView m_View = LabView::Wireframe;
+	bool m_bWireframe = true;
 };
 
 // Note: A lab's whole main. -frames closes it after that many, for a test that only checks it starts, and -scene opens that one

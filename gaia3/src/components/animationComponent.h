@@ -20,11 +20,11 @@ public:
 
 	void OnAddComponent() override;
 	void OnRemoveComponent() override;
-	void OnPropertyChanged( std::string_view propertyName ) override;
 
 	void Update( float deltaTime ) override;
 
-	void DrawInspector() override;
+	void Editor_OnPropertyChanged( std::string_view propertyName ) override;
+	void Editor_DrawInspector() override;
 
 	// Note: An empty name shows the model at rest
 	void SetAnimation( std::string_view clipName );

@@ -98,7 +98,7 @@ void ContactWorldScene::Update()
 	for( Entity* entity : m_Entities )
 	{
 		const Collider& collider = entity->GetActor()->GetCollider();
-		DrawLabEntity( *entity, GetView(), collider.GetType() != ColliderType::Mesh && Contains( touching, &collider ) );
+		DrawLabEntity( *entity, IsWireframe(), collider.GetType() != ColliderType::Mesh && Contains( touching, &collider ) );
 	}
 
 	if( m_bShowPairs )
@@ -122,5 +122,5 @@ void ContactWorldScene::DrawWindow()
 	const std::vector<Contact>& contacts      = GetWorld().GetContacts();
 	const u64                   touchingCount = std::count_if( contacts.begin(), contacts.end(), []( const Contact& contact ) { return contact.manifold.IsTouching(); } );
 	ImGui::Text( "%llu pairs near, %llu contacts, %llu touching", GetWorld().GetPairs().size(), contacts.size(), touchingCount );
-	ImGui::Text( "Step %.3f ms", GetWorld().GetStepCost() );
+	ImGui::Text( "Step %.3f ms", GetWorld().Editor_GetStepCost() );
 }

@@ -55,7 +55,7 @@ void RigidBody::FallAsleep()
 	m_AngularVelocity = Vec3::V_Zero;
 }
 
-void RigidBody::Place( const RigidTransform& pose )
+void RigidBody::SetInterpolatedPose( const RigidTransform& pose )
 {
 	WakeUp();
 	const RigidTransform placed( pose.position, NormalizeSafe( pose.rotation ) );
@@ -75,7 +75,7 @@ void RigidBody::Place( const RigidTransform& pose )
 		moved                  = GetPoseAround( centroid, orientation );
 	}
 	m_InterpolatedPose = placed;
-	UpdateMassPose();
+	UpdateCentroidPoseFromBody();
 }
 
 void RigidBody::StartAs( const RigidBody& other )
@@ -93,7 +93,7 @@ void RigidBody::MovePose( const RigidTransform& offset )
 		pose->rotation = NormalizeSafe( pose->rotation );
 	}
 	m_LinearVelocity = GetVelocityAt( GetCentroidAt( m_Pose ) );
-	UpdateMassPose();
+	UpdateCentroidPoseFromBody();
 	WakeUp();
 }
 
@@ -140,7 +140,7 @@ void RigidBody::SetMassProperties( float mass, const MassProperties& properties 
 	m_Centroid       = properties.centroid;
 	m_Inertia        = properties.inertia * Scalar( mass );
 	m_InertiaAxes    = properties.axes;
-	UpdateMassPose();
+	UpdateCentroidPoseFromBody();
 	WakeUp();
 }
 
@@ -240,13 +240,13 @@ void RigidBody::ApplyImpulseAt( const Vec3& impulse, const Vec3& point )
 
 void RigidBody::SetOrientation( const Quat& orientation )
 {
-	m_Pose.rotation     = orientation;
-	m_MassPose.rotation = orientation * m_InertiaAxes;
+	m_Pose.rotation         = orientation;
+	m_CentroidPose.rotation = orientation * m_InertiaAxes;
 }
 
-void RigidBody::UpdateMassPose()
+void RigidBody::UpdateCentroidPoseFromBody()
 {
-	m_MassPose = RigidTransform( GetCentroidAt( m_Pose ), m_Pose.rotation * m_InertiaAxes );
+	m_CentroidPose = RigidTransform( GetCentroidAt( m_Pose ), m_Pose.rotation * m_InertiaAxes );
 }
 
 Vec3 RigidBody::GetCentroidAt( const RigidTransform& pose ) const
@@ -295,9 +295,9 @@ void RigidBody::UpdatePose( float stepTime )
 	if( m_Type == BodyType::Static || ( m_LinearVelocity == Vec3::V_Zero && m_AngularVelocity == Vec3::V_Zero ) )
 		return;
 
-	m_MassPose.position += m_LinearVelocity * Scalar( stepTime );
+	m_CentroidPose.position += m_LinearVelocity * Scalar( stepTime );
 	UpdateOrientation( stepTime );
-	m_Pose = GetPoseAround( m_MassPose.position, m_Pose.rotation );
+	m_Pose = GetPoseAround( m_CentroidPose.position, m_Pose.rotation );
 }
 
 void RigidBody::UpdateOrientation( float stepTime )
@@ -345,7 +345,7 @@ float RigidBody::GetOverallSpeed() const
 	return sqrtf( m_LinearVelocity.LengthSq() + turnedSq );
 }
 
-bool RigidBody::UpdateInterpolatedPose( float stepFraction )
+bool RigidBody::InterpolatePose( float stepFraction )
 {
 	// Note: A body at rest stays exactly where it is, without rounding
 	RigidTransform pose = m_Pose;

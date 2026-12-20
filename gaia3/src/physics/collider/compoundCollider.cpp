@@ -32,7 +32,7 @@ const Collider& CompoundCollider::AddShape( unique<Collider> shape, const RigidT
 	GAIA_ASSERT( density >= 0.0f );
 	m_Shapes.push_back( Shape{ std::move( shape ), pose, density, {} } );
 	UpdateFlags();
-	PlaceShapes();
+	UpdateShapePosesFromCollider();
 	return *m_Shapes.back().collider;
 }
 
@@ -49,7 +49,7 @@ void CompoundCollider::SetShapePose( u32 index, const RigidTransform& pose )
 {
 	GAIA_ASSERT( index < GetShapeCount() );
 	m_Shapes[index].pose = pose;
-	PlaceShapes();
+	UpdateShapePosesFromCollider();
 }
 
 void CompoundCollider::SetShapeFlags( u32 index, const CollisionFlags& flags )
@@ -87,7 +87,7 @@ void CompoundCollider::UpdateFlags()
 	Collider::SetCollisionFlags( all );
 }
 
-void CompoundCollider::PlaceShapes()
+void CompoundCollider::UpdateShapePosesFromCollider()
 {
 	const RigidTransform pose = GetPose();
 	for( Shape& shape : m_Shapes )

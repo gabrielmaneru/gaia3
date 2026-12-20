@@ -90,7 +90,7 @@ TEST_F( IslandTests, TouchingOneThatTouchesAnotherIsEnough )
 	EXPECT_EQ( m_World.GetIslands()[0].bodies, boxes );
 
 	// Note: And two again without one of the middle
-	far.Place( RigidTransform( Vec3( 12.0f, 0.5f, 0.0f ), Quat::V_Identity ) );
+	far.SetInterpolatedPose( RigidTransform( Vec3( 12.0f, 0.5f, 0.0f ), Quat::V_Identity ) );
 	RunSeconds( m_World.GetStepTime() );
 	EXPECT_EQ( m_World.GetIslands().size(), 2u );
 }
@@ -146,7 +146,7 @@ TEST_F( IslandTests, AMovingPlatformJoinsNothingButKeepsWhatItCarriesAwake )
 	// Note: Also one that is placed every frame, which has no velocity
 	for( int i = 0; i < 10; ++i )
 	{
-		platform.Place( RigidTransform( platform.GetPose().position + Vec3( 0.0f, 0.001f, 0.0f ), Quat::V_Identity ) );
+		platform.SetInterpolatedPose( RigidTransform( platform.GetPose().position + Vec3( 0.0f, 0.001f, 0.0f ), Quat::V_Identity ) );
 		RunSeconds( m_World.GetStepTime() );
 	}
 	EXPECT_FALSE( IsIslandAsleep( left ) );

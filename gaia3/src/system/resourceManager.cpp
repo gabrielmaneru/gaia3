@@ -80,7 +80,7 @@ bool ResourceManager::Init( std::string_view commonPath, std::string_view appPat
 			if( resourceKey.empty() )
 				resourceKey = filePath.stem().string();
 
-			RecordFile( descriptor->TypeId, rootPath, resourceKey, filePath.string() );
+			Editor_RecordFile( descriptor->TypeId, rootPath, resourceKey, filePath.string() );
 			if( !WinsNameClash( *descriptor, resourceKey, filePath.string() ) )
 				continue;
 
@@ -91,7 +91,7 @@ bool ResourceManager::Init( std::string_view commonPath, std::string_view appPat
 		GAIA_INFO( "ResourceManager: found {} resources in {}", resourceCount, rootPath );
 	};
 
-	for( const std::string& folder : m_Folders )
+	for( const std::string& folder : GetFolders() )
 	{
 		scanPath( folder );
 	}
@@ -112,36 +112,7 @@ void ResourceManager::Shutdown()
 
 	m_ResourceMaps.clear();
 	m_Folders.clear();
-	m_Files.clear();
-}
-
-bool ResourceManager::SaveResourceAsType( u64 typeId, const shared<Resource>& resource, std::string_view fileName )
-{
-	const Resource::TypeDescriptor* descriptor = Resource::FindResourceTypeById( typeId );
-	if( resource == nullptr || descriptor == nullptr || fileName.empty() || m_AppPath.empty() )
-	{
-		GAIA_ERROR( "ResourceManager: cannot save a resource without a resource, registered type, file name and app path" );
-		return false;
-	}
-
-	const std::string     previousPath( resource->GetPath() );
-	std::filesystem::path outputPath = std::filesystem::path( m_AppPath ) / descriptor->Folder / std::string( fileName );
-
-	std::error_code ec;
-	std::filesystem::create_directories( outputPath.parent_path(), ec );
-
-	if( !resource->SaveAs( outputPath.string() ) )
-		return false;
-
-	ReleaseResourceEntries( typeId, resource, previousPath );
-
-	std::string resourceKey = BuildResourceKey( std::filesystem::path( m_AppPath ), outputPath, descriptor->Folder );
-	if( resourceKey.empty() )
-		resourceKey = outputPath.stem().string();
-
-	RecordFile( typeId, m_AppPath, resourceKey, outputPath.string() );
-	RegisterResource( typeId, resourceKey, resource );
-	return true;
+	m_Editor_Files.clear();
 }
 
 shared<Resource> ResourceManager::FindResourceByTypeId( u64 typeId, std::string_view resourceId, bool forceLoad )
@@ -231,10 +202,52 @@ std::vector<std::string> ResourceManager::GetResourceNamesByTypeId( u64 typeId )
 	return names;
 }
 
+std::string ResourceManager::Editor_AddFile( std::string_view filePath )
+{
+	const std::filesystem::path     path( filePath );
+	const Resource::TypeDescriptor* descriptor = Resource::FindResourceTypeByExtension( ToLower( path.extension().string() ) );
+	if( descriptor == nullptr )
+		return "";
+
+	const std::string folder      = Editor_FindFolder( filePath );
+	std::string       resourceKey = BuildResourceKey( folder.empty() ? path.parent_path() : std::filesystem::path( folder ), path, descriptor->Folder );
+	if( resourceKey.empty() )
+	{
+		resourceKey = path.stem().string();
+	}
+
+	Editor_RecordFile( descriptor->TypeId, folder, resourceKey, path.string() );
+	ResourceMap& resourceMap = m_ResourceMaps[descriptor->TypeId];
+	if( resourceMap.contains( resourceKey ) )
+		return "";
+
+	RegisterResource( descriptor->TypeId, resourceKey, descriptor->Create( std::string( filePath ) ) );
+	return resourceKey;
+}
+
+std::string ResourceManager::Editor_FindFolder( std::string_view filePath ) const
+{
+	// Note: The deepest one, when one is inside another
+	std::string found;
+	u64         fewestSteps = 0;
+	for( const std::string& folder : GetFolders() )
+	{
+		std::error_code             ec;
+		const std::filesystem::path relative = std::filesystem::relative( filePath, folder, ec );
+		const u64                   steps    = static_cast<u64>( std::distance( relative.begin(), relative.end() ) );
+		if( !ec && !relative.empty() && *relative.begin() != ".." && ( found.empty() || steps < fewestSteps ) )
+		{
+			found       = folder;
+			fewestSteps = steps;
+		}
+	}
+	return found;
+}
+
 bool ResourceManager::IsInTypeFolder( std::string_view filePath, const std::string& folder ) const
 {
 	const std::string folderPrefix = folder + "/";
-	for( const std::string& root : m_Folders )
+	for( const std::string& root : GetFolders() )
 	{
 		if( std::filesystem::path( filePath ).lexically_relative( root ).generic_string().starts_with( folderPrefix ) )
 			return true;
@@ -268,96 +281,6 @@ bool ResourceManager::WinsNameClash( const Resource::TypeDescriptor& descriptor,
 	return bNewInFolder;
 }
 
-std::string ResourceManager::AddFile( std::string_view filePath )
-{
-	const std::filesystem::path     path( filePath );
-	const Resource::TypeDescriptor* descriptor = Resource::FindResourceTypeByExtension( ToLower( path.extension().string() ) );
-	if( descriptor == nullptr )
-		return "";
-
-	const std::string folder      = FindFolder( filePath );
-	std::string       resourceKey = BuildResourceKey( folder.empty() ? path.parent_path() : std::filesystem::path( folder ), path, descriptor->Folder );
-	if( resourceKey.empty() )
-	{
-		resourceKey = path.stem().string();
-	}
-
-	RecordFile( descriptor->TypeId, folder, resourceKey, path.string() );
-	ResourceMap& resourceMap = m_ResourceMaps[descriptor->TypeId];
-	if( resourceMap.contains( resourceKey ) )
-		return "";
-
-	RegisterResource( descriptor->TypeId, resourceKey, descriptor->Create( std::string( filePath ) ) );
-	return resourceKey;
-}
-
-std::string ResourceManager::FindFolder( std::string_view filePath ) const
-{
-	// Note: The deepest one, when one is inside another
-	std::string found;
-	u64         fewestSteps = 0;
-	for( const std::string& folder : m_Folders )
-	{
-		std::error_code             ec;
-		const std::filesystem::path relative = std::filesystem::relative( filePath, folder, ec );
-		const u64                   steps    = static_cast<u64>( std::distance( relative.begin(), relative.end() ) );
-		if( !ec && !relative.empty() && *relative.begin() != ".." && ( found.empty() || steps < fewestSteps ) )
-		{
-			found       = folder;
-			fewestSteps = steps;
-		}
-	}
-	return found;
-}
-
-std::vector<ResourceFile> ResourceManager::GetFilesByTypeId( u64 typeId, std::string_view folder ) const
-{
-	std::vector<ResourceFile> files;
-	for( const ResourceFile& file : m_Files )
-	{
-		if( file.typeId == typeId && file.folder == folder )
-		{
-			files.push_back( file );
-		}
-	}
-	std::sort( files.begin(), files.end(), []( const ResourceFile& a, const ResourceFile& b ) { return a.name < b.name; } );
-	return files;
-}
-
-std::string ResourceManager::FindFileByTypeId( u64 typeId, std::string_view resourceId, std::string_view folder ) const
-{
-	const Resource::TypeDescriptor* descriptor = Resource::FindResourceTypeById( typeId );
-	if( descriptor == nullptr || resourceId.empty() )
-		return "";
-
-	std::filesystem::path requested( resourceId );
-	requested.replace_extension();
-	const std::string name = RemoveTypeFolder( requested.generic_string(), descriptor->Folder );
-
-	// Note: By its whole name, or else by the file's alone
-	std::string byStem;
-	for( const ResourceFile& file : GetFilesByTypeId( typeId, folder ) )
-	{
-		if( file.name == name )
-			return file.path;
-
-		if( byStem.empty() && std::filesystem::path( file.path ).stem() == requested.filename() )
-		{
-			byStem = file.path;
-		}
-	}
-	return byStem;
-}
-
-void ResourceManager::RecordFile( u64 typeId, const std::string& folder, const std::string& name, const std::string& path )
-{
-	const bool bKnown = std::any_of( m_Files.begin(), m_Files.end(), [&]( const ResourceFile& file ) { return file.typeId == typeId && file.folder == folder && file.name == name && std::filesystem::path( file.path ).lexically_normal() == std::filesystem::path( path ).lexically_normal(); } );
-	if( !bKnown )
-	{
-		m_Files.push_back( ResourceFile{ typeId, folder, name, path } );
-	}
-}
-
 void ResourceManager::RegisterResource( u64 typeId, const std::string& resourceKey, shared<Resource> resource )
 {
 	if( resource == nullptr || resourceKey.empty() )
@@ -367,7 +290,36 @@ void ResourceManager::RegisterResource( u64 typeId, const std::string& resourceK
 	resourceMap[resourceKey] = resource;
 }
 
-void ResourceManager::ReleaseResourceEntries( u64 typeId, const shared<Resource>& resource, std::string_view previousPath )
+bool ResourceManager::Editor_SaveResourceAsType( u64 typeId, const shared<Resource>& resource, std::string_view fileName )
+{
+	const Resource::TypeDescriptor* descriptor = Resource::FindResourceTypeById( typeId );
+	if( resource == nullptr || descriptor == nullptr || fileName.empty() || GetAppPath().empty() )
+	{
+		GAIA_ERROR( "ResourceManager: cannot save a resource without a resource, registered type, file name and app path" );
+		return false;
+	}
+
+	const std::string     previousPath( resource->GetPath() );
+	std::filesystem::path outputPath = std::filesystem::path( GetAppPath() ) / descriptor->Folder / std::string( fileName );
+
+	std::error_code ec;
+	std::filesystem::create_directories( outputPath.parent_path(), ec );
+
+	if( !resource->Editor_SaveAs( outputPath.string() ) )
+		return false;
+
+	Editor_ReleaseResourceEntries( typeId, resource, previousPath );
+
+	std::string resourceKey = BuildResourceKey( std::filesystem::path( GetAppPath() ), outputPath, descriptor->Folder );
+	if( resourceKey.empty() )
+		resourceKey = outputPath.stem().string();
+
+	Editor_RecordFile( typeId, GetAppPath(), resourceKey, outputPath.string() );
+	RegisterResource( typeId, resourceKey, resource );
+	return true;
+}
+
+void ResourceManager::Editor_ReleaseResourceEntries( u64 typeId, const shared<Resource>& resource, std::string_view previousPath )
 {
 	auto mapIt = m_ResourceMaps.find( typeId );
 	if( mapIt == m_ResourceMaps.end() || resource == nullptr )
@@ -393,5 +345,53 @@ void ResourceManager::ReleaseResourceEntries( u64 typeId, const shared<Resource>
 		{
 			it = resourceMap.erase( it );
 		}
+	}
+}
+
+std::vector<ResourceFile> ResourceManager::Editor_GetFilesByTypeId( u64 typeId, std::string_view folder ) const
+{
+	std::vector<ResourceFile> files;
+	for( const ResourceFile& file : m_Editor_Files )
+	{
+		if( file.typeId == typeId && file.folder == folder )
+		{
+			files.push_back( file );
+		}
+	}
+	std::sort( files.begin(), files.end(), []( const ResourceFile& a, const ResourceFile& b ) { return a.name < b.name; } );
+	return files;
+}
+
+std::string ResourceManager::Editor_FindFileByTypeId( u64 typeId, std::string_view resourceId, std::string_view folder ) const
+{
+	const Resource::TypeDescriptor* descriptor = Resource::FindResourceTypeById( typeId );
+	if( descriptor == nullptr || resourceId.empty() )
+		return "";
+
+	std::filesystem::path requested( resourceId );
+	requested.replace_extension();
+	const std::string name = RemoveTypeFolder( requested.generic_string(), descriptor->Folder );
+
+	// Note: By its whole name, or else by the file's alone
+	std::string byStem;
+	for( const ResourceFile& file : Editor_GetFilesByTypeId( typeId, folder ) )
+	{
+		if( file.name == name )
+			return file.path;
+
+		if( byStem.empty() && std::filesystem::path( file.path ).stem() == requested.filename() )
+		{
+			byStem = file.path;
+		}
+	}
+	return byStem;
+}
+
+void ResourceManager::Editor_RecordFile( u64 typeId, const std::string& folder, const std::string& name, const std::string& path )
+{
+	const bool bKnown = std::any_of( m_Editor_Files.begin(), m_Editor_Files.end(), [&]( const ResourceFile& file ) { return file.typeId == typeId && file.folder == folder && file.name == name && std::filesystem::path( file.path ).lexically_normal() == std::filesystem::path( path ).lexically_normal(); } );
+	if( !bKnown )
+	{
+		m_Editor_Files.push_back( ResourceFile{ typeId, folder, name, path } );
 	}
 }

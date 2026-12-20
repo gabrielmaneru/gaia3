@@ -27,7 +27,7 @@ public:
 	Quat                  GetOrientation() const { return m_Pose.rotation; }
 
 	// Note: Its center of mass, in the world
-	Vec3 GetCentroid() const { return m_MassPose.position; }
+	Vec3 GetCentroid() const { return m_CentroidPose.position; }
 
 	// Note: Once it has taken a step while not Static
 	bool HasSimulated() const { return m_bSimulated; }
@@ -45,8 +45,8 @@ public:
 	// Note: Where to draw it, between its last two steps, see PhysicsWorld::Update
 	const RigidTransform& GetInterpolatedPose() const { return m_InterpolatedPose; }
 
-	// Note: Sets the interpolated pose. The body stays ahead of it by as much as it was
-	void Place( const RigidTransform& pose );
+	// Note: The body stays ahead of it by as much as it was
+	void SetInterpolatedPose( const RigidTransform& pose );
 
 	// Note: In the place of another, with its type and its mass, and each point as fast as the other's there. Without its forces
 	void StartAs( const RigidBody& other );
@@ -75,7 +75,7 @@ public:
 
 	// Note: For its whole mass, around axes that turn with the body
 	Vec3 GetInertia() const { return m_Inertia; }
-	Quat GetInertiaAxes() const { return m_MassPose.rotation; }
+	Quat GetInertiaAxes() const { return m_CentroidPose.rotation; }
 
 	// Note: 0 unless Dynamic, as if the others had endless mass. The same around a locked axis
 	float GetInverseMass() const;
@@ -109,7 +109,7 @@ private:
 	Vec3 ApplyLockedInverseInertia( const Vec3& angularMomentum ) const;
 
 	void SetOrientation( const Quat& orientation );
-	void UpdateMassPose();
+	void UpdateCentroidPoseFromBody();
 	Vec3 GetCentroidAt( const RigidTransform& pose ) const;
 
 	// Note: With the centroid at a place
@@ -138,7 +138,7 @@ private:
 	float GetOverallSpeed() const;
 
 	// Note: stepFraction is 0 at the step before the last and 1 at the last one. False when it is still at the same place
-	bool UpdateInterpolatedPose( float stepFraction );
+	bool InterpolatePose( float stepFraction );
 
 	// Note: After the last step, after the one before, and between both
 	RigidTransform m_Pose;
@@ -146,7 +146,7 @@ private:
 	RigidTransform m_InterpolatedPose;
 
 	// Note: Its centroid and the axes of its inertia in the world, as the solver asks for them all the time
-	RigidTransform m_MassPose;
+	RigidTransform m_CentroidPose;
 
 	// Note: The centroid and the axes are in the body's space
 	Vec3 m_Centroid = Vec3::V_Zero;

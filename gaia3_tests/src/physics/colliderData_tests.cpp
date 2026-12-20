@@ -115,8 +115,8 @@ TEST( ColliderDataTests, AJointOfEachTypeHasItsValues )
 	RigidBody            first;
 	RigidBody            second;
 	const RigidTransform model( Vec3( 10.0f, 0.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) );
-	first.Place( model );
-	second.Place( model );
+	first.SetInterpolatedPose( model );
+	second.SetInterpolatedPose( model );
 
 	ColliderJoint joint;
 	joint.place    = RigidTransform( Vec3( 1.0f, 2.0f, 0.0f ), Quat::V_Identity );
@@ -134,7 +134,7 @@ TEST( ColliderDataTests, AJointOfEachTypeHasItsValues )
 	EXPECT_EQ( ball->GetHighestTwist(), 0.3f );
 	EXPECT_EQ( ball->GetFriction(), 2.0f );
 	EXPECT_NEAR( ball->GetLean(), 0.4f, 1e-4f );
-	EXPECT_TRUE( IsClose( ball->GetFirstPlace().position, TransformPoint( model, joint.place.position ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( ball->GetFirstWorldFrame().position, TransformPoint( model, joint.place.position ), 1e-5f ) );
 
 	joint.type                    = JointType::Hinge;
 	joint.motorSpeed              = 3.0f;
@@ -178,20 +178,20 @@ TEST( ColliderDataTests, AMirroredJointBendsTheMirroredWay )
 		joint.middle  = GetQuatFromEuler( Vec3( 10.0f, 5.0f, 20.0f ) );
 
 		ColliderJoint mirrored = joint;
-		mirrored.Transform( mirror );
+		mirrored.Editor_Transform( mirror );
 		EXPECT_TRUE( IsClose( mirrored.place.position, Vec3( -1.0f, 2.0f, 3.0f ), 1e-5f ) );
 
 		RigidBody           still;
 		RigidBody           turned;
 		const unique<Joint> made         = MakeJoint( joint, &still, &turned, RigidTransform::V_Identity );
 		const unique<Joint> madeMirrored = MakeJoint( mirrored, &still, &turned, RigidTransform::V_Identity );
-		turned.Place( RigidTransform( Vec3::V_Zero, turn ) );
+		turned.SetInterpolatedPose( RigidTransform( Vec3::V_Zero, turn ) );
 		const BallJoint*  ball  = dynamic_cast<const BallJoint*>( made.get() );
 		const HingeJoint* hinge = dynamic_cast<const HingeJoint*>( made.get() );
 		const float       lean  = ball != nullptr ? ball->GetLean() : 0.0f;
 		const float       angle = ball != nullptr ? ball->GetTwist() : hinge->GetAngle();
 
-		turned.Place( RigidTransform( Vec3::V_Zero, mirroredTurn ) );
+		turned.SetInterpolatedPose( RigidTransform( Vec3::V_Zero, mirroredTurn ) );
 		if( ball != nullptr )
 		{
 			const BallJoint* other = dynamic_cast<const BallJoint*>( madeMirrored.get() );
@@ -215,7 +215,7 @@ TEST( ColliderDataTests, AScaledSpringIsLongerByAsMuch )
 	joint.end      = Vec3( 0.0f, 2.0f, 0.0f );
 	joint.length   = 2.0f;
 	joint.shortest = 1.0f;
-	joint.Transform( MakeScale( Vec3( 3.0f, 3.0f, 3.0f ) ) );
+	joint.Editor_Transform( MakeScale( Vec3( 3.0f, 3.0f, 3.0f ) ) );
 	EXPECT_TRUE( IsClose( joint.end, Vec3( 0.0f, 6.0f, 0.0f ), 1e-5f ) );
 	EXPECT_NEAR( joint.length, 6.0f, 1e-4f );
 	EXPECT_NEAR( joint.shortest, 3.0f, 1e-4f );

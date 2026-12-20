@@ -547,7 +547,7 @@ TEST_F( ContactConstraintSolverTests, ACylinderStaysLyingAndRollsStraight )
 		const Vec3 moved = rolling.GetBody().GetCentroid() - Vec3( 15.0f, 0.5f, 0.0f );
 		EXPECT_NEAR( moved.Dot( forward ), kSpeed * 4.0f, 0.1f );
 		EXPECT_NEAR( moved.Dot( axis ), 0.0f, 0.03f );
-		rolling.GetBody().Place( RigidTransform( Vec3( 0.0f, 5.0f + static_cast<float>( i ) * 3.0f, 20.0f ), Quat::V_Identity ) );
+		rolling.GetBody().SetInterpolatedPose( RigidTransform( Vec3( 0.0f, 5.0f + static_cast<float>( i ) * 3.0f, 20.0f ), Quat::V_Identity ) );
 	}
 }
 
@@ -675,12 +675,12 @@ TEST_F( ContactConstraintSolverTests, ACylinderKeepsRollingOverAMesh )
 		const Vec3    forward = turn.Rotate( Vec3::V_Right );
 		PhysicsActor& rolling = AddObject( new_unique<CylinderCollider>( 0.5f, 0.6f ), Vec3::V_Zero );
 		SetRollingFriction( 0.0f );
-		rolling.GetBody().Place( RigidTransform( Vec3( -8.0f, 0.5f, 0.0f ), turn * GetQuatFromEuler( Vec3( 90.0f, 0.0f, 0.0f ) ) ) );
+		rolling.GetBody().SetInterpolatedPose( RigidTransform( Vec3( -8.0f, 0.5f, 0.0f ), turn * GetQuatFromEuler( Vec3( 90.0f, 0.0f, 0.0f ) ) ) );
 		rolling.GetBody().SetLinearVelocity( forward * Scalar( kSpeed ) );
 		rolling.GetBody().SetAngularVelocity( Cross( Vec3::V_Up, forward ) * Scalar( kSpeed / 0.5f ) );
 		RunSeconds( 5.0f );
 		EXPECT_NEAR( rolling.GetBody().GetLinearVelocity().Dot( forward ), kSpeed, 0.02f ) << i;
-		rolling.GetBody().Place( RigidTransform( Vec3( 0.0f, 500.0f, 0.0f ), Quat::V_Identity ) );
+		rolling.GetBody().SetInterpolatedPose( RigidTransform( Vec3( 0.0f, 500.0f, 0.0f ), Quat::V_Identity ) );
 	}
 }
 

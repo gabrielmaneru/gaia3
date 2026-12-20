@@ -119,9 +119,9 @@ public:
 	// default empty box are never culled
 	virtual BoundingBox GetWorldBoundingBox() const { return BoundingBox(); }
 
-	// Draws its triangles into the pick pass, see Model::DrawPick. Renderables that can't be clicked keep the
+	// Draws its triangles into the pick pass, see Model::Editor_DrawPick. Renderables that can't be clicked keep the
 	// default
-	virtual void DrawPick( const DrawContext& context, const Shader& pickShader ) const {}
+	virtual void Editor_DrawPick( const DrawContext& context, const Shader& pickShader ) const {}
 
 	// The nearest of its triangles the ray hits within maxDistance, all in world space. outTriangle counts like a
 	// PickResult's. Renderables that can't be hit keep the default

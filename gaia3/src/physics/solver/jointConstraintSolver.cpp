@@ -45,7 +45,7 @@ void JointConstraintSolver::StartSubstep( bool bWarmStart )
 			joint.m_FrictionImpulse = Vec3::V_Zero;
 		}
 
-		constraint.point.Prepare( first, second, joint.GetFirstPlace().position, joint.GetSecondPlace().position );
+		constraint.point.Prepare( first, second, joint.GetFirstWorldFrame().position, joint.GetSecondWorldFrame().position );
 		constraint.point.WarmStart( first, second, joint.m_PointImpulse );
 		constraint.friction.Prepare( first, second );
 		constraint.friction.WarmStart( first, second, joint.m_FrictionImpulse );

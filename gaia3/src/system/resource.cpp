@@ -63,9 +63,9 @@ bool Resource::Unload()
 	return false;
 }
 
-bool Resource::SaveAs( std::string_view path )
+bool Resource::Editor_SaveAs( std::string_view path )
 {
-	if( SaveAsInternal( path ) )
+	if( Editor_SaveAsInternal( path ) )
 	{
 		SetPath( path );
 		m_State = ResourceState::Loaded;

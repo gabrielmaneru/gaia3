@@ -34,12 +34,12 @@ void Joint::WakeBodies()
 	}
 }
 
-RigidTransform Joint::GetFirstPlace() const
+RigidTransform Joint::GetFirstWorldFrame() const
 {
 	return GetBodyPose( m_First ) * m_FirstFrame;
 }
 
-RigidTransform Joint::GetSecondPlace() const
+RigidTransform Joint::GetSecondWorldFrame() const
 {
 	return GetBodyPose( m_Second ) * m_SecondFrame;
 }
@@ -47,7 +47,7 @@ RigidTransform Joint::GetSecondPlace() const
 float Joint::GetTurnAround( const Vec3& frameAxis, float lowest, float highest ) const
 {
 	// Note: What is left of the turn from one to the other without the part that leans the axis
-	const Quat  turn   = GetFirstPlace().rotation.Inverse() * GetSecondPlace().rotation;
+	const Quat  turn   = GetFirstWorldFrame().rotation.Inverse() * GetSecondWorldFrame().rotation;
 	const float angle  = 2.0f * atan2f( Vec3( turn.x, turn.y, turn.z ).Dot( frameAxis ), turn.w );
 	const float middle = ( lowest + highest ) * 0.5f;
 	return middle + remainderf( angle - middle, 2.0f * kPi );

@@ -31,7 +31,7 @@ protected:
 		return bUnloadWorks;
 	}
 
-	bool SaveAsInternal( std::string_view path ) override { return bSaveWorks; }
+	bool Editor_SaveAsInternal( std::string_view path ) override { return bSaveWorks; }
 };
 
 shared<Resource> CreateNothing( std::string_view path )
@@ -140,7 +140,7 @@ TEST( ResourceTests, SaveAsMarksNewResourceAsLoaded )
 {
 	TestResource resource( "", ResourceState::New );
 
-	EXPECT_TRUE( resource.SaveAs( "saved/file.res" ) );
+	EXPECT_TRUE( resource.Editor_SaveAs( "saved/file.res" ) );
 
 	EXPECT_TRUE( resource.IsLoaded() );
 	EXPECT_EQ( resource.GetPath(), "saved/file.res" );
@@ -152,7 +152,7 @@ TEST( ResourceTests, FailedSaveAsKeepsStateAndPath )
 	TestResource resource( "original.res", ResourceState::New );
 	resource.bSaveWorks = false;
 
-	EXPECT_FALSE( resource.SaveAs( "other.res" ) );
+	EXPECT_FALSE( resource.Editor_SaveAs( "other.res" ) );
 
 	EXPECT_TRUE( resource.IsNew() );
 	EXPECT_EQ( resource.GetPath(), "original.res" );

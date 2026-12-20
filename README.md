@@ -74,7 +74,7 @@ The details are in the [engine guide](gaia3/README.md).
 | **Physics Lab**, in `labs/` | How contacts are found: two shapes, the separating axis theorem step by step, a shape on a mesh, and many bodies. Then the solver, with stacks, piles and a slope, where a click pushes a body and those at rest sleep, joints with chains, a door, a ragdoll that moves the bones of its model, and springs, and queries and detection |
 | **Model Editor**, in `tools/` | Builds and edits models: polygons, materials, bones, weights and animation. See its [guide](tools/modelEditor/README.md) |
 
-A **lab** shows one part of the engine, one interactive scene at a time. Click a shape to move it with the gizmo, and read the results in the **Scene** window. The left and right arrows change the scene, and the **Help** menu has the rest. The Physics Lab's scenes with many bodies can be seen in wireframe, solid or both, with **V**.
+A **lab** shows one part of the engine, one interactive scene at a time. Click a shape to move it with the gizmo, and read the results in the **Scene** window. The left and right arrows change the scene, and the **Help** menu has the rest. The Physics Lab's scenes with many bodies are in wireframe, and **V** shows their models instead.
 
 ## Getting started
 

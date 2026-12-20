@@ -32,6 +32,6 @@ Entity& AddLabCompound( const char* name, const RigidTransform& pose );
 // Note: The labs' humanoid, with the bodies and joints of its .collider. Standing, with pose between its feet
 Entity& AddLabRagdoll( const RigidTransform& pose );
 
-// Note: Its model, its collider's lines or both, as the view asks. Without a model it is always lines, and a mesh is only its model.
+// Note: Its collider's lines in wireframe, its model otherwise. Without a model it is always lines, and a mesh is only its model.
 // One that is touched is orange
-void DrawLabEntity( Entity& entity, LabView view, bool bTouched = false );
+void DrawLabEntity( Entity& entity, bool bWireframe, bool bTouched = false );

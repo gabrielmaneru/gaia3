@@ -49,7 +49,7 @@ protected:
 	// Note: How far apart the points it holds together are
 	static float GetStretch( const Joint& joint )
 	{
-		return ( joint.GetSecondPlace().position - joint.GetFirstPlace().position ).Length();
+		return ( joint.GetSecondWorldFrame().position - joint.GetFirstWorldFrame().position ).Length();
 	}
 
 	PhysicsWorld               m_World;

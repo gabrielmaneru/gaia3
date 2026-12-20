@@ -69,14 +69,14 @@ void LevelEditor::SelectEntity( const Entity* entity )
 
 void LevelEditor::NewLevel()
 {
-	App::GetSession().Stop();
-	App::GetSession().NewLevel();
+	App::GetSession().Editor_Stop();
+	App::GetSession().Editor_NewLevel();
 	SelectEntity( nullptr );
 }
 
 bool LevelEditor::OpenLevel( std::string_view levelName )
 {
-	App::GetSession().Stop();
+	App::GetSession().Editor_Stop();
 	if( !App::GetSession().OpenLevel( levelName ) )
 		return false;
 
@@ -87,7 +87,7 @@ bool LevelEditor::OpenLevel( std::string_view levelName )
 
 bool LevelEditor::SaveLevel()
 {
-	return App::GetSession().SaveCurrentLevel();
+	return App::GetSession().Editor_SaveCurrentLevel();
 }
 
 bool LevelEditor::SaveLevelAs( std::string_view fileName )
@@ -98,7 +98,7 @@ bool LevelEditor::SaveLevelAs( std::string_view fileName )
 		path.replace_extension( ".lvl" );
 	}
 
-	return App::GetSession().SaveCurrentLevelAs( path.string() );
+	return App::GetSession().Editor_SaveCurrentLevelAs( path.string() );
 }
 
 Entity* LevelEditor::CreateEntity( std::string_view name )
@@ -201,7 +201,7 @@ void LevelEditor::DrawPhysicsMenu()
 		{
 			const PhysicsWorld& world = level->GetPhysicsWorld();
 			ImGui::SeparatorText( "Last step" );
-			ImGui::TextDisabled( "Bodies %llu, %llu asleep, colliders %llu", world.GetBodies().size(), world.GetAsleepCount(), world.GetColliders().size() );
+			ImGui::TextDisabled( "Bodies %llu, %llu asleep, colliders %llu", world.GetBodies().size(), world.Editor_GetAsleepCount(), world.GetColliders().size() );
 			ImGui::TextDisabled( "Pairs %llu, contacts %llu, detected %llu", world.GetPairs().size(), world.GetContacts().size(), world.GetDetectedPairs().size() );
 		}
 
@@ -429,7 +429,7 @@ bool LevelEditor::DrawPlayButtons( float centerX, float top )
 		}
 		else
 		{
-			session.Stop();
+			session.Editor_Stop();
 		}
 	}
 	bOver |= ImGui::IsItemHovered();
@@ -451,7 +451,7 @@ bool LevelEditor::DrawPlayButtons( float centerX, float top )
 	ImGui::SameLine( 0.0f, spacing );
 	if( EditorIcons::Button( "Step", EditorIcon::Step, "Step: advance the paused game by 1/60 s", false, bPaused ) )
 	{
-		session.Step();
+		session.Editor_Step();
 	}
 	bOver |= ImGui::IsItemHovered( ImGuiHoveredFlags_AllowWhenDisabled );
 
@@ -701,7 +701,7 @@ void LevelEditor::DrawComponents( Entity& entity )
 
 		if( bOpen )
 		{
-			component->DrawInspector();
+			component->Editor_DrawInspector();
 		}
 
 		ImGui::PopID();
@@ -715,11 +715,11 @@ void LevelEditor::DrawComponents( Entity& entity )
 
 void LevelEditor::DrawAddComponentMenu( Entity& entity )
 {
-	for( const std::string& typeName : ComponentFactory::GetRegisteredTypeNames() )
+	for( const std::string& typeName : ComponentFactory::Editor_GetRegisteredTypeNames() )
 	{
-		if( ImGui::MenuItem( typeName.c_str(), nullptr, false, entity.CanAddComponent( typeName ) ) )
+		if( ImGui::MenuItem( typeName.c_str(), nullptr, false, entity.Editor_CanAddComponent( typeName ) ) )
 		{
-			entity.AddComponentByName( typeName );
+			entity.Editor_AddComponentByName( typeName );
 		}
 	}
 }

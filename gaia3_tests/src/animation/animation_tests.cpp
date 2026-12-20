@@ -130,7 +130,7 @@ TEST( AnimationTests, SettingAKeysSlopesOnlyChangesTheCurveAroundIt )
 	}
 	EXPECT_NE( SampleEvery( curve, kSecond, 3 * kSecond ), middle );
 
-	curve.SetAutoSlopes( 2 );
+	curve.Editor_SetAutoSlopes( 2 );
 	EXPECT_NEAR( curve.GetLeavingSlope( 2 ), MakeWave().GetLeavingSlope( 2 ), 1e-6 );
 	EXPECT_NEAR( curve.GetArrivingSlope( 2 ), MakeWave().GetArrivingSlope( 2 ), 1e-6 );
 }
@@ -139,7 +139,7 @@ TEST( AnimationTests, InsertingAKeyKeepsTheCurvesShape )
 {
 	AnimationClip::Curve     curve  = MakeWave();
 	const std::vector<float> before = SampleEvery( curve, -kSecond, 5 * kSecond );
-	const u64                index  = curve.InsertKey( kSecond + kSecond / 3 );
+	const u64                index  = curve.Editor_InsertKey( kSecond + kSecond / 3 );
 	EXPECT_EQ( index, 2u );
 	ASSERT_EQ( curve.keys.size(), 6u );
 	const std::vector<float> after = SampleEvery( curve, -kSecond, 5 * kSecond );
@@ -148,21 +148,21 @@ TEST( AnimationTests, InsertingAKeyKeepsTheCurvesShape )
 		EXPECT_NEAR( after[i], before[i], 1e-3f ) << i;
 	}
 
-	EXPECT_EQ( curve.InsertKey( kSecond ), 1u );
-	EXPECT_EQ( curve.InsertKey( 6 * kSecond ), 6u );
+	EXPECT_EQ( curve.Editor_InsertKey( kSecond ), 1u );
+	EXPECT_EQ( curve.Editor_InsertKey( 6 * kSecond ), 6u );
 	EXPECT_FLOAT_EQ( curve.keys[6].value, 3.0f );
 }
 
 TEST( AnimationTests, InsertingIntoLinearAndConstantSpansKeepsThem )
 {
 	AnimationClip::Curve linear = MakeCurve( { AnimationClip::Key{ 0, 0.0f, AnimationClip::Key::kLinear }, AnimationClip::Key{ kSecond, 4.0f, AnimationClip::Key::kLinear } } );
-	linear.InsertKey( kSecond / 4 );
+	linear.Editor_InsertKey( kSecond / 4 );
 	EXPECT_FLOAT_EQ( linear.keys[1].value, 1.0f );
 	EXPECT_NEAR( linear.Sample( kSecond / 2 ), 2.0f, 1e-5f );
 
 	const i32            next     = AnimationClip::Key::kConstant | AnimationClip::Key::kConstantNext;
 	AnimationClip::Curve constant = MakeCurve( { AnimationClip::Key{ 0, 0.0f, next }, AnimationClip::Key{ kSecond, 4.0f, next }, AnimationClip::Key{ 2 * kSecond, 8.0f, next } } );
-	constant.InsertKey( kSecond + kSecond / 2 );
+	constant.Editor_InsertKey( kSecond + kSecond / 2 );
 	EXPECT_FLOAT_EQ( constant.Sample( kSecond / 2 ), 4.0f );
 	EXPECT_TRUE( ( constant.keys[0].flags & AnimationClip::Key::kConstantNext ) != 0 );
 }
@@ -186,12 +186,12 @@ TEST( AnimationTests, InterpolationCanBeChangedPerKey )
 TEST( AnimationTests, MovedKeysStayBetweenTheirNeighbors )
 {
 	AnimationClip::Curve curve = MakeWave();
-	ASSERT_TRUE( curve.MoveKey( 2, 10 * kSecond, 5.0f ) );
+	ASSERT_TRUE( curve.Editor_MoveKey( 2, 10 * kSecond, 5.0f ) );
 	EXPECT_EQ( curve.keys[2].time, 3 * kSecond - 1 );
 	EXPECT_FLOAT_EQ( curve.keys[2].value, 5.0f );
-	ASSERT_TRUE( curve.MoveKey( 0, -kSecond, 1.0f ) );
+	ASSERT_TRUE( curve.Editor_MoveKey( 0, -kSecond, 1.0f ) );
 	EXPECT_EQ( curve.keys[0].time, -kSecond );
-	EXPECT_FALSE( curve.MoveKey( 7, 0, 0.0f ) );
+	EXPECT_FALSE( curve.Editor_MoveKey( 7, 0, 0.0f ) );
 }
 
 namespace

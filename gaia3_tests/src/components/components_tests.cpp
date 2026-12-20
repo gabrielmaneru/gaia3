@@ -164,7 +164,7 @@ TEST( FreeCameraComponentTests, SavedLevelRestoresWhereTheCameraWasLooking )
 
 		shared<FreeCameraComponent> camera = entity->AddComponent<FreeCameraComponent>();
 		camera->SetRotationAngles( 45.0f, -20.0f );
-		ASSERT_TRUE( saved.SaveAs( path ) );
+		ASSERT_TRUE( saved.Editor_SaveAs( path ) );
 	}
 
 	Level loaded( path );
@@ -310,7 +310,7 @@ static_assert( std::is_default_constructible_v<AnimationComponent> );
 
 TEST( CameraComponentTests, BothCameraTypesAreCamerasAndRegisteredComponents )
 {
-	const std::vector<std::string> names = ComponentFactory::GetRegisteredTypeNames();
+	const std::vector<std::string> names = ComponentFactory::Editor_GetRegisteredTypeNames();
 	EXPECT_NE( std::find( names.begin(), names.end(), "FreeCameraComponent" ), names.end() );
 	EXPECT_NE( std::find( names.begin(), names.end(), "OrbitCameraComponent" ), names.end() );
 
@@ -411,7 +411,7 @@ TEST( OrbitCameraComponentTests, FramingSeesTheWholeBox )
 	BoundingBox box;
 	box.Add( Vec3( -1.0f, 0.0f, -2.0f ) );
 	box.Add( Vec3( 3.0f, 2.0f, 2.0f ) );
-	orbit->Frame( box );
+	orbit->Editor_Frame( box );
 
 	EXPECT_TRUE( IsClose( orbit->GetTarget(), Vec3( 1.0f, 1.0f, 0.0f ), 1e-5f ) );
 
@@ -426,7 +426,7 @@ TEST( OrbitCameraComponentTests, FramingSeesTheWholeBox )
 	}
 
 	const float distance = orbit->GetDistance();
-	orbit->Frame( BoundingBox() );
+	orbit->Editor_Frame( BoundingBox() );
 	EXPECT_FLOAT_EQ( orbit->GetDistance(), distance );
 }
 
@@ -455,7 +455,7 @@ TEST( OrbitCameraComponentTests, LookingFromAPlaceKeepsTheView )
 	shared<OrbitCameraComponent> orbit     = entity->AddComponent<OrbitCameraComponent>();
 	const Vec3                   position  = Vec3( 1.0f, 2.0f, 3.0f );
 	const Vec3                   direction = Normalize( Vec3( 0.3f, -0.5f, -0.8f ) );
-	orbit->LookFrom( position, direction, 4.0f );
+	orbit->Editor_LookFrom( position, direction, 4.0f );
 
 	EXPECT_TRUE( IsClose( entity->GetPosition(), position, 1e-4f ) );
 	EXPECT_TRUE( IsClose( entity->GetRotation().Rotate( Vec3::V_Front ), direction, 1e-4f ) );
@@ -489,9 +489,9 @@ TEST( OrbitCameraComponentTests, FramingDistanceMatchesFrame )
 	BoundingBox box;
 	box.Add( Vec3( -1.0f, 0.0f, -2.0f ) );
 	box.Add( Vec3( 3.0f, 2.0f, 2.0f ) );
-	orbit->Frame( box );
+	orbit->Editor_Frame( box );
 
-	EXPECT_FLOAT_EQ( orbit->GetDistance(), OrbitCameraComponent::GetFramingDistance( box, 70.0f ) );
+	EXPECT_FLOAT_EQ( orbit->GetDistance(), OrbitCameraComponent::Editor_GetFramingDistance( box, 70.0f ) );
 }
 
 TEST( ModelComponentTests, ModelMatrixFollowsTheEntityTransform )
@@ -579,13 +579,12 @@ TEST( AnimationComponentTests, WithoutAModelComponentItDoesNothing )
 
 	shared<AnimationComponent> animation = entity->AddComponent<AnimationComponent>();
 	animation->SetAnimation( "fly" );
-	EXPECT_EQ( animation->GetUpdateGroup(), UpdateGroup::Game );
-	entity->Update( UpdateGroup::Game, 0.05f );
+	entity->Update( 0.05f );
 	EXPECT_EQ( animation->GetAnimationTime(), 0.0 );
 
 	// Note: Nor with a ModelComponent whose model doesn't load
 	entity->AddComponent<ModelComponent>()->SetModel( "missing" );
-	entity->Update( UpdateGroup::Game, 0.05f );
+	entity->Update( 0.05f );
 	EXPECT_EQ( animation->GetAnimationTime(), 0.0 );
 	EXPECT_EQ( entity->GetSkeleton(), nullptr );
 
@@ -599,7 +598,7 @@ TEST( AnimationComponentTests, ChangingTheClipStartsItAgain )
 	animation->SetAnimation( "fly" );
 
 	Component& component = *animation;
-	component.OnPropertyChanged( "m_Animation" );
+	component.Editor_OnPropertyChanged( "m_Animation" );
 	EXPECT_EQ( animation->GetAnimationTime(), 0.0 );
 }
 
@@ -624,7 +623,7 @@ TEST( AnimationComponentTests, ALevelLoadsItBeforeOrAfterTheModel )
 	ASSERT_NE( entity, nullptr );
 	EXPECT_NE( entity->GetComponent<AnimationComponent>(), nullptr );
 	EXPECT_NE( entity->GetComponent<ModelComponent>(), nullptr );
-	entity->Update( UpdateGroup::Game, 0.05f );
+	entity->Update( 0.05f );
 }
 
 TEST( AnimationComponentTests, OldLevelsWithTheAnimationOnTheModelStillLoad )
@@ -682,8 +681,8 @@ TEST( ModelComponentTests, EmptyResourcesStayValidAsPropertiesChange )
 	LogCapture log;
 	model->SetModel( "" );
 	model->SetMaterialOverride( "" );
-	model->OnPropertyChanged( "m_Model" );
-	model->OnPropertyChanged( "m_MaterialOverride" );
+	model->Editor_OnPropertyChanged( "m_Model" );
+	model->Editor_OnPropertyChanged( "m_MaterialOverride" );
 
 	EXPECT_FALSE( log.Contains( "error" ) );
 	EXPECT_FALSE( log.Contains( "warning" ) );
@@ -701,7 +700,7 @@ TEST( ModelComponentTests, AnEmptyModelKeepsItsOverride )
 
 	shared<ModelComponent> model = entity->AddComponent<ModelComponent>();
 	model->SetMaterialOverride( "error" );
-	model->OnPropertyChanged( "m_Model" );
+	model->Editor_OnPropertyChanged( "m_Model" );
 
 	Json::Value json;
 	ASSERT_TRUE( entity->SerializeComponents( json ) );
@@ -913,7 +912,7 @@ TEST( ModelComponentTests, ChangingThePropertyResolvesTheNewModel )
 	ASSERT_TRUE( property->Deserialize( valuePtr, Json::Value( "missing" ) ) );
 
 	LogCapture log;
-	model->OnPropertyChanged( property->Name );
+	model->Editor_OnPropertyChanged( property->Name );
 
 	EXPECT_TRUE( log.Contains( "error: ModelComponent: failed to load missing" ) );
 }
@@ -955,13 +954,13 @@ TEST( ComponentsTests, AnEntityHasOneLightAndOneCameraWhateverTheirTypes )
 	Level      level;
 	Entity*    entity = level.CreateEntity( "Lamp" );
 	EXPECT_NE( entity->AddComponent<DirectionalLightComponent>(), nullptr );
-	EXPECT_FALSE( entity->CanAddComponent( "PointLightComponent" ) );
+	EXPECT_FALSE( entity->Editor_CanAddComponent( "PointLightComponent" ) );
 	EXPECT_EQ( entity->AddComponent<PointLightComponent>(), nullptr );
 	EXPECT_TRUE( log.Contains( "already has a LightComponent" ) );
 
 	// Note: Nothing to do with the light
 	EXPECT_NE( entity->AddComponent<OrbitCameraComponent>(), nullptr );
-	EXPECT_FALSE( entity->CanAddComponent( "FreeCameraComponent" ) );
+	EXPECT_FALSE( entity->Editor_CanAddComponent( "FreeCameraComponent" ) );
 	EXPECT_EQ( entity->AddComponent<FreeCameraComponent>(), nullptr );
 	EXPECT_EQ( entity->GetComponents().size(), 2u );
 

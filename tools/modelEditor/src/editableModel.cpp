@@ -98,7 +98,7 @@ bool EditableModel::Import( std::string_view pathView )
 	// Note: The one beside it, as another folder can have a different model with the same name
 	EditableModelAsset     model( std::move( asset ) );
 	const ResourceManager& manager  = App::GetSession().GetResourceManager();
-	const std::string      collider = manager.FindFile<ColliderAsset>( std::filesystem::path( path ).stem().string(), manager.FindFolder( path ) );
+	const std::string      collider = manager.Editor_FindFile<ColliderAsset>( std::filesystem::path( path ).stem().string(), manager.Editor_FindFolder( path ) );
 	if( !collider.empty() && !ColliderAsset::ReadFile( collider, model.collider ) )
 	{
 		GAIA_WARN( "Model Editor: {} isn't a valid collider, so the model comes without one", collider );
@@ -114,7 +114,7 @@ bool EditableModel::Import( std::string_view pathView )
 std::string EditableModel::GetFolder() const
 {
 	const ResourceManager& manager = App::GetSession().GetResourceManager();
-	const std::string      folder  = manager.FindFolder( m_SourcePath.empty() ? m_ExportPath : m_SourcePath );
+	const std::string      folder  = manager.Editor_FindFolder( m_SourcePath.empty() ? m_ExportPath : m_SourcePath );
 	return folder.empty() ? manager.GetAppPath() : folder;
 }
 

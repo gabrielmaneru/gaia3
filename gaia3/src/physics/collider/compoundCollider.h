@@ -16,7 +16,7 @@ public:
 	u32             GetShapeCount() const override { return static_cast<u32>( m_Shapes.size() ); }
 	const Collider& GetShape( u32 index ) const override { return *m_Shapes[index].collider; }
 
-	// Note: As they were last placed
+	// Note: From the last UpdateShapePosesFromCollider
 	BoundingBox GetShapeBounds( u32 index ) const override { return m_Shapes[index].bounds; }
 
 	const RigidTransform& GetShapePose( u32 index ) const override { return m_Shapes[index].pose; }
@@ -42,7 +42,7 @@ public:
 	BoundingBox GetBounds() const override;
 	Vec3        GetCentroid() const override;
 	bool        Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override;
-	void        PlaceShapes() override;
+	void        UpdateShapePosesFromCollider() override;
 
 	// Note: Where its shapes overlap counts twice. Without any that weighs, a sphere's one unit across
 	MassProperties GetMassProperties() const override;

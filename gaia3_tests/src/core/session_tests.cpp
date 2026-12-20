@@ -20,7 +20,7 @@ void SaveLevelWithEntity( const std::string& path, std::string_view entityName )
 {
 	Level level;
 	level.CreateEntity( entityName );
-	ASSERT_TRUE( level.SaveAs( path ) );
+	ASSERT_TRUE( level.Editor_SaveAs( path ) );
 }
 } // namespace
 
@@ -41,7 +41,7 @@ TEST( SessionTests, ExistingStartLevelIsLoaded )
 	{
 		Level level;
 		level.CreateEntity( "Saved" );
-		ASSERT_TRUE( level.SaveAs( directory.PathTo( "start.lvl" ) ) );
+		ASSERT_TRUE( level.Editor_SaveAs( directory.PathTo( "start.lvl" ) ) );
 	}
 
 	Session session;
@@ -73,7 +73,7 @@ TEST( SessionTests, SaveCurrentLevelAsWritesAndRegistersTheLevel )
 	Session session;
 	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
 
-	EXPECT_TRUE( session.SaveCurrentLevelAs( "saved.lvl" ) );
+	EXPECT_TRUE( session.Editor_SaveCurrentLevelAs( "saved.lvl" ) );
 
 	EXPECT_FALSE( session.GetCurrentLevel()->IsNew() );
 	EXPECT_TRUE( std::filesystem::exists( directory.PathTo( "levels/saved.lvl" ) ) );
@@ -121,7 +121,7 @@ TEST( SessionTests, SavingALevelFromAnotherFolderKeepsItThere )
 	ASSERT_TRUE( session.Init( "models/stray", "", directory.GetPath() ) );
 	session.GetCurrentLevel()->CreateEntity( "Added" );
 
-	EXPECT_TRUE( session.SaveCurrentLevel() );
+	EXPECT_TRUE( session.Editor_SaveCurrentLevel() );
 
 	EXPECT_FALSE( std::filesystem::exists( directory.PathTo( "levels/stray.lvl" ) ) );
 
@@ -219,7 +219,7 @@ TEST( SessionTests, SaveFailsWithoutALevel )
 {
 	Session session;
 
-	EXPECT_FALSE( session.SaveCurrentLevelAs( "saved.lvl" ) );
+	EXPECT_FALSE( session.Editor_SaveCurrentLevelAs( "saved.lvl" ) );
 }
 
 TEST( SessionTests, ShutdownReleasesTheLevel )
@@ -318,7 +318,7 @@ TEST( SessionTests, LevelSavedUnderANewNameCanStillBeOpenedFromItsOldFile )
 	Session session;
 	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
 	session.GetCurrentLevel()->CreateEntity( "Added" );
-	ASSERT_TRUE( session.SaveCurrentLevelAs( "copy.lvl" ) );
+	ASSERT_TRUE( session.Editor_SaveCurrentLevelAs( "copy.lvl" ) );
 
 	EXPECT_TRUE( session.OpenLevel( "start" ) );
 
@@ -332,7 +332,7 @@ TEST( SessionTests, SaveCurrentLevelNeedsAnExistingFile )
 	Session session;
 	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
 
-	EXPECT_FALSE( session.SaveCurrentLevel() );
+	EXPECT_FALSE( session.Editor_SaveCurrentLevel() );
 	EXPECT_TRUE( session.GetCurrentLevel()->IsNew() );
 }
 
@@ -346,7 +346,7 @@ TEST( SessionTests, SaveCurrentLevelWritesChangesToItsFile )
 	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
 	session.GetCurrentLevel()->CreateEntity( "Added" );
 
-	EXPECT_TRUE( session.SaveCurrentLevel() );
+	EXPECT_TRUE( session.Editor_SaveCurrentLevel() );
 
 	Level reloaded( path );
 	ASSERT_TRUE( reloaded.Load() );
@@ -388,7 +388,7 @@ protected:
 };
 } // namespace
 
-TEST_F( PlayTests, AStoppedGameOnlyUpdatesWhatAlwaysUpdates )
+TEST_F( PlayTests, AStoppedGameOnlyHasTheEditorsUpdate )
 {
 	EXPECT_EQ( m_Session.GetPlayState(), PlayState::Stopped );
 	RunFrame( 0.05f );
@@ -404,7 +404,7 @@ TEST_F( PlayTests, APlayingGameAdvancesByTheFrameTime )
 
 	EXPECT_EQ( GetHealth().updateCount, 1 );
 	EXPECT_FLOAT_EQ( GetHealth().updatedTime, 0.05f );
-	EXPECT_EQ( GetArmor().updateCount, 1 );
+	EXPECT_EQ( GetArmor().updateCount, 0 );
 }
 
 TEST_F( PlayTests, StepAdvancesAPausedGameOnce )
@@ -414,12 +414,12 @@ TEST_F( PlayTests, StepAdvancesAPausedGameOnce )
 	RunFrame( 0.05f );
 	EXPECT_EQ( GetHealth().updateCount, 0 );
 
-	m_Session.Step();
+	m_Session.Editor_Step();
 	RunFrame( 0.05f );
 	RunFrame( 0.05f );
 	EXPECT_EQ( GetHealth().updateCount, 1 );
 	EXPECT_FLOAT_EQ( GetHealth().updatedTime, Session::kStepTime );
-	EXPECT_EQ( GetArmor().updateCount, 3 );
+	EXPECT_EQ( GetArmor().updateCount, 2 );
 	EXPECT_EQ( m_Session.GetPlayState(), PlayState::Paused );
 }
 
@@ -434,7 +434,7 @@ TEST_F( PlayTests, StepAdvancesTheSameTimeAtAnyPhysicsRate )
 	{
 		m_Session.SetPhysicsRate( rate );
 		const float start = body->GetOwner()->GetActor()->GetBody().GetCentroid().x;
-		m_Session.Step();
+		m_Session.Editor_Step();
 		RunFrame( 0.05f );
 		EXPECT_FLOAT_EQ( body->GetOwner()->GetActor()->GetBody().GetCentroid().x - start, Session::kStepTime ) << rate;
 	}
@@ -449,7 +449,7 @@ TEST_F( PlayTests, StoppingLeavesOnlyTheActorsOfTheLevel )
 	EXPECT_EQ( GetLevel().GetPhysicsWorld().GetActors().size(), 2u );
 	EXPECT_EQ( GetLevel().GetPhysicsWorld().GetContacts().size(), 1u );
 
-	m_Session.Stop();
+	m_Session.Editor_Stop();
 	const PhysicsWorld& world = GetLevel().GetPhysicsWorld();
 	ASSERT_EQ( world.GetActors().size(), 1u );
 	EXPECT_EQ( world.GetColliders().size(), 1u );
@@ -463,12 +463,12 @@ TEST_F( PlayTests, EveryLevelGetsThePhysicsRate )
 	SaveLevelWithEntity( m_Directory.PathTo( "levels/next.lvl" ), "Next" );
 	m_Session.SetPhysicsRate( 240 );
 	EXPECT_FLOAT_EQ( GetLevel().GetPhysicsWorld().GetStepTime(), 1.0f / 240.0f );
-	m_Session.NewLevel();
+	m_Session.Editor_NewLevel();
 	EXPECT_FLOAT_EQ( GetLevel().GetPhysicsWorld().GetStepTime(), 1.0f / 240.0f );
 
 	ASSERT_TRUE( m_Session.Init( "next", "", m_Directory.GetPath() ) );
 	EXPECT_FLOAT_EQ( GetLevel().GetPhysicsWorld().GetStepTime(), 1.0f / 240.0f );
-	m_Session.NewLevel();
+	m_Session.Editor_NewLevel();
 	ASSERT_TRUE( m_Session.OpenLevel( "next" ) );
 	EXPECT_FLOAT_EQ( GetLevel().GetPhysicsWorld().GetStepTime(), 1.0f / 240.0f );
 }
@@ -476,7 +476,7 @@ TEST_F( PlayTests, EveryLevelGetsThePhysicsRate )
 TEST_F( PlayTests, PauseAndStepNeedARunningGame )
 {
 	m_Session.Pause();
-	m_Session.Step();
+	m_Session.Editor_Step();
 	RunFrame( 0.05f );
 
 	EXPECT_EQ( m_Session.GetPlayState(), PlayState::Stopped );
@@ -489,7 +489,7 @@ TEST_F( PlayTests, ResumingKeepsWhatStopGoesBackTo )
 	GetHealth().m_Health = 1;
 	m_Session.Pause();
 	ASSERT_TRUE( m_Session.Play() );
-	ASSERT_TRUE( m_Session.Stop() );
+	ASSERT_TRUE( m_Session.Editor_Stop() );
 
 	EXPECT_EQ( GetHealth().m_Health, 100 );
 }
@@ -503,7 +503,7 @@ TEST_F( PlayTests, StopPutsTheLevelBack )
 	GetHealth().m_Health = 1;
 	GetLevel().CreateEntity( "Added" );
 	ASSERT_TRUE( GetLevel().RemoveEntity( removedId ) );
-	ASSERT_TRUE( m_Session.Stop() );
+	ASSERT_TRUE( m_Session.Editor_Stop() );
 
 	EXPECT_EQ( m_Session.GetPlayState(), PlayState::Stopped );
 	EXPECT_EQ( GetLevel().GetEntities().size(), 2u );
@@ -521,7 +521,7 @@ TEST_F( PlayTests, PlayingAgainStartsFromTheSameLevel )
 
 		GetHealth().m_Health = 1;
 		m_Session.Pause();
-		ASSERT_TRUE( m_Session.Stop() );
+		ASSERT_TRUE( m_Session.Editor_Stop() );
 	}
 	EXPECT_EQ( GetHealth().m_Health, 100 );
 }
@@ -531,31 +531,51 @@ TEST_F( PlayTests, TheCameraStaysWhereItIs )
 	Entity*   camera   = GetLevel().CreateEntity( "Camera" );
 	const u64 cameraId = camera->GetId();
 	camera->AddComponent<OrbitCameraComponent>()->SetOrbit( Vec3::V_Zero, 5.0f, 0.0f, 0.0f );
-	EXPECT_EQ( camera->GetComponent<CameraComponent>()->GetUpdateGroup(), UpdateGroup::Always );
 
 	ASSERT_TRUE( m_Session.Play() );
 	const Vec3 target( 1.0f, 2.0f, 3.0f );
 	camera->GetComponent<OrbitCameraComponent>()->SetOrbit( target, 8.0f, 30.0f, -20.0f );
 	const Vec3 position = camera->GetPosition();
 
-	ASSERT_TRUE( m_Session.Stop() );
+	ASSERT_TRUE( m_Session.Editor_Stop() );
 	camera = GetLevel().FindEntity( cameraId );
 	ASSERT_NE( camera, nullptr );
 	EXPECT_TRUE( camera->GetComponent<OrbitCameraComponent>()->GetTarget() == target );
 	EXPECT_LT( camera->GetPosition().Distance( position ), 1e-4f );
 }
 
+TEST_F( PlayTests, TheCameraUpdatesOnceWhateverTheGameDoes )
+{
+	// Note: Each update puts its entity back in the orbit
+	Entity* camera = GetLevel().CreateEntity( "Camera" );
+	camera->AddComponent<OrbitCameraComponent>()->SetOrbit( Vec3::V_Zero, 5.0f, 0.0f, 0.0f );
+	const Vec3 position  = camera->GetPosition();
+	const auto isUpdated = [&]() {
+		camera->SetPosition( Vec3( 1.0f, 2.0f, 3.0f ) );
+		RunFrame( 0.05f );
+		return camera->GetPosition() == position;
+	};
+	EXPECT_TRUE( isUpdated() );
+
+	ASSERT_TRUE( m_Session.Play() );
+	EXPECT_TRUE( isUpdated() );
+	m_Session.Pause();
+	EXPECT_TRUE( isUpdated() );
+	m_Session.Editor_Step();
+	EXPECT_TRUE( isUpdated() );
+}
+
 TEST_F( PlayTests, SavingNeedsAStoppedGame )
 {
-	ASSERT_TRUE( m_Session.SaveCurrentLevelAs( "played.lvl" ) );
+	ASSERT_TRUE( m_Session.Editor_SaveCurrentLevelAs( "played.lvl" ) );
 	ASSERT_TRUE( m_Session.Play() );
-	EXPECT_FALSE( m_Session.SaveCurrentLevel() );
-	EXPECT_FALSE( m_Session.SaveCurrentLevelAs( "other.lvl" ) );
+	EXPECT_FALSE( m_Session.Editor_SaveCurrentLevel() );
+	EXPECT_FALSE( m_Session.Editor_SaveCurrentLevelAs( "other.lvl" ) );
 	m_Session.Pause();
-	EXPECT_FALSE( m_Session.SaveCurrentLevel() );
+	EXPECT_FALSE( m_Session.Editor_SaveCurrentLevel() );
 
-	ASSERT_TRUE( m_Session.Stop() );
-	EXPECT_TRUE( m_Session.SaveCurrentLevel() );
+	ASSERT_TRUE( m_Session.Editor_Stop() );
+	EXPECT_TRUE( m_Session.Editor_SaveCurrentLevel() );
 }
 
 TEST_F( PlayTests, ALevelOpenedByTheGameIsTheOneStopGoesBackTo )
@@ -567,7 +587,7 @@ TEST_F( PlayTests, ALevelOpenedByTheGameIsTheOneStopGoesBackTo )
 	EXPECT_EQ( m_Session.GetPlayState(), PlayState::Playing );
 
 	GetLevel().ClearEntities();
-	ASSERT_TRUE( m_Session.Stop() );
+	ASSERT_TRUE( m_Session.Editor_Stop() );
 	ASSERT_EQ( GetLevel().GetEntities().size(), 1u );
 	EXPECT_EQ( GetLevel().GetEntities()[0]->GetName(), "Next" );
 }
@@ -575,7 +595,7 @@ TEST_F( PlayTests, ALevelOpenedByTheGameIsTheOneStopGoesBackTo )
 TEST_F( PlayTests, ComponentsStillHearTheirEntityMoveAfterStop )
 {
 	ASSERT_TRUE( m_Session.Play() );
-	ASSERT_TRUE( m_Session.Stop() );
+	ASSERT_TRUE( m_Session.Editor_Stop() );
 
 	const size_t moveCount = GetArmor().moves.size();
 	GetPlayer().SetPosition( Vec3::V_One );

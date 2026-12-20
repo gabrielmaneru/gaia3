@@ -6,16 +6,6 @@
 #include <algorithm>
 #include <array>
 
-bool ModelAsset::HasJoints() const
-{
-	for( const BoneDetails& details : bones )
-	{
-		if( details.bJoint )
-			return true;
-	}
-	return false;
-}
-
 bool ModelAsset::HasSkins() const
 {
 	for( const Mesh& mesh : meshes )
@@ -34,6 +24,16 @@ bool ModelAsset::IsEmpty() const
 			return false;
 	}
 	return true;
+}
+
+bool ModelAsset::Editor_HasJoints() const
+{
+	for( const BoneDetails& details : bones )
+	{
+		if( details.bJoint )
+			return true;
+	}
+	return false;
 }
 
 Matrix44 ModelAsset::GetBoneMatrix( u32 bone ) const

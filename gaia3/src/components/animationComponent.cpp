@@ -17,21 +17,13 @@ RTTI_DEFINE_COMP( AnimationComponent,
 
 void AnimationComponent::OnAddComponent()
 {
-	GetOwner()->UpdateSkeleton();
+	GetOwner()->AssignSkeleton();
 }
 
 void AnimationComponent::OnRemoveComponent()
 {
 	m_Skeleton.reset();
-	GetOwner()->UpdateSkeleton();
-}
-
-void AnimationComponent::OnPropertyChanged( std::string_view propertyName )
-{
-	if( propertyName == "m_Animation" )
-	{
-		m_AnimationTime = 0.0;
-	}
+	GetOwner()->AssignSkeleton();
 }
 
 void AnimationComponent::Update( float deltaTime )
@@ -66,20 +58,15 @@ void AnimationComponent::Update( float deltaTime )
 	SetPose( pose );
 }
 
-void AnimationComponent::SetPose( const SkeletonPose& pose )
+void AnimationComponent::Editor_OnPropertyChanged( std::string_view propertyName )
 {
-	PhysicsActor* actor = HasOwner() ? GetOwner()->GetActor() : nullptr;
-	if( actor != nullptr )
+	if( propertyName == "m_Animation" )
 	{
-		actor->SetAnimationPose( pose );
-	}
-	else if( m_Skeleton != nullptr )
-	{
-		m_Skeleton->SetPose( pose );
+		m_AnimationTime = 0.0;
 	}
 }
 
-void AnimationComponent::DrawInspector()
+void AnimationComponent::Editor_DrawInspector()
 {
 	const ModelComponent* modelComponent = FindModelComponent();
 	const Model*          model          = modelComponent != nullptr ? modelComponent->GetModel() : nullptr;
@@ -113,6 +100,19 @@ void AnimationComponent::DrawInspector()
 	}
 	Inspector::EditBool( "Loop", m_bLoopAnimation );
 	Inspector::EditFloat( "Speed", m_AnimationSpeed, 0.01f );
+}
+
+void AnimationComponent::SetPose( const SkeletonPose& pose )
+{
+	PhysicsActor* actor = HasOwner() ? GetOwner()->GetActor() : nullptr;
+	if( actor != nullptr )
+	{
+		actor->SetAnimationPose( pose );
+	}
+	else if( m_Skeleton != nullptr )
+	{
+		m_Skeleton->SetPose( pose );
+	}
 }
 
 void AnimationComponent::SetAnimation( std::string_view clipName )

@@ -17,7 +17,7 @@ public:
 
 	static bool Register( std::string_view typeName, CreateFunc createFunc );
 
-	static std::vector<std::string> GetRegisteredTypeNames();
+	static std::vector<std::string> Editor_GetRegisteredTypeNames();
 
 	shared<Component> Create( std::string_view typeName ) const;
 

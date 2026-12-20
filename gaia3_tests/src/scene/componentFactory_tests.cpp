@@ -59,7 +59,7 @@ TEST( ComponentFactoryTests, GetComponentsAlsoFindsDerivedTypes )
 
 TEST( ComponentFactoryTests, OnlyWholeTypesCanBeCreated )
 {
-	const std::vector<std::string> names = ComponentFactory::GetRegisteredTypeNames();
+	const std::vector<std::string> names = ComponentFactory::Editor_GetRegisteredTypeNames();
 	EXPECT_TRUE( Contains( names, std::string( "PotionComponent" ) ) );
 	EXPECT_FALSE( Contains( names, std::string( "ItemComponent" ) ) );
 }
@@ -162,12 +162,12 @@ TEST( ComponentFactoryTests, AnyTypeOfABaseBlocksTheOthers )
 	entity->AddComponent<HealthComponent>();
 	for( const std::string& first : names )
 	{
-		Component* component = entity->AddComponentByName( first );
+		Component* component = entity->Editor_AddComponentByName( first );
 		ASSERT_NE( component, nullptr );
 		for( const std::string& second : names )
 		{
-			EXPECT_FALSE( entity->CanAddComponent( second ) ) << first << " " << second;
-			EXPECT_EQ( entity->AddComponentByName( second ), nullptr ) << first << " " << second;
+			EXPECT_FALSE( entity->Editor_CanAddComponent( second ) ) << first << " " << second;
+			EXPECT_EQ( entity->Editor_AddComponentByName( second ), nullptr ) << first << " " << second;
 		}
 		EXPECT_EQ( entity->GetComponents().size(), 2u );
 		ASSERT_TRUE( entity->RemoveComponent( component ) );

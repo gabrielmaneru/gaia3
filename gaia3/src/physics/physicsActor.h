@@ -53,7 +53,7 @@ public:
 	const Collider& GetCollider( u32 index = 0 ) const { return *m_Colliders[index]; }
 
 	// Note: A lock, from any of its bodies to another one, of any actor, or to the world. It is removed with either body. Only this actor
-	// knows about it, and a place in the world goes along when the actor is placed
+	// knows about it, and a place in the world goes along when the actor's pose is set
 	template <typename TJoint>
 	TJoint& AddJoint( unique<TJoint> joint )
 	{
@@ -109,8 +109,8 @@ public:
 	RigidTransform GetPose() const;
 	RigidTransform GetInterpolatedPose() const;
 
-	// Note: Sets the interpolated pose. All its bodies go along as they are
-	void Place( const RigidTransform& pose );
+	// Note: All its bodies go along as they are. GetPose can be ahead of it
+	void SetInterpolatedPose( const RigidTransform& pose );
 
 	// Note: Where the first body is from the actor's pose. Changing it moves that body, and UpdateShape the others after it
 	const RigidTransform& GetLocalPose() const { return m_LocalPose; }
@@ -162,17 +162,19 @@ private:
 
 	void UpdateMass();
 
-	// Note: The only place that decides how the bones are
-	void                    PoseSkeleton();
-	std::vector<PlacedBone> GetPlacedBones() const;
+	// Note: From the bodies or from the animation, the only one that decides it. The PhysicsWorld calls it after the functions below
+	void                    UpdateSkeletonPose();
+	void                    UpdateBonePosesFromBodies();
+	void                    UpdateBonePosesFromAnimation();
+	std::vector<BoneMatrix> GetBoneMatricesFromBodies() const;
 
-	// Note: For queries to find them where their bodies are
-	void PlaceColliders();
+	// Note: For queries to find them where their bodies are. Wakes those that touched them and those near
+	void UpdateColliderPosesAndWake();
 
 	// Note: The PhysicsWorld's, in this order
 	void StartSimulating();
-	void UpdateInterpolatedPose( float stepFraction );
-	void UpdateEntity();
+	void InterpolateBodyPoses( float stepFraction );
+	void UpdateEntityPoseFromBody();
 
 	PhysicsWorld&  m_World;
 	PhysicsEntity* m_Entity = nullptr;

@@ -204,11 +204,11 @@ TEST_F( PhysicsActorTests, PlacingItTakesAllItsBodiesAsTheyAre )
 {
 	PhysicsActor& actor = *m_World.CreateActor();
 	actor.SetColliders( MakeTwoBoxes() );
-	actor.GetBody( 1 ).Place( MakePlace( Vec3( 2.0f, 0.0f, 0.0f ) ) );
+	actor.GetBody( 1 ).SetInterpolatedPose( MakePlace( Vec3( 2.0f, 0.0f, 0.0f ) ) );
 
 	const RigidTransform pose( Vec3( 0.0f, 5.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) );
 	const Vec3           expected = TransformPoint( pose, Vec3( 2.0f, 0.0f, 0.0f ) );
-	actor.Place( pose );
+	actor.SetInterpolatedPose( pose );
 	EXPECT_TRUE( IsClose( actor.GetBody( 0 ).GetPose().position, pose.position, 1e-6f ) );
 	EXPECT_TRUE( IsClose( actor.GetBody( 1 ).GetPose().position, expected, 1e-5f ) );
 
@@ -222,7 +222,7 @@ TEST_F( PhysicsActorTests, AStaticOnePlacedByItsBodyIsFoundAfterAStep )
 {
 	PhysicsActor& wall = AddBox( Vec3::V_Zero, BodyType::Static );
 	Step();
-	wall.GetBody().Place( MakePlace( Vec3( 10.0f, 0.0f, 0.0f ) ) );
+	wall.GetBody().SetInterpolatedPose( MakePlace( Vec3( 10.0f, 0.0f, 0.0f ) ) );
 	Step();
 
 	QueryHit hit;
@@ -266,7 +266,7 @@ TEST_F( PhysicsActorTests, ItsEntityIsToldItsPoseOnceAFrame )
 	actor.SetBodyType( BodyType::Static );
 	Step( 2 );
 	const int poseCount = entity.poseCount;
-	actor.Place( MakePlace( Vec3( 5.0f, 0.0f, 0.0f ) ) );
+	actor.SetInterpolatedPose( MakePlace( Vec3( 5.0f, 0.0f, 0.0f ) ) );
 	Step();
 	EXPECT_EQ( entity.poseCount, poseCount );
 }
@@ -338,7 +338,7 @@ TEST_F( PhysicsActorTests, StartsAtItsInitialVelocityAsOneSolid )
 	PhysicsActor& actor = *m_World.CreateActor();
 	actor.SetColliders( MakeTwoBoxes() );
 	actor.IgnoreOverlaps();
-	actor.GetBody( 1 ).Place( MakePlace( Vec3( 3.0f, 0.0f, 0.0f ) ) );
+	actor.GetBody( 1 ).SetInterpolatedPose( MakePlace( Vec3( 3.0f, 0.0f, 0.0f ) ) );
 	actor.SetInitialVelocity( Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 0.0f, 1.0f ) );
 	actor.SetBodyType( BodyType::Static );
 	Step();

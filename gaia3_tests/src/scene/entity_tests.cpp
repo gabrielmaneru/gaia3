@@ -119,9 +119,9 @@ TEST( EntityTests, ASecondComponentByNameIsRejected )
 	Level   level;
 	Entity* entity = level.CreateEntity( "Entity" );
 
-	ASSERT_NE( entity->AddComponentByName( "HealthComponent" ), nullptr );
+	ASSERT_NE( entity->Editor_AddComponentByName( "HealthComponent" ), nullptr );
 
-	EXPECT_EQ( entity->AddComponentByName( "HealthComponent" ), nullptr );
+	EXPECT_EQ( entity->Editor_AddComponentByName( "HealthComponent" ), nullptr );
 	EXPECT_EQ( entity->GetComponents().size(), 1u );
 }
 
@@ -176,7 +176,7 @@ TEST( EntityTests, RemovingAMissingComponentFails )
 	EXPECT_FALSE( entity->RemoveComponent( &notAttached ) );
 }
 
-TEST( EntityTests, UpdateReachesTheComponentsOfTheGroup )
+TEST( EntityTests, TheGameAndTheEditorHaveTheirOwnUpdate )
 {
 	Level   level;
 	Entity* entity = level.CreateEntity( "Entity" );
@@ -184,12 +184,12 @@ TEST( EntityTests, UpdateReachesTheComponentsOfTheGroup )
 	shared<HealthComponent> health = entity->AddComponent<HealthComponent>();
 	shared<ArmorComponent>  armor  = entity->AddComponent<ArmorComponent>();
 
-	entity->Update( UpdateGroup::Game, 0.5f );
+	entity->Update( 0.5f );
 	EXPECT_EQ( health->updateCount, 1 );
 	EXPECT_FLOAT_EQ( health->updatedTime, 0.5f );
 	EXPECT_EQ( armor->updateCount, 0 );
 
-	entity->Update( UpdateGroup::Always, 0.5f );
+	entity->Editor_Update( 0.5f );
 	EXPECT_EQ( health->updateCount, 1 );
 	EXPECT_EQ( armor->updateCount, 1 );
 }
@@ -327,11 +327,11 @@ TEST( EntityTests, EachTransformSetterSendsThePreviousAndNewTransforms )
 	const Vec3 scale( 2.0f, 2.0f, 2.0f );
 
 	const std::vector<ScaledTransform> expected = {
-		ScaledTransform::V_Identity,
-		ScaledTransform( position, Quat::V_Identity, Vec3::V_One ),
-		ScaledTransform( position, rotation, Vec3::V_One ),
-		ScaledTransform( position, rotation, scale ),
-		ScaledTransform::V_Identity };
+	    ScaledTransform::V_Identity,
+	    ScaledTransform( position, Quat::V_Identity, Vec3::V_One ),
+	    ScaledTransform( position, rotation, Vec3::V_One ),
+	    ScaledTransform( position, rotation, scale ),
+	    ScaledTransform::V_Identity };
 
 	entity->SetPosition( position );
 	entity->SetRotation( rotation );

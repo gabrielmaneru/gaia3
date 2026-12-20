@@ -121,10 +121,10 @@ TEST_F( PhysicsWorldTests, StepsTheSameWhateverTheFrames )
 TEST_F( PhysicsWorldTests, MeasuresOnlyUpdatesThatTakeAStep )
 {
 	m_World.Update( kStep * 0.5f );
-	EXPECT_EQ( m_World.GetStepCost(), 0.0f );
+	EXPECT_EQ( m_World.Editor_GetStepCost(), 0.0f );
 
 	m_World.Update( kStep );
-	EXPECT_GT( m_World.GetStepCost(), 0.0f );
+	EXPECT_GT( m_World.Editor_GetStepCost(), 0.0f );
 }
 
 TEST_F( PhysicsWorldTests, TellsABodyItMovedOnceAFrame )
@@ -227,7 +227,7 @@ TEST_F( PhysicsWorldTests, PlacingABodyKeepsItAsFarAhead )
 	EXPECT_NEAR( ahead.x, kStep * 0.75f, 1e-6f );
 
 	const Vec3 place( 0.0f, 10.0f, 0.0f );
-	m_Body.Place( RigidTransform( place, GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) );
+	m_Body.SetInterpolatedPose( RigidTransform( place, GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) );
 	EXPECT_TRUE( m_Body.GetInterpolatedPose().position == place );
 	EXPECT_TRUE( IsClose( m_Body.GetCentroid(), place + ahead, 1e-6f ) );
 
@@ -264,7 +264,7 @@ TEST_F( PhysicsWorldTests, AForceOffCenterAlsoTurns )
 
 TEST_F( PhysicsWorldTests, AnImpulseOffCenterMovesThePointItHits )
 {
-	m_Body.Place( RigidTransform( Vec3( 5.0f, 0.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) );
+	m_Body.SetInterpolatedPose( RigidTransform( Vec3( 5.0f, 0.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) );
 	SetMassAndInertia( m_Body, 2.0f, Vec3( 4.0f, 1.0f, 1.0f ) );
 	const Vec3 point( 7.0f, 0.0f, 0.0f );
 	m_Body.ApplyImpulseAt( Vec3( 0.0f, 4.0f, 0.0f ), point );
@@ -300,7 +300,7 @@ TEST_F( PhysicsWorldTests, NothingTurnsItAroundALockedAxis )
 {
 	m_World.SetGravity( Vec3::V_Zero );
 	SetMassAndInertia( m_Body, 2.0f, Vec3( 1.0f, 2.0f, 3.0f ) );
-	m_Body.Place( RigidTransform( Vec3::V_Zero, GetQuatFromEuler( Vec3( 30.0f, 50.0f, 70.0f ) ) ) );
+	m_Body.SetInterpolatedPose( RigidTransform( Vec3::V_Zero, GetQuatFromEuler( Vec3( 30.0f, 50.0f, 70.0f ) ) ) );
 	const Vec3 momentum( 3.0f, -2.0f, 4.0f );
 	const Quat axes = m_Body.GetInertiaAxes();
 	for( u32 locked = 1; locked < 8; ++locked )
@@ -340,7 +340,7 @@ TEST_F( PhysicsWorldTests, TumblingWithALockedAxisKeepsTheEnergy )
 {
 	m_World.SetGravity( Vec3::V_Zero );
 	SetMassAndInertia( m_Body, 1.0f, Vec3( 1.0f, 2.0f, 3.0f ) );
-	m_Body.Place( RigidTransform( Vec3::V_Zero, GetQuatFromEuler( Vec3( 20.0f, 30.0f, 0.0f ) ) ) );
+	m_Body.SetInterpolatedPose( RigidTransform( Vec3::V_Zero, GetQuatFromEuler( Vec3( 20.0f, 30.0f, 0.0f ) ) ) );
 	m_Body.SetLockedRotation( false, false, true );
 	m_Body.SetAngularVelocity( Vec3( 1.0f, 3.0f, 5.0f ) );
 	const Vec3  momentum = GetAngularMomentum( m_Body );
@@ -371,7 +371,7 @@ TEST_F( PhysicsWorldTests, LockingAnAxisStopsItsTurnButOnlyOfADynamicBody )
 
 	// Note: Placing it turns it
 	const Quat turned = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 40.0f ) );
-	m_Body.Place( RigidTransform( Vec3::V_Zero, turned ) );
+	m_Body.SetInterpolatedPose( RigidTransform( Vec3::V_Zero, turned ) );
 	EXPECT_NEAR( fabsf( m_Body.GetInterpolatedPose().rotation.Dot( turned ) ), 1.0f, 1e-6f );
 }
 
@@ -406,7 +406,7 @@ TEST_F( PhysicsWorldTests, ANewCentroidKeepsThePlaceAndTheMotion )
 {
 	const RigidTransform pose( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) ) );
 	const Vec3           point( 5.0f, -1.0f, 2.0f );
-	m_Body.Place( pose );
+	m_Body.SetInterpolatedPose( pose );
 	m_Body.SetLinearVelocity( Vec3( 1.0f, 0.0f, -2.0f ) );
 	m_Body.SetAngularVelocity( Vec3( 0.5f, 3.0f, 1.0f ) );
 	const Vec3 velocity = m_Body.GetVelocityAt( point );
@@ -433,7 +433,7 @@ TEST_F( PhysicsWorldTests, IsDrawnAndPlacedAroundItsCentroid )
 	EXPECT_TRUE( IsClose( TransformPoint( m_Body.GetInterpolatedPose(), centroid ), centroid, 1e-5f ) );
 
 	const RigidTransform pose( Vec3( 0.0f, 10.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) );
-	m_Body.Place( pose );
+	m_Body.SetInterpolatedPose( pose );
 	EXPECT_TRUE( m_Body.GetInterpolatedPose() == pose );
 	EXPECT_TRUE( IsClose( m_Body.GetCentroid(), Vec3( 0.0f, 12.0f, 0.0f ), 1e-5f ) );
 }
@@ -451,7 +451,7 @@ TEST_F( PhysicsWorldTests, TumblesTheSameWhateverItsSpaceIs )
 	otherProperties.centroid       = space.position;
 	otherProperties.axes           = space.rotation;
 	other.SetMassProperties( 2.0f, otherProperties );
-	other.Place( Inverse( space ) );
+	other.SetInterpolatedPose( Inverse( space ) );
 
 	for( RigidBody* body : { &m_Body, &other } )
 	{

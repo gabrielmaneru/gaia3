@@ -33,7 +33,7 @@ public:
 
 	LightParameters GetLightParameters() const override;
 
-	void DrawInspector() override;
+	void Editor_DrawInspector() override;
 
 	// Note: Only the first directional light that casts shadows gets them, see Renderer::FindShadowLight
 	bool GetCastShadows() const { return m_bCastShadows; }

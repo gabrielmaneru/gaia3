@@ -52,7 +52,7 @@ public:
 	Entity( u64 id, std::string_view entityName, Level* level );
 	~Entity();
 
-	void Update( UpdateGroup group, float deltaTime );
+	void Update( float deltaTime );
 
 	Level*           GetLevel() const { return m_Level; }
 	u64              GetId() const { return m_Id; }
@@ -81,7 +81,7 @@ public:
 
 	// Note: Moves the skeleton to who has to own it now, in its pose, or makes or destroys it. Call it after changing the bones of the
 	// model, the animation, or whether the bodies of the actor move bones
-	void UpdateSkeleton();
+	void AssignSkeleton();
 
 	// Note: Of a collider that a query found, null when it is of none
 	static Entity* FromCollider( const Collider* collider );
@@ -105,15 +105,18 @@ public:
 
 	bool RemoveComponent( Component* component ) { return RemoveComponentInternal( component ); }
 
-	// Note: At most one component of each type, and of those that share a base, see Component::GetBaseTypeInfo
-	Component* AddComponentByName( std::string_view typeName );
-	bool       CanAddComponent( std::string_view typeName ) const;
-	bool       HasComponent( std::string_view typeName ) const;
+	bool HasComponent( std::string_view typeName ) const;
 
 	const std::vector<shared<Component>>& GetComponents() const { return m_Components; }
 
 	bool SerializeComponents( Json::Value& outComponents ) const;
 	bool DeserializeComponents( const Json::Value& inComponents );
+
+	void Editor_Update( float deltaTime );
+
+	// Note: At most one component of each type, and of those that share a base, see Component::GetBaseTypeInfo
+	Component* Editor_AddComponentByName( std::string_view typeName );
+	bool       Editor_CanAddComponent( std::string_view typeName ) const;
 
 private:
 	friend class Level;

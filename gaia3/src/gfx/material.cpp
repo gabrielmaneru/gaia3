@@ -554,61 +554,6 @@ bool Material::ParseMtl( std::string_view text, std::vector<MaterialData>& outMa
 	return true;
 }
 
-std::string Material::ToMtl( const std::vector<MaterialData>& materials )
-{
-	std::string text;
-	for( const MaterialData& material : materials )
-	{
-		text += ( text.empty() ? "" : "\n" ) + std::string( "newmtl " ) + material.name + "\n";
-		for( const auto& [valueKey, valueLine] : GetValueLines( material ) )
-		{
-			text += valueLine + "\n";
-		}
-	}
-	return text;
-}
-
-bool Material::WriteMtl( std::string_view path, const std::vector<MaterialData>& materials )
-{
-	MtlLines                  fileLines;
-	std::vector<MaterialData> before;
-	if( std::filesystem::exists( std::string( path ) ) )
-	{
-		if( !ReadMtl( path, before ) )
-			return false;
-
-		fileLines = ReadLines( path );
-	}
-
-	std::string              text = JoinLines( fileLines.header );
-	std::vector<std::string> written;
-	for( const std::vector<std::string>& block : fileLines.blocks )
-	{
-		const std::string   name     = GetWord( block[0], 1 );
-		const MaterialData* after    = FindData( materials, name );
-		const MaterialData* original = FindData( before, name );
-		const bool          bUpdated = after != nullptr && original != nullptr && !Contains( written, name );
-		text += JoinLines( bUpdated ? UpdateLines( block, *original, *after ) : block );
-		if( bUpdated )
-		{
-			written.push_back( name );
-		}
-	}
-
-	std::vector<MaterialData> added;
-	for( const MaterialData& material : materials )
-	{
-		if( FindData( before, material.name ) == nullptr )
-		{
-			added.push_back( material );
-		}
-	}
-	const std::string addedText = ToMtl( added );
-	text += ( text.empty() || addedText.empty() || text.ends_with( "\n\n" ) ? "" : "\n" ) + addedText;
-
-	return WriteText( path, text );
-}
-
 shared<Material> Material::FindOrError( std::string_view libraryName, std::string_view requester )
 {
 	ResourceManager& manager = App::GetSession().GetResourceManager();
@@ -694,7 +639,86 @@ bool Material::LoadInternal()
 
 	return true;
 }
-bool Material::UpdateEntry( const MaterialData& data )
+
+bool Material::UnloadInternal()
+{
+	m_Entries.clear();
+	return true;
+}
+
+const MaterialEntry* Material::FindEntry( std::string_view materialName ) const
+{
+	if( GetEntries().empty() )
+		return nullptr;
+
+	if( materialName.empty() )
+		return &GetEntries().front();
+
+	for( const MaterialEntry& entry : GetEntries() )
+	{
+		if( entry.data.name == materialName )
+			return &entry;
+	}
+
+	return nullptr;
+}
+
+std::string Material::Editor_ToMtl( const std::vector<MaterialData>& materials )
+{
+	std::string text;
+	for( const MaterialData& material : materials )
+	{
+		text += ( text.empty() ? "" : "\n" ) + std::string( "newmtl " ) + material.name + "\n";
+		for( const auto& [valueKey, valueLine] : GetValueLines( material ) )
+		{
+			text += valueLine + "\n";
+		}
+	}
+	return text;
+}
+
+bool Material::Editor_WriteMtl( std::string_view path, const std::vector<MaterialData>& materials )
+{
+	MtlLines                  fileLines;
+	std::vector<MaterialData> before;
+	if( std::filesystem::exists( std::string( path ) ) )
+	{
+		if( !ReadMtl( path, before ) )
+			return false;
+
+		fileLines = ReadLines( path );
+	}
+
+	std::string              text = JoinLines( fileLines.header );
+	std::vector<std::string> written;
+	for( const std::vector<std::string>& block : fileLines.blocks )
+	{
+		const std::string   name     = GetWord( block[0], 1 );
+		const MaterialData* after    = FindData( materials, name );
+		const MaterialData* original = FindData( before, name );
+		const bool          bUpdated = after != nullptr && original != nullptr && !Contains( written, name );
+		text += JoinLines( bUpdated ? UpdateLines( block, *original, *after ) : block );
+		if( bUpdated )
+		{
+			written.push_back( name );
+		}
+	}
+
+	std::vector<MaterialData> added;
+	for( const MaterialData& material : materials )
+	{
+		if( FindData( before, material.name ) == nullptr )
+		{
+			added.push_back( material );
+		}
+	}
+	const std::string addedText = Editor_ToMtl( added );
+	text += ( text.empty() || addedText.empty() || text.ends_with( "\n\n" ) ? "" : "\n" ) + addedText;
+
+	return WriteText( path, text );
+}
+
+bool Material::Editor_UpdateEntry( const MaterialData& data )
 {
 	for( MaterialEntry& entry : m_Entries )
 	{
@@ -712,35 +736,12 @@ bool Material::UpdateEntry( const MaterialData& data )
 	return false;
 }
 
-bool Material::SaveEntries() const
+bool Material::Editor_SaveEntries() const
 {
 	std::vector<MaterialData> materials;
-	for( const MaterialEntry& entry : m_Entries )
+	for( const MaterialEntry& entry : GetEntries() )
 	{
 		materials.push_back( entry.data );
 	}
-	return WriteMtl( GetPath(), materials );
-}
-
-bool Material::UnloadInternal()
-{
-	m_Entries.clear();
-	return true;
-}
-
-const MaterialEntry* Material::FindEntry( std::string_view materialName ) const
-{
-	if( m_Entries.empty() )
-		return nullptr;
-
-	if( materialName.empty() )
-		return &m_Entries.front();
-
-	for( const MaterialEntry& entry : m_Entries )
-	{
-		if( entry.data.name == materialName )
-			return &entry;
-	}
-
-	return nullptr;
+	return Editor_WriteMtl( GetPath(), materials );
 }

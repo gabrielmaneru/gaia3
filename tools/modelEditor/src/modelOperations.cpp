@@ -2170,7 +2170,7 @@ bool ModelOperations::SetAutomaticWeights( ModelAsset& asset, u32 meshIndex, flo
 	{
 		const Matrix44 matrix = GetBindOrModelMatrix( asset, bone, false );
 		heads[bone]           = Vec3( matrix.col[3] );
-		bDeforms[bone]        = asset.bones[bone].bJoint && asset.bones[bone].bDeform && matrix.IsInvertible();
+		bDeforms[bone]        = asset.bones[bone].bJoint && asset.bones[bone].Editor_bDeform && matrix.IsInvertible();
 	}
 
 	// Note: A joint is the bone from it to each child joint, which it swings, like Blender's head and tail. One without

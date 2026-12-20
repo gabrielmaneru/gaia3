@@ -212,9 +212,9 @@ u32 MoveShape( ColliderData& data, u32 body, u32 shape, u32 toBody )
 
 void SetBone( ColliderBody& body, const ModelAsset& asset, u32 bone )
 {
-	const bool bHas = bone < asset.GetBoneCount();
-	body.bone       = bHas ? bone : ColliderBody::kNoBone;
-	body.boneLabel  = bHas ? asset.skeleton.bones[bone].name : "";
+	const bool bHas       = bone < asset.GetBoneCount();
+	body.bone             = bHas ? bone : ColliderBody::kNoBone;
+	body.Editor_boneLabel = bHas ? asset.skeleton.bones[bone].name : "";
 }
 
 std::vector<std::string> FindBones( ColliderData& data, const ModelAsset& asset )
@@ -223,14 +223,14 @@ std::vector<std::string> FindBones( ColliderData& data, const ModelAsset& asset 
 	for( ColliderBody& body : data.bodies )
 	{
 		// Note: Two can have the same name, so it stays where it is while that one is right
-		const bool bSame = body.bone < asset.GetBoneCount() && asset.skeleton.bones[body.bone].name == body.boneLabel;
-		if( bSame || body.boneLabel.empty() )
+		const bool bSame = body.bone < asset.GetBoneCount() && asset.skeleton.bones[body.bone].name == body.Editor_boneLabel;
+		if( bSame || body.Editor_boneLabel.empty() )
 			continue;
 
-		body.bone = asset.FindBone( body.boneLabel );
+		body.bone = asset.FindBone( body.Editor_boneLabel );
 		if( body.bone == ColliderBody::kNoBone )
 		{
-			missing.push_back( body.boneLabel );
+			missing.push_back( body.Editor_boneLabel );
 		}
 	}
 	return missing;
@@ -247,7 +247,7 @@ std::vector<std::string> GetStrayMeshes( const ColliderBody& body, const ModelAs
 		for( const ModelAsset::Mesh& mesh : asset.meshes )
 		{
 			// Note: A skinned one goes with its weights
-			const bool bMadeFrom = shape.type == ColliderType::Hull && Contains( shape.settings.meshes, mesh.name );
+			const bool bMadeFrom = shape.type == ColliderType::Hull && Contains( shape.Editor_settings.meshes, mesh.name );
 			if( bMadeFrom && mesh.skin.IsEmpty() && FindNearest( asset, mesh.bone, { body.bone } ) == ModelAsset::kNoIndex && !Contains( stray, mesh.name ) )
 			{
 				stray.push_back( mesh.name );
@@ -277,14 +277,14 @@ u32 AddBodiesFromBones( ColliderData& data, const ModelAsset& asset, std::vector
 			continue;
 
 		SetBone( body, asset, bones[i] );
-		body.label = body.boneLabel;
+		body.Editor_label = body.Editor_boneLabel;
 
 		// Note: What a hull would be made from, if it is turned into one
 		for( const ModelAsset::Mesh& mesh : asset.meshes )
 		{
 			if( mesh.skin.IsEmpty() && FindNearest( asset, mesh.bone, owners ) == bones[i] )
 			{
-				body.shapes[0].settings.meshes.push_back( mesh.name );
+				body.shapes[0].Editor_settings.meshes.push_back( mesh.name );
 			}
 		}
 		data.bodies.push_back( body );
@@ -404,7 +404,7 @@ void Transform( ColliderData& data, const Matrix44& matrix )
 	}
 	for( ColliderJoint& joint : data.joints )
 	{
-		joint.Transform( matrix );
+		joint.Editor_Transform( matrix );
 	}
 }
 } // namespace BodyOperations

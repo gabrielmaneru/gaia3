@@ -19,7 +19,7 @@ void Skeleton::SetData( const SkeletonData& data )
 	SetPose( data.GetRestPose() );
 }
 
-void Skeleton::SetPose( const SkeletonPose& pose, const std::vector<PlacedBone>& placedBones )
+void Skeleton::SetPose( const SkeletonPose& pose, const std::vector<BoneMatrix>& boneMatrices )
 {
 	GAIA_ASSERT( m_Data != nullptr );
 	const u64 boneCount = m_Data->GetBoneCount();
@@ -28,12 +28,12 @@ void Skeleton::SetPose( const SkeletonPose& pose, const std::vector<PlacedBone>&
 	// Note: The step limit stops a broken parent loop
 	m_Objects.assign( boneCount, Matrix44() );
 	std::vector<bool> bDone( boneCount, false );
-	for( const PlacedBone& placed : placedBones )
+	for( const BoneMatrix& boneMatrix : boneMatrices )
 	{
-		if( placed.bone < boneCount )
+		if( boneMatrix.bone < boneCount )
 		{
-			m_Objects[placed.bone] = placed.matrix;
-			bDone[placed.bone]     = true;
+			m_Objects[boneMatrix.bone] = boneMatrix.matrix;
+			bDone[boneMatrix.bone]     = true;
 		}
 	}
 	for( u64 i = 0; i < boneCount; ++i )

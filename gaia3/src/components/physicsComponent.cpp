@@ -49,7 +49,7 @@ void PhysicsComponent::OnAddComponent()
 	actor->SetEntity( GetOwner() );
 	GetOwner()->SetActor( actor );
 	UpdateBodySettings();
-	PlaceActor();
+	UpdateActorPoseFromEntity();
 	UpdateShape();
 }
 
@@ -61,157 +61,40 @@ void PhysicsComponent::OnRemoveComponent()
 	GetWorld().DestroyActor( actor );
 }
 
-void PhysicsComponent::OnPropertyChanged( std::string_view propertyName )
+void PhysicsComponent::Editor_OnPropertyChanged( std::string_view propertyName )
 {
 	UpdateBodySettings();
 	UpdateShape();
 }
 
-void PhysicsComponent::DrawInspector()
+void PhysicsComponent::Editor_DrawInspector()
 {
-	int type = static_cast<int>( m_BodyType );
+	int type = static_cast<int>( GetBodyType() );
 	if( Inspector::EditOption( "Type", type, { "Static", "Kinematic", "Dynamic" } ) )
 	{
 		SetBodyType( static_cast<BodyType>( type ) );
 	}
 
-	DrawShapeInspector();
-	DrawSurfaceInspector();
-	DrawBodyInspector();
+	Editor_DrawShapeInspector();
+	Editor_DrawSurfaceInspector();
+	Editor_DrawBodyInspector();
 }
 
-void PhysicsComponent::DrawShapeInspector()
-{
-	if( GetActor()->GetBodyCount() > 1 )
-	{
-		const std::string note = std::to_string( GetActor()->GetBodyCount() ) + " bodies and " + std::to_string( GetActor()->GetJointCount() ) + " joints, from its collider";
-		Inspector::ShowNote( note.c_str() );
-	}
-
-	int  type      = static_cast<int>( m_ColliderType );
-	bool bChanged  = Inspector::EditOption( "Shape", type, { "Sphere", "Box", "Capsule", "Mesh", "Compound", "Cylinder" } );
-	m_ColliderType = static_cast<ColliderType>( type );
-
-	constexpr float kSpeed = 0.01f;
-	bChanged |= Inspector::EditVec3( "Center", m_LocalPose.position, kSpeed );
-	bChanged |= Inspector::EditRotation( "Rotation", m_LocalPose.rotation, m_ShownAngles );
-	if( m_ColliderType == ColliderType::Box )
-	{
-		bChanged |= Inspector::EditVec3( "Size", m_Size, kSpeed );
-	}
-	else if( m_ColliderType == ColliderType::Mesh )
-	{
-		std::string modelName = m_Model.GetName();
-		if( Inspector::EditResource( "Model", GetTypeId<Model>(), modelName ) )
-		{
-			m_Model.SetName( modelName );
-			bChanged = true;
-		}
-	}
-	else if( m_ColliderType == ColliderType::Compound )
-	{
-		std::string colliderName = m_Collider.GetName();
-		if( Inspector::EditResource( "Collider", GetTypeId<ColliderAsset>(), colliderName ) )
-		{
-			m_Collider.SetName( colliderName );
-			bChanged = true;
-		}
-	}
-	else
-	{
-		bChanged |= Inspector::EditFloat( "Radius", m_Radius, kSpeed );
-	}
-
-	if( m_ColliderType == ColliderType::Capsule || m_ColliderType == ColliderType::Cylinder )
-	{
-		bChanged |= Inspector::EditFloat( "Height", m_Height, kSpeed );
-	}
-
-	if( bChanged )
-	{
-		UpdateShape();
-	}
-}
-
-void PhysicsComponent::DrawSurfaceInspector()
-{
-	// Note: Some shape can resolve with its own flags
-	u32 resolved = 0;
-	for( u32 i = 0; i < GetActor()->GetColliderCount(); ++i )
-	{
-		resolved |= GetActor()->GetCollider( i ).GetCollisionFlags().resolve;
-	}
-	if( resolved != 0 )
-	{
-		Inspector::EditSlider( "Friction", m_Friction, 0.0f, 1.0f );
-		Inspector::EditSlider( "Restitution", m_Restitution, 0.0f, 1.0f );
-		Inspector::EditSlider( "RollingFriction", m_RollingFriction, 0.0f, 0.1f, "%.3f m" );
-	}
-
-	Inspector::EditCollisionFlags( m_CollisionFlags );
-	UpdateColliderSettings();
-}
-
-void PhysicsComponent::DrawBodyInspector()
-{
-	if( m_BodyType == BodyType::Dynamic && Inspector::EditFloat( "Mass", m_Mass ) )
-	{
-		SetMass( m_Mass );
-	}
-
-	if( m_BodyType == BodyType::Dynamic && Inspector::EditAxes( "LockRotation", m_bLockedX, m_bLockedY, m_bLockedZ ) )
-	{
-		UpdateBodySettings();
-	}
-
-	if( m_BodyType == BodyType::Static )
-		return;
-
-	if( Inspector::EditBool( "CanSleep", m_bCanSleep ) )
-	{
-		UpdateBodySettings();
-	}
-
-	// Note: The ones it starts with, and once it is simulated the ones it has
-	const bool bSimulated      = GetActor()->GetBody().HasSimulated();
-	Vec3       linearVelocity  = bSimulated ? GetActor()->GetBody().GetLinearVelocity() : m_InitialLinearVelocity;
-	Vec3       angularVelocity = bSimulated ? GetActor()->GetBody().GetAngularVelocity() : m_InitialAngularVelocity;
-	bool       bChanged        = Inspector::EditVec3( "LinearVelocity", linearVelocity );
-
-	Vec3 degrees( ToDegrees( angularVelocity.x ), ToDegrees( angularVelocity.y ), ToDegrees( angularVelocity.z ) );
-	if( Inspector::EditVec3( "AngularVelocity", degrees, 1.0f ) )
-	{
-		angularVelocity = Vec3( ToRadians( degrees.x ), ToRadians( degrees.y ), ToRadians( degrees.z ) );
-		bChanged        = true;
-	}
-	if( !bChanged )
-		return;
-
-	if( bSimulated )
-	{
-		GetActor()->SetVelocity( linearVelocity, angularVelocity );
-		return;
-	}
-	m_InitialLinearVelocity  = linearVelocity;
-	m_InitialAngularVelocity = angularVelocity;
-	UpdateBodySettings();
-}
-
-void PhysicsComponent::SetSphere( float radius )
+void PhysicsComponent::Editor_SetSphere( float radius )
 {
 	m_ColliderType = ColliderType::Sphere;
 	m_Radius       = radius;
 	UpdateShape();
 }
 
-void PhysicsComponent::SetBox( const Vec3& size )
+void PhysicsComponent::Editor_SetBox( const Vec3& size )
 {
 	m_ColliderType = ColliderType::Box;
 	m_Size         = size;
 	UpdateShape();
 }
 
-void PhysicsComponent::SetCapsule( float radius, float height )
+void PhysicsComponent::Editor_SetCapsule( float radius, float height )
 {
 	m_ColliderType = ColliderType::Capsule;
 	m_Radius       = radius;
@@ -219,7 +102,7 @@ void PhysicsComponent::SetCapsule( float radius, float height )
 	UpdateShape();
 }
 
-void PhysicsComponent::SetCylinder( float radius, float height )
+void PhysicsComponent::Editor_SetCylinder( float radius, float height )
 {
 	m_ColliderType = ColliderType::Cylinder;
 	m_Radius       = radius;
@@ -227,14 +110,14 @@ void PhysicsComponent::SetCylinder( float radius, float height )
 	UpdateShape();
 }
 
-void PhysicsComponent::SetMesh( std::string_view modelName )
+void PhysicsComponent::Editor_SetMesh( std::string_view modelName )
 {
 	m_ColliderType = ColliderType::Mesh;
 	m_Model.SetName( modelName );
 	UpdateShape();
 }
 
-void PhysicsComponent::SetCompound( std::string_view colliderName )
+void PhysicsComponent::Editor_SetCompound( std::string_view colliderName )
 {
 	m_ColliderType = ColliderType::Compound;
 	m_Collider.SetName( colliderName );
@@ -243,7 +126,7 @@ void PhysicsComponent::SetCompound( std::string_view colliderName )
 
 const ColliderData* PhysicsComponent::GetColliderData() const
 {
-	return m_ColliderType == ColliderType::Compound && m_Collider.Get() != nullptr ? &m_Collider.Get()->GetData() : nullptr;
+	return GetColliderType() == ColliderType::Compound && m_Collider.Get() != nullptr ? &m_Collider.Get()->GetData() : nullptr;
 }
 
 void PhysicsComponent::SetLocalPose( const RigidTransform& pose )
@@ -322,6 +205,123 @@ void PhysicsComponent::OnTransformChanged( const TransformChanged& event )
 	}
 }
 
+void PhysicsComponent::Editor_DrawShapeInspector()
+{
+	if( GetActor()->GetBodyCount() > 1 )
+	{
+		const std::string note = std::to_string( GetActor()->GetBodyCount() ) + " bodies and " + std::to_string( GetActor()->GetJointCount() ) + " joints, from its collider";
+		Inspector::ShowNote( note.c_str() );
+	}
+
+	int  type      = static_cast<int>( GetColliderType() );
+	bool bChanged  = Inspector::EditOption( "Shape", type, { "Sphere", "Box", "Capsule", "Mesh", "Compound", "Cylinder" } );
+	m_ColliderType = static_cast<ColliderType>( type );
+
+	constexpr float kSpeed = 0.01f;
+	bChanged |= Inspector::EditVec3( "Center", m_LocalPose.position, kSpeed );
+	bChanged |= Inspector::EditRotation( "Rotation", m_LocalPose.rotation, m_Editor_ShownAngles );
+	if( GetColliderType() == ColliderType::Box )
+	{
+		bChanged |= Inspector::EditVec3( "Size", m_Size, kSpeed );
+	}
+	else if( GetColliderType() == ColliderType::Mesh )
+	{
+		std::string modelName = m_Model.GetName();
+		if( Inspector::EditResource( "Model", GetTypeId<Model>(), modelName ) )
+		{
+			m_Model.SetName( modelName );
+			bChanged = true;
+		}
+	}
+	else if( GetColliderType() == ColliderType::Compound )
+	{
+		std::string colliderName = m_Collider.GetName();
+		if( Inspector::EditResource( "Collider", GetTypeId<ColliderAsset>(), colliderName ) )
+		{
+			m_Collider.SetName( colliderName );
+			bChanged = true;
+		}
+	}
+	else
+	{
+		bChanged |= Inspector::EditFloat( "Radius", m_Radius, kSpeed );
+	}
+
+	if( GetColliderType() == ColliderType::Capsule || GetColliderType() == ColliderType::Cylinder )
+	{
+		bChanged |= Inspector::EditFloat( "Height", m_Height, kSpeed );
+	}
+
+	if( bChanged )
+	{
+		UpdateShape();
+	}
+}
+
+void PhysicsComponent::Editor_DrawSurfaceInspector()
+{
+	// Note: Some shape can resolve with its own flags
+	u32 resolved = 0;
+	for( u32 i = 0; i < GetActor()->GetColliderCount(); ++i )
+	{
+		resolved |= GetActor()->GetCollider( i ).GetCollisionFlags().resolve;
+	}
+	if( resolved != 0 )
+	{
+		Inspector::EditSlider( "Friction", m_Friction, 0.0f, 1.0f );
+		Inspector::EditSlider( "Restitution", m_Restitution, 0.0f, 1.0f );
+		Inspector::EditSlider( "RollingFriction", m_RollingFriction, 0.0f, 0.1f, "%.3f m" );
+	}
+
+	Inspector::EditCollisionFlags( m_CollisionFlags );
+	UpdateColliderSettings();
+}
+
+void PhysicsComponent::Editor_DrawBodyInspector()
+{
+	if( GetBodyType() == BodyType::Dynamic && Inspector::EditFloat( "Mass", m_Mass ) )
+	{
+		SetMass( m_Mass );
+	}
+
+	if( GetBodyType() == BodyType::Dynamic && Inspector::EditAxes( "LockRotation", m_bLockedX, m_bLockedY, m_bLockedZ ) )
+	{
+		UpdateBodySettings();
+	}
+
+	if( GetBodyType() == BodyType::Static )
+		return;
+
+	if( Inspector::EditBool( "CanSleep", m_bCanSleep ) )
+	{
+		UpdateBodySettings();
+	}
+
+	// Note: The ones it starts with, and once it is simulated the ones it has
+	const bool bSimulated      = GetActor()->GetBody().HasSimulated();
+	Vec3       linearVelocity  = bSimulated ? GetActor()->GetBody().GetLinearVelocity() : m_InitialLinearVelocity;
+	Vec3       angularVelocity = bSimulated ? GetActor()->GetBody().GetAngularVelocity() : m_InitialAngularVelocity;
+	bool       bChanged        = Inspector::EditVec3( "LinearVelocity", linearVelocity );
+
+	Vec3 degrees( ToDegrees( angularVelocity.x ), ToDegrees( angularVelocity.y ), ToDegrees( angularVelocity.z ) );
+	if( Inspector::EditVec3( "AngularVelocity", degrees, 1.0f ) )
+	{
+		angularVelocity = Vec3( ToRadians( degrees.x ), ToRadians( degrees.y ), ToRadians( degrees.z ) );
+		bChanged        = true;
+	}
+	if( !bChanged )
+		return;
+
+	if( bSimulated )
+	{
+		GetActor()->SetVelocity( linearVelocity, angularVelocity );
+		return;
+	}
+	m_InitialLinearVelocity  = linearVelocity;
+	m_InitialAngularVelocity = angularVelocity;
+	UpdateBodySettings();
+}
+
 PhysicsActor* PhysicsComponent::GetActor() const
 {
 	return HasOwner() ? GetOwner()->GetActor() : nullptr;
@@ -338,7 +338,7 @@ void PhysicsComponent::UpdateShape()
 	if( GetActor() == nullptr )
 		return;
 
-	if( m_ColliderType == ColliderType::Compound && !m_Collider.Resolve( App::GetSession().GetResourceManager() ) )
+	if( GetColliderType() == ColliderType::Compound && !m_Collider.Resolve( App::GetSession().GetResourceManager() ) )
 	{
 		GAIA_ERROR( "PhysicsComponent: failed to load {}", m_Collider.GetName() );
 	}
@@ -349,20 +349,20 @@ void PhysicsComponent::UpdateShape()
 	UpdateLocalPose();
 	GetActor()->UpdateShape();
 	AddJoints();
-	UpdateBones();
+	SetActorBones();
 }
 
 void PhysicsComponent::MakeColliders()
 {
 	const ColliderData* data  = GetColliderData();
 	const u64           count = data != nullptr && !data->IsEmpty() ? data->bodies.size() : 1;
-	if( GetActor()->GetColliderCount() == count && GetActor()->GetCollider().GetType() == m_ColliderType )
+	if( GetActor()->GetColliderCount() == count && GetActor()->GetCollider().GetType() == GetColliderType() )
 		return;
 
 	std::vector<unique<Collider>> colliders;
 	for( u64 i = 0; i < count; ++i )
 	{
-		colliders.push_back( MakeCollider( m_ColliderType ) );
+		colliders.push_back( MakeCollider( GetColliderType() ) );
 	}
 	GetActor()->SetColliders( std::move( colliders ) );
 }
@@ -371,11 +371,11 @@ void PhysicsComponent::UpdateSizes()
 {
 	const Vec3 entityScale = GetOwner()->GetScale();
 	const Vec3 scale       = Max( entityScale, -entityScale );
-	if( m_ColliderType == ColliderType::Mesh )
+	if( GetColliderType() == ColliderType::Mesh )
 	{
 		UpdateMesh();
 	}
-	else if( m_ColliderType == ColliderType::Compound )
+	else if( GetColliderType() == ColliderType::Compound )
 	{
 		UpdateCompound();
 	}
@@ -430,7 +430,7 @@ void PhysicsComponent::AddJoints()
 
 	for( ColliderJoint joint : GetColliderData()->joints )
 	{
-		joint.Transform( MakeScale( GetOwner()->GetScale() ) );
+		joint.Editor_Transform( MakeScale( GetOwner()->GetScale() ) );
 		GetActor()->AddJoint( MakeJoint( joint, &GetActor()->GetBody( joint.first ), &GetActor()->GetBody( joint.second ), GetActor()->GetBody().GetPose() ) );
 	}
 	GetActor()->IgnoreOverlaps();
@@ -438,14 +438,14 @@ void PhysicsComponent::AddJoints()
 
 void PhysicsComponent::UpdateLocalPose()
 {
-	const RigidTransform localPose( m_LocalPose.position * GetOwner()->GetScale(), NormalizeSafe( m_LocalPose.rotation ) );
+	const RigidTransform localPose( GetLocalPose().position * GetOwner()->GetScale(), NormalizeSafe( GetLocalPose().rotation ) );
 	if( localPose == GetActor()->GetLocalPose() )
 		return;
 
 	GetActor()->SetLocalPose( localPose );
 
 	// Note: Again from the entity, so many small changes don't add up their rounding
-	PlaceActor();
+	UpdateActorPoseFromEntity();
 }
 
 void PhysicsComponent::UpdateColliderSettings()
@@ -460,7 +460,7 @@ void PhysicsComponent::UpdateColliderSettings()
 		collider.SetFriction( m_Friction );
 		collider.SetRestitution( m_Restitution );
 		collider.SetRollingFriction( m_RollingFriction );
-		collider.SetCollisionFlags( m_CollisionFlags );
+		collider.SetCollisionFlags( GetCollisionFlags() );
 		if( data == nullptr )
 			continue;
 
@@ -481,19 +481,19 @@ void PhysicsComponent::UpdateBodySettings()
 	if( GetActor() == nullptr )
 		return;
 
-	GetActor()->SetBodyType( m_BodyType );
+	GetActor()->SetBodyType( GetBodyType() );
 	GetActor()->SetLockedRotation( m_bLockedX, m_bLockedY, m_bLockedZ );
 	GetActor()->SetCanSleep( m_bCanSleep );
 	GetActor()->SetMass( m_Mass );
 	GetActor()->SetInitialVelocity( m_InitialLinearVelocity, m_InitialAngularVelocity );
 }
 
-void PhysicsComponent::PlaceActor()
+void PhysicsComponent::UpdateActorPoseFromEntity()
 {
-	GetActor()->Place( RigidTransform( GetOwner()->GetTransform() ) );
+	GetActor()->SetInterpolatedPose( RigidTransform( GetOwner()->GetTransform() ) );
 }
 
-void PhysicsComponent::UpdateBones()
+void PhysicsComponent::SetActorBones()
 {
 	std::vector<u32> bones;
 	if( GetActor()->GetBodyCount() > 1 )
@@ -504,5 +504,5 @@ void PhysicsComponent::UpdateBones()
 		}
 	}
 	GetActor()->SetBones( bones, GetOwner()->GetScale() );
-	GetOwner()->UpdateSkeleton();
+	GetOwner()->AssignSkeleton();
 }

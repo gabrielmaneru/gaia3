@@ -136,7 +136,7 @@ TEST_F( SleepingTests, AStackFallsWithoutTheFloor )
 TEST_F( SleepingTests, AStackFallsWhenTheFloorMovesAway )
 {
 	const std::vector<RigidBody*> stack = AddStack( 0.0f, 3 );
-	m_Floor->Place( RigidTransform( Vec3( 0.0f, -2.5f, 0.0f ), Quat::V_Identity ) );
+	m_Floor->SetInterpolatedPose( RigidTransform( Vec3( 0.0f, -2.5f, 0.0f ), Quat::V_Identity ) );
 	RunSeconds( 3.0f );
 	EXPECT_NEAR( stack[0]->GetCentroid().y, -1.5f, 0.02f );
 	EXPECT_NEAR( stack[2]->GetCentroid().y, 0.5f, 0.04f );
@@ -156,7 +156,7 @@ TEST_F( SleepingTests, AStackFallsWithoutItsLowestBox )
 		}
 		else
 		{
-			stack[0]->Place( RigidTransform( Vec3( 8.0f, 0.5f, 0.0f ), Quat::V_Identity ) );
+			stack[0]->SetInterpolatedPose( RigidTransform( Vec3( 8.0f, 0.5f, 0.0f ), Quat::V_Identity ) );
 		}
 		RunSeconds( 2.0f );
 		EXPECT_NEAR( stack[1]->GetCentroid().y, 0.5f, 0.02f ) << bRemoved;
@@ -176,7 +176,7 @@ TEST_F( SleepingTests, LosingWhatIsUnderAtAnyMomentMakesItFall )
 		{
 			Step();
 		}
-		lower.Place( RigidTransform( Vec3( 8.0f, 0.5f, 0.0f ), Quat::V_Identity ) );
+		lower.SetInterpolatedPose( RigidTransform( Vec3( 8.0f, 0.5f, 0.0f ), Quat::V_Identity ) );
 		RunSeconds( 2.0f );
 		EXPECT_NEAR( upper.GetCentroid().y, 0.5f, 0.02f ) << steps;
 	}
@@ -225,7 +225,7 @@ TEST_F( SleepingTests, WhatChangesABodyWakesIt )
 	    [&]() { body.AddTorque( Vec3( 0.0f, 0.1f, 0.0f ) ); },
 	    [&]() { body.SetLinearVelocity( Vec3( 0.1f, 0.0f, 0.0f ) ); },
 	    [&]() { body.SetAngularVelocity( Vec3( 0.0f, 0.1f, 0.0f ) ); },
-	    [&]() { body.Place( body.GetInterpolatedPose() ); },
+	    [&]() { body.SetInterpolatedPose( body.GetInterpolatedPose() ); },
 	    [&]() { body.MovePose( RigidTransform::V_Identity ); },
 	    [&]() { body.SetMassProperties( 2.0f, properties ); },
 	    [&]() { body.SetLockedRotation( false, false, false ); },
@@ -329,7 +329,7 @@ TEST_F( SleepingTests, AKinematicOneWakesWhatItCarriesOnceItMoves )
 	EXPECT_TRUE( box.IsAsleep() );
 
 	// Note: Gone at once, as no velocity says
-	lift.Place( RigidTransform( Vec3( 10.0f, 0.6f, 0.0f ), Quat::V_Identity ) );
+	lift.SetInterpolatedPose( RigidTransform( Vec3( 10.0f, 0.6f, 0.0f ), Quat::V_Identity ) );
 	RunSeconds( 2.0f );
 	EXPECT_NEAR( box.GetCentroid().y, 0.5f, 0.02f );
 }
@@ -403,7 +403,7 @@ TEST_F( SleepingZoneTests, AZoneIsToldOnceHoweverLongTheySleep )
 	EXPECT_EQ( m_Ended, 0 );
 	EXPECT_EQ( m_World.GetDetectedPairs().size(), 2u );
 
-	stack[1]->Place( RigidTransform( Vec3( 8.0f, 0.5f, 0.0f ), Quat::V_Identity ) );
+	stack[1]->SetInterpolatedPose( RigidTransform( Vec3( 8.0f, 0.5f, 0.0f ), Quat::V_Identity ) );
 	Step();
 	EXPECT_EQ( m_Ended, 1 );
 }
@@ -417,7 +417,7 @@ TEST_F( SleepingZoneTests, AZoneFindsThoseAlreadyAsleep )
 
 	// Note: And as it moves over others
 	AddStack( 5.0f, 1 );
-	zone.Place( RigidTransform( Vec3( 5.0f, 1.0f, 0.0f ), Quat::V_Identity ) );
+	zone.SetInterpolatedPose( RigidTransform( Vec3( 5.0f, 1.0f, 0.0f ), Quat::V_Identity ) );
 	Step();
 	EXPECT_EQ( m_Started, 3 );
 	EXPECT_EQ( m_Ended, 2 );

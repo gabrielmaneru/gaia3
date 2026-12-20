@@ -47,18 +47,15 @@ Level::~Level()
 	ClearEntities();
 }
 
-void Level::Update( UpdateGroup group, float deltaTime )
+void Level::Update( float deltaTime )
 {
 	for( auto& pEntity : m_Entities )
 	{
-		pEntity->Update( group, deltaTime );
+		pEntity->Update( deltaTime );
 	}
 
-	if( group == UpdateGroup::Game )
-	{
-		m_PhysicsWorld.Update( deltaTime );
-		SendQueuedEvents();
-	}
+	m_PhysicsWorld.Update( deltaTime );
+	SendQueuedEvents();
 }
 
 void Level::QueueEvent( u64 entityId, std::function<void( Entity& )> sendFn )
@@ -163,7 +160,15 @@ bool Level::UnloadInternal()
 	return true;
 }
 
-bool Level::SaveAsInternal( std::string_view path )
+void Level::Editor_Update( float deltaTime )
+{
+	for( auto& pEntity : m_Entities )
+	{
+		pEntity->Editor_Update( deltaTime );
+	}
+}
+
+bool Level::Editor_SaveAsInternal( std::string_view path )
 {
 	std::filesystem::path filePath( path );
 	if( filePath.empty() )

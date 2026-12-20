@@ -336,7 +336,7 @@ void SolverScene::Update()
 	GetWorld().SetSolverSettings( m_SolverSettings );
 	for( Entity* entity : m_Entities )
 	{
-		DrawLabEntity( *entity, GetView() );
+		DrawLabEntity( *entity, IsWireframe() );
 	}
 	if( m_bShowCentroids )
 	{
@@ -498,5 +498,5 @@ void SolverScene::DrawWindow()
 	const std::vector<Contact>& contacts      = GetWorld().GetContacts();
 	const u64                   touchingCount = std::count_if( contacts.begin(), contacts.end(), []( const Contact& contact ) { return contact.manifold.IsTouching(); } );
 	ImGui::Text( "%llu contacts, %llu touching", contacts.size(), touchingCount );
-	ImGui::Text( "Step %.3f ms", GetWorld().GetStepCost() );
+	ImGui::Text( "Step %.3f ms", GetWorld().Editor_GetStepCost() );
 }

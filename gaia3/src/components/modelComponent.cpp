@@ -27,35 +27,18 @@ void ModelComponent::OnRemoveComponent()
 	m_Model.Release();
 	m_MaterialOverride.Release();
 	m_SubMeshOverrides.clear();
-	GetOwner()->UpdateSkeleton();
+	GetOwner()->AssignSkeleton();
 	m_SkeletonModel.reset();
 	m_Palette.Clear();
 	m_PoseBuffer.Destroy();
 }
 
-void ModelComponent::OnPropertyChanged( std::string_view propertyName )
+void ModelComponent::Editor_OnPropertyChanged( std::string_view propertyName )
 {
 	ResolveResources();
 }
 
-void ModelComponent::PrepareDraw()
-{
-	const Model*    model    = GetModel();
-	const Skeleton* skeleton = GetOwner()->GetSkeleton();
-	if( model == nullptr || skeleton == nullptr )
-	{
-		m_Palette.Clear();
-		m_PoseBuffer.Clear();
-		return;
-	}
-
-	model->GetMatrixPaletteData().GetPalette( *skeleton, m_Palette );
-
-	// Note: Once a frame, every pass and sub-mesh then only binds it
-	m_PoseBuffer.Upload( m_Palette );
-}
-
-void ModelComponent::DrawInspector()
+void ModelComponent::Editor_DrawInspector()
 {
 	std::string modelName = m_Model.GetName();
 	if( Inspector::EditResource( "Model", GetTypeId<Model>(), modelName ) )
@@ -75,6 +58,23 @@ void ModelComponent::DrawInspector()
 	}
 
 	Inspector::EditBool( "Visible", m_bVisible );
+}
+
+void ModelComponent::PrepareDraw()
+{
+	const Model*    model    = GetModel();
+	const Skeleton* skeleton = GetOwner()->GetSkeleton();
+	if( model == nullptr || skeleton == nullptr )
+	{
+		m_Palette.Clear();
+		m_PoseBuffer.Clear();
+		return;
+	}
+
+	model->GetMatrixPaletteData().GetPalette( *skeleton, m_Palette );
+
+	// Note: Once a frame, every pass and sub-mesh then only binds it
+	m_PoseBuffer.Upload( m_Palette );
 }
 
 const Model* ModelComponent::GetModel() const
@@ -109,7 +109,7 @@ void ModelComponent::ResolveResources()
 	// Note: Only another model starts the skeleton again, so changing the material keeps its pose
 	if( m_Model.Get() != m_SkeletonModel )
 	{
-		GetOwner()->UpdateSkeleton();
+		GetOwner()->AssignSkeleton();
 		m_SkeletonModel = m_Model.Get();
 	}
 
@@ -209,10 +209,10 @@ void ModelComponent::Draw( const DrawContext& context, const Drawable& drawable,
 	}
 }
 
-void ModelComponent::DrawPick( const DrawContext& context, const Shader& pickShader ) const
+void ModelComponent::Editor_DrawPick( const DrawContext& context, const Shader& pickShader ) const
 {
 	if( m_bVisible && m_Model.Get() != nullptr )
 	{
-		m_Model.Get()->DrawPick( context, m_SubMeshOverrides, pickShader, &GetPoseBuffer() );
+		m_Model.Get()->Editor_DrawPick( context, m_SubMeshOverrides, pickShader, &GetPoseBuffer() );
 	}
 }

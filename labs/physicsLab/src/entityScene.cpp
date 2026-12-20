@@ -67,7 +67,7 @@ void EntityScene::DrawPauseSettings()
 	ImGui::BeginDisabled( !bPaused );
 	if( ImGui::Button( "Step" ) )
 	{
-		session.Step();
+		session.Editor_Step();
 	}
 	ImGui::SetItemTooltip( "Goes on for a sixtieth of a second" );
 	ImGui::EndDisabled();
@@ -89,5 +89,5 @@ void EntityScene::DrawSleepSettings( bool& bShowIslands )
 	{
 		movable += body->GetType() != BodyType::Static ? 1 : 0;
 	}
-	ImGui::Text( "%llu of %llu bodies asleep, %llu islands", GetWorld().GetAsleepCount(), movable, GetWorld().GetIslands().size() );
+	ImGui::Text( "%llu of %llu bodies asleep, %llu islands", GetWorld().Editor_GetAsleepCount(), movable, GetWorld().GetIslands().size() );
 }

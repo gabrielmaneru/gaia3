@@ -10,8 +10,8 @@ bool Session::Init( std::string_view startLevel, std::string_view commonPath, st
 	if( !m_ResourceManager.Init( commonPath, appPath, extraPaths ) )
 		return false;
 
-	m_PlayState      = PlayState::Stopped;
-	m_bStepRequested = false;
+	m_PlayState             = PlayState::Stopped;
+	m_Editor_bStepRequested = false;
 
 	// Note: An empty start level means starting from a new level
 	if( startLevel.empty() )
@@ -34,50 +34,40 @@ bool Session::Init( std::string_view startLevel, std::string_view commonPath, st
 
 void Session::Update()
 {
-	const float frameTime = Time::GetFrameTime();
-	m_CurrentLevel->Update( UpdateGroup::Always, frameTime );
-
-	if( m_PlayState == PlayState::Playing )
+	if( GetPlayState() == PlayState::Playing )
 	{
-		m_CurrentLevel->Update( UpdateGroup::Game, frameTime );
+		m_CurrentLevel->Update( Time::GetFrameTime() );
 	}
-	else if( m_bStepRequested )
+	else if( m_Editor_bStepRequested )
 	{
-		m_CurrentLevel->Update( UpdateGroup::Game, kStepTime );
+		m_CurrentLevel->Update( kStepTime );
 	}
-	m_bStepRequested = false;
+	else
+	{
+		m_CurrentLevel->Editor_Update( Time::GetFrameTime() );
+	}
+	m_Editor_bStepRequested = false;
 }
 
 bool Session::Play()
 {
-	if( m_PlayState == PlayState::Stopped && !m_CurrentLevel->TakeSnapshot( m_PlayedSnapshot ) )
+	if( GetPlayState() == PlayState::Stopped && !m_CurrentLevel->TakeSnapshot( m_Editor_PlayedSnapshot ) )
 	{
 		GAIA_ERROR( "Session: failed to keep level {}, not playing it", m_CurrentLevel->GetName() );
 		return false;
 	}
 
-	m_PlayState      = PlayState::Playing;
-	m_bStepRequested = false;
+	m_PlayState             = PlayState::Playing;
+	m_Editor_bStepRequested = false;
 	return true;
 }
 
 void Session::Pause()
 {
-	if( m_PlayState == PlayState::Playing )
+	if( GetPlayState() == PlayState::Playing )
 	{
 		m_PlayState = PlayState::Paused;
 	}
-}
-
-bool Session::Stop()
-{
-	if( m_PlayState == PlayState::Stopped )
-		return true;
-
-	m_PlayState      = PlayState::Stopped;
-	m_bStepRequested = false;
-	KeepCameras( m_PlayedSnapshot );
-	return m_CurrentLevel->RestoreSnapshot( m_PlayedSnapshot );
 }
 
 void Session::SetPhysicsRate( u32 stepsPerSecond )
@@ -89,12 +79,56 @@ void Session::SetPhysicsRate( u32 stepsPerSecond )
 	}
 }
 
-void Session::Step()
+void Session::Editor_NewLevel()
 {
-	m_bStepRequested = m_PlayState == PlayState::Paused;
+	if( m_CurrentLevel != nullptr )
+	{
+		m_CurrentLevel->Unload();
+	}
+
+	SetCurrentLevel( new_shared<Level>() );
 }
 
-void Session::KeepCameras( LevelSnapshot& snapshot )
+bool Session::Editor_SaveCurrentLevel()
+{
+	if( !Editor_CanSave() )
+		return false;
+
+	if( m_CurrentLevel == nullptr || m_CurrentLevel->IsNew() )
+	{
+		GAIA_ERROR( "Session: the current level has no file yet, save it with a name first" );
+		return false;
+	}
+
+	const std::string path( m_CurrentLevel->GetPath() );
+	return m_CurrentLevel->Editor_SaveAs( path );
+}
+
+bool Session::Editor_SaveCurrentLevelAs( std::string_view fileName )
+{
+	if( m_CurrentLevel == nullptr || !Editor_CanSave() )
+		return false;
+
+	return m_ResourceManager.Editor_SaveResourceAs<Level>( m_CurrentLevel, fileName );
+}
+
+bool Session::Editor_Stop()
+{
+	if( GetPlayState() == PlayState::Stopped )
+		return true;
+
+	m_PlayState             = PlayState::Stopped;
+	m_Editor_bStepRequested = false;
+	Editor_KeepCameras( m_Editor_PlayedSnapshot );
+	return m_CurrentLevel->RestoreSnapshot( m_Editor_PlayedSnapshot );
+}
+
+void Session::Editor_Step()
+{
+	m_Editor_bStepRequested = GetPlayState() == PlayState::Paused;
+}
+
+void Session::Editor_KeepCameras( LevelSnapshot& snapshot )
 {
 	LevelSnapshot current;
 	if( !m_CurrentLevel->TakeSnapshot( current ) )
@@ -111,24 +145,24 @@ void Session::KeepCameras( LevelSnapshot& snapshot )
 	}
 }
 
-void Session::SetCurrentLevel( const shared<Level>& level )
+bool Session::Editor_CanSave() const
 {
-	m_CurrentLevel = level;
-	m_CurrentLevel->GetPhysicsWorld().SetStepRate( m_PhysicsRate );
-	if( m_PlayState != PlayState::Stopped && !m_CurrentLevel->TakeSnapshot( m_PlayedSnapshot ) )
-	{
-		GAIA_ERROR( "Session: failed to keep level {}, stopping the game", m_CurrentLevel->GetName() );
-		m_PlayState = PlayState::Stopped;
-	}
-}
-
-bool Session::CanSave() const
-{
-	if( m_PlayState == PlayState::Stopped )
+	if( GetPlayState() == PlayState::Stopped )
 		return true;
 
 	GAIA_ERROR( "Session: stop the game before saving, the level has changed while playing" );
 	return false;
+}
+
+void Session::SetCurrentLevel( const shared<Level>& level )
+{
+	m_CurrentLevel = level;
+	m_CurrentLevel->GetPhysicsWorld().SetStepRate( m_PhysicsRate );
+	if( GetPlayState() != PlayState::Stopped && !m_CurrentLevel->TakeSnapshot( m_Editor_PlayedSnapshot ) )
+	{
+		GAIA_ERROR( "Session: failed to keep level {}, stopping the game", m_CurrentLevel->GetName() );
+		m_PlayState = PlayState::Stopped;
+	}
 }
 
 void Session::Shutdown()
@@ -136,16 +170,6 @@ void Session::Shutdown()
 	m_PlayState = PlayState::Stopped;
 	m_CurrentLevel.reset();
 	m_ResourceManager.Shutdown();
-}
-
-void Session::NewLevel()
-{
-	if( m_CurrentLevel != nullptr )
-	{
-		m_CurrentLevel->Unload();
-	}
-
-	SetCurrentLevel( new_shared<Level>() );
 }
 
 bool Session::OpenLevel( std::string_view levelName )
@@ -169,27 +193,4 @@ bool Session::OpenLevel( std::string_view levelName )
 
 	SetCurrentLevel( level );
 	return true;
-}
-
-bool Session::SaveCurrentLevel()
-{
-	if( !CanSave() )
-		return false;
-
-	if( m_CurrentLevel == nullptr || m_CurrentLevel->IsNew() )
-	{
-		GAIA_ERROR( "Session: the current level has no file yet, save it with a name first" );
-		return false;
-	}
-
-	const std::string path( m_CurrentLevel->GetPath() );
-	return m_CurrentLevel->SaveAs( path );
-}
-
-bool Session::SaveCurrentLevelAs( std::string_view fileName )
-{
-	if( m_CurrentLevel == nullptr || !CanSave() )
-		return false;
-
-	return m_ResourceManager.SaveResourceAs<Level>( m_CurrentLevel, fileName );
 }

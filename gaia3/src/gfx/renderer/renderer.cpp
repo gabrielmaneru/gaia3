@@ -184,8 +184,8 @@ void Renderer::Render( rect renderSize )
 	}
 
 	context.lights     = GatherLights();
-	context.drawMode   = m_DrawMode;
-	context.bAlphaTest = m_bAlphaTest;
+	context.drawMode   = GetDrawMode();
+	context.bAlphaTest = IsAlphaTestEnabled();
 
 	// Note: One list a frame, every pass draws from it
 	Frustum    shadowFrustum;
@@ -194,7 +194,7 @@ void Renderer::Render( rect renderSize )
 	BuildDrawList( context, bShadow ? &shadowFrustum : nullptr, drawList );
 	for( u32 pass = 0; pass < static_cast<u32>( DrawPass::Count ); ++pass )
 	{
-		m_DrawStats[pass] = drawList.GetStats( static_cast<DrawPass>( pass ) );
+		m_Editor_DrawStats[pass] = drawList.GetStats( static_cast<DrawPass>( pass ) );
 	}
 	if( bShadow )
 	{
@@ -221,7 +221,7 @@ bool Renderer::PrepareShadow( DrawContext& context, Frustum& outFrustum )
 	m_ShadowCaster      = nullptr;
 
 	const int shadowLight = FindShadowLight( context.lights );
-	if( !m_ShadowSettings.bEnabled || shadowLight < 0 )
+	if( !GetShadowSettings().bEnabled || shadowLight < 0 )
 		return false;
 
 	if( m_ShadowShader == nullptr )
@@ -240,11 +240,11 @@ bool Renderer::PrepareShadow( DrawContext& context, Frustum& outFrustum )
 		}
 	}
 
-	if( !m_ShadowMap.Resize( m_ShadowSettings.mapSize ) )
+	if( !m_ShadowMap.Resize( GetShadowSettings().mapSize ) )
 		return false;
 
 	const LightParameters& light      = context.lights[shadowLight];
-	const ShadowView       shadowView = FitShadowToBox( light.position, light.direction, light.shadowSize, light.shadowDepth, m_ShadowSettings.mapSize );
+	const ShadowView       shadowView = FitShadowToBox( light.position, light.direction, light.shadowSize, light.shadowDepth, GetShadowSettings().mapSize );
 
 	// Note: GatherLights keeps the registration order, so the index is the same in m_Lights
 	m_ShadowCaster = m_Lights[shadowLight];
@@ -252,8 +252,8 @@ bool Renderer::PrepareShadow( DrawContext& context, Frustum& outFrustum )
 	context.shadowLight        = shadowLight;
 	context.shadowMatrix       = shadowView.viewProjection;
 	context.shadowMap          = m_ShadowMap.GetDepthTexture();
-	context.shadowDepthBias    = m_ShadowSettings.depthBias;
-	context.shadowNormalOffset = m_ShadowSettings.normalBias * shadowView.texelWorldSize;
+	context.shadowDepthBias    = GetShadowSettings().depthBias;
+	context.shadowNormalOffset = GetShadowSettings().normalBias * shadowView.texelWorldSize;
 
 	// Note: Without a near side, as depth clamp keeps the casters before it
 	outFrustum                    = Frustum( shadowView.viewProjection );
@@ -267,19 +267,19 @@ void Renderer::BuildDrawList( const DrawContext& context, const Frustum* shadowF
 	// every frame for the same scene
 	std::vector<u32>               passMasks( m_Renderables.size(), 0 );
 	std::vector<const Renderable*> visible;
-	GatherVisible( Frustum( context.projection * context.view ), visible, m_CullStats.culled );
-	m_CullStats.drawn = static_cast<u32>( visible.size() );
+	GatherVisible( Frustum( context.projection * context.view ), visible, m_Editor_CullStats.culled );
+	m_Editor_CullStats.drawn = static_cast<u32>( visible.size() );
 	for( const Renderable* renderable : visible )
 	{
 		passMasks[renderable->m_RenderHandle] |= DrawList::GetPassBit( DrawPass::Main );
 	}
 
-	m_CullStats.shadowDrawn  = 0;
-	m_CullStats.shadowCulled = 0;
+	m_Editor_CullStats.shadowDrawn  = 0;
+	m_Editor_CullStats.shadowCulled = 0;
 	if( shadowFrustum != nullptr )
 	{
-		GatherVisible( *shadowFrustum, visible, m_CullStats.shadowCulled );
-		m_CullStats.shadowDrawn = static_cast<u32>( visible.size() );
+		GatherVisible( *shadowFrustum, visible, m_Editor_CullStats.shadowCulled );
+		m_Editor_CullStats.shadowDrawn = static_cast<u32>( visible.size() );
 		for( const Renderable* renderable : visible )
 		{
 			passMasks[renderable->m_RenderHandle] |= DrawList::GetPassBit( DrawPass::Shadow );
@@ -306,7 +306,7 @@ void Renderer::DrawShadowPass( DrawContext& context, const DrawList& list )
 	// Note: The last frame's color program samples the shadow map, which is now the target
 	glUseProgram( 0 );
 	m_ShadowMap.Bind();
-	glViewport( 0, 0, static_cast<int>( m_ShadowSettings.mapSize ), static_cast<int>( m_ShadowSettings.mapSize ) );
+	glViewport( 0, 0, static_cast<int>( GetShadowSettings().mapSize ), static_cast<int>( GetShadowSettings().mapSize ) );
 	glClear( GL_DEPTH_BUFFER_BIT );
 
 	// Note: Casters between the light and the box are flattened onto its near side instead of cut away
@@ -403,13 +403,13 @@ void Renderer::GatherVisible( const Frustum& frustum, std::vector<const Renderab
 	outVisible.clear();
 	for( const Renderable* renderable : m_Renderables )
 	{
-		if( renderable != nullptr && ( !m_bCulling || renderable->m_RenderLeaf == Renderable::kNoHandle ) )
+		if( renderable != nullptr && ( !IsCullingEnabled() || renderable->m_RenderLeaf == Renderable::kNoHandle ) )
 		{
 			outVisible.push_back( renderable );
 		}
 	}
 
-	if( m_bCulling )
+	if( IsCullingEnabled() )
 	{
 		for( const u32 handle : m_RenderableTree.Query( frustum ) )
 		{
@@ -434,58 +434,58 @@ bool Renderer::RaycastWorld( const Ray& ray, float maxDistance, SceneRayHit& out
 	return m_RenderableTree.Raycast( ray, maxDistance, testRenderableFn );
 }
 
-PickResult Renderer::Pick( Vec2 pixel, int radius )
+PickResult Renderer::Editor_Pick( Vec2 pixel, int radius )
 {
 	const RenderCamera* camera = GetCamera();
 	if( camera == nullptr )
 		return {};
 
-	if( m_PickShader == nullptr )
+	if( m_Editor_PickShader == nullptr )
 	{
 		constexpr const char* kPickShaderName = "pick";
-		m_PickShader                          = App::GetSession().GetResourceManager().FindResource<Shader>( kPickShaderName, true );
-		if( m_PickShader == nullptr )
+		m_Editor_PickShader                   = App::GetSession().GetResourceManager().FindResource<Shader>( kPickShaderName, true );
+		if( m_Editor_PickShader == nullptr )
 		{
 			// Note: Looked up again on every pick in case it becomes available, but reported once
-			if( !m_bReportedPickShader )
+			if( !m_Editor_bReportedPickShader )
 			{
 				GAIA_ERROR( "Renderer: the {} shader is not available, clicks pick nothing", kPickShaderName );
-				m_bReportedPickShader = true;
+				m_Editor_bReportedPickShader = true;
 			}
 			return {};
 		}
 	}
 
 	const rect size = m_RenderTarget.GetSize();
-	if( !m_PickBuffer.Resize( size ) )
+	if( !m_Editor_PickBuffer.Resize( size ) )
 		return {};
 
 	DrawContext context;
 	context.view       = camera->GetViewMatrix();
 	context.projection = camera->GetProjectionMatrix( size );
-	context.bAlphaTest = m_bAlphaTest;
+	context.bAlphaTest = IsAlphaTestEnabled();
 
 	// Note: Or the color program would be recompiled for the pick pass's whole-number target
 	glUseProgram( 0 );
-	m_PickBuffer.BindAndClear();
+	m_Editor_PickBuffer.BindAndClear();
 	for( const Renderable* renderable : m_Renderables )
 	{
 		if( renderable == nullptr )
 			continue;
 
 		// Note: 0 is left for nothing, so the handle is one less
-		m_PickShader->Use();
-		m_PickShader->SetUInt( "u_ObjectId", renderable->m_RenderHandle + 1 );
+		m_Editor_PickShader->Use();
+		m_Editor_PickShader->SetUInt( "u_ObjectId", renderable->m_RenderHandle + 1 );
 
 		context.model = renderable->GetModelMatrix();
-		renderable->DrawPick( context, *m_PickShader );
+		renderable->Editor_DrawPick( context, *m_Editor_PickShader );
 	}
 	glUseProgram( 0 );
 
 	rect                         readSize = {};
 	int                          centerX  = 0;
 	int                          centerY  = 0;
-	const std::vector<PickPixel> pixels   = m_PickBuffer.Read( static_cast<int>( pixel.x ), static_cast<int>( pixel.y ), radius, readSize, centerX, centerY );
+	const std::vector<PickPixel> pixels   = m_Editor_PickBuffer.Read( static_cast<int>( pixel.x ), static_cast<int>( pixel.y ), radius, readSize, centerX, centerY );
 	Framebuffer::Unbind();
 
 	PickPixel hit;
@@ -554,7 +554,7 @@ void Renderer::Shutdown()
 	m_ShadowCaster = nullptr;
 	m_ShadowMap.Destroy();
 	m_NoShadowMap.Destroy();
-	m_PickShader.reset();
-	m_PickBuffer.Destroy();
+	m_Editor_PickShader.reset();
+	m_Editor_PickBuffer.Destroy();
 	m_RenderTarget.Destroy();
 }

@@ -205,15 +205,15 @@ TEST( ModelDataTests, MeshAndSubMeshBoundingVolumes )
 {
 	const ModelData data = MakeTwoMeshes();
 
-	const BoundingBox first = data.GetMeshBoundingVolume( 0 );
+	const BoundingBox first = data.Editor_GetMeshBoundingVolume( 0 );
 	EXPECT_TRUE( first.min == Vec3( 0.0f, 0.0f, 0.0f ) );
 	EXPECT_TRUE( first.max == Vec3( 3.0f, 1.0f, 1.0f ) );
 
-	const BoundingBox wood = data.GetSubMeshBoundingVolume( 0, 1 );
+	const BoundingBox wood = data.Editor_GetSubMeshBoundingVolume( 0, 1 );
 	EXPECT_TRUE( wood.min == Vec3( 2.0f, 0.0f, 0.0f ) );
 	EXPECT_TRUE( wood.max == Vec3( 3.0f, 0.0f, 1.0f ) );
 
-	const BoundingBox second = data.GetMeshBoundingVolume( 1 );
+	const BoundingBox second = data.Editor_GetMeshBoundingVolume( 1 );
 	EXPECT_TRUE( second.min == Vec3( -5.0f, 4.0f, 2.0f ) );
 	EXPECT_TRUE( second.max == Vec3( -4.0f, 6.0f, 3.0f ) );
 }
@@ -222,11 +222,11 @@ TEST( ModelDataTests, BoundingVolumesOutOfRangeAreEmpty )
 {
 	const ModelData data = MakeTwoMeshes();
 
-	EXPECT_TRUE( data.GetMeshBoundingVolume( 2 ).IsEmpty() );
-	EXPECT_TRUE( data.GetSubMeshBoundingVolume( 1, 1 ).IsEmpty() );
+	EXPECT_TRUE( data.Editor_GetMeshBoundingVolume( 2 ).IsEmpty() );
+	EXPECT_TRUE( data.Editor_GetSubMeshBoundingVolume( 1, 1 ).IsEmpty() );
 	EXPECT_TRUE( ModelData().GetBoundingVolume().IsEmpty() );
 
 	ModelData broken                         = data;
 	broken.meshes[1].subMeshes[0].indexCount = 30;
-	EXPECT_TRUE( broken.GetMeshBoundingVolume( 1 ).max == Vec3( -4.0f, 6.0f, 3.0f ) );
+	EXPECT_TRUE( broken.Editor_GetMeshBoundingVolume( 1 ).max == Vec3( -4.0f, 6.0f, 3.0f ) );
 }

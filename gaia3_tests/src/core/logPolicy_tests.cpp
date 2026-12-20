@@ -87,7 +87,7 @@ TEST( InfoLogTests, LoadingALevelReportsTheResourceAndEachEntity )
 		player->AddComponent<HealthComponent>();
 		player->AddComponent<ArmorComponent>();
 		saved.CreateEntity( "Empty" );
-		ASSERT_TRUE( saved.SaveAs( path ) );
+		ASSERT_TRUE( saved.Editor_SaveAs( path ) );
 	}
 
 	LogCapture log;
@@ -107,7 +107,7 @@ TEST( InfoLogTests, SavingALevelReportsTheResource )
 	LogCapture    log;
 
 	Level level;
-	ASSERT_TRUE( level.SaveAs( directory.PathTo( "saved.lvl" ) ) );
+	ASSERT_TRUE( level.Editor_SaveAs( directory.PathTo( "saved.lvl" ) ) );
 
 	EXPECT_TRUE( log.Contains( "info: Saved resource" ) );
 }

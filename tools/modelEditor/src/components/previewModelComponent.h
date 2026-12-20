@@ -26,7 +26,7 @@ public:
 	bool        RaycastWorld( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle ) const override;
 	void        GatherDrawables( DrawableWriter& writer ) const override;
 	void        Draw( const DrawContext& context, const Drawable& drawable, DrawPass pass ) const override;
-	void        DrawPick( const DrawContext& context, const Shader& pickShader ) const override;
+	void        Editor_DrawPick( const DrawContext& context, const Shader& pickShader ) const override;
 
 	void SetModel( const shared<Model>& model ) { m_Model = model; }
 

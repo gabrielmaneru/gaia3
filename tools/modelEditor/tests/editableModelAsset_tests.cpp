@@ -109,17 +109,17 @@ TEST( EditableModelAssetTests, TheColliderFollowsTheModel )
 	EditableModelAsset asset;
 	asset.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ), Matrix44(), PrimitiveParameters() );
 	ColliderShape shape;
-	shape.settings.meshes = { "Cube" };
-	shape.hull            = ConvexHull( asset.meshes[0].geometry.positions );
-	ColliderBody& body    = asset.collider.bodies.emplace_back();
+	shape.Editor_settings.meshes = { "Cube" };
+	shape.hull                   = ConvexHull( asset.meshes[0].geometry.positions );
+	ColliderBody& body           = asset.collider.bodies.emplace_back();
 	body.shapes.push_back( shape );
-	body.bone      = asset.meshes[0].bone;
-	body.boneLabel = "Cube";
+	body.bone             = asset.meshes[0].bone;
+	body.Editor_boneLabel = "Cube";
 
 	ASSERT_TRUE( asset.RenameBone( asset.meshes[0].bone, "Box" ) );
 	EXPECT_EQ( asset.meshes[0].name, "Box" );
-	EXPECT_TRUE( body.shapes[0].settings.meshes == std::vector<std::string>{ "Box" } );
-	EXPECT_EQ( body.boneLabel, "Box" );
+	EXPECT_TRUE( body.shapes[0].Editor_settings.meshes == std::vector<std::string>{ "Box" } );
+	EXPECT_EQ( body.Editor_boneLabel, "Box" );
 
 	asset.Transform( MakeTranslation( Vec3( 5.0f, 0.0f, 0.0f ) ) * MakeScale( Vec3( 2.0f, 1.0f, 1.0f ) ) );
 	const BoundingBox bounds = body.shapes[0].hull.GetBounds();

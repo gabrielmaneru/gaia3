@@ -37,7 +37,7 @@ public:
 	void SetSkeletonData( const SkeletonData* data )
 	{
 		m_Data = data;
-		GetOwner()->UpdateSkeleton();
+		GetOwner()->AssignSkeleton();
 	}
 
 private:
@@ -74,7 +74,7 @@ protected:
 		entity->SetTransform( transform );
 		PhysicsComponent& physics = *entity->AddComponent<PhysicsComponent>();
 		physics.SetBodyType( BodyType::Dynamic );
-		physics.SetCompound( "humanoid" );
+		physics.Editor_SetCompound( "humanoid" );
 		entity->AddComponent<BonesComponent>()->SetSkeletonData( &m_Asset.skeleton );
 		return physics;
 	}
@@ -83,14 +83,14 @@ protected:
 	{
 		Entity* floor = m_Level.CreateEntity( "Floor" );
 		floor->SetPosition( Vec3( 0.0f, -0.5f, 0.0f ) );
-		floor->AddComponent<PhysicsComponent>()->SetBox( Vec3( 20.0f, 1.0f, 20.0f ) );
+		floor->AddComponent<PhysicsComponent>()->Editor_SetBox( Vec3( 20.0f, 1.0f, 20.0f ) );
 	}
 
 	void RunSteps( int steps )
 	{
 		for( int i = 0; i < steps; ++i )
 		{
-			m_Level.Update( UpdateGroup::Game, GetWorld().GetStepTime() );
+			m_Level.Update( GetWorld().GetStepTime() );
 		}
 	}
 
@@ -158,7 +158,7 @@ TEST_F( MultiBodyTests, AnEntityIsTheSameAsAnActorMadeInCode )
 	}
 	PhysicsActor& actor = *world.CreateActor();
 	actor.SetMass( kMass );
-	actor.Place( place );
+	actor.SetInterpolatedPose( place );
 	actor.SetColliders( std::move( colliders ) );
 	for( const ColliderJoint& joint : m_Data.joints )
 	{
@@ -219,7 +219,7 @@ TEST_F( MultiBodyTests, EachBoneIsWhereItsBodyIs )
 	ExpectBonesOnBodies( component, 1e-3f );
 
 	// Note: Between two steps too
-	m_Level.Update( UpdateGroup::Game, GetWorld().GetStepTime() * 0.4f );
+	m_Level.Update( GetWorld().GetStepTime() * 0.4f );
 	ExpectBonesOnBodies( component, 1e-3f );
 }
 
@@ -231,7 +231,7 @@ TEST_F( MultiBodyTests, AStretchedOneKeepsItsBonesAndJoints )
 	for( u32 i = 0; i < GetActor( component ).GetJointCount(); ++i )
 	{
 		const Joint& joint = GetActor( component ).GetJoint( i );
-		EXPECT_TRUE( IsClose( joint.GetFirstPlace().position, joint.GetSecondPlace().position, 1e-5f ) );
+		EXPECT_TRUE( IsClose( joint.GetFirstWorldFrame().position, joint.GetSecondWorldFrame().position, 1e-5f ) );
 	}
 
 	// Note: At rest also with a local pose, as it only moves the collider
@@ -293,7 +293,7 @@ TEST_F( MultiBodyTests, ACapsuleThatBecomesARagdollKeepsItsSpeed )
 	GetWorld().SetGravity( Vec3::V_Zero );
 	PhysicsComponent& component = AddRagdoll( ScaledTransform() );
 	RigidBody*        first     = &GetActor( component ).GetBody();
-	component.SetCapsule( 0.3f, 1.8f );
+	component.Editor_SetCapsule( 0.3f, 1.8f );
 	EXPECT_EQ( GetActor( component ).GetBodyCount(), 1u );
 	EXPECT_EQ( GetActor( component ).GetJointCount(), 0u );
 	EXPECT_EQ( GetWorld().GetBodies().size(), 1u );
@@ -305,7 +305,7 @@ TEST_F( MultiBodyTests, ACapsuleThatBecomesARagdollKeepsItsSpeed )
 
 	component.SetInitialLinearVelocity( Vec3( 0.0f, 0.0f, -4.0f ) );
 	RunSteps( 10 );
-	component.SetCompound( "humanoid" );
+	component.Editor_SetCompound( "humanoid" );
 	EXPECT_EQ( &GetActor( component ).GetBody(), first );
 	ASSERT_EQ( GetActor( component ).GetBodyCount(), m_Data.bodies.size() );
 	RunSteps( 1 );
@@ -352,17 +352,17 @@ TEST_F( MultiBodyTests, AJointToOneOfItsBodiesHoldsThroughItsChanges )
 	const RigidTransform place( entity.GetPosition(), Quat::V_Identity );
 	const BallJoint&     joint = ragdoll.AddChild( *entity.GetActor(), new_unique<BallJoint>( &ragdoll.GetBody( kBody ), &entity.GetActor()->GetBody(), place ) );
 	RunSteps( 30 );
-	EXPECT_LT( ( joint.GetSecondPlace().position - joint.GetFirstPlace().position ).Length(), 0.01f );
+	EXPECT_LT( ( joint.GetSecondWorldFrame().position - joint.GetFirstWorldFrame().position ).Length(), 0.01f );
 
 	component.GetOwner()->SetScale( Vec3::V_One * Scalar( 1.5f ) );
-	component.SetCompound( "humanoid" );
+	component.Editor_SetCompound( "humanoid" );
 	EXPECT_EQ( entity.GetActor()->GetParent(), &ragdoll );
 	EXPECT_EQ( joint.GetFirst(), &ragdoll.GetBody( kBody ) );
 	EXPECT_EQ( GetWorld().GetJoints().size(), m_Data.joints.size() + 1 );
 	RunSteps( 60 );
-	EXPECT_LT( ( joint.GetSecondPlace().position - joint.GetFirstPlace().position ).Length(), 0.01f );
+	EXPECT_LT( ( joint.GetSecondWorldFrame().position - joint.GetFirstWorldFrame().position ).Length(), 0.01f );
 
-	component.SetCapsule( 0.3f, 1.8f );
+	component.Editor_SetCapsule( 0.3f, 1.8f );
 	EXPECT_EQ( entity.GetActor()->GetParent(), nullptr );
 	EXPECT_TRUE( GetWorld().GetJoints().empty() );
 	RunSteps( 2 );
@@ -436,7 +436,7 @@ TEST_F( MultiBodyTests, QueriesAndDetectionsSayWhichBody )
 	const u32 last = GetActor( component ).GetBodyCount() - 1;
 	Entity*   zone = m_Level.CreateEntity( "Zone" );
 	zone->SetPosition( GetActor( component ).GetBody( last ).GetCentroid() );
-	zone->AddComponent<PhysicsComponent>()->SetSphere( 0.001f );
+	zone->AddComponent<PhysicsComponent>()->Editor_SetSphere( 0.001f );
 	CollisionFlags flags;
 	flags.SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
 	zone->GetComponent<PhysicsComponent>()->SetCollisionFlags( flags );
@@ -453,7 +453,7 @@ TEST_F( MultiBodyTests, ARagdollSleepsAndWakesAsOne )
 	AddFloor();
 	PhysicsComponent& component = AddRagdoll( ScaledTransform( Vec3( 0.0f, 0.5f, 0.0f ), Quat::V_Identity, Vec3::V_One ) );
 	RunSteps( 900 );
-	ASSERT_EQ( GetWorld().GetAsleepCount(), m_Data.bodies.size() );
+	ASSERT_EQ( GetWorld().Editor_GetAsleepCount(), m_Data.bodies.size() );
 	const ScaledTransform asleep = component.GetOwner()->GetTransform();
 	RunSteps( 300 );
 	EXPECT_TRUE( component.GetOwner()->GetPosition() == asleep.position );
@@ -461,7 +461,7 @@ TEST_F( MultiBodyTests, ARagdollSleepsAndWakesAsOne )
 
 	GetActor( component ).GetBody( GetActor( component ).GetBodyCount() - 1 ).ApplyImpulse( Vec3( 0.0f, 5.0f, 0.0f ) );
 	RunSteps( 1 );
-	EXPECT_EQ( GetWorld().GetAsleepCount(), 0u );
+	EXPECT_EQ( GetWorld().Editor_GetAsleepCount(), 0u );
 }
 
 TEST_F( MultiBodyTests, WhetherItCanSleepIsSaved )
@@ -473,7 +473,7 @@ TEST_F( MultiBodyTests, WhetherItCanSleepIsSaved )
 	ASSERT_TRUE( m_Level.RestoreSnapshot( snapshot ) );
 	RunSteps( 900 );
 	EXPECT_EQ( GetWorld().GetBodies().size(), m_Data.bodies.size() + 1 );
-	EXPECT_EQ( GetWorld().GetAsleepCount(), 0u );
+	EXPECT_EQ( GetWorld().Editor_GetAsleepCount(), 0u );
 }
 
 // Note: As the inspector and the gizmo do it
@@ -482,7 +482,7 @@ TEST_F( MultiBodyTests, ChangingTheFloorsEntityWakesWhatIsOnIt )
 	Entity* floor = m_Level.CreateEntity( "Floor" );
 	floor->SetPosition( Vec3( 0.0f, -0.5f, 0.0f ) );
 	PhysicsComponent& floorCollider = *floor->AddComponent<PhysicsComponent>();
-	floorCollider.SetBox( Vec3( 20.0f, 1.0f, 20.0f ) );
+	floorCollider.Editor_SetBox( Vec3( 20.0f, 1.0f, 20.0f ) );
 	Entity* box = m_Level.CreateEntity( "Box" );
 	box->SetPosition( Vec3( 0.0f, 0.5f, 0.0f ) );
 	PhysicsComponent& boxPhysics = *box->AddComponent<PhysicsComponent>();
@@ -531,7 +531,7 @@ TEST_F( MultiBodyTests, ASleepingRagdollHasItsBonesInANewModel )
 	PhysicsComponent& component = AddRagdoll( ScaledTransform( Vec3( 0.0f, 0.5f, 0.0f ), Quat::V_Identity, Vec3::V_One ) );
 	Entity&           entity    = *component.GetOwner();
 	RunSteps( 900 );
-	ASSERT_EQ( GetWorld().GetAsleepCount(), m_Data.bodies.size() );
+	ASSERT_EQ( GetWorld().Editor_GetAsleepCount(), m_Data.bodies.size() );
 	ExpectBonesOnBodies( component, 1e-3f );
 	const Skeleton* skeleton = entity.GetSkeleton();
 	BonesComponent& bones    = *entity.GetComponent<BonesComponent>();
@@ -576,7 +576,7 @@ TEST_F( MultiBodyTests, TheSkeletonChangesHandsInItsPose )
 	// Note: A capsule takes it as it is, and shows exactly the animation
 	PhysicsComponent& component = *entity.AddComponent<PhysicsComponent>();
 	component.SetBodyType( BodyType::Dynamic );
-	component.SetCapsule( 0.3f, 1.8f );
+	component.Editor_SetCapsule( 0.3f, 1.8f );
 	EXPECT_EQ( entity.GetSkeleton(), skeleton );
 	EXPECT_EQ( skeleton->GetPose().bones[0].position, pose.bones[0].position );
 	pose.bones[0].position = Vec3( 4.0f, 5.0f, 6.0f );
@@ -591,7 +591,7 @@ TEST_F( MultiBodyTests, TheSkeletonChangesHandsInItsPose )
 	}
 
 	// Note: A ragdoll starts at rest, whatever the animation says
-	component.SetCompound( "humanoid" );
+	component.Editor_SetCompound( "humanoid" );
 	EXPECT_EQ( entity.GetSkeleton(), skeleton );
 	ExpectBonesAtRest( component );
 	GetActor( component ).GetBody( 1 ).SetLinearVelocity( Vec3::V_Right );
@@ -622,7 +622,7 @@ TEST_F( MultiBodyTests, AnEntityHasASkeletonOnlyWhileSomethingMovesIt )
 	EXPECT_EQ( entity.GetSkeleton(), skeleton );
 
 	// Note: One body doesn't, only the animation
-	component.SetCapsule( 0.3f, 1.8f );
+	component.Editor_SetCapsule( 0.3f, 1.8f );
 	EXPECT_EQ( entity.GetSkeleton(), nullptr );
 	entity.AddComponent<AnimationComponent>();
 	EXPECT_NE( entity.GetSkeleton(), nullptr );
@@ -630,7 +630,7 @@ TEST_F( MultiBodyTests, AnEntityHasASkeletonOnlyWhileSomethingMovesIt )
 	ASSERT_TRUE( entity.RemoveComponent<AnimationComponent>() );
 	EXPECT_EQ( entity.GetSkeleton(), nullptr );
 
-	component.SetCompound( "humanoid" );
+	component.Editor_SetCompound( "humanoid" );
 	EXPECT_NE( entity.GetSkeleton(), nullptr );
 	ASSERT_TRUE( entity.RemoveComponent<BonesComponent>() );
 	EXPECT_EQ( entity.GetSkeleton(), nullptr );
@@ -658,7 +658,7 @@ protected:
 				shape.pose.position = Vec3( static_cast<float>( i ) * ( bOverlapping ? 0.5f : 2.0f ), 0.0f, 0.0f );
 				data.bodies.emplace_back().shapes.push_back( shape );
 			}
-			ASSERT_TRUE( ColliderAsset::WriteFile( m_Directory.PathTo( bOverlapping ? "colliders/over.collider" : "colliders/apart.collider" ), data ) );
+			ASSERT_TRUE( ColliderAsset::Editor_WriteFile( m_Directory.PathTo( bOverlapping ? "colliders/over.collider" : "colliders/apart.collider" ), data ) );
 		}
 		ASSERT_TRUE( App::GetSession().Init( "", "", m_Directory.GetPath() ) );
 		m_Level.GetPhysicsWorld().SetGravity( Vec3::V_Zero );
@@ -674,7 +674,7 @@ protected:
 		Entity*           entity  = m_Level.CreateEntity( colliderName );
 		PhysicsComponent& physics = *entity->AddComponent<PhysicsComponent>();
 		physics.SetBodyType( BodyType::Dynamic );
-		physics.SetCompound( colliderName );
+		physics.Editor_SetCompound( colliderName );
 		return physics;
 	}
 
@@ -682,7 +682,7 @@ protected:
 	{
 		for( int i = 0; i < steps; ++i )
 		{
-			m_Level.Update( UpdateGroup::Game, m_Level.GetPhysicsWorld().GetStepTime() );
+			m_Level.Update( m_Level.GetPhysicsWorld().GetStepTime() );
 		}
 	}
 
@@ -698,7 +698,7 @@ TEST_F( TwoBoxesTests, ThoseThatOverlapAtRestNeverPushEachOther )
 	EXPECT_TRUE( GetActor( component ).GetBody( 1 ).GetPose() == GetActor( component ).GetBody( 0 ).GetPose() );
 
 	// Note: Again once they are made apart
-	component.SetCompound( "apart" );
+	component.Editor_SetCompound( "apart" );
 	GetActor( component ).GetBody( 1 ).SetLinearVelocity( Vec3( -3.0f, 0.0f, 0.0f ) );
 	RunSteps( 60 );
 	EXPECT_LT( GetActor( component ).GetBody( 0 ).GetLinearVelocity().x, -1.0f );

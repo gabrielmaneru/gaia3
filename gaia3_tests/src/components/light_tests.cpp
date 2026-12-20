@@ -35,7 +35,7 @@ void ExpectNear( const Color& actual, const Color& expected )
 
 TEST( LightComponentTests, BothLightTypesAreRegisteredComponents )
 {
-	const std::vector<std::string> names = ComponentFactory::GetRegisteredTypeNames();
+	const std::vector<std::string> names = ComponentFactory::Editor_GetRegisteredTypeNames();
 
 	EXPECT_NE( std::find( names.begin(), names.end(), "DirectionalLightComponent" ), names.end() );
 	EXPECT_NE( std::find( names.begin(), names.end(), "PointLightComponent" ), names.end() );
