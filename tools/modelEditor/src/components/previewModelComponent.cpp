@@ -17,7 +17,7 @@ void PreviewModelComponent::OnRemoveComponent()
 	Renderable::Unregister();
 	m_Model.reset();
 	m_Skeleton = nullptr;
-	m_Pose.Clear();
+	m_Palette.Clear();
 	m_PoseBuffer.Destroy();
 }
 
@@ -25,21 +25,15 @@ void PreviewModelComponent::PrepareDraw()
 {
 	if( m_Model == nullptr || m_Skeleton == nullptr || m_Skeleton->IsEmpty() )
 	{
-		m_Pose.Clear();
+		m_Palette.Clear();
 		m_PoseBuffer.Clear();
 		return;
 	}
 
-	const std::vector<MatrixPaletteData::Entry>& entries = m_Model->GetMatrixPalette().entries;
-	m_Pose.matrices.resize( entries.size() );
-	for( u64 i = 0; i < entries.size(); ++i )
-	{
-		const MatrixPaletteData::Entry& entry = entries[i];
-		m_Pose.matrices[i]                    = entry.bone < m_Skeleton->GetBoneCount() ? m_Skeleton->GetObjectMatrix( entry.bone ) * entry.offset : Matrix44();
-	}
+	m_Model->GetMatrixPaletteData().GetPalette( *m_Skeleton, m_Palette );
 
 	// Note: Once a frame, every pass and sub-mesh then only binds it
-	m_PoseBuffer.Upload( m_Pose );
+	m_PoseBuffer.Upload( m_Palette );
 }
 
 std::vector<const MaterialEntry*> PreviewModelComponent::GetShownMaterials() const
@@ -68,7 +62,7 @@ BoundingBox PreviewModelComponent::GetWorldBoundingBox() const
 	if( m_Model == nullptr )
 		return BoundingBox();
 
-	return m_Model->GetPosedBounds( &m_Pose ).Transformed( GetModelMatrix() );
+	return m_Model->GetPosedBounds( &m_Palette ).Transformed( GetModelMatrix() );
 }
 
 bool PreviewModelComponent::RaycastWorld( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle ) const
@@ -80,7 +74,7 @@ void PreviewModelComponent::GatherDrawables( DrawableWriter& writer ) const
 {
 	if( m_Model != nullptr )
 	{
-		m_Model->GatherDrawables( writer, GetShownMaterials(), &m_Pose );
+		m_Model->GatherDrawables( writer, GetShownMaterials(), &m_Palette );
 	}
 }
 

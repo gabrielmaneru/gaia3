@@ -10,6 +10,7 @@ struct TransformChanged;
 // own near and far planes
 class CameraComponent : public Component, public RenderCamera
 {
+	RTTI_DECLARE_DERIVED( CameraComponent, Component )
 public:
 	void OnAddComponent() override { RenderCamera::Register(); }
 	void OnRemoveComponent() override { RenderCamera::Unregister(); }

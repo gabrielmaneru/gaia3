@@ -37,7 +37,7 @@ graph TD
 
 ## Components
 
-An entity has one component of each type.
+An entity has one component of each type, and only one light, one camera and one `PhysicsComponent` whatever their types.
 
 | Component | What it does |
 |---|---|
@@ -45,8 +45,7 @@ An entity has one component of each type.
 | `AnimationComponent` | Plays a clip on the entity's model, looping or once, at any speed |
 | `FreeCameraComponent`, `OrbitCameraComponent` | The camera, flying or around a target |
 | `DirectionalLightComponent`, `PointLightComponent` | Lights. A directional one can cast shadows |
-| `RigidBodyComponent` | Moves the entity as a static, kinematic or dynamic body. A dynamic one can have its rotation around X, Y or Z locked, like a character that stays upright |
-| `ColliderComponent` | Its shape for physics: sphere, box, capsule, cylinder, a model's triangles for what never moves, or a compound, the solid shapes of a `.collider` made around a model in the [Model Editor](../tools/modelEditor/README.md#a-collider-for-physics). It can be moved and turned from its entity. Also its friction, its rolling friction, that slows down what rolls or spins, its restitution, and which types it resolves, detects or ignores |
+| `PhysicsComponent` | Makes the entity solid: static, what never moves, kinematic, or dynamic, which can have its rotation around X, Y or Z locked, like a character that stays upright. Its shape is a sphere, a box, a capsule, a cylinder, a model's triangles for what is static, or a compound, the solid shapes of a `.collider` made around a model in the [Model Editor](../tools/modelEditor/README.md#a-collider-for-physics). It can be moved and turned from its entity. Also its friction, its rolling friction, that slows down what rolls or spins, its restitution, and which types it resolves, detects or ignores |
 
 To write one, override what it needs:
 
@@ -71,7 +70,7 @@ Ask the level's physics what is around with `Raycast` and `Overlap`:
 QueryHit hit;
 if( GetOwner()->GetLevel()->GetPhysicsWorld().Raycast( ray, 50.0f, hit ) )
 {
-	Entity* entity = ColliderComponent::GetEntity( hit.collider );
+	Entity* entity = Entity::FromCollider( hit.collider );
 }
 ```
 
@@ -161,18 +160,19 @@ BMP, PNG, JPEG and TGA. An optional `.meta` file next to one, like `error.bmp.me
 
 ```text
 src/
+├── animation/         Skeletons and the clips that pose them
 ├── components/        The components above
 ├── core/              App, Session, logging
 ├── editor/            EditorShell, LevelEditor, gizmo, Inspector widgets, debug drawing
 ├── gfx/               Model, Material, Shader, Texture, Framebuffer
 │   ├── renderer/      Renderer, shadow map and picking
-│   └── model/         A model's data, skeleton and animation, and the OBJ and FBX formats in utils
+│   └── model/         A model's data and the OBJ and FBX formats in utils
 ├── math/              Vectors, matrices, quaternions, transforms, bounding boxes
 │   ├── geometry/      Closest points, overlaps, raycasts, bounding volumes
 │   ├── shapes/        Sphere, OrientedBox, Capsule, Triangle and the rest
 │   ├── spatial/       Bounding volume hierarchies
 │   └── topology/      The edges and faces of shapes
-├── physics/           PhysicsWorld, RigidBody, Collider
+├── physics/           PhysicsWorld, PhysicsActor, RigidBody, Collider
 │   ├── contacts/      Where two shapes touch
 │   └── solver/        Moves the bodies and keeps them apart
 ├── platform/          Window and input

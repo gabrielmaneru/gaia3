@@ -15,6 +15,7 @@
 
 class Collider;
 class Joint;
+class PhysicsActor;
 class RigidBody;
 
 // Two colliders near enough to touch
@@ -26,11 +27,10 @@ struct ColliderPair
 
 struct QueryHit : RayHit
 {
-	// Note: Not of a compound
-	static constexpr u32 kNoShape = ~0u;
-
 	Collider* collider = nullptr;
-	u32       shape    = kNoShape;
+
+	// Note: Which one of the collider's, always 0 for one that isn't a compound
+	u32 shape = 0;
 };
 
 // Which colliders a query finds, and which shapes of a compound, each by its own flags
@@ -46,42 +46,27 @@ struct QueryFilter
 	const Collider* ignored = nullptr;
 };
 
-// Moves its bodies in steps of the same length, however long each frame is, so the same frames give the same result
+// Made of actors, whose bodies it moves in steps of the same length, however long each frame is, so the same frames give the same result
 class PhysicsWorld
 {
 public:
 	// Note: Steps per second. More are steadier and cost more
 	static constexpr u32 kDefaultStepRate = 60;
 
-	// Note: The body isn't owned, remove it before it is destroyed
-	void AddBody( RigidBody* body );
+	PhysicsWorld();
+	~PhysicsWorld();
 
-	// Note: And its joints and ignored pairs
-	void RemoveBody( RigidBody* body );
+	// Note: The world owns it. It starts with a Dynamic body at the origin, without colliders
+	PhysicsActor* CreateActor();
 
-	const std::vector<RigidBody*>& GetBodies() const { return m_Bodies; }
+	// Note: And the joints of others to it. Its children are left free
+	void DestroyActor( PhysicsActor* actor );
 
-	// Note: The same for a collider. One without a body never moves
-	void AddCollider( Collider* collider );
-	void RemoveCollider( Collider* collider );
-
-	std::vector<Collider*> GetColliders() const;
-
-	// Note: The same for a joint. Its bodies have to be in the world already
-	void AddJoint( Joint* joint );
-	void RemoveJoint( Joint* joint );
-
-	const std::vector<Joint*>& GetJoints() const { return m_Joints; }
-
-	// Note: Both go through each other, like two parts that overlap. They can still detect each other
-	void IgnorePair( RigidBody* first, RigidBody* second );
-
-	// Note: After its size or pose changes, and also its body's pose for queries to find it there. Steps update those
-	// with a body that is awake
-	void UpdateCollider( Collider* collider );
-
-	// Note: After anything else of it changes, like its friction. Wakes its body, or those near one that nothing moves
-	void WakeAround( const Collider& collider );
+	// Note: In the order they were created, which is also the order of what each one has. The joints are its own and those to its children
+	const std::vector<unique<PhysicsActor>>& GetActors() const { return m_Actors; }
+	std::vector<RigidBody*>                  GetBodies() const;
+	std::vector<Collider*>                   GetColliders() const;
+	std::vector<Joint*>                      GetJoints() const;
 
 	// Note: On by default, so bodies that have been still for half a second aren't simulated until something wakes them. Those
 	// that touch or are joined sleep and wake together
@@ -104,15 +89,15 @@ public:
 	// Note: Of every Dynamic body, as the last step started
 	const std::vector<Island>& GetIslands() const { return m_Islands; }
 
-	// Note: The broad phase's, where each collider's handle is in a box a bit larger than it. Those without a Dynamic or
-	// Kinematic body, or with one asleep, are in the static one
+	// Note: The broad phase's, where each collider's handle is in a box a bit larger than it. Those with a Static body, or with one
+	// asleep, are in the static one
 	const DynamicBvh& GetMovingTree() const { return m_MovingTree; }
 	const DynamicBvh& GetStaticTree() const { return m_StaticTree; }
 
 	// Note: The nearest along the ray, see Collider::Raycast
 	bool Raycast( const Ray& ray, float maxDistance, QueryHit& outHit, const QueryFilter& filter = {} ) const;
 
-	// Note: Every one that touches the collider, which doesn't need to be in the world, always in the same order
+	// Note: Every one that touches the collider, which can be a loose one, always in the same order
 	std::vector<Collider*> Overlap( const Collider& collider, const QueryFilter& filter = {} ) const;
 
 	Vec3 GetGravity() const { return m_Gravity; }
@@ -131,10 +116,12 @@ public:
 	// between their last two steps, by how much of the next one has passed, so they move evenly whatever the frames
 	void Update( float deltaTime );
 
-	// Note: Forgets the time left for the next call. Asserts every body, collider and joint was removed
+	// Note: Forgets the time left for the next call. Asserts every actor was destroyed
 	void Reset();
 
 private:
+	friend class PhysicsActor;
+
 	// Splits the time passed into steps
 	struct PhysicsTime
 	{
@@ -151,10 +138,26 @@ private:
 		void Reset();
 	};
 
-	void TakeSteps();
-	void Step();
+	// Note: What an actor tells when it changes
+	void AddCollider( Collider* collider );
+	void RemoveCollider( Collider* collider );
 
-	// Note: Those with a body, to where it is now
+	// Note: And its joints, whichever actor has them
+	void RemoveBody( RigidBody& body );
+
+	// Note: After its size or its body's pose changes, for queries to find it there. Steps update those that can move
+	void UpdateCollider( Collider* collider );
+
+	// Note: After anything else of it changes. Wakes its body, or those near one that nothing moves
+	void WakeAround( const Collider& collider );
+
+	// Note: The bodies are those of every actor, gathered once for the whole update
+	void TakeSteps( const std::vector<RigidBody*>& bodies );
+
+	// Note: From here on only those that aren't Static, as there can be many that never move
+	void Step( const std::vector<RigidBody*>& bodies );
+
+	// Note: To where their bodies are now
 	void UpdateColliders();
 	void FindPairs();
 
@@ -165,13 +168,13 @@ private:
 	void FindContacts();
 
 	// Note: From those that touched in the last step, and then in this one. Wakes those with a body that isn't at rest
-	void FindIslands();
-	void SleepAtRest();
+	void FindIslands( const std::vector<RigidBody*>& bodies );
+	void SleepAtRest( const std::vector<RigidBody*>& bodies );
 
 	void WakeAll();
 
 	// Note: Every body that touched it in the last step, also those it only detected
-	void WakeTouching( const RigidBody* body );
+	void WakeTouching( const RigidBody& body );
 	void WakeTouching( const Collider* collider );
 
 	void PlaceCollider( Collider* collider );
@@ -184,10 +187,7 @@ private:
 
 	DynamicBvh& GetTree( bool bMoving ) { return bMoving ? m_MovingTree : m_StaticTree; }
 
-	std::vector<RigidBody*> m_Bodies;
-	std::vector<Joint*>     m_Joints;
-
-	std::vector<std::pair<const RigidBody*, const RigidBody*>> m_IgnoredPairs;
+	std::vector<unique<PhysicsActor>> m_Actors;
 
 	// Note: Trees know a collider by its handle, its place here, so a removed one leaves a null for the next one added
 	std::vector<Collider*>    m_Colliders;

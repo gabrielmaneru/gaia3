@@ -2,6 +2,7 @@
 
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
+#include <math/quaternionTransforms.h>
 
 #include <algorithm>
 
@@ -234,9 +235,9 @@ const AnimationClip* AnimationLibrary::FindClip( std::string_view name ) const
 	return nullptr;
 }
 
-void AnimationLibrary::Sample( const AnimationClip* clip, double seconds, const SkeletonData& skeletonData, Skeleton& skeleton ) const
+void AnimationLibrary::Sample( const AnimationClip* clip, double seconds, const SkeletonData& skeletonData, SkeletonPose& outPose ) const
 {
-	skeleton.ResetLocals( skeletonData );
+	outPose = skeletonData.GetRestPose();
 	if( clip == nullptr )
 		return;
 
@@ -245,23 +246,23 @@ void AnimationLibrary::Sample( const AnimationClip* clip, double seconds, const 
 	{
 		for( const AnimationClip::Channel& channel : layer.channels )
 		{
-			if( channel.bone >= skeleton.GetBoneCount() )
+			if( channel.bone >= outPose.bones.size() )
 				continue;
 
-			const Vec3 value = channel.Sample( time );
+			ScaledTransform& bone  = outPose.bones[channel.bone];
+			const Vec3       value = channel.Sample( time );
 			switch( channel.target )
 			{
 			case AnimationClip::Target::Position:
-				skeleton.SetLocalPosition( channel.bone, value );
+				bone.position = value;
 				break;
-			case AnimationClip::Target::Rotation:
-			{
+			case AnimationClip::Target::Rotation: {
 				const Matrix44 rotation = GetMatrix44FromEuler( value, channel.rotationOrder );
-				skeleton.SetLocalRotation( channel.bone, GetQuatFromMatrix33( Matrix33( rotation ) ) );
+				bone.rotation           = Normalize( GetQuatFromMatrix33( Matrix33( rotation ) ) );
 				break;
 			}
 			case AnimationClip::Target::Scale:
-				skeleton.SetLocalScale( channel.bone, value );
+				bone.scale = value;
 				break;
 			}
 		}

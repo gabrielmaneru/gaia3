@@ -12,13 +12,12 @@ public:
 	}
 
 	ColliderType GetType() const override { return ColliderType::Sphere; }
+	void         SetShapeSize( const ShapeSize& size, const Vec3& scale ) override;
 
 	// Note: Always its center, so it has a single feature
 	void  GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const override { outSupport = { GetPose().position }; }
 	float GetRadius() const override { return m_Radius; }
 	bool  Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override;
-
-	void SetRadius( float radius ) { m_Radius = radius; }
 
 	// Note: With its center at the pose
 	Sphere GetSphere( const RigidTransform& pose ) const { return Sphere( pose.position, m_Radius ); }

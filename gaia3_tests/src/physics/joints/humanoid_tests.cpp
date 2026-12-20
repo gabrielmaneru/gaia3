@@ -40,8 +40,7 @@ protected:
 		}
 		for( const ColliderJoint& joint : m_Data.joints )
 		{
-			m_Joints.push_back( MakeJoint( joint, &m_Objects[firstObject + joint.first]->body, &m_Objects[firstObject + joint.second]->body, place ) );
-			m_World.AddJoint( m_Joints.back().get() );
+			AddJoint( MakeJoint( joint, &m_Objects[firstObject + joint.first]->GetBody(), &m_Objects[firstObject + joint.second]->GetBody(), place ) );
 		}
 	}
 
@@ -57,9 +56,8 @@ protected:
 		return Max( 0.0f, Max( hinge.GetLowestAngle() - hinge.GetAngle(), hinge.GetAngle() - hinge.GetHighestAngle() ) );
 	}
 
-	ModelAsset                 m_Asset;
-	ColliderData               m_Data;
-	std::vector<unique<Joint>> m_Joints;
+	ModelAsset   m_Asset;
+	ColliderData m_Data;
 };
 
 TEST_F( HumanoidTests, EachBodyMovesTheBoneOfItsLabel )
@@ -127,7 +125,7 @@ TEST_F( HumanoidTests, ItsShapesAreAroundTheModel )
 TEST_F( HumanoidTests, StandsInsideItsLimits )
 {
 	AddRagdoll( RigidTransform( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 20.0f, 70.0f, 10.0f ) ) ) );
-	for( const unique<Joint>& joint : m_Joints )
+	for( const Joint* joint : m_World.GetJoints() )
 	{
 		EXPECT_LT( GetStretch( *joint ), 1e-4f );
 		EXPECT_LT( GetPastLimit( *joint ), 1e-3f );
@@ -143,16 +141,16 @@ TEST_F( HumanoidTests, FallsAndComesToRest )
 	AddObject( new_unique<BoxCollider>( Vec3( 20.0f, 0.5f, 20.0f ) ), RigidTransform( Vec3( 0.0f, -0.5f, 0.0f ), Quat::V_Identity ), 1.0f, BodyType::Static );
 	AddRagdoll( RigidTransform( Vec3( 0.0f, kHeight, 0.0f ), GetQuatFromEuler( Vec3( 50.0f, 0.0f, 20.0f ) ) ) );
 	RunSeconds( 10.0f );
-	for( const unique<Object>& object : m_Objects )
+	for( const PhysicsActor* object : m_Objects )
 	{
-		EXPECT_LT( object->body.GetLinearVelocity().Length(), kAtRest );
-		if( object->body.GetType() == BodyType::Dynamic )
+		EXPECT_LT( object->GetBody().GetLinearVelocity().Length(), kAtRest );
+		if( object->GetBody().GetType() == BodyType::Dynamic )
 		{
-			EXPECT_GT( object->body.GetCentroid().y, 0.0f );
-			EXPECT_LT( object->body.GetCentroid().y, 1.0f );
+			EXPECT_GT( object->GetBody().GetCentroid().y, 0.0f );
+			EXPECT_LT( object->GetBody().GetCentroid().y, 1.0f );
 		}
 	}
-	for( const unique<Joint>& joint : m_Joints )
+	for( const Joint* joint : m_World.GetJoints() )
 	{
 		EXPECT_LT( GetStretch( *joint ), kStretch );
 		EXPECT_LT( GetPastLimit( *joint ), ToRadians( 5.0f ) );

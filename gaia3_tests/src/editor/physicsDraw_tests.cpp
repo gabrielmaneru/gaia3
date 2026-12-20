@@ -1,3 +1,4 @@
+#include "../physics/testActors.h"
 #include "testAsserts.h"
 
 #include <editor/debugDraw.h>
@@ -29,15 +30,6 @@ constexpr u64 kBoxLines = 12;
 class PhysicsDrawTests : public testing::Test
 {
 protected:
-	void SetUp() override
-	{
-		m_Floor.SetPose( RigidTransform( Vec3( 0.0f, -1.0f, 0.0f ), Quat::V_Identity ) );
-		m_Box.SetBody( &m_Body );
-		m_World.AddBody( &m_Body );
-		m_World.AddCollider( &m_Floor );
-		m_World.AddCollider( &m_Box );
-	}
-
 	// Note: Those drawn over everything, as colliders and contacts are
 	BoundingBox GetOverlayBounds() const
 	{
@@ -53,15 +45,14 @@ protected:
 	Color GetColor()
 	{
 		m_Draw.Clear();
-		DrawCollider( m_Draw, m_Box );
+		DrawCollider( m_Draw, m_Box.GetCollider() );
 		return m_Draw.GetLines( false ).front().color;
 	}
 
-	// Note: Before the world, which must not outlive what it points to
-	RigidBody       m_Body;
-	BoxCollider     m_Floor;
-	BoxCollider     m_Box;
 	PhysicsWorld    m_World;
+	PhysicsActor&   m_Floor = AddActor( m_World, new_unique<BoxCollider>(), RigidTransform( Vec3( 0.0f, -1.0f, 0.0f ), Quat::V_Identity ), BodyType::Static );
+	PhysicsActor&   m_Box   = AddActor( m_World, new_unique<BoxCollider>() );
+	RigidBody&      m_Body  = m_Box.GetBody();
 	EditorDebugDraw m_Draw;
 };
 
@@ -95,17 +86,17 @@ TEST_F( PhysicsDrawTests, ShowsOnlyWhatIsAskedFor )
 	EXPECT_TRUE( m_Draw.GetLines( true ).empty() );
 
 	m_Draw.Clear();
-	m_World.RemoveCollider( &m_Floor );
+	m_World.DestroyActor( &m_Floor );
 	DrawPhysicsWorld( m_Draw, m_World, { .bColliders = true } );
 	EXPECT_EQ( m_Draw.GetLines( false ).size(), kBoxLines );
 }
 
 TEST_F( PhysicsDrawTests, AColliderIsWhereItsEntityIsDrawn )
 {
-	m_World.RemoveCollider( &m_Floor );
+	m_World.DestroyActor( &m_Floor );
 	m_Body.SetLinearVelocity( Vec3( 60.0f, 0.0f, 0.0f ) );
 	m_World.Update( m_World.GetStepTime() * 1.5f );
-	DrawCollider( m_Draw, m_Box );
+	DrawCollider( m_Draw, m_Box.GetCollider() );
 
 	const float drawn = m_Body.GetInterpolatedPose().position.x;
 	EXPECT_LT( drawn, m_Body.GetCentroid().x - 0.1f );
@@ -121,11 +112,12 @@ TEST_F( PhysicsDrawTests, TheColorSaysHowItMoves )
 	const Color isStatic = GetColor();
 	EXPECT_TRUE( dynamic != kinematic && dynamic != isStatic && kinematic != isStatic );
 
-	m_Box.SetBody( nullptr );
-	EXPECT_TRUE( GetColor() == isStatic );
+	m_Draw.Clear();
+	DrawCollider( m_Draw, BoxCollider() );
+	EXPECT_TRUE( m_Draw.GetLines( false ).front().color == isStatic );
 	CollisionFlags flags;
 	flags.SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
-	m_Box.SetCollisionFlags( flags );
+	m_Box.GetCollider().SetCollisionFlags( flags );
 	const Color detector = GetColor();
 	EXPECT_TRUE( detector != dynamic && detector != kinematic && detector != isStatic );
 }
@@ -234,11 +226,9 @@ TEST_F( PhysicsDrawTests, AnIslandIsABoxAroundItsBodies )
 
 TEST_F( PhysicsDrawTests, ATreeIsTheBoxOfEachNodeWithParentsFainter )
 {
-	BoxCollider others[3];
 	for( int i = 0; i < 3; ++i )
 	{
-		others[i].SetPose( RigidTransform( Vec3( static_cast<float>( i ) * 3.0f, 5.0f, 0.0f ), Quat::V_Identity ) );
-		m_World.AddCollider( &others[i] );
+		AddActor( m_World, new_unique<BoxCollider>(), RigidTransform( Vec3( static_cast<float>( i ) * 3.0f, 5.0f, 0.0f ), Quat::V_Identity ), BodyType::Static );
 	}
 	DrawPhysicsWorld( m_Draw, m_World, { .bTrees = true } );
 
@@ -246,10 +236,6 @@ TEST_F( PhysicsDrawTests, ATreeIsTheBoxOfEachNodeWithParentsFainter )
 	const std::vector<EditorDebugDraw::Line>& lines = m_Draw.GetLines( true );
 	EXPECT_EQ( lines.size(), 8 * kBoxLines );
 	EXPECT_EQ( std::count_if( lines.begin(), lines.end(), []( const EditorDebugDraw::Line& line ) { return line.color.a < 1.0f; } ), 3 * static_cast<int>( kBoxLines ) );
-	for( Collider& other : others )
-	{
-		m_World.RemoveCollider( &other );
-	}
 
 	m_Draw.Clear();
 	DrawTree( m_Draw, PhysicsWorld().GetMovingTree(), Color::V_White );
@@ -258,8 +244,7 @@ TEST_F( PhysicsDrawTests, ATreeIsTheBoxOfEachNodeWithParentsFainter )
 
 TEST_F( PhysicsDrawTests, DrawsJointsOnlyWhenAsked )
 {
-	BallJoint joint( nullptr, &m_Body, RigidTransform( Vec3( 0.0f, 2.0f, 0.0f ), Quat::V_Identity ) );
-	m_World.AddJoint( &joint );
+	BallJoint&          joint = m_Box.AddJoint( new_unique<BallJoint>( nullptr, &m_Body, RigidTransform( Vec3( 0.0f, 2.0f, 0.0f ), Quat::V_Identity ) ) );
 	PhysicsDrawSettings settings;
 	DrawPhysicsWorld( m_Draw, m_World, settings );
 	EXPECT_TRUE( m_Draw.GetLines( false ).empty() );
@@ -274,7 +259,6 @@ TEST_F( PhysicsDrawTests, DrawsJointsOnlyWhenAsked )
 	joint.SetTwist( -0.5f, 0.5f );
 	DrawPhysicsWorld( m_Draw, m_World, settings );
 	EXPECT_GT( m_Draw.GetLines( false ).size(), plainLines );
-	m_World.RemoveJoint( &joint );
 }
 
 TEST_F( PhysicsDrawTests, AJointGoesToTheCenterOfMass )

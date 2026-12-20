@@ -13,7 +13,7 @@
 
 #include <vector>
 
-class Collider;
+class PhysicsActor;
 class RigidBody;
 
 // Note: Levels save its number, so a new one goes before Triangle
@@ -29,24 +29,29 @@ enum class ColliderType : u8
 	Triangle // Only for the contacts of a surface
 };
 
-// Told when one of its colliders starts and stops touching each other one they detect, also when that one is removed. The
-// PhysicsWorld calls it in the middle of a step, so it can't change anything in it
-class ColliderListener
+// How big a simple shape is. Each one only takes what it has
+struct ShapeSize
 {
-public:
-	virtual ~ColliderListener() = default;
+	// Note: The whole box
+	Vec3 size = Vec3::V_One;
 
-	virtual void OnCollisionStarted( Collider& collider, Collider& other ) = 0;
-	virtual void OnCollisionEnded( Collider& collider, Collider& other )   = 0;
+	float radius = 0.5f;
+
+	// Note: The whole one along Y, round ends included
+	float height = 2.0f;
 };
 
-// Something solid in the PhysicsWorld that others touch, with a class for each shape. It moves with its body, and without one it stays where it is put
+// Something solid in the PhysicsWorld that others touch, with a class for each shape. It moves with its body. A loose one, only to ask with, stays where it is put
 class Collider
 {
 public:
 	virtual ~Collider() = default;
 
 	virtual ColliderType GetType() const = 0;
+
+	// Note: The scale can't be negative. What is round stays round, growing with the largest one across. It does nothing to a shape made of
+	// something else, like a hull
+	virtual void SetShapeSize( const ShapeSize& size, const Vec3& scale ) {}
 
 	// Note: Its farthest point along direction, in the world. A round one gives its middle's, with its surface at GetRadius from there
 	virtual void  GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const = 0;
@@ -80,27 +85,32 @@ public:
 	RigidTransform GetPose() const;
 	RigidBody*     GetBody() const { return m_Body; }
 
-	// Note: Call PhysicsWorld::UpdateCollider after changing the pose or the size of one without a body
+	// Note: Of a loose one
 	void SetPose( const RigidTransform& pose ) { m_Pose = pose; }
 
-	// Note: Only a compound has others, the rest are their only shape
-	virtual u32             GetShapeCount() const { return 1; }
-	virtual const Collider& GetShape( u32 index ) const { return *this; }
-	virtual BoundingBox     GetShapeBounds( u32 index ) const { return GetBounds(); }
+	// Note: Only a compound has others, the rest are their only shape. The pose is from this one's
+	virtual u32                   GetShapeCount() const { return 1; }
+	virtual const Collider&       GetShape( u32 index ) const { return *this; }
+	virtual BoundingBox           GetShapeBounds( u32 index ) const { return GetBounds(); }
+	virtual const RigidTransform& GetShapePose( u32 index ) const { return RigidTransform::V_Identity; }
+	virtual void                  SetShapeFlags( u32 index, const CollisionFlags& flags ) { SetCollisionFlags( flags ); }
 
-	// Note: Puts the shapes of a compound where it is now, as PhysicsWorld::UpdateCollider does
+	// Note: A feature of the whole collider, from one of a shape's own
+	virtual u32 MakeShapeFeature( u32 shape, u32 feature ) const { return feature; }
+
+	// Note: Puts the shapes of a compound where it is now, as the PhysicsWorld does
 	virtual void PlaceShapes() {}
 
 	void SetBody( RigidBody* body ) { m_Body = body; }
 
-	// Note: Null when nothing has to be told
-	ColliderListener* GetListener() const { return m_Listener; }
-	void              SetListener( ColliderListener* listener ) { m_Listener = listener; }
+	// Note: The one it is of, and which of its bodies it has. Null for a loose one and for a shape of a compound
+	PhysicsActor* GetActor() const { return m_Actor; }
+	u32           GetBodyIndex() const { return m_BodyIndex; }
 
 	const CollisionFlags& GetCollisionFlags() const { return m_CollisionFlags; }
 	virtual void          SetCollisionFlags( const CollisionFlags& flags ) { m_CollisionFlags = flags; }
 
-	// Note: Call PhysicsWorld::WakeAround after changing any of these three, or the flags, for bodies asleep to notice
+	// Note: Call PhysicsActor::WakeAround after changing any of these three, or the flags, for bodies asleep to notice
 	// Note: 0 slides like ice and 1 holds on a slope of up to 45 degrees, with another the same
 	float GetFriction() const { return m_Friction; }
 	void  SetFriction( float friction ) { m_Friction = friction; }
@@ -117,15 +127,21 @@ public:
 	// Note: How far it can move in the step the PhysicsWorld takes, so a contact is found before it gets there
 	float GetReach() const { return m_Reach; }
 
+protected:
+	// Note: One of no size has no inertia
+	static constexpr float kMinSize = 0.001f;
+
 private:
 	friend class CompoundCollider;
+	friend class PhysicsActor;
 	friend class PhysicsWorld;
 
 	static constexpr u32 kNoHandle = ~0u;
 
-	RigidTransform    m_Pose;
-	RigidBody*        m_Body     = nullptr;
-	ColliderListener* m_Listener = nullptr;
+	RigidTransform m_Pose;
+	RigidBody*     m_Body      = nullptr;
+	PhysicsActor*  m_Actor     = nullptr;
+	u32            m_BodyIndex = 0;
 
 	CollisionFlags m_CollisionFlags;
 	float          m_Friction        = 0.5f;
@@ -138,4 +154,7 @@ private:
 	bool        m_bMovingTree = false;
 	BoundingBox m_Bounds;
 	float       m_Reach = 0.0f;
+
+	// Note: Where its body was then
+	RigidTransform m_PlacedPose;
 };

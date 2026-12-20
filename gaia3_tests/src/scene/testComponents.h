@@ -45,3 +45,34 @@ public:
 
 	std::vector<TransformChanged> moves;
 };
+
+// Note: Only a base, so it isn't in the factory
+class ItemComponent : public Component
+{
+	RTTI_DECLARE_DERIVED( ItemComponent, Component )
+public:
+	int m_Weight = 1;
+
+protected:
+	ItemComponent() = default;
+};
+
+class PotionComponent : public ItemComponent
+{
+	RTTI_DECLARE_COMP( PotionComponent, ItemComponent )
+public:
+	float m_Amount = 0.5f;
+};
+
+class StrongPotionComponent : public PotionComponent
+{
+	RTTI_DECLARE_COMP( StrongPotionComponent, PotionComponent )
+public:
+	int m_Strength = 2;
+};
+
+// Note: Beside StrongPotionComponent
+class PoisonComponent : public PotionComponent
+{
+	RTTI_DECLARE_COMP( PoisonComponent, PotionComponent )
+};

@@ -4,6 +4,7 @@
 #include <system/rtti.h>
 
 #include <string_view>
+#include <type_traits>
 
 class Entity;
 
@@ -35,6 +36,9 @@ public:
 	// Forces derived components to use RTTI_DECLARE_COMP
 	virtual const rtti::TypeInfo& GetTypeInfo() const = 0;
 
+	// Note: The type right below Component, however many derive from it. An entity has at most one component of each
+	virtual const rtti::TypeInfo& GetBaseTypeInfo() const = 0;
+
 	Entity* GetOwner() const { return m_Owner; }
 	bool    HasOwner() const { return m_Owner != nullptr; }
 
@@ -48,3 +52,14 @@ private:
 
 	Entity* m_Owner = nullptr;
 };
+
+// Note: Also when it is of a type derived from it, so it can be cast to it
+template <typename T>
+bool IsComponentOf( const Component& component )
+{
+	static_assert( std::is_base_of_v<Component, T>, "T must derive from Component" );
+
+	// Note: Without its own it would have its base's type, and others would be taken for it
+	static_assert( std::is_same_v<typename T::DeclaredType, T>, "T must use RTTI_DECLARE_COMP or RTTI_DECLARE_DERIVED" );
+	return component.GetTypeInfo().IsA( T::StaticTypeInfo() );
+}

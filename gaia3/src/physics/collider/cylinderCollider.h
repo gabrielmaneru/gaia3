@@ -13,6 +13,7 @@ public:
 	}
 
 	ColliderType GetType() const override { return ColliderType::Cylinder; }
+	void         SetShapeSize( const ShapeSize& size, const Vec3& scale ) override;
 
 	// Note: The feature looking at its side is which end, 0 at the bottom and 1 at the top. Looking at a cap it is also which part of
 	// its rim, from 2 on
@@ -22,7 +23,6 @@ public:
 	bool        Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override;
 
 	float GetHalfHeight() const { return m_HalfHeight; }
-	void  SetSize( float radius, float halfHeight );
 
 	// Note: With its center at the pose
 	Cylinder GetCylinder( const RigidTransform& pose ) const;

@@ -3,8 +3,7 @@
 #include "labColliders.h"
 #include "labEntities.h"
 
-#include <components/colliderComponent.h>
-#include <components/rigidBodyComponent.h>
+#include <components/physicsComponent.h>
 #include <core/containers.h>
 #include <editor/debugDraw.h>
 #include <math/conversions.h>
@@ -51,13 +50,11 @@ void ContactWorldScene::Build()
 		const float size    = 0.8f + 0.3f * unit( random );
 		Entity&     entity  = Keep( AddLabShape( kTypes[i % 3], size, RigidTransform( place, GetQuatFromEuler( degrees ) ) ) );
 
-		RigidBody& body = entity.GetComponent<RigidBodyComponent>()->GetBody();
-		body.SetLinearVelocity( makeVector() );
-		body.SetAngularVelocity( makeVector() );
-
-		ColliderComponent* collider = entity.GetComponent<ColliderComponent>();
-		collider->SetFriction( 0.0f );
-		collider->SetRestitution( 1.0f );
+		PhysicsComponent* physics = entity.GetComponent<PhysicsComponent>();
+		physics->SetFriction( 0.0f );
+		physics->SetRestitution( 1.0f );
+		entity.GetActor()->GetBody().SetLinearVelocity( makeVector() );
+		entity.GetActor()->GetBody().SetAngularVelocity( makeVector() );
 	}
 }
 
@@ -65,11 +62,10 @@ void ContactWorldScene::KeepInside()
 {
 	for( Entity* entity : m_Entities )
 	{
-		RigidBodyComponent* component = entity->GetComponent<RigidBodyComponent>();
-		if( component == nullptr )
+		RigidBody& body = entity->GetActor()->GetBody();
+		if( body.GetType() == BodyType::Static )
 			continue;
 
-		RigidBody& body     = component->GetBody();
 		const Vec3 center   = body.GetCentroid();
 		Vec3       velocity = body.GetLinearVelocity();
 		for( int axis = 0; axis < 3; ++axis )
@@ -101,8 +97,8 @@ void ContactWorldScene::Update()
 	// Note: Something always touches the mesh, so it stays gray
 	for( Entity* entity : m_Entities )
 	{
-		const ColliderComponent* collider = entity->GetComponent<ColliderComponent>();
-		DrawLabEntity( *entity, GetView(), collider->GetType() != ColliderType::Mesh && Contains( touching, &collider->GetCollider() ) );
+		const Collider& collider = entity->GetActor()->GetCollider();
+		DrawLabEntity( *entity, GetView(), collider.GetType() != ColliderType::Mesh && Contains( touching, &collider ) );
 	}
 
 	if( m_bShowPairs )

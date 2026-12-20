@@ -1,6 +1,12 @@
 #include "sphereCollider.h"
 
 #include <math/mathDefines.h>
+#include <math/mathHelpers.h>
+
+void SphereCollider::SetShapeSize( const ShapeSize& size, const Vec3& scale )
+{
+	m_Radius = Max( size.radius * Max( Max( scale.x, scale.z ), scale.y ), kMinSize );
+}
 
 MassProperties SphereCollider::GetMassProperties() const
 {

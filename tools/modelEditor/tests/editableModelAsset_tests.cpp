@@ -151,7 +151,7 @@ TEST( EditableModelAssetTests, TurningAroundTakesTheBonesTheSkinAndTheCollider )
 	}
 
 	// Note: At rest its skin has to leave each vertex where the model has it
-	SkeletonPose pose;
+	MatrixPalette pose;
 	for( const MatrixPaletteData::Entry& entry : model.palette.entries )
 	{
 		pose.matrices.push_back( asset.GetBoneMatrix( entry.bone ) * entry.offset );

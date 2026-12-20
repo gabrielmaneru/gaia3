@@ -1,9 +1,11 @@
 # Create gaia3_tests executable
 add_executable(gaia3_tests
+    src/animation/animation_tests.cpp
+    src/animation/skeleton_tests.cpp
     src/components/components_tests.cpp
     src/components/light_tests.cpp
     src/components/multiBody_tests.cpp
-    src/components/rigidBodyComponent_tests.cpp
+    src/components/physicsComponent_tests.cpp
     src/core/containers_tests.cpp
     src/core/logPolicy_tests.cpp
     src/core/log_tests.cpp
@@ -17,15 +19,14 @@ add_executable(gaia3_tests
     src/editor/physicsDraw_tests.cpp
     src/gfx/color_tests.cpp
     src/gfx/material_tests.cpp
-    src/gfx/model/animation_tests.cpp
     src/gfx/model/fbxDocument_tests.cpp
     src/gfx/model/fbxFile_tests.cpp
+    src/gfx/model/matrixPalette_tests.cpp
     src/gfx/model/modelAsset_tests.cpp
     src/gfx/model/modelData_tests.cpp
     src/gfx/model/objFile_tests.cpp
     src/gfx/model/polygonMesh_tests.cpp
     src/gfx/model/polygonPrimitives_tests.cpp
-    src/gfx/model/skeleton_tests.cpp
     src/gfx/model/utils/fbxTransformParts_tests.cpp
     src/gfx/renderer/drawList_tests.cpp
     src/gfx/renderer/pickBuffer_tests.cpp
@@ -69,6 +70,7 @@ add_executable(gaia3_tests
     src/math/topology/halfEdgeMesh_tests.cpp
     src/math/topology/quad_tests.cpp
     src/math/vector_tests.cpp
+    src/physics/actorJoints_tests.cpp
     src/physics/broadPhase_tests.cpp
     src/physics/collider/colliderRaycast_tests.cpp
     src/physics/collider/collider_tests.cpp
@@ -87,6 +89,7 @@ add_executable(gaia3_tests
     src/physics/joints/humanoid_tests.cpp
     src/physics/joints/springJoint_tests.cpp
     src/physics/massProperties_tests.cpp
+    src/physics/physicsActor_tests.cpp
     src/physics/physicsWorld_tests.cpp
     src/physics/shapes/collisionMesh_tests.cpp
     src/physics/sleeping_tests.cpp

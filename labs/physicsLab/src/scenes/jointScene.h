@@ -6,11 +6,11 @@
 #include <physics/joints/ballJoint.h>
 #include <physics/joints/hingeJoint.h>
 #include <physics/joints/springJoint.h>
-#include <physics/rigidBody.h>
+#include <physics/physicsActor.h>
 
 #include <vector>
 
-class RigidBodyComponent;
+class PhysicsComponent;
 
 // Entities held together by joints, and one with joints of its own
 class JointScene : public EntityScene
@@ -36,15 +36,16 @@ private:
 		Ragdoll,
 		Springs,
 		Platform,
+		Table,
 		Count
 	};
 
 	void Build() override;
 	void Clear() override;
 
-	// Note: From start along direction, held to the world at its start. Returns the last link
-	RigidBody& AddChain( const Vec3& start, const Vec3& direction );
-	void       BuildArm();
+	// Note: From start along direction, loose. Each link is a child of the one before
+	std::vector<PhysicsActor*> AddChain( const Vec3& start, const Vec3& direction, int linkCount );
+	void                       BuildArm();
 
 	// Note: To the joint of the arm
 	void UpdateArm();
@@ -67,16 +68,23 @@ private:
 	void         BuildSprings();
 	void         BuildPlatform();
 	void         UpdatePlatform();
-	SpringJoint& AddSpring( RigidBody* body, const Vec3& onWorld, const Vec3& onBody );
+	SpringJoint& AddSpring( PhysicsActor& actor, const Vec3& onWorld, const Vec3& onBody );
+
+	// Note: Hanging from four chains, which hang from the world or from a crane that goes from side to side
+	void BuildTable();
+	void UpdateCrane();
 
 	// Note: Only what the setup has
 	void DrawArmSettings();
 	void DrawDoorSettings();
 	void DrawRagdollSettings();
 	void DrawPlatformSettings();
+	void DrawTableSettings();
 
-	RigidBody& AddBody( Entity& entity, float mass );
-	BallJoint& AddBall( RigidBody* first, RigidBody* second, const RigidTransform& place );
+	PhysicsActor& AddMoving( Entity& entity, float mass );
+
+	// Note: The second is a child of the first, or is locked to the world when that is null
+	BallJoint& AddBall( PhysicsActor* first, PhysicsActor& second, const RigidTransform& place );
 
 	float GetMostStretched() const;
 
@@ -108,14 +116,20 @@ private:
 	float m_Damping   = 0.2f;
 	float m_Longest   = 2.0f;
 
+	// Note: Of the table
+	bool  m_bHasCrane  = false;
+	float m_CraneSpeed = 1.0f;
+
 	bool m_bDrawJoints  = true;
 	bool m_bShowIslands = false;
 
-	// Note: Between different entities, or with the world
-	std::vector<unique<BallJoint>>   m_Balls;
-	std::vector<unique<SpringJoint>> m_Springs;
-	unique<HingeJoint>               m_Door;
+	// Note: Between different entities, or with the world. Their actors own them
+	std::vector<BallJoint*>   m_Balls;
+	std::vector<SpringJoint*> m_Springs;
+	HingeJoint*               m_Door = nullptr;
 
 	// Note: Null in the other setups
-	RigidBodyComponent* m_Ragdoll = nullptr;
+	Entity*       m_Ragdoll = nullptr;
+	PhysicsActor* m_Table   = nullptr;
+	PhysicsActor* m_Crane   = nullptr;
 };

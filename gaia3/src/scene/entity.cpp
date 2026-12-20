@@ -1,12 +1,25 @@
 #include "entity.h"
 
+#include <components/animationComponent.h>
+#include <components/modelComponent.h>
 #include <core/log.h>
+#include <physics/collider/collider.h>
+#include <physics/physicsActor.h>
 #include <scene/component.h>
 #include <scene/componentFactory.h>
 #include <scene/level.h>
 
 #include <algorithm>
 #include <utility>
+
+namespace
+{
+// Note: Null for an actor of nobody. Nothing else in a level is a PhysicsEntity
+Entity* GetActorEntity( const PhysicsActor& actor )
+{
+	return static_cast<Entity*>( actor.GetEntity() );
+}
+} // namespace
 
 RTTI_DEFINE_TYPE( Entity,
                   RTTI_PROPERTY( m_Name ),
@@ -36,6 +49,20 @@ void Entity::Update( UpdateGroup group, float deltaTime )
 
 void Entity::SetTransform( const ScaledTransform& newTransform )
 {
+	if( m_Actor != nullptr )
+	{
+		m_Actor->Place( RigidTransform( newTransform ) );
+	}
+	ChangeTransform( newTransform );
+}
+
+void Entity::SetPoseFromPhysics( const RigidTransform& pose )
+{
+	ChangeTransform( ScaledTransform( pose, m_Transform.scale ) );
+}
+
+void Entity::ChangeTransform( const ScaledTransform& newTransform )
+{
 	const TransformChanged event{ m_Transform, newTransform };
 	m_Transform = newTransform;
 	Trigger( event );
@@ -56,9 +83,90 @@ void Entity::SetScale( const Vec3& newScale )
 	SetTransform( ScaledTransform( m_Transform.position, m_Transform.rotation, newScale ) );
 }
 
+Entity* Entity::FromCollider( const Collider* collider )
+{
+	return collider != nullptr && collider->GetActor() != nullptr ? GetActorEntity( *collider->GetActor() ) : nullptr;
+}
+
+void Entity::SetActor( PhysicsActor* actor )
+{
+	unique<Skeleton> skeleton = TakeSkeleton();
+	m_Actor                   = actor;
+	GiveSkeleton( std::move( skeleton ) );
+}
+
+const Skeleton* Entity::GetSkeleton() const
+{
+	if( m_Actor != nullptr )
+		return m_Actor->GetSkeleton();
+
+	const AnimationComponent* animation = GetComponent<AnimationComponent>();
+	return animation != nullptr ? animation->GetSkeleton() : nullptr;
+}
+
+void Entity::UpdateSkeleton()
+{
+	GiveSkeleton( TakeSkeleton() );
+}
+
+unique<Skeleton> Entity::TakeSkeleton()
+{
+	if( m_Actor != nullptr )
+		return m_Actor->TakeSkeleton();
+
+	AnimationComponent* animation = GetComponent<AnimationComponent>();
+	return animation != nullptr ? animation->TakeSkeleton() : nullptr;
+}
+
+void Entity::GiveSkeleton( unique<Skeleton> skeleton )
+{
+	AnimationComponent*   animation      = GetComponent<AnimationComponent>();
+	const ModelComponent* model          = GetComponent<ModelComponent>();
+	const SkeletonData*   data           = model != nullptr ? model->GetSkeletonData() : nullptr;
+	const bool            bMovedByBodies = m_Actor != nullptr && m_Actor->MovesBones();
+	if( data == nullptr || ( animation == nullptr && !bMovedByBodies ) )
+		return;
+
+	if( skeleton == nullptr )
+	{
+		skeleton = new_unique<Skeleton>();
+	}
+	if( skeleton->GetData() != data )
+	{
+		skeleton->SetData( *data );
+	}
+
+	if( m_Actor != nullptr )
+	{
+		m_Actor->SetSkeleton( std::move( skeleton ) );
+	}
+	else
+	{
+		animation->SetSkeleton( std::move( skeleton ) );
+	}
+}
+
+void Entity::OnCollisionStarted( u32 body, PhysicsActor& other, u32 otherBody )
+{
+	const Entity* entity = GetActorEntity( other );
+	if( entity != nullptr )
+	{
+		QueueEvent( CollisionStarted{ entity->GetId(), body, otherBody } );
+	}
+}
+
+void Entity::OnCollisionEnded( u32 body, PhysicsActor& other, u32 otherBody )
+{
+	const Entity* entity = GetActorEntity( other );
+	if( entity != nullptr )
+	{
+		QueueEvent( CollisionEnded{ entity->GetId(), body, otherBody } );
+	}
+}
+
 Component* Entity::AddComponentByName( std::string_view typeName )
 {
-	shared<Component> component = m_Level != nullptr ? m_Level->GetComponentFactory().Create( typeName ) : nullptr;
+	shared<Component> component = MakeComponent( typeName );
 	if( component == nullptr || !AddComponentInternal( component ) )
 	{
 		GAIA_ERROR( "Entity {}: failed to add component {}", m_Name, typeName );
@@ -66,6 +174,12 @@ Component* Entity::AddComponentByName( std::string_view typeName )
 	}
 
 	return component.get();
+}
+
+bool Entity::CanAddComponent( std::string_view typeName ) const
+{
+	const shared<Component> component = MakeComponent( typeName );
+	return component != nullptr && !HasSameBase( *component );
 }
 
 bool Entity::HasComponent( std::string_view typeName ) const
@@ -126,7 +240,7 @@ bool Entity::DeserializeComponents( const Json::Value& inComponents )
 			continue;
 		}
 
-		shared<Component> component = m_Level != nullptr ? m_Level->GetComponentFactory().Create( componentTypeJson.asString() ) : nullptr;
+		shared<Component> component = MakeComponent( componentTypeJson.asString() );
 		if( component == nullptr )
 		{
 			GAIA_ERROR( "Entity {}: unknown component type {}", m_Name, componentTypeJson.asString() );
@@ -134,7 +248,7 @@ bool Entity::DeserializeComponents( const Json::Value& inComponents )
 			continue;
 		}
 
-		if( HasComponent( componentTypeJson.asString() ) )
+		if( HasSameBase( *component ) )
 		{
 			GAIA_WARN( "Entity {}: ignoring a duplicate {}, keeping the first one", m_Name, componentTypeJson.asString() );
 			continue;
@@ -170,14 +284,29 @@ void Entity::QueueEventInternal( std::function<void( Entity& )> sendFn )
 	m_Level->QueueEvent( m_Id, std::move( sendFn ) );
 }
 
+shared<Component> Entity::MakeComponent( std::string_view typeName ) const
+{
+	return m_Level != nullptr ? m_Level->GetComponentFactory().Create( typeName ) : nullptr;
+}
+
+bool Entity::HasSameBase( const Component& component ) const
+{
+	for( const shared<Component>& other : m_Components )
+	{
+		if( other != nullptr && other->GetBaseTypeInfo().TypeId == component.GetBaseTypeInfo().TypeId )
+			return true;
+	}
+	return false;
+}
+
 bool Entity::AddComponentInternal( const shared<Component>& component )
 {
 	if( component == nullptr || component->HasOwner() )
 		return false;
 
-	if( HasComponent( component->GetTypeInfo().Name ) )
+	if( HasSameBase( *component ) )
 	{
-		GAIA_ERROR( "Entity {}: already has a {}", m_Name, component->GetTypeInfo().Name );
+		GAIA_ERROR( "Entity {}: already has a {}", m_Name, component->GetBaseTypeInfo().Name );
 		return false;
 	}
 
@@ -201,31 +330,22 @@ bool Entity::RemoveComponentInternal( Component* component )
 
 	shared<Component> componentToRemove = *it;
 
+	// Note: First of all, so what it does when removed doesn't find it in the entity
+	m_Components.erase( it );
+
 	if( m_Level != nullptr )
 		m_Level->UnregisterComponent( componentToRemove );
 
 	componentToRemove->OnRemoveComponent();
 	componentToRemove->UnsubscribeAll();
 	componentToRemove->SetOwner( nullptr );
-
-	m_Components.erase( it );
 	return true;
 }
 
 void Entity::ClearComponents()
 {
-	for( const shared<Component>& component : m_Components )
+	while( !m_Components.empty() )
 	{
-		if( component == nullptr )
-			continue;
-
-		if( m_Level != nullptr )
-			m_Level->UnregisterComponent( component );
-
-		component->OnRemoveComponent();
-		component->UnsubscribeAll();
-		component->SetOwner( nullptr );
+		RemoveComponentInternal( m_Components.front().get() );
 	}
-
-	m_Components.clear();
 }

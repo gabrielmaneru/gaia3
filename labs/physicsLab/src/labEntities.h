@@ -8,7 +8,7 @@
 
 class Entity;
 
-// Note: Each is an entity of the level, with a model asset and the collider that fits it. A Static one has no RigidBodyComponent
+// Note: Each is an entity of the level, with a model asset and the collider that fits it. All have a PhysicsComponent
 
 Entity& AddLabBox( const Vec3& size, const RigidTransform& pose, BodyType type = BodyType::Dynamic );
 Entity& AddLabSphere( float radius, const RigidTransform& pose );

@@ -65,10 +65,10 @@ bool CylinderCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHi
 	return ::Raycast( ray, GetCylinder( GetPose() ), outHit ) && outHit.distance <= maxDistance;
 }
 
-void CylinderCollider::SetSize( float radius, float halfHeight )
+void CylinderCollider::SetShapeSize( const ShapeSize& size, const Vec3& scale )
 {
-	m_Radius     = radius;
-	m_HalfHeight = halfHeight;
+	m_Radius     = Max( size.radius * Max( scale.x, scale.z ), kMinSize );
+	m_HalfHeight = Max( size.height * scale.y * 0.5f, kMinSize );
 }
 
 Cylinder CylinderCollider::GetCylinder( const RigidTransform& pose ) const

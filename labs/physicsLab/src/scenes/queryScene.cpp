@@ -3,8 +3,7 @@
 #include "labColliders.h"
 #include "labEntities.h"
 
-#include <components/colliderComponent.h>
-#include <components/rigidBodyComponent.h>
+#include <components/physicsComponent.h>
 #include <core/containers.h>
 #include <editor/debugDraw.h>
 #include <math/conversions.h>
@@ -16,6 +15,24 @@
 
 #include <chrono>
 #include <random>
+#include <utility>
+
+namespace
+{
+// Note: How many of the colliders the others don't have
+int CountMissing( const std::vector<const Collider*>& colliders, const std::vector<const Collider*>& others )
+{
+	int count = 0;
+	for( const Collider* collider : colliders )
+	{
+		if( !Contains( others, collider ) )
+		{
+			++count;
+		}
+	}
+	return count;
+}
+} // namespace
 
 QueryScene::QueryScene()
 {
@@ -43,8 +60,8 @@ void QueryScene::Clear()
 {
 	if( m_Zone != nullptr )
 	{
-		GetWorld().RemoveCollider( m_Zone.get() );
-		m_Zone.reset();
+		GetWorld().DestroyActor( m_Zone );
+		m_Zone = nullptr;
 	}
 	m_Touched.clear();
 	m_bHit = false;
@@ -66,7 +83,7 @@ void QueryScene::AddShapes()
 		const Vec3 degrees = Vec3( unit( random ), unit( random ), unit( random ) ) * Scalar( 180.0f );
 
 		Entity& entity = Keep( AddLabShape( kTypes[i % 3], kSize, RigidTransform( around.Rotate( place ), GetQuatFromEuler( degrees ) ) ) );
-		entity.GetComponent<RigidBodyComponent>()->SetType( BodyType::Kinematic );
+		entity.GetComponent<PhysicsComponent>()->SetBodyType( BodyType::Kinematic );
 	}
 }
 
@@ -84,16 +101,16 @@ unique<Collider> QueryScene::MakeCollider() const
 
 bool QueryScene::IsTouched( const Entity& entity ) const
 {
-	return Contains( m_Touched, &entity.GetComponent<ColliderComponent>()->GetCollider() );
+	return Contains( m_Touched, &entity.GetActor()->GetCollider() );
 }
 
 void QueryScene::UpdateZone()
 {
 	const Vec3 scale = GetHandles()[m_Start].transform.scale;
-	if( m_Zone != nullptr && ( m_Query != Query::Detect || m_Zone->GetType() != m_Type || !( scale == m_ZoneScale ) ) )
+	if( m_Zone != nullptr && ( m_Query != Query::Detect || m_Zone->GetCollider().GetType() != m_Type || !( scale == m_ZoneScale ) ) )
 	{
-		GetWorld().RemoveCollider( m_Zone.get() );
-		m_Zone.reset();
+		GetWorld().DestroyActor( m_Zone );
+		m_Zone = nullptr;
 	}
 
 	if( m_Query != Query::Detect )
@@ -101,18 +118,21 @@ void QueryScene::UpdateZone()
 
 	if( m_Zone == nullptr )
 	{
-		m_Zone        = MakeCollider();
-		m_ZoneScale   = scale;
-		m_ZoneCounter = CollisionCounter();
+		m_ZoneScale    = scale;
+		m_StartedCount = 0;
+		m_EndedCount   = 0;
+		m_Touched.clear();
 
 		CollisionFlags flags;
 		flags.SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
-		m_Zone->SetCollisionFlags( flags );
-		m_Zone->SetListener( &m_ZoneCounter );
-		GetWorld().AddCollider( m_Zone.get() );
+		unique<Collider> collider = MakeCollider();
+		collider->SetCollisionFlags( flags );
+
+		m_Zone = GetWorld().CreateActor();
+		m_Zone->SetBodyType( BodyType::Static );
+		m_Zone->SetCollider( std::move( collider ) );
 	}
-	m_Zone->SetPose( GetStart() );
-	GetWorld().UpdateCollider( m_Zone.get() );
+	m_Zone->Place( GetStart() );
 }
 
 void QueryScene::RunQuery()
@@ -121,7 +141,8 @@ void QueryScene::RunQuery()
 	const Vec3           move      = GetHandlePosition( m_End ) - start.position;
 	const Vec3           direction = NormalizeSafe( move, Vec3::V_Right );
 
-	m_bHit = false;
+	m_bHit                                    = false;
+	const std::vector<const Collider*> before = std::move( m_Touched );
 	m_Touched.clear();
 	const auto startTime = std::chrono::steady_clock::now();
 	switch( m_Query )
@@ -138,7 +159,7 @@ void QueryScene::RunQuery()
 	case Query::Detect:
 		for( const ColliderPair& pair : GetWorld().GetDetectedPairs() )
 		{
-			m_Touched.push_back( pair.first == m_Zone.get() ? pair.second : pair.first );
+			m_Touched.push_back( pair.first == &m_Zone->GetCollider() ? pair.second : pair.first );
 		}
 		break;
 	case Query::Count:
@@ -146,6 +167,11 @@ void QueryScene::RunQuery()
 	}
 	m_QueryTime = std::chrono::duration<float, std::milli>( std::chrono::steady_clock::now() - startTime ).count();
 
+	if( m_Query == Query::Detect )
+	{
+		m_StartedCount += CountMissing( m_Touched, before );
+		m_EndedCount += CountMissing( before, m_Touched );
+	}
 	if( m_bHit )
 	{
 		m_Touched.push_back( m_Hit.collider );
@@ -160,9 +186,10 @@ void QueryScene::Update()
 	const Vec3 turn( 0.0f, ToRadians( 20.0f ), 0.0f );
 	for( Entity* entity : m_Entities )
 	{
-		if( RigidBodyComponent* body = entity->GetComponent<RigidBodyComponent>() )
+		PhysicsActor& actor = *entity->GetActor();
+		if( actor.GetBody().GetType() != BodyType::Static )
 		{
-			body->SetVelocity( Cross( turn, body->GetCentroid() ), turn );
+			actor.SetVelocity( Cross( turn, actor.GetCentroid() ), turn );
 		}
 	}
 	RunQuery();
@@ -203,8 +230,8 @@ void QueryScene::DrawWindow()
 	static const char* const kQueryComments[] = {
 	    "The first one the line meets, and where.",
 	    "Every one the shape touches right now.",
-	    "A collider of the world that detects the others instead of pushing them. It is told once when one starts touching it "
-	    "and once when it stops.",
+	    "A collider of the world that detects the others instead of pushing them. An entity's is told once when one starts "
+	    "touching it and once when it stops.",
 	};
 
 	int query = static_cast<int>( m_Query );
@@ -220,7 +247,7 @@ void QueryScene::DrawWindow()
 	ImGui::Separator();
 	if( m_Query == Query::Detect )
 	{
-		ImGui::Text( "%llu touching, %d started, %d ended", m_Touched.size(), m_ZoneCounter.startedCount, m_ZoneCounter.endedCount );
+		ImGui::Text( "%llu touching, %d started, %d ended", m_Touched.size(), m_StartedCount, m_EndedCount );
 		return;
 	}
 

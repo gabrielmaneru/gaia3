@@ -43,9 +43,8 @@ protected:
 
 	BallJoint& AddBall( RigidBody* first, RigidBody* second, const RigidTransform& place )
 	{
-		BallJoint& joint = *m_Joints.emplace_back( new_unique<BallJoint>( first, second, place ) );
-		m_World.AddJoint( &joint );
-		return joint;
+		m_Joints.push_back( &AddJoint( new_unique<BallJoint>( first, second, place ) ) );
+		return *m_Joints.back();
 	}
 
 	// Note: For a test to go on with another case
@@ -81,7 +80,7 @@ protected:
 	float GetMostStretched() const
 	{
 		float stretch = 0.0f;
-		for( const unique<BallJoint>& joint : m_Joints )
+		for( const BallJoint* joint : m_Joints )
 		{
 			stretch = Max( stretch, GetStretch( *joint ) );
 		}
@@ -91,14 +90,14 @@ protected:
 	float GetFastest() const
 	{
 		float speed = 0.0f;
-		for( const unique<Object>& object : m_Objects )
+		for( const PhysicsActor* object : m_Objects )
 		{
-			speed = Max( speed, object->body.GetLinearVelocity().Length() );
+			speed = Max( speed, object->GetBody().GetLinearVelocity().Length() );
 		}
 		return speed;
 	}
 
-	std::vector<unique<BallJoint>> m_Joints;
+	std::vector<BallJoint*> m_Joints;
 };
 } // namespace
 
@@ -159,7 +158,7 @@ TEST_F( BallJointTests, JoinedBodiesKeepTheirMomentum )
 TEST_F( BallJointTests, AChainHoldsItsWeight )
 {
 	AddChain( 10, Vec3::V_Zero, Vec3::V_Down, 10.0f );
-	m_Objects.back()->body.SetLinearVelocity( Vec3( 1.0f, 0.0f, 0.0f ) );
+	m_Objects.back()->GetBody().SetLinearVelocity( Vec3( 1.0f, 0.0f, 0.0f ) );
 	RunSeconds( 5.0f );
 	EXPECT_LT( GetMostStretched(), 0.005f );
 }
@@ -185,10 +184,9 @@ TEST_F( BallJointTests, AChainComesToRestOnTheFloor )
 {
 	AddObject( new_unique<BoxCollider>( Vec3( 10.0f, 0.5f, 10.0f ) ), MakePlace( Vec3( 0.0f, -1.5f, 0.0f ) ), 1.0f, BodyType::Static );
 	AddChain( 12, Vec3::V_Zero, Vec3::V_Right );
-	m_World.RemoveJoint( m_Joints.front().get() );
+	RemoveJoint( *m_Joints.front() );
+	m_Joints.erase( m_Joints.begin() );
 	RunSeconds( 8.0f );
-
-	m_Joints.front()->SetFirstFrame( m_Joints.front()->GetSecondPlace() );
 	EXPECT_LT( GetMostStretched(), 0.002f );
 	EXPECT_LT( GetFastest(), 0.02f );
 	for( const Contact& contact : m_World.GetContacts() )
@@ -314,24 +312,20 @@ TEST_F( BallJointTests, JoinedBodiesOnlyCollideWhenItSaysSo )
 	EXPECT_EQ( m_World.GetPairs().size(), 1u );
 
 	joint.SetBodiesCollide( false );
-	m_World.RemoveJoint( &joint );
+	RemoveJoint( joint );
+	EXPECT_TRUE( m_World.GetJoints().empty() );
 	RunSeconds( 1.0f );
-	EXPECT_FALSE( joint.IsInWorld() );
 	EXPECT_GT( second.GetCentroid().x - first.GetCentroid().x, 0.95f );
 }
 
 TEST_F( BallJointTests, RemovingABodyRemovesItsJoints )
 {
 	AddChain( 3, Vec3::V_Zero, Vec3::V_Down );
-	m_World.RemoveCollider( m_Objects[1]->collider.get() );
-	m_World.RemoveBody( &m_Objects[1]->body );
-	EXPECT_TRUE( m_Joints[0]->IsInWorld() );
-	EXPECT_FALSE( m_Joints[1]->IsInWorld() );
-	EXPECT_FALSE( m_Joints[2]->IsInWorld() );
-	EXPECT_EQ( m_World.GetJoints().size(), 1u );
+	m_World.DestroyActor( m_Objects[1] );
+	EXPECT_EQ( m_World.GetJoints(), std::vector<Joint*>{ m_Joints[0] } );
 	RunSeconds( 1.0f );
-	EXPECT_NEAR( m_Objects[0]->body.GetCentroid().y, -0.15f, 0.01f );
-	EXPECT_LT( m_Objects[2]->body.GetCentroid().y, -4.0f );
+	EXPECT_NEAR( m_Objects[0]->GetBody().GetCentroid().y, -0.15f, 0.01f );
+	EXPECT_LT( m_Objects[2]->GetBody().GetCentroid().y, -4.0f );
 }
 
 TEST_F( BallJointTests, FollowsAKinematicBodyAndStaysOnAStaticOne )
@@ -361,7 +355,7 @@ TEST_F( BallJointTests, NothingBreaksWithoutAnythingToPush )
 	locked.SetLockedRotation( true, true, true );
 	AddBall( &post, &hand, MakePlace( Vec3( 0.0f, 0.0f, 5.0f ) ) );
 	BallJoint& joint = AddBall( nullptr, &locked, RigidTransform::V_Identity );
-	for( const unique<BallJoint>& ball : m_Joints )
+	for( BallJoint* ball : m_Joints )
 	{
 		ball->SetCone( 0.2f );
 		ball->SetTwist( 0.1f, 0.2f );

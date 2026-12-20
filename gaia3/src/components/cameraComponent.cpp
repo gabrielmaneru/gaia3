@@ -12,13 +12,14 @@
 
 #include <math.h>
 
+RTTI_DEFINE_TYPE( CameraComponent,
+                  RTTI_PROPERTY( m_HorizontalFOV ) )
+
 RTTI_DEFINE_COMP( FreeCameraComponent,
-                  RTTI_PROPERTY( m_HorizontalFOV ),
                   RTTI_PROPERTY( m_NearPlane ),
                   RTTI_PROPERTY( m_FarPlane ) )
 
 RTTI_DEFINE_COMP( OrbitCameraComponent,
-                  RTTI_PROPERTY( m_HorizontalFOV ),
                   RTTI_PROPERTY( m_Target ),
                   RTTI_PROPERTY( m_Distance ),
                   RTTI_PROPERTY( m_Yaw ),

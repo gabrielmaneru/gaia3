@@ -27,42 +27,32 @@ void ModelComponent::OnRemoveComponent()
 	m_Model.Release();
 	m_MaterialOverride.Release();
 	m_SubMeshOverrides.clear();
-	m_Skeleton.Clear();
-	m_Pose.Clear();
+	GetOwner()->UpdateSkeleton();
+	m_SkeletonModel.reset();
+	m_Palette.Clear();
 	m_PoseBuffer.Destroy();
 }
 
 void ModelComponent::OnPropertyChanged( std::string_view propertyName )
 {
-	// Note: Another model starts again at rest
-	if( propertyName == "m_Model" )
-	{
-		m_Skeleton.Clear();
-	}
-
 	ResolveResources();
 }
 
 void ModelComponent::PrepareDraw()
 {
-	const Model* model = GetModel();
-	if( model == nullptr || m_Skeleton.IsEmpty() )
+	const Model*    model    = GetModel();
+	const Skeleton* skeleton = GetOwner()->GetSkeleton();
+	if( model == nullptr || skeleton == nullptr )
 	{
-		m_Pose.Clear();
+		m_Palette.Clear();
 		m_PoseBuffer.Clear();
 		return;
 	}
 
-	const std::vector<MatrixPaletteData::Entry>& entries = model->GetMatrixPalette().entries;
-	m_Pose.matrices.resize( entries.size() );
-	for( u64 i = 0; i < entries.size(); ++i )
-	{
-		const MatrixPaletteData::Entry& entry = entries[i];
-		m_Pose.matrices[i]                    = entry.bone < m_Skeleton.GetBoneCount() ? m_Skeleton.GetObjectMatrix( entry.bone ) * entry.offset : Matrix44();
-	}
+	model->GetMatrixPaletteData().GetPalette( *skeleton, m_Palette );
 
 	// Note: Once a frame, every pass and sub-mesh then only binds it
-	m_PoseBuffer.Upload( m_Pose );
+	m_PoseBuffer.Upload( m_Palette );
 }
 
 void ModelComponent::DrawInspector()
@@ -92,12 +82,19 @@ const Model* ModelComponent::GetModel() const
 	return m_Model.Get().get();
 }
 
-void ModelComponent::ResetSkeleton()
+const SkeletonData* ModelComponent::GetSkeletonData() const
 {
-	if( GetModel() != nullptr )
-	{
-		m_Skeleton.Reset( GetModel()->GetSkeletonData() );
-	}
+	return GetModel() != nullptr && !GetModel()->GetSkeletonData().IsEmpty() ? &GetModel()->GetSkeletonData() : nullptr;
+}
+
+const MatrixPalette& ModelComponent::GetPalette() const
+{
+	return m_Palette.IsEmpty() && GetModel() != nullptr ? GetModel()->GetRestPalette() : m_Palette;
+}
+
+const PoseBuffer& ModelComponent::GetPoseBuffer() const
+{
+	return m_PoseBuffer.IsEmpty() && GetModel() != nullptr ? GetModel()->GetRestPoseBuffer() : m_PoseBuffer;
 }
 
 void ModelComponent::ResolveResources()
@@ -109,14 +106,11 @@ void ModelComponent::ResolveResources()
 		GAIA_ERROR( "ModelComponent: failed to load {}", m_Model.GetName() );
 	}
 
-	// Note: Only a new model resets the skeleton, so changing the material keeps its pose
-	if( GetModel() == nullptr )
+	// Note: Only another model starts the skeleton again, so changing the material keeps its pose
+	if( m_Model.Get() != m_SkeletonModel )
 	{
-		m_Skeleton.Clear();
-	}
-	else if( m_Skeleton.IsEmpty() )
-	{
-		m_Skeleton.Reset( GetModel()->GetSkeletonData() );
+		GetOwner()->UpdateSkeleton();
+		m_SkeletonModel = m_Model.Get();
 	}
 
 	m_SubMeshOverrides.clear();
@@ -161,7 +155,7 @@ BoundingBox ModelComponent::GetWorldBoundingBox() const
 	if( m_Model.Get() == nullptr )
 		return BoundingBox();
 
-	return m_Model.Get()->GetPosedBounds( &m_Pose ).Transformed( GetModelMatrix() );
+	return m_Model.Get()->GetPosedBounds( &GetPalette() ).Transformed( GetModelMatrix() );
 }
 
 bool ModelComponent::RaycastWorld( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle ) const
@@ -174,7 +168,6 @@ void ModelComponent::SetModel( std::string_view modelName )
 	if( m_Model.GetName() != modelName )
 	{
 		m_MaterialOverride.SetName( "" );
-		m_Skeleton.Clear();
 	}
 
 	m_Model.SetName( modelName );
@@ -204,7 +197,7 @@ void ModelComponent::GatherDrawables( DrawableWriter& writer ) const
 {
 	if( m_bVisible && m_Model.Get() != nullptr )
 	{
-		m_Model.Get()->GatherDrawables( writer, m_SubMeshOverrides, &m_Pose );
+		m_Model.Get()->GatherDrawables( writer, m_SubMeshOverrides, &GetPalette() );
 	}
 }
 
@@ -212,7 +205,7 @@ void ModelComponent::Draw( const DrawContext& context, const Drawable& drawable,
 {
 	if( m_Model.Get() != nullptr )
 	{
-		m_Model.Get()->Draw( context, drawable, pass, &m_PoseBuffer );
+		m_Model.Get()->Draw( context, drawable, pass, &GetPoseBuffer() );
 	}
 }
 
@@ -220,6 +213,6 @@ void ModelComponent::DrawPick( const DrawContext& context, const Shader& pickSha
 {
 	if( m_bVisible && m_Model.Get() != nullptr )
 	{
-		m_Model.Get()->DrawPick( context, m_SubMeshOverrides, pickShader, &m_PoseBuffer );
+		m_Model.Get()->DrawPick( context, m_SubMeshOverrides, pickShader, &GetPoseBuffer() );
 	}
 }

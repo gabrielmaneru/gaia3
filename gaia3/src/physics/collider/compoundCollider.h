@@ -19,19 +19,19 @@ public:
 	// Note: As they were last placed
 	BoundingBox GetShapeBounds( u32 index ) const override { return m_Shapes[index].bounds; }
 
-	const RigidTransform& GetShapePose( u32 index ) const { return m_Shapes[index].pose; }
+	const RigidTransform& GetShapePose( u32 index ) const override { return m_Shapes[index].pose; }
 	void                  SetShapePose( u32 index, const RigidTransform& pose );
 
 	// Note: What each one touches. This one's are all of them together, only to skip what none of them touches
-	void SetShapeFlags( u32 index, const CollisionFlags& flags );
+	void SetShapeFlags( u32 index, const CollisionFlags& flags ) override;
 
 	// Note: To every shape
 	void SetCollisionFlags( const CollisionFlags& flags ) override;
 
 	ColliderType GetType() const override { return ColliderType::Compound; }
 
-	// Note: A feature of the whole compound, from the shape's number in it and one of the shape's own features
-	static u32 MakeShapeFeature( u32 shape, u32 feature );
+	// Note: The feature also has the shape's number
+	u32        MakeShapeFeature( u32 shape, u32 feature ) const override;
 	static u32 GetFeatureShape( u32 shapeFeature );
 
 	// Note: The hull's around all its shapes, on their surface and without a feature, as together they aren't convex

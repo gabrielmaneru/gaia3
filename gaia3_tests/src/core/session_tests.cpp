@@ -3,13 +3,14 @@
 #include "../scene/testComponents.h"
 
 #include <components/cameraComponent.h>
-#include <components/rigidBodyComponent.h>
+#include <components/physicsComponent.h>
 #include <core/session.h>
 #include <core/time.h>
 #include <gfx/material.h>
 #include <gfx/model.h>
 #include <gfx/shader.h>
 #include <gfx/texture.h>
+#include <physics/physicsActor.h>
 
 #include <filesystem>
 
@@ -424,19 +425,37 @@ TEST_F( PlayTests, StepAdvancesAPausedGameOnce )
 
 TEST_F( PlayTests, StepAdvancesTheSameTimeAtAnyPhysicsRate )
 {
-	shared<RigidBodyComponent> body = GetPlayer().AddComponent<RigidBodyComponent>();
-	body->SetType( BodyType::Kinematic );
-	body->GetBody().SetLinearVelocity( Vec3::V_Right );
+	shared<PhysicsComponent> body = GetPlayer().AddComponent<PhysicsComponent>();
+	body->SetBodyType( BodyType::Kinematic );
+	body->GetOwner()->GetActor()->GetBody().SetLinearVelocity( Vec3::V_Right );
 	ASSERT_TRUE( m_Session.Play() );
 	m_Session.Pause();
 	for( const u32 rate : { 60u, 240u } )
 	{
 		m_Session.SetPhysicsRate( rate );
-		const float start = body->GetBody().GetCentroid().x;
+		const float start = body->GetOwner()->GetActor()->GetBody().GetCentroid().x;
 		m_Session.Step();
 		RunFrame( 0.05f );
-		EXPECT_FLOAT_EQ( body->GetBody().GetCentroid().x - start, Session::kStepTime ) << rate;
+		EXPECT_FLOAT_EQ( body->GetOwner()->GetActor()->GetBody().GetCentroid().x - start, Session::kStepTime ) << rate;
 	}
+}
+
+TEST_F( PlayTests, StoppingLeavesOnlyTheActorsOfTheLevel )
+{
+	GetPlayer().AddComponent<PhysicsComponent>()->SetBodyType( BodyType::Dynamic );
+	ASSERT_TRUE( m_Session.Play() );
+	GetLevel().CreateEntity( "Spawned" )->AddComponent<PhysicsComponent>();
+	RunFrame( 0.05f );
+	EXPECT_EQ( GetLevel().GetPhysicsWorld().GetActors().size(), 2u );
+	EXPECT_EQ( GetLevel().GetPhysicsWorld().GetContacts().size(), 1u );
+
+	m_Session.Stop();
+	const PhysicsWorld& world = GetLevel().GetPhysicsWorld();
+	ASSERT_EQ( world.GetActors().size(), 1u );
+	EXPECT_EQ( world.GetColliders().size(), 1u );
+	EXPECT_TRUE( world.GetPairs().empty() );
+	EXPECT_TRUE( world.GetContacts().empty() );
+	EXPECT_EQ( world.GetActors()[0].get(), GetPlayer().GetActor() );
 }
 
 TEST_F( PlayTests, EveryLevelGetsThePhysicsRate )

@@ -204,13 +204,13 @@ void JointPanel::DrawSelected()
 	DrawPlace();
 	switch( GetSelected()->type )
 	{
-	case ColliderJointType::Ball:
+	case JointType::Ball:
 		DrawBallLimits();
 		break;
-	case ColliderJointType::Hinge:
+	case JointType::Hinge:
 		DrawHingeLimits();
 		break;
-	case ColliderJointType::Spring:
+	case JointType::Spring:
 		DrawSpringLimits();
 		break;
 	}
@@ -229,8 +229,8 @@ void JointPanel::DrawBodies()
 	if( Inspector::EditOption( "Type", type, kTypeNames ) )
 	{
 		// Note: As each one starts in the engine
-		joint.type           = static_cast<ColliderJointType>( type );
-		joint.bBodiesCollide = joint.type == ColliderJointType::Spring;
+		joint.type           = static_cast<JointType>( type );
+		joint.bBodiesCollide = joint.type == JointType::Spring;
 		Apply( "Change Joint Type", joint );
 	}
 	ImGui::SetItemTooltip( "A ball leans any way inside a cone, like a shoulder. A hinge only turns around an axis, like a knee. A spring holds two points at a distance" );
@@ -263,7 +263,7 @@ void JointPanel::DrawBodies()
 void JointPanel::DrawPlace()
 {
 	ColliderJoint joint = *GetSelected();
-	if( joint.type == ColliderJointType::Spring )
+	if( joint.type == JointType::Spring )
 	{
 		bool bChanged = Inspector::EditVec3( "Start", joint.place.position, kMoveSpeed );
 		bChanged |= Inspector::EditVec3( "End", joint.end, kMoveSpeed );
@@ -359,7 +359,7 @@ void JointPanel::DrawSpringLimits()
 void JointPanel::DrawCommon()
 {
 	ColliderJoint joint = *GetSelected();
-	if( joint.type != ColliderJointType::Spring )
+	if( joint.type != JointType::Spring )
 	{
 		if( Inspector::EditFloat( "Friction", joint.friction, 0.05f ) )
 		{
@@ -378,11 +378,11 @@ void JointPanel::DrawCommon()
 void JointPanel::DrawBend()
 {
 	const ColliderJoint& joint = *GetSelected();
-	if( joint.type == ColliderJointType::Spring )
+	if( joint.type == JointType::Spring )
 		return;
 
 	ImGui::SeparatorText( "Bend it" );
-	if( joint.type == ColliderJointType::Hinge )
+	if( joint.type == JointType::Hinge )
 	{
 		Vec3 bend = m_Bend.value_or( Vec3::V_Zero );
 		if( EditAngle( "Angle", bend.x, ToDegrees( joint.lowest ), ToDegrees( joint.highest ) ) )
@@ -416,9 +416,9 @@ void JointPanel::DrawBend()
 
 Quat JointPanel::GetTurn( const ColliderJoint& joint ) const
 {
-	if( !m_Bend.has_value() || joint.type == ColliderJointType::Spring )
+	if( !m_Bend.has_value() || joint.type == JointType::Spring )
 		return Quat::V_Identity;
-	if( joint.type == ColliderJointType::Hinge )
+	if( joint.type == JointType::Hinge )
 		return GetQuatFromRotationVector( Vec3( m_Bend->x, 0.0f, 0.0f ) );
 
 	return joint.middle * GetQuatFromRotationVector( Vec3( m_Bend->x, 0.0f, m_Bend->z ) ) * GetQuatFromRotationVector( Vec3( 0.0f, m_Bend->y, 0.0f ) );

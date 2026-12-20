@@ -14,6 +14,8 @@ public:
 	// joints the bodies do collide, as nothing keeps them apart otherwise
 	SpringJoint( RigidBody* first, RigidBody* second, const Vec3& onFirst, const Vec3& onSecond );
 
+	JointType GetType() const override { return JointType::Spring; }
+
 	// Note: Where it rests without any weight
 	float GetLength() const { return m_Length; }
 	void  SetLength( float length );

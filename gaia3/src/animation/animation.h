@@ -1,7 +1,7 @@
 #pragma once
 
+#include <animation/skeleton.h>
 #include <core/types.h>
-#include <gfx/model/skeleton.h>
 #include <math/conversions.h>
 #include <math/vector.h>
 
@@ -109,7 +109,7 @@ struct AnimationClip
 	i64 GetTime( double seconds ) const { return start + static_cast<i64>( seconds * static_cast<double>( kTicksPerSecond ) ); }
 };
 
-// A model's clips, one per model resource, which pose the Skeleton of each instance
+// A model's clips, one per model resource
 struct AnimationLibrary
 {
 	std::vector<AnimationClip> clips;
@@ -121,6 +121,6 @@ struct AnimationLibrary
 
 	const AnimationClip* FindClip( std::string_view name ) const;
 
-	// Note: Every bone at its default, then the clip's bones at seconds, layers replacing rather than blending. Pose afterwards
-	void Sample( const AnimationClip* clip, double seconds, const SkeletonData& skeletonData, Skeleton& skeleton ) const;
+	// Note: Every bone at rest, then the clip's bones at seconds, layers replacing rather than blending
+	void Sample( const AnimationClip* clip, double seconds, const SkeletonData& skeletonData, SkeletonPose& outPose ) const;
 };

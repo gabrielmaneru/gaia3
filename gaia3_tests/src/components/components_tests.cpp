@@ -538,8 +538,8 @@ TEST( ModelComponentTests, AModelWithoutAResourceHasNoSkeletonOrPose )
 	Renderable& renderable = *model;
 	renderable.PrepareDraw();
 	EXPECT_EQ( model->GetModel(), nullptr );
-	EXPECT_TRUE( model->GetSkeleton().IsEmpty() );
-	EXPECT_TRUE( model->GetPose().IsEmpty() );
+	EXPECT_EQ( entity->GetSkeleton(), nullptr );
+	EXPECT_TRUE( model->GetPalette().IsEmpty() );
 }
 
 TEST( ModelComponentTests, NoAnimationIsSavedWithTheModel )
@@ -587,7 +587,7 @@ TEST( AnimationComponentTests, WithoutAModelComponentItDoesNothing )
 	entity->AddComponent<ModelComponent>()->SetModel( "missing" );
 	entity->Update( UpdateGroup::Game, 0.05f );
 	EXPECT_EQ( animation->GetAnimationTime(), 0.0 );
-	EXPECT_TRUE( entity->GetComponent<ModelComponent>()->GetSkeleton().IsEmpty() );
+	EXPECT_EQ( entity->GetSkeleton(), nullptr );
 
 	EXPECT_TRUE( entity->RemoveComponent<AnimationComponent>() );
 }
@@ -946,4 +946,41 @@ TEST( FreeCameraComponentTests, ClonedCameraKeepsItsOrientation )
 	ASSERT_NE( clonedCamera, nullptr );
 	EXPECT_NEAR( clonedCamera->GetYaw(), 45.0f, 1e-2f );
 	EXPECT_NEAR( clonedCamera->GetPitch(), -20.0f, 1e-2f );
+}
+
+// Note: As levels have them saved
+TEST( ComponentsTests, AnEntityHasOneLightAndOneCameraWhateverTheirTypes )
+{
+	LogCapture log;
+	Level      level;
+	Entity*    entity = level.CreateEntity( "Lamp" );
+	EXPECT_NE( entity->AddComponent<DirectionalLightComponent>(), nullptr );
+	EXPECT_FALSE( entity->CanAddComponent( "PointLightComponent" ) );
+	EXPECT_EQ( entity->AddComponent<PointLightComponent>(), nullptr );
+	EXPECT_TRUE( log.Contains( "already has a LightComponent" ) );
+
+	// Note: Nothing to do with the light
+	EXPECT_NE( entity->AddComponent<OrbitCameraComponent>(), nullptr );
+	EXPECT_FALSE( entity->CanAddComponent( "FreeCameraComponent" ) );
+	EXPECT_EQ( entity->AddComponent<FreeCameraComponent>(), nullptr );
+	EXPECT_EQ( entity->GetComponents().size(), 2u );
+
+	ASSERT_TRUE( entity->RemoveComponent<DirectionalLightComponent>() );
+	EXPECT_NE( entity->AddComponent<PointLightComponent>(), nullptr );
+}
+
+TEST( ComponentsTests, LightsAndCamerasHaveTheirBasesProperties )
+{
+	const auto getNames = []( const rtti::TypeInfo& typeInfo ) {
+		std::vector<std::string> names;
+		for( size_t i = 0; i < typeInfo.PropertyCount; ++i )
+		{
+			names.push_back( typeInfo.Properties[i].Name );
+		}
+		return names;
+	};
+	EXPECT_EQ( getNames( PointLightComponent::StaticTypeInfo() ), ( std::vector<std::string>{ "m_Color", "m_Intensity", "m_Range" } ) );
+	EXPECT_EQ( getNames( DirectionalLightComponent::StaticTypeInfo() ), ( std::vector<std::string>{ "m_Color", "m_Intensity", "m_bCastShadows", "m_ShadowSize", "m_ShadowDepth" } ) );
+	EXPECT_EQ( getNames( FreeCameraComponent::StaticTypeInfo() ), ( std::vector<std::string>{ "m_HorizontalFOV", "m_NearPlane", "m_FarPlane" } ) );
+	EXPECT_EQ( getNames( OrbitCameraComponent::StaticTypeInfo() ), ( std::vector<std::string>{ "m_HorizontalFOV", "m_Target", "m_Distance", "m_Yaw", "m_Pitch", "m_bOrthographic" } ) );
 }

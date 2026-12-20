@@ -1,3 +1,5 @@
+#include "testActors.h"
+
 #include "joints/jointTests.h"
 
 #include <core/containers.h>
@@ -21,16 +23,7 @@ class SleepingTests : public JointTests
 protected:
 	void SetUp() override
 	{
-		m_Floor.SetPose( RigidTransform( Vec3( 0.0f, -0.5f, 0.0f ), Quat::V_Identity ) );
-		m_World.AddCollider( &m_Floor );
-	}
-	void TearDown() override
-	{
-		RemoveObjects();
-		if( m_bFloor )
-		{
-			m_World.RemoveCollider( &m_Floor );
-		}
+		m_Floor = &AddActor( m_World, new_unique<BoxCollider>( Vec3( 20.0f, 0.5f, 20.0f ) ), RigidTransform( Vec3( 0.0f, -0.5f, 0.0f ), Quat::V_Identity ), BodyType::Static );
 	}
 
 	RigidBody& AddBox( const Vec3& position, BodyType type = BodyType::Dynamic )
@@ -75,13 +68,11 @@ protected:
 
 	void RemoveObject( u64 index )
 	{
-		m_World.RemoveCollider( m_Objects[index]->collider.get() );
-		m_World.RemoveBody( &m_Objects[index]->body );
+		m_World.DestroyActor( m_Objects[index] );
 		m_Objects.erase( m_Objects.begin() + static_cast<std::ptrdiff_t>( index ) );
 	}
 
-	BoxCollider m_Floor  = BoxCollider( Vec3( 20.0f, 0.5f, 20.0f ) );
-	bool        m_bFloor = true;
+	PhysicsActor* m_Floor = nullptr;
 };
 
 TEST_F( SleepingTests, AStackSleepsExactlyStill )
@@ -136,8 +127,7 @@ TEST_F( SleepingTests, AStackThatWakesDoesntJump )
 TEST_F( SleepingTests, AStackFallsWithoutTheFloor )
 {
 	const std::vector<RigidBody*> stack = AddStack( 0.0f, 3 );
-	m_World.RemoveCollider( &m_Floor );
-	m_bFloor = false;
+	m_World.DestroyActor( m_Floor );
 	RunSeconds( 1.0f );
 	EXPECT_TRUE( AreAwake( stack ) );
 	EXPECT_LT( stack[2]->GetCentroid().y, -1.0f );
@@ -146,8 +136,7 @@ TEST_F( SleepingTests, AStackFallsWithoutTheFloor )
 TEST_F( SleepingTests, AStackFallsWhenTheFloorMovesAway )
 {
 	const std::vector<RigidBody*> stack = AddStack( 0.0f, 3 );
-	m_Floor.SetPose( RigidTransform( Vec3( 0.0f, -2.5f, 0.0f ), Quat::V_Identity ) );
-	m_World.UpdateCollider( &m_Floor );
+	m_Floor->Place( RigidTransform( Vec3( 0.0f, -2.5f, 0.0f ), Quat::V_Identity ) );
 	RunSeconds( 3.0f );
 	EXPECT_NEAR( stack[0]->GetCentroid().y, -1.5f, 0.02f );
 	EXPECT_NEAR( stack[2]->GetCentroid().y, 0.5f, 0.04f );
@@ -210,8 +199,7 @@ TEST_F( SleepingTests, TwoThatAreJoinedWakeTogether )
 {
 	const std::vector<RigidBody*> first  = AddStack( -4.0f, 1 );
 	const std::vector<RigidBody*> second = AddStack( 4.0f, 1 );
-	SpringJoint                   joint( first[0], second[0], first[0]->GetCentroid(), second[0]->GetCentroid() );
-	m_World.AddJoint( &joint );
+	AddJoint( new_unique<SpringJoint>( first[0], second[0], first[0]->GetCentroid(), second[0]->GetCentroid() ) );
 	EXPECT_TRUE( AreAwake( first ) );
 	EXPECT_TRUE( AreAwake( second ) );
 	RunSeconds( 1.0f );
@@ -221,15 +209,12 @@ TEST_F( SleepingTests, TwoThatAreJoinedWakeTogether )
 	first[0]->ApplyImpulse( Vec3( 0.0f, 1.0f, 0.0f ) );
 	Step();
 	EXPECT_TRUE( AreAwake( second ) );
-
-	// Note: Before their joints go
-	RemoveObjects();
 }
 
 TEST_F( SleepingTests, WhatChangesABodyWakesIt )
 {
 	RigidBody&           body       = *AddStack( 0.0f, 1 )[0];
-	const MassProperties properties = m_Objects[0]->collider->GetMassProperties();
+	const MassProperties properties = m_Objects[0]->GetCollider().GetMassProperties();
 	const Vec3           side       = body.GetCentroid() + Vec3::V_Right;
 
 	const std::vector<std::function<void()>> changeFns = {
@@ -246,9 +231,9 @@ TEST_F( SleepingTests, WhatChangesABodyWakesIt )
 	    [&]() { body.SetLockedRotation( false, false, false ); },
 	    [&]() { body.SetType( BodyType::Dynamic ); },
 	    [&]() { m_World.SetGravity( m_World.GetGravity() * Scalar( 0.99f ) ); },
-	    [&]() { m_World.UpdateCollider( m_Objects[0]->collider.get() ); },
-	    [&]() { m_World.WakeAround( *m_Objects[0]->collider ); },
-	    [&]() { m_World.WakeAround( m_Floor ); } };
+	    [&]() { m_Objects[0]->UpdateShape(); },
+	    [&]() { m_Objects[0]->WakeAround(); },
+	    [&]() { m_Floor->WakeAround(); } };
 	for( u64 i = 0; i < changeFns.size(); ++i )
 	{
 		ASSERT_TRUE( body.IsAsleep() ) << i;
@@ -262,9 +247,8 @@ TEST_F( SleepingTests, WhatChangesABodyWakesIt )
 
 TEST_F( SleepingTests, TheSameValuesAgainDontWakeIt )
 {
-	RigidBody& body = *AddStack( 0.0f, 1 )[0];
-	HingeJoint joint( nullptr, &body, RigidTransform( body.GetCentroid(), Quat::V_Identity ) );
-	m_World.AddJoint( &joint );
+	RigidBody&  body  = *AddStack( 0.0f, 1 )[0];
+	HingeJoint& joint = AddJoint( new_unique<HingeJoint>( nullptr, &body, RigidTransform( body.GetCentroid(), Quat::V_Identity ) ) );
 	RunSeconds( 1.0f );
 	ASSERT_TRUE( body.IsAsleep() );
 	body.SetLinearVelocity( Vec3::V_Zero );
@@ -277,20 +261,14 @@ TEST_F( SleepingTests, TheSameValuesAgainDontWakeIt )
 	joint.SetMotor( joint.GetMotorSpeed(), joint.GetMotorTorque() );
 	joint.SetRange( joint.GetLowestAngle(), joint.GetHighestAngle() );
 	EXPECT_TRUE( body.IsAsleep() );
-
-	// Note: Before their joints go
-	RemoveObjects();
 }
 
 TEST_F( SleepingTests, WhatChangesAJointWakesItsBody )
 {
-	const std::vector<RigidBody*> boxes = { AddStack( -4.0f, 1 )[0], AddStack( 0.0f, 1 )[0], AddStack( 4.0f, 1 )[0] };
-	BallJoint                     ball( nullptr, boxes[0], RigidTransform( boxes[0]->GetCentroid(), Quat::V_Identity ) );
-	HingeJoint                    hinge( nullptr, boxes[1], RigidTransform( boxes[1]->GetCentroid(), Quat::V_Identity ) );
-	SpringJoint                   spring( nullptr, boxes[2], Vec3( 4.0f, 3.0f, 0.0f ), boxes[2]->GetCentroid() );
-	m_World.AddJoint( &ball );
-	m_World.AddJoint( &hinge );
-	m_World.AddJoint( &spring );
+	const std::vector<RigidBody*> boxes  = { AddStack( -4.0f, 1 )[0], AddStack( 0.0f, 1 )[0], AddStack( 4.0f, 1 )[0] };
+	BallJoint&                    ball   = AddJoint( new_unique<BallJoint>( nullptr, boxes[0], RigidTransform( boxes[0]->GetCentroid(), Quat::V_Identity ) ) );
+	HingeJoint&                   hinge  = AddJoint( new_unique<HingeJoint>( nullptr, boxes[1], RigidTransform( boxes[1]->GetCentroid(), Quat::V_Identity ) ) );
+	SpringJoint&                  spring = AddJoint( new_unique<SpringJoint>( nullptr, boxes[2], Vec3( 4.0f, 3.0f, 0.0f ), boxes[2]->GetCentroid() ) );
 
 	struct Case
 	{
@@ -308,7 +286,7 @@ TEST_F( SleepingTests, WhatChangesAJointWakesItsBody )
 	    { 2, [&]() { spring.SetLength( spring.GetLength() + 0.01f ); } },
 	    { 2, [&]() { spring.SetSpring( 3.0f, 1.0f ); } },
 	    { 2, [&]() { spring.SetRange( 0.1f, 10.0f ); } },
-	    { 2, [&]() { m_World.RemoveJoint( &spring ); } } };
+	    { 2, [&]() { RemoveJoint( spring ); } } };
 	for( u64 i = 0; i < cases.size(); ++i )
 	{
 		RunSeconds( 4.0f );
@@ -316,26 +294,19 @@ TEST_F( SleepingTests, WhatChangesAJointWakesItsBody )
 		cases[i].changeFn();
 		EXPECT_FALSE( boxes[cases[i].box]->IsAsleep() ) << i;
 	}
-
-	// Note: Before their joints go
-	RemoveObjects();
 }
 
 TEST_F( SleepingTests, ADoorAsleepOpensWithItsMotor )
 {
-	RigidBody& door = AddObject( new_unique<BoxCollider>( Vec3( 0.5f, 1.0f, 0.05f ) ), RigidTransform( Vec3( 0.5f, 2.0f, 0.0f ), Quat::V_Identity ) );
-	RigidBody& box  = *AddStack( 0.0f, 1 )[0];
-	HingeJoint hinge( nullptr, &door, RigidTransform( Vec3( 0.0f, 2.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) ) );
-	m_World.AddJoint( &hinge );
+	RigidBody&  door  = AddObject( new_unique<BoxCollider>( Vec3( 0.5f, 1.0f, 0.05f ) ), RigidTransform( Vec3( 0.5f, 2.0f, 0.0f ), Quat::V_Identity ) );
+	RigidBody&  box   = *AddStack( 0.0f, 1 )[0];
+	HingeJoint& hinge = AddJoint( new_unique<HingeJoint>( nullptr, &door, RigidTransform( Vec3( 0.0f, 2.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) ) ) );
 	RunSeconds( 1.0f );
 	ASSERT_TRUE( door.IsAsleep() );
 	ASSERT_TRUE( box.IsAsleep() );
 	hinge.SetMotor( 1.0f, 100.0f );
 	RunSeconds( 1.0f );
 	EXPECT_NEAR( hinge.GetAngle(), 1.0f, 0.05f );
-
-	// Note: Before their joints go
-	RemoveObjects();
 }
 
 TEST_F( SleepingTests, AKinematicOneWakesWhatItCarriesOnceItMoves )
@@ -365,21 +336,10 @@ TEST_F( SleepingTests, AKinematicOneWakesWhatItCarriesOnceItMoves )
 
 TEST_F( SleepingTests, AWallPutInsideOfOneAsleepPushesItOut )
 {
-	RigidBody&  box = *AddStack( 0.0f, 1 )[0];
-	BoxCollider wall( Vec3( 0.5f, 2.0f, 2.0f ) );
-	wall.SetPose( RigidTransform( Vec3( 0.8f, 1.0f, 0.0f ), Quat::V_Identity ) );
-	m_World.AddCollider( &wall );
+	RigidBody& box = *AddStack( 0.0f, 1 )[0];
+	AddActor( m_World, new_unique<BoxCollider>( Vec3( 0.5f, 2.0f, 2.0f ) ), RigidTransform( Vec3( 0.8f, 1.0f, 0.0f ), Quat::V_Identity ), BodyType::Static );
 	RunSeconds( 2.0f );
 	EXPECT_NEAR( box.GetCentroid().x, -0.2f, 0.03f );
-	m_World.RemoveCollider( &wall );
-}
-
-TEST_F( SleepingTests, IgnoringAPairLetsTheUpperFall )
-{
-	const std::vector<RigidBody*> stack = AddStack( 0.0f, 2 );
-	m_World.IgnorePair( stack[0], stack[1] );
-	RunSeconds( 2.0f );
-	EXPECT_NEAR( stack[1]->GetCentroid().y, 0.5f, 0.02f );
 }
 
 TEST_F( SleepingTests, OneThatCantSleepKeepsTheOthersAwake )
@@ -402,37 +362,37 @@ TEST_F( SleepingTests, QueriesFindThoseAsleep )
 	AddStack( 0.0f, 2 );
 	QueryHit hit;
 	ASSERT_TRUE( m_World.Raycast( Ray( Vec3( 0.0f, 10.0f, 0.0f ), Vec3::V_Down ), 100.0f, hit ) );
-	EXPECT_EQ( hit.collider, m_Objects[1]->collider.get() );
+	EXPECT_EQ( hit.collider, &m_Objects[1]->GetCollider() );
 	SphereCollider zone( 0.9f );
 	zone.SetPose( RigidTransform( Vec3( 0.0f, 1.0f, 0.0f ), Quat::V_Identity ) );
 	EXPECT_EQ( m_World.Overlap( zone ).size(), 2u );
 }
 
 // Note: Counts what a zone is told
-class SleepingZoneTests : public SleepingTests, public ColliderListener
+class SleepingZoneTests : public SleepingTests, public TestPhysicsEntity
 {
 protected:
-	void OnCollisionStarted( Collider& collider, Collider& other ) override { ++m_Started; }
-	void OnCollisionEnded( Collider& collider, Collider& other ) override { ++m_Ended; }
+	void OnCollisionStarted( u32 body, PhysicsActor& other, u32 otherBody ) override { ++m_Started; }
+	void OnCollisionEnded( u32 body, PhysicsActor& other, u32 otherBody ) override { ++m_Ended; }
 
-	void SetUp() override
+	PhysicsActor& AddZone()
 	{
-		SleepingTests::SetUp();
 		CollisionFlags flags;
 		flags.SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
-		m_Zone.SetCollisionFlags( flags );
-		m_Zone.SetPose( RigidTransform( Vec3( 0.0f, 1.5f, 0.0f ), Quat::V_Identity ) );
-		m_Zone.SetListener( this );
+		unique<SphereCollider> collider = new_unique<SphereCollider>( 0.8f );
+		collider->SetCollisionFlags( flags );
+		PhysicsActor& zone = AddActor( m_World, std::move( collider ), RigidTransform( Vec3( 0.0f, 1.5f, 0.0f ), Quat::V_Identity ), BodyType::Static );
+		zone.SetEntity( this );
+		return zone;
 	}
 
-	SphereCollider m_Zone    = SphereCollider( 0.8f );
-	int            m_Started = 0;
-	int            m_Ended   = 0;
+	int m_Started = 0;
+	int m_Ended   = 0;
 };
 
 TEST_F( SleepingZoneTests, AZoneIsToldOnceHoweverLongTheySleep )
 {
-	m_World.AddCollider( &m_Zone );
+	AddZone();
 	const std::vector<RigidBody*> stack = AddStack( 0.0f, 2 );
 	EXPECT_EQ( m_Started, 2 );
 	RunSeconds( 5.0f );
@@ -446,24 +406,21 @@ TEST_F( SleepingZoneTests, AZoneIsToldOnceHoweverLongTheySleep )
 	stack[1]->Place( RigidTransform( Vec3( 8.0f, 0.5f, 0.0f ), Quat::V_Identity ) );
 	Step();
 	EXPECT_EQ( m_Ended, 1 );
-	m_World.RemoveCollider( &m_Zone );
 }
 
 TEST_F( SleepingZoneTests, AZoneFindsThoseAlreadyAsleep )
 {
 	AddStack( 0.0f, 2 );
-	m_World.AddCollider( &m_Zone );
+	PhysicsActor& zone = AddZone();
 	Step();
 	EXPECT_EQ( m_Started, 2 );
 
 	// Note: And as it moves over others
 	AddStack( 5.0f, 1 );
-	m_Zone.SetPose( RigidTransform( Vec3( 5.0f, 1.0f, 0.0f ), Quat::V_Identity ) );
-	m_World.UpdateCollider( &m_Zone );
+	zone.Place( RigidTransform( Vec3( 5.0f, 1.0f, 0.0f ), Quat::V_Identity ) );
 	Step();
 	EXPECT_EQ( m_Started, 3 );
 	EXPECT_EQ( m_Ended, 2 );
-	m_World.RemoveCollider( &m_Zone );
 }
 
 TEST_F( SleepingTests, TheSameFramesGiveTheSameResult )
@@ -471,38 +428,29 @@ TEST_F( SleepingTests, TheSameFramesGiveTheSameResult )
 	std::vector<RigidTransform> first;
 	for( int run = 0; run < 2; ++run )
 	{
-		PhysicsWorld                world;
-		BoxCollider                 floor( Vec3( 20.0f, 0.5f, 20.0f ) );
-		std::vector<unique<Object>> objects;
-		world.AddCollider( &floor );
+		PhysicsWorld            world;
+		std::vector<RigidBody*> bodies;
+		AddActor( world, new_unique<BoxCollider>( Vec3( 20.0f, 0.5f, 20.0f ) ), RigidTransform(), BodyType::Static );
 		for( int i = 0; i < 20; ++i )
 		{
-			Object& object  = *objects.emplace_back( new_unique<Object>() );
-			object.collider = new_unique<BoxCollider>( Vec3( 0.3f, 0.3f, 0.3f ) );
-			object.collider->SetBody( &object.body );
-			object.body.SetMassProperties( 1.0f, object.collider->GetMassProperties() );
-			object.body.Place( RigidTransform( Vec3( static_cast<float>( i % 3 ) * 0.3f, 1.0f + static_cast<float>( i ) * 0.7f, 0.0f ), Quat::V_Identity ) );
-			world.AddBody( &object.body );
-			world.AddCollider( object.collider.get() );
+			const Vec3 place( static_cast<float>( i % 3 ) * 0.3f, 1.0f + static_cast<float>( i ) * 0.7f, 0.0f );
+			bodies.push_back( &AddActor( world, new_unique<BoxCollider>( Vec3( 0.3f, 0.3f, 0.3f ) ), RigidTransform( place, Quat::V_Identity ) ).GetBody() );
 		}
 		for( int i = 0; i < 900; ++i )
 		{
 			if( i == 700 )
 			{
-				objects[0]->body.ApplyImpulse( Vec3( 5.0f, 5.0f, 0.0f ) );
+				bodies[0]->ApplyImpulse( Vec3( 5.0f, 5.0f, 0.0f ) );
 			}
 			world.Update( world.GetStepTime() );
 		}
-		for( u64 i = 0; i < objects.size(); ++i )
+		for( u64 i = 0; i < bodies.size(); ++i )
 		{
 			if( run == 0 )
 			{
-				first.push_back( objects[i]->body.GetPose() );
+				first.push_back( bodies[i]->GetPose() );
 			}
-			EXPECT_TRUE( objects[i]->body.GetPose() == first[i] ) << i;
-			world.RemoveCollider( objects[i]->collider.get() );
-			world.RemoveBody( &objects[i]->body );
+			EXPECT_TRUE( bodies[i]->GetPose() == first[i] ) << i;
 		}
-		world.RemoveCollider( &floor );
 	}
 }

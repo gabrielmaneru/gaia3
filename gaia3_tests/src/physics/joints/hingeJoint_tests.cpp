@@ -34,13 +34,10 @@ protected:
 		// Note: The ones that take X to each axis
 		const Quat turn = axis == Vec3::V_Up ? GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) : GetQuatFromEuler( Vec3( 0.0f, -90.0f, 0.0f ) );
 		m_Door          = &AddObject( new_unique<BoxCollider>( kDoorHalfSize ), RigidTransform( Vec3( kDoorHalfSize.x, 0.0f, 0.0f ), Quat::V_Identity ), kDoorMass );
-		m_Hinge         = new_unique<HingeJoint>( first, m_Door, RigidTransform( Vec3::V_Zero, turn ) );
-		m_World.AddJoint( m_Hinge.get() );
-		return *m_Hinge;
+		return AddJoint( new_unique<HingeJoint>( first, m_Door, RigidTransform( Vec3::V_Zero, turn ) ) );
 	}
 
-	RigidBody*         m_Door = nullptr;
-	unique<HingeJoint> m_Hinge;
+	RigidBody* m_Door = nullptr;
 };
 } // namespace
 

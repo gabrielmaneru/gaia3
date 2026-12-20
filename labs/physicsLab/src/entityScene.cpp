@@ -42,7 +42,7 @@ void EntityScene::PushAt( const Ray& ray, float impulse )
 	constexpr float kReach = 1000.0f;
 
 	QueryHit hit;
-	if( GetWorld().Raycast( ray, kReach, hit ) && hit.collider->GetBody() != nullptr )
+	if( GetWorld().Raycast( ray, kReach, hit ) )
 	{
 		hit.collider->GetBody()->ApplyImpulseAt( ray.direction * Scalar( impulse ), hit.point );
 	}
@@ -84,5 +84,10 @@ void EntityScene::DrawSleepSettings( bool& bShowIslands )
 	ImGui::SameLine();
 	ImGui::Checkbox( "Show islands", &bShowIslands );
 	ImGui::SetItemTooltip( "Bodies that touch or are joined, in gray when asleep" );
-	ImGui::Text( "%llu of %llu bodies asleep, %llu islands", GetWorld().GetAsleepCount(), GetWorld().GetBodies().size(), GetWorld().GetIslands().size() );
+	u64 movable = 0;
+	for( const RigidBody* body : GetWorld().GetBodies() )
+	{
+		movable += body->GetType() != BodyType::Static ? 1 : 0;
+	}
+	ImGui::Text( "%llu of %llu bodies asleep, %llu islands", GetWorld().GetAsleepCount(), movable, GetWorld().GetIslands().size() );
 }

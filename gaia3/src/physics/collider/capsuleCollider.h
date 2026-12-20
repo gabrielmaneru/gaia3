@@ -14,6 +14,7 @@ public:
 	}
 
 	ColliderType GetType() const override { return ColliderType::Capsule; }
+	void         SetShapeSize( const ShapeSize& size, const Vec3& scale ) override;
 
 	// Note: The feature is which end, 0 at the bottom and 1 at the top
 	void        GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const override;
@@ -22,7 +23,6 @@ public:
 	bool        Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override;
 
 	float GetHalfHeight() const { return m_HalfHeight; }
-	void  SetSize( float radius, float halfHeight );
 
 	// Note: With its center at the pose
 	Capsule GetCapsule( const RigidTransform& pose ) const;

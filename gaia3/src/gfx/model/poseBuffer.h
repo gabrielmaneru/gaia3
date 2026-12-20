@@ -2,7 +2,7 @@
 
 #include <core/types.h>
 
-struct SkeletonPose;
+struct MatrixPalette;
 
 // Note: One skinned instance's pose on the GPU, filled once a frame so each of its draws only binds it. A copy starts
 // empty, as a buffer belongs to one instance
@@ -14,8 +14,8 @@ public:
 	PoseBuffer& operator=( const PoseBuffer& );
 	~PoseBuffer();
 
-	// Note: An empty pose only clears it, without touching the GPU
-	void Upload( const SkeletonPose& pose );
+	// Note: An empty palette only clears it, without touching the GPU
+	void Upload( const MatrixPalette& palette );
 
 	// Note: Keeps the buffer for the next Upload
 	void Clear() { m_MatrixCount = 0; }

@@ -259,15 +259,6 @@ RigidTransform RigidBody::GetPoseAround( const Vec3& centroid, const Quat& orien
 	return RigidTransform( centroid - orientation.Rotate( m_Centroid ), orientation );
 }
 
-void RigidBody::StartSimulating()
-{
-	if( !m_bSimulated && m_Type != BodyType::Static )
-	{
-		m_bSimulated = true;
-		OnFirstStep();
-	}
-}
-
 void RigidBody::GatherForces( float deltaTime )
 {
 	m_GatheredForce += m_Force * Scalar( deltaTime );
@@ -354,7 +345,7 @@ float RigidBody::GetOverallSpeed() const
 	return sqrtf( m_LinearVelocity.LengthSq() + turnedSq );
 }
 
-void RigidBody::UpdateInterpolatedPose( float stepFraction )
+bool RigidBody::UpdateInterpolatedPose( float stepFraction )
 {
 	// Note: A body at rest stays exactly where it is, without rounding
 	RigidTransform pose = m_Pose;
@@ -364,9 +355,7 @@ void RigidBody::UpdateInterpolatedPose( float stepFraction )
 		pose                = GetPoseAround( centroid, Lerp( m_PrevPose, m_Pose, stepFraction ).rotation );
 	}
 
-	if( pose != m_InterpolatedPose )
-	{
-		m_InterpolatedPose = pose;
-		OnInterpolatedPoseChanged();
-	}
+	const bool bChanged = pose != m_InterpolatedPose;
+	m_InterpolatedPose  = pose;
+	return bChanged;
 }

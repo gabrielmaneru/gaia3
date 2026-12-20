@@ -15,9 +15,9 @@ PoseBuffer::~PoseBuffer()
 	Destroy();
 }
 
-void PoseBuffer::Upload( const SkeletonPose& pose )
+void PoseBuffer::Upload( const MatrixPalette& palette )
 {
-	m_MatrixCount = static_cast<u32>( pose.matrices.size() );
+	m_MatrixCount = static_cast<u32>( palette.matrices.size() );
 	if( m_MatrixCount == 0 )
 		return;
 
@@ -27,7 +27,7 @@ void PoseBuffer::Upload( const SkeletonPose& pose )
 		glGenBuffers( 1, &m_Buffer );
 	}
 	glBindBuffer( GL_SHADER_STORAGE_BUFFER, m_Buffer );
-	glBufferData( GL_SHADER_STORAGE_BUFFER, pose.matrices.size() * sizeof( Matrix44 ), pose.matrices.data(), GL_STREAM_DRAW );
+	glBufferData( GL_SHADER_STORAGE_BUFFER, palette.matrices.size() * sizeof( Matrix44 ), palette.matrices.data(), GL_STREAM_DRAW );
 	glBindBuffer( GL_SHADER_STORAGE_BUFFER, 0 );
 }
 

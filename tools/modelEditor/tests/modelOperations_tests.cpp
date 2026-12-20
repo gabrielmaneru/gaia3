@@ -2,17 +2,17 @@
 #include "testAsserts.h"
 #include "testSkinning.h"
 
+#include <animation/skeleton.h>
 #include <gfx/model/modelData.h>
 #include <gfx/model/polygonMesh.h>
 #include <gfx/model/polygonPrimitives.h>
-#include <gfx/model/skeleton.h>
 #include <math/conversions.h>
 #include <math/geometry/polygon.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
-#include <math/topology/box.h>
 #include <math/scaledTransform.h>
+#include <math/topology/box.h>
 #include <math/vectorTransforms.h>
 
 #include <gtest/gtest.h>
@@ -786,11 +786,11 @@ TEST( ModelOperationsTests, DeletingABoneDropsTheMeshItCarries )
 
 TEST( ModelOperationsTests, DeletingABoneKeepsItsChildrenInPlace )
 {
-	ModelAsset asset                             = MakeThreeMeshes();
-	const u32  group                             = asset.AddBone( "group", ModelAsset::kNoIndex, ScaledTransform( Vec3( 5.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
-	asset.skeleton.bones[2].parent               = group;
+	ModelAsset asset                                  = MakeThreeMeshes();
+	const u32  group                                  = asset.AddBone( "group", ModelAsset::kNoIndex, ScaledTransform( Vec3( 5.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
+	asset.skeleton.bones[2].parent                    = group;
 	asset.skeleton.bones[2].defaultTransform.position = Vec3( 0.0f, 1.0f, 0.0f );
-	const Vec3 before                            = GetModelPosition( asset, 2, 0 );
+	const Vec3 before                                 = GetModelPosition( asset, 2, 0 );
 	ASSERT_TRUE( IsClose( before, Vec3( 35.0f, 1.0f, 0.0f ), 1e-5f ) );
 
 	ASSERT_TRUE( ModelOperations::DeleteBone( asset, group ) );
@@ -880,13 +880,13 @@ ModelAsset MakeSkinnedMeshes()
 	ModelAsset asset = MakeThreeMeshes();
 	const u32  bone  = asset.AddBone( "bone", 0, ScaledTransform(), true );
 
-	PolygonMesh& first    = asset.meshes[0].geometry;
-	asset.meshes[0].skin  = { { ModelAsset::SkinBone{ 0 }, ModelAsset::SkinBone{ bone } } };
+	PolygonMesh& first   = asset.meshes[0].geometry;
+	asset.meshes[0].skin = { { ModelAsset::SkinBone{ 0 }, ModelAsset::SkinBone{ bone } } };
 	first.weights.assign( first.positions.size(), { VertexWeight{ 0, 0.5f }, VertexWeight{ 1, 0.5f } } );
 	first.weights[5] = { VertexWeight{ 1, 1.0f } };
 
 	AnimationClip clip;
-	clip.layers = { AnimationClip::Layer{ "BaseLayer", { MakeChannel( bone, AnimationClip::Target::Rotation ), MakeChannel( 2, AnimationClip::Target::Position ) } } };
+	clip.layers              = { AnimationClip::Layer{ "BaseLayer", { MakeChannel( bone, AnimationClip::Target::Rotation ), MakeChannel( 2, AnimationClip::Target::Position ) } } };
 	asset.animationLib.clips = { clip };
 	return asset;
 }
@@ -985,10 +985,8 @@ ModelAsset MakeBoundMeshes()
 
 std::vector<Vec3> GetRestPositions( const ModelData& data )
 {
-	Skeleton skeleton;
-	data.animationLib.Sample( nullptr, 0.0, data.skeletonData, skeleton );
-	skeleton.Pose( data.skeletonData );
-	const SkeletonPose pose = BuildTestPose( skeleton, data.palette );
+	const Skeleton      skeleton = PoseTestSkeleton( data.animationLib, nullptr, 0.0, data.skeletonData );
+	const MatrixPalette pose     = BuildTestPalette( skeleton, data.palette );
 
 	std::vector<Vec3> positions;
 	for( u64 vertex = 0; vertex < data.positions.size(); ++vertex )
@@ -1168,10 +1166,8 @@ TEST( ModelOperationsTests, AssigningABoneToAnUnskinnedMeshGivesItASkin )
 
 	ModelData data;
 	asset.BuildModelData( data );
-	Skeleton skeleton;
-	data.animationLib.Sample( nullptr, 0.0, data.skeletonData, skeleton );
-	skeleton.Pose( data.skeletonData );
-	for( const Matrix44& matrix : BuildTestPose( skeleton, data.palette ).matrices )
+	const Skeleton skeleton = PoseTestSkeleton( data.animationLib, nullptr, 0.0, data.skeletonData );
+	for( const Matrix44& matrix : BuildTestPalette( skeleton, data.palette ).matrices )
 	{
 		EXPECT_TRUE( IsClose( matrix, Matrix44(), 1e-4f ) );
 	}
@@ -1179,8 +1175,8 @@ TEST( ModelOperationsTests, AssigningABoneToAnUnskinnedMeshGivesItASkin )
 
 TEST( ModelOperationsTests, NormalizingMakesWeightsAddUpToOne )
 {
-	ModelAsset asset                       = MakeBoundMeshes();
-	asset.meshes[0].geometry.weights[0]    = { VertexWeight{ 0, 0.2f }, VertexWeight{ 1, 0.2f }, VertexWeight{ 1, 0.0f } };
+	ModelAsset asset                    = MakeBoundMeshes();
+	asset.meshes[0].geometry.weights[0] = { VertexWeight{ 0, 0.2f }, VertexWeight{ 1, 0.2f }, VertexWeight{ 1, 0.0f } };
 	ASSERT_TRUE( ModelOperations::NormalizeWeights( asset, 0, { 0, 1 } ) );
 	ASSERT_EQ( asset.meshes[0].geometry.weights[0].size(), 2u );
 	EXPECT_FLOAT_EQ( asset.meshes[0].geometry.weights[0][0].weight, 0.5f );
@@ -1205,18 +1201,16 @@ ModelAsset MakeClipMeshes()
 
 ScaledTransform GetPosedLocal( const ModelAsset& asset, u32 bone, double seconds )
 {
-	Skeleton skeleton;
-	asset.animationLib.Sample( &asset.animationLib.clips[0], seconds, asset.skeleton, skeleton );
-	return skeleton.GetLocalTransform( bone );
+	SkeletonPose pose;
+	asset.animationLib.Sample( &asset.animationLib.clips[0], seconds, asset.skeleton, pose );
+	return pose.bones[bone];
 }
 
 Vec3 GetPosedPosition( const ModelAsset& asset, u32 bone, double seconds )
 {
 	ModelData data;
 	asset.BuildModelData( data );
-	Skeleton skeleton;
-	data.animationLib.Sample( &data.animationLib.clips[0], seconds, data.skeletonData, skeleton );
-	skeleton.Pose( data.skeletonData );
+	const Skeleton skeleton = PoseTestSkeleton( data.animationLib, &data.animationLib.clips[0], seconds, data.skeletonData );
 	return Vec3( skeleton.GetObjectMatrix( bone ).col[3] );
 }
 } // namespace
@@ -1395,10 +1389,10 @@ TEST( ModelOperationsTests, AShapeOnAFloorSitsOnItSquareToTheAxes )
 
 TEST( ModelOperationsTests, ACubeOnASideFaceStandsOutAlongItsNormalWithTheFacesWidthAndDepth )
 {
-	const PolygonMesh   cube     = PolygonPrimitives::MakeBox( Vec3( 2.0f, 4.0f, 6.0f ) );
-	const u32           side     = FindFaceFacing( cube, Vec3( 1.0f, 0.0f, 0.0f ) );
-	PrimitiveParameters added    = PrimitiveParameters::Make( PrimitiveShape::Cube );
-	added.size                   = Vec3( 1.0f, 3.0f, 1.0f );
+	const PolygonMesh   cube  = PolygonPrimitives::MakeBox( Vec3( 2.0f, 4.0f, 6.0f ) );
+	const u32           side  = FindFaceFacing( cube, Vec3( 1.0f, 0.0f, 0.0f ) );
+	PrimitiveParameters added = PrimitiveParameters::Make( PrimitiveShape::Cube );
+	added.size                = Vec3( 1.0f, 3.0f, 1.0f );
 	ASSERT_NE( side, ~0u );
 	const Matrix44 placed = ModelOperations::PlaceOnFace( GetCorners( cube, side ), added );
 
@@ -1421,9 +1415,9 @@ TEST( ModelOperationsTests, ACubeOnASideFaceStandsOutAlongItsNormalWithTheFacesW
 
 TEST( ModelOperationsTests, ACylinderOnACylindersTopMatchesItExactly )
 {
-	const PolygonMesh   below  = PolygonPrimitives::MakeCylinder( 0.5f, 2.0f, 12 );
-	const u32           top    = FindFaceFacing( below, Vec3( 0.0f, 1.0f, 0.0f ) );
-	PrimitiveParameters added  = PrimitiveParameters::Make( PrimitiveShape::Cylinder );
+	const PolygonMesh   below = PolygonPrimitives::MakeCylinder( 0.5f, 2.0f, 12 );
+	const u32           top   = FindFaceFacing( below, Vec3( 0.0f, 1.0f, 0.0f ) );
+	PrimitiveParameters added = PrimitiveParameters::Make( PrimitiveShape::Cylinder );
 	ASSERT_NE( top, ~0u );
 	const u32      rings  = added.rings;
 	const Matrix44 placed = ModelOperations::PlaceOnFace( GetCorners( below, top ), added );
@@ -1450,7 +1444,7 @@ TEST( ModelOperationsTests, ACylinderOnACylindersTopMatchesItExactly )
 	EXPECT_EQ( sphere.segments, 12u );
 	EXPECT_EQ( sphere.rings, 16u );
 	EXPECT_TRUE( IsClose( TransformPoint( centered, Vec3::V_Zero ), Vec3( 0.0f, 1.0f, 0.0f ), 1e-5f ) );
-	const PolygonMesh ball = PolygonPrimitives::Make( sphere );
+	const PolygonMesh ball      = PolygonPrimitives::Make( sphere );
 	u64               onOutline = 0;
 	for( const Vec3& position : ball.positions )
 	{
@@ -1579,7 +1573,7 @@ TEST( ModelOperationsTests, JoiningCarriesWeightsByTheirBone )
 	ModelOperations::AddMesh( asset, "Hand", PolygonPrimitives::MakeCube( 1.0f ) );
 	const u32 arm = asset.AddBone( "Arm", ModelAsset::kNoIndex, ScaledTransform(), true );
 
-	ModelAsset::Mesh& hand = asset.meshes[1];
+	ModelAsset::Mesh&    hand = asset.meshes[1];
 	ModelAsset::SkinBone skinBone;
 	skinBone.bone = arm;
 	hand.skin.bones.push_back( skinBone );
@@ -1646,8 +1640,8 @@ TEST( ModelOperationsTests, MergingByDistanceCanTakeOnlyTheListedVertices )
 TEST( ModelOperationsTests, MovingAPivotLeavesTheMeshAndItsChildrenWhereTheyAre )
 {
 	ModelAsset asset;
-	const u32  bone  = ModelOperations::AddMesh( asset, "Cylinder", PolygonPrimitives::MakeCylinder( 1.0f, 2.0f, 8 ), MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ) );
-	const u32  child = ModelOperations::AddMesh( asset, "Sphere", PolygonPrimitives::MakeUVSphere( 1.0f, 8, 4 ), MakeTranslation( Vec3( 1.0f, 3.0f, 0.0f ) ) );
+	const u32  bone                              = ModelOperations::AddMesh( asset, "Cylinder", PolygonPrimitives::MakeCylinder( 1.0f, 2.0f, 8 ), MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ) );
+	const u32  child                             = ModelOperations::AddMesh( asset, "Sphere", PolygonPrimitives::MakeUVSphere( 1.0f, 8, 4 ), MakeTranslation( Vec3( 1.0f, 3.0f, 0.0f ) ) );
 	asset.skeleton.bones[child].parent           = bone;
 	asset.skeleton.bones[child].defaultTransform = ScaledTransform( Vec3( 0.0f, 3.0f, 0.0f ), Quat(), Vec3::V_One );
 
@@ -1707,8 +1701,8 @@ TEST( ModelOperationsTests, DeletingTheLastFacesLeavesAnEmptyMesh )
 	ModelAsset asset;
 	asset.AddMesh( "Empty", triangle );
 	asset.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ) );
-	ModelData             data;
-	ModelAsset::Lookups   lookups;
+	ModelData           data;
+	ModelAsset::Lookups lookups;
 	asset.BuildModelData( data, &lookups );
 	ASSERT_EQ( data.meshes.size(), 2u );
 	EXPECT_EQ( data.indices.size(), 36u );
@@ -1927,8 +1921,8 @@ u32 GetHeaviestBone( const ModelAsset& asset, u32 meshIndex, u32 position )
 
 TEST( ModelOperationsTests, ParentingKeepsTheBoneWhereItIs )
 {
-	ModelAsset asset = MakeArm();
-	const u32  mesh  = asset.meshes[0].bone;
+	ModelAsset asset                                     = MakeArm();
+	const u32  mesh                                      = asset.meshes[0].bone;
 	asset.skeleton.bones[mesh].defaultTransform.position = Vec3( 5.0f, 1.0f, 0.0f );
 	asset.skeleton.bones[1].defaultTransform.rotation    = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 30.0f ) );
 	const Matrix44 before                                = asset.GetBoneMatrix( mesh );
@@ -1997,9 +1991,9 @@ TEST( ModelOperationsTests, AutomaticWeightsGoToTheNearestJoints )
 TEST( ModelOperationsTests, AutomaticWeightsShadeOnlyNearTheJointsOfAThickLimb )
 {
 	// Note: A forearm as wide as it is long, from the elbow at 2 to the wrist at 4, the wrist with no child
-	ModelAsset asset = MakeArm();
-	PolygonMesh& arm = asset.meshes[0].geometry;
-	arm.positions    = { Vec3( 1.5f, 2.0f, 0.0f ), Vec3( 1.5f, 3.0f, 0.0f ), Vec3( 1.5f, 4.0f, 0.0f ), Vec3( 1.5f, 4.5f, 0.0f ) };
+	ModelAsset   asset = MakeArm();
+	PolygonMesh& arm   = asset.meshes[0].geometry;
+	arm.positions      = { Vec3( 1.5f, 2.0f, 0.0f ), Vec3( 1.5f, 3.0f, 0.0f ), Vec3( 1.5f, 4.0f, 0.0f ), Vec3( 1.5f, 4.5f, 0.0f ) };
 	ASSERT_TRUE( ModelOperations::SetAutomaticWeights( asset, 0, 0.25f ) );
 
 	// Note: Half and half on each joint, all the forearm's in its middle, all the hand's past the wrist
@@ -2021,7 +2015,7 @@ TEST( ModelOperationsTests, AutomaticWeightsShadeOnlyNearTheJointsOfAThickLimb )
 
 TEST( ModelOperationsTests, AutomaticWeightsLeaveOutBonesThatDontDeform )
 {
-	ModelAsset asset      = MakeArm();
+	ModelAsset asset       = MakeArm();
 	asset.bones[0].bDeform = false;
 	ASSERT_TRUE( ModelOperations::SetAutomaticWeights( asset, 0 ) );
 
@@ -2090,7 +2084,7 @@ TEST( ModelOperationsTests, SymmetrizingMirrorsSidedBonesAcrossX )
 	EXPECT_TRUE( IsClose( asset.GetBoneMatrix( mirroredHand ), mirror * asset.GetBoneMatrix( asset.FindBone( "LeftHand" ) ) * mirror, 1e-5f ) );
 
 	// Note: Again, the other side is moved rather than added, and bones without a side stay
-	const u64 count = asset.GetBoneCount();
+	const u64 count                                       = asset.GetBoneCount();
 	asset.skeleton.bones[arm].defaultTransform.position.z = 2.0f;
 	EXPECT_EQ( ModelOperations::SymmetrizeBones( asset, { arm } ), 1u );
 	EXPECT_EQ( asset.GetBoneCount(), count );

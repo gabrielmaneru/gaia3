@@ -1,11 +1,12 @@
 # Create Static library gaia3
 add_library(gaia3 STATIC
+    src/animation/animation.cpp
+    src/animation/skeleton.cpp
     src/components/animationComponent.cpp
     src/components/cameraComponent.cpp
-    src/components/colliderComponent.cpp
     src/components/lightComponent.cpp
     src/components/modelComponent.cpp
-    src/components/rigidBodyComponent.cpp
+    src/components/physicsComponent.cpp
     src/core/app.cpp
     src/core/log.cpp
     src/core/serializationTypes.cpp
@@ -24,13 +25,11 @@ add_library(gaia3 STATIC
     src/gfx/framebuffer.cpp
     src/gfx/material.cpp
     src/gfx/model.cpp
-    src/gfx/model/animation.cpp
     src/gfx/model/modelAsset.cpp
     src/gfx/model/modelData.cpp
     src/gfx/model/polygonMesh.cpp
     src/gfx/model/polygonPrimitives.cpp
     src/gfx/model/poseBuffer.cpp
-    src/gfx/model/skeleton.cpp
     src/gfx/model/utils/fbxDocument.cpp
     src/gfx/model/utils/fbxFile.cpp
     src/gfx/model/utils/fbxTransformParts.cpp
@@ -105,6 +104,7 @@ add_library(gaia3 STATIC
     src/physics/joints/joint.cpp
     src/physics/joints/springJoint.cpp
     src/physics/massProperties.cpp
+    src/physics/physicsActor.cpp
     src/physics/physicsWorld.cpp
     src/physics/rigidBody.cpp
     src/physics/shapes/collisionHull.cpp

@@ -1,7 +1,13 @@
 #include "boxCollider.h"
 
 #include <math/conversions.h>
+#include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
+
+void BoxCollider::SetShapeSize( const ShapeSize& size, const Vec3& scale )
+{
+	m_HalfSize = Max( size.size * scale * Scalar( 0.5f ), Vec3( kMinSize, kMinSize, kMinSize ) );
+}
 
 void BoxCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const
 {

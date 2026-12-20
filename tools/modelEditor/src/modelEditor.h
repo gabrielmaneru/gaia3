@@ -9,8 +9,8 @@
 #include "modelSelection.h"
 #include "viewPresets.h"
 
+#include <animation/skeleton.h>
 #include <editor/editorShell.h>
-#include <gfx/model/skeleton.h>
 #include <math/boundingBox.h>
 #include <math/quaternion.h>
 #include <math/scaledTransform.h>

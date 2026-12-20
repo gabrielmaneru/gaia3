@@ -72,6 +72,25 @@ public:
 RTTI_DEFINE_TYPE( RttiTestUnsupported,
                   RTTI_PROPERTY( values ) )
 
+// Note: So its base isn't where it starts
+class RttiTestOther
+{
+public:
+	virtual ~RttiTestOther() = default;
+
+	u64 number = 5;
+};
+
+class RttiTestDerived : public RttiTestOther, public RttiTestChild
+{
+	RTTI_DECLARE_DERIVED( RttiTestDerived, RttiTestChild )
+public:
+	float ratio = 0.5f;
+};
+
+RTTI_DEFINE_TYPE( RttiTestDerived,
+                  RTTI_PROPERTY( ratio ) )
+
 unique<RttiTestChild> MakeChild( int value )
 {
 	unique<RttiTestChild> child = new_unique<RttiTestChild>();
@@ -324,4 +343,39 @@ TEST( RttiTests, RegistryIgnoresDuplicateRegistrations )
 	registry.Register( duplicate );
 
 	EXPECT_EQ( registry.FindById( typeInfo.TypeId ), &typeInfo );
+}
+
+TEST( RttiTests, DerivedTypesAlsoSaveTheirBase )
+{
+	const rtti::TypeInfo& typeInfo = RttiTestDerived::StaticTypeInfo();
+	ASSERT_EQ( typeInfo.PropertyCount, 2u );
+	EXPECT_STREQ( typeInfo.Properties[0].Name, "value" );
+	EXPECT_STREQ( typeInfo.Properties[1].Name, "ratio" );
+
+	RttiTestDerived object;
+	object.value = 7;
+	object.ratio = 2.5f;
+	Json::Value json;
+	ASSERT_TRUE( rtti::Serialize( object, json ) );
+	EXPECT_EQ( json["value"].asInt(), 7 );
+
+	RttiTestDerived loaded;
+	ASSERT_TRUE( rtti::Deserialize( loaded, json ) );
+	EXPECT_EQ( loaded.value, 7 );
+	EXPECT_EQ( loaded.ratio, 2.5f );
+	EXPECT_EQ( loaded.number, 5u );
+
+	// Note: The base keeps its own offsets
+	RttiTestChild base;
+	ASSERT_TRUE( rtti::Deserialize( base, json ) );
+	EXPECT_EQ( base.value, 7 );
+}
+
+TEST( RttiTests, ATypeIsItselfAndItsBases )
+{
+	EXPECT_TRUE( RttiTestDerived::StaticTypeInfo().IsA( RttiTestDerived::StaticTypeInfo() ) );
+	EXPECT_TRUE( RttiTestDerived::StaticTypeInfo().IsA( RttiTestChild::StaticTypeInfo() ) );
+	EXPECT_FALSE( RttiTestChild::StaticTypeInfo().IsA( RttiTestDerived::StaticTypeInfo() ) );
+	EXPECT_FALSE( RttiTestDerived::StaticTypeInfo().IsA( RttiTestObject::StaticTypeInfo() ) );
+	EXPECT_EQ( RttiTestChild::StaticTypeInfo().Base, nullptr );
 }

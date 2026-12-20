@@ -9,6 +9,7 @@
 #include <vector>
 
 class Entity;
+class Renderable;
 class Level;
 
 class LevelEditor : public EditorShell
@@ -49,6 +50,9 @@ public:
 
 	// Note: The nearest one drawn over pixel, null without one
 	Entity* FindEntityIconAt( Vec2 pixel, rect size ) const;
+
+	// Note: Null when it is of none in the level
+	const Entity* FindEntityOf( const Renderable* renderable ) const;
 
 protected:
 	void DrawMenus() override;

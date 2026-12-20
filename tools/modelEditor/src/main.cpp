@@ -79,7 +79,7 @@ int main( int argc, char** argv )
 
 	if( !options.model.empty() )
 	{
-		if( ModelEditor* editor = dynamic_cast<ModelEditor*>( App::GetEditor() ) )
+		if( ModelEditor* editor = static_cast<ModelEditor*>( App::GetEditor() ) )
 		{
 			editor->OpenModel( options.model );
 		}

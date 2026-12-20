@@ -50,10 +50,10 @@ bool CapsuleCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHit
 	return ::Raycast( ray, GetCapsule( GetPose() ), outHit ) && outHit.distance <= maxDistance;
 }
 
-void CapsuleCollider::SetSize( float radius, float halfHeight )
+void CapsuleCollider::SetShapeSize( const ShapeSize& size, const Vec3& scale )
 {
-	m_Radius     = radius;
-	m_HalfHeight = halfHeight;
+	m_Radius     = Max( size.radius * Max( scale.x, scale.z ), kMinSize );
+	m_HalfHeight = Max( size.height * scale.y * 0.5f - m_Radius, 0.0f );
 }
 
 Capsule CapsuleCollider::GetCapsule( const RigidTransform& pose ) const

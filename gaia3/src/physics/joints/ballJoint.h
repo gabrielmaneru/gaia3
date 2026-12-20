@@ -11,6 +11,8 @@ class BallJoint : public Joint
 public:
 	BallJoint( RigidBody* first, RigidBody* second, const RigidTransform& place );
 
+	JointType GetType() const override { return JointType::Ball; }
+
 	// Note: In radians, how far the second's axis can lean from the first's. Pi for any way
 	float GetCone() const { return m_Cone; }
 	void  SetCone( float angle );

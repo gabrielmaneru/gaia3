@@ -1,5 +1,6 @@
 #pragma once
 
+#include <core/types.h>
 #include <math/rigidTransform.h>
 #include <math/vector.h>
 #include <physics/solver/constraintAxis.h>
@@ -7,6 +8,13 @@
 #include <vector>
 
 class RigidBody;
+
+enum class JointType : u8
+{
+	Ball,
+	Hinge,
+	Spring
+};
 
 // One way in which a joint holds its two bodies, beside keeping their points together
 struct JointLimit
@@ -40,10 +48,11 @@ public:
 	Joint( RigidBody* first, RigidBody* second, const RigidTransform& place );
 	virtual ~Joint() = default;
 
-	// Note: The bodies aren't owned, but removing either from the PhysicsWorld also removes the joint
+	virtual JointType GetType() const = 0;
+
+	// Note: The PhysicsActor that has it removes it when either body goes
 	RigidBody* GetFirst() const { return m_First; }
 	RigidBody* GetSecond() const { return m_Second; }
-	bool       IsInWorld() const { return m_bInWorld; }
 
 	// Note: In its body's space
 	const RigidTransform& GetFirstFrame() const { return m_FirstFrame; }
@@ -97,7 +106,7 @@ protected:
 
 private:
 	friend class JointConstraintSolver;
-	friend class PhysicsWorld;
+	friend class PhysicsActor;
 
 	void WakeBodies();
 
@@ -113,5 +122,4 @@ private:
 	Vec3 m_FrictionImpulse;
 
 	bool m_bBodiesCollide = false;
-	bool m_bInWorld       = false;
 };

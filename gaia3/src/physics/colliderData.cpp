@@ -7,8 +7,10 @@
 #include <math/vectorTransforms.h>
 #include <physics/collider/boxCollider.h>
 #include <physics/collider/capsuleCollider.h>
+#include <physics/collider/compoundCollider.h>
 #include <physics/collider/cylinderCollider.h>
 #include <physics/collider/hullCollider.h>
+#include <physics/collider/meshCollider.h>
 #include <physics/collider/sphereCollider.h>
 #include <physics/joints/ballJoint.h>
 #include <physics/joints/hingeJoint.h>
@@ -75,7 +77,7 @@ void ColliderJoint::Transform( const Matrix44& matrix )
 {
 	const MovedAxes moved = MoveAxes( matrix, place.rotation );
 	place                 = RigidTransform( TransformPoint( matrix, place.position ), moved.rotation );
-	if( moved.bMirrored && type == ColliderJointType::Ball )
+	if( moved.bMirrored && type == JointType::Ball )
 	{
 		// Note: Around X it turns the same way, and around the others the other way
 		middle             = Quat( middle.x, -middle.y, -middle.z, middle.w );
@@ -104,38 +106,47 @@ std::vector<const ColliderShape*> ColliderData::GetShapes() const
 	return shapes;
 }
 
+unique<Collider> MakeCollider( ColliderType type )
+{
+	switch( type )
+	{
+	case ColliderType::Sphere:
+		return new_unique<SphereCollider>();
+	case ColliderType::Box:
+	case ColliderType::Hull:
+	case ColliderType::Triangle:
+		break;
+	case ColliderType::Capsule:
+		return new_unique<CapsuleCollider>();
+	case ColliderType::Mesh:
+		return new_unique<MeshCollider>();
+	case ColliderType::Compound:
+		return new_unique<CompoundCollider>();
+	case ColliderType::Cylinder:
+		return new_unique<CylinderCollider>();
+	}
+	return new_unique<BoxCollider>();
+}
+
 unique<Collider> MakeCollider( const ColliderShape& shape, const Vec3& scale, RigidTransform& outPose )
 {
 	outPose = RigidTransform::V_Identity;
 	if( shape.type == ColliderType::Hull )
 		return new_unique<HullCollider>( new_shared<CollisionHull>( shape.hull, scale ) );
 
-	constexpr float kMinSize = 0.001f;
-
 	ColliderShape scaled = shape;
 	scaled.Transform( MakeScale( scale ) );
-	outPose                = scaled.pose;
-	const float radius     = Max( scaled.radius, kMinSize );
-	const float halfHeight = Max( scaled.height * 0.5f, kMinSize );
-	switch( shape.type )
-	{
-	case ColliderType::Sphere:
-		return new_unique<SphereCollider>( radius );
-	case ColliderType::Capsule:
-		return new_unique<CapsuleCollider>( radius, Max( halfHeight - radius, 0.0f ) );
-	case ColliderType::Cylinder:
-		return new_unique<CylinderCollider>( radius, halfHeight );
-	default:
-		GAIA_ASSERT( shape.type == ColliderType::Box );
-		return new_unique<BoxCollider>( Max( scaled.size * Scalar( 0.5f ), Vec3( kMinSize, kMinSize, kMinSize ) ) );
-	}
+	outPose                   = scaled.pose;
+	unique<Collider> collider = MakeCollider( shape.type );
+	collider->SetShapeSize( { scaled.size, scaled.radius, scaled.height }, Vec3::V_One );
+	return collider;
 }
 
 unique<Joint> MakeJoint( const ColliderJoint& joint, RigidBody* first, RigidBody* second, const RigidTransform& model )
 {
 	const RigidTransform place = model * joint.place;
 	unique<Joint>        made;
-	if( joint.type == ColliderJointType::Ball )
+	if( joint.type == JointType::Ball )
 	{
 		unique<BallJoint> ball  = new_unique<BallJoint>( first, second, place );
 		RigidTransform    frame = ball->GetFirstFrame();
@@ -145,7 +156,7 @@ unique<Joint> MakeJoint( const ColliderJoint& joint, RigidBody* first, RigidBody
 		ball->SetTwist( joint.lowest, joint.highest );
 		made = std::move( ball );
 	}
-	else if( joint.type == ColliderJointType::Hinge )
+	else if( joint.type == JointType::Hinge )
 	{
 		unique<HingeJoint> hinge = new_unique<HingeJoint>( first, second, place );
 		hinge->SetRange( joint.lowest, joint.highest );

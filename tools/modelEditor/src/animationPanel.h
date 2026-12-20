@@ -1,8 +1,8 @@
 #pragma once
 
+#include <animation/animation.h>
+#include <animation/skeleton.h>
 #include <core/types.h>
-#include <gfx/model/animation.h>
-#include <gfx/model/skeleton.h>
 #include <math/matrix.h>
 #include <math/rigidTransform.h>
 #include <math/scaledTransform.h>
@@ -151,8 +151,8 @@ private:
 	Skeleton m_Skeleton;
 
 	// Note: Each bone's place in its parent while test posing
-	bool                         m_bTestPose = false;
-	std::vector<ScaledTransform> m_TestPose;
+	bool         m_bTestPose = false;
+	SkeletonPose m_TestPose;
 
 	// Note: The field keeps what is typed while it is in use
 	bool m_bEditingEndFrame = false;

@@ -20,8 +20,6 @@ bool CanPush( const RigidBody* body );
 class RigidBody
 {
 public:
-	virtual ~RigidBody() = default;
-
 	BodyType GetType() const { return m_Type; }
 	void     SetType( BodyType type );
 
@@ -70,7 +68,7 @@ public:
 	// Note: How fast the point of the body at a place in the world moves
 	Vec3 GetVelocityAt( const Vec3& point ) const;
 
-	// Note: The ones of its collider. Asserts the mass and the inertia are above 0. The body stays in its place, and its
+	// Note: The ones of its collider, which its PhysicsActor gives it. Asserts the mass and the inertia are above 0. The body stays in its place, and its
 	// points go on at the same velocity
 	void  SetMassProperties( float mass, const MassProperties& properties );
 	float GetMass() const { return m_Mass; }
@@ -92,18 +90,9 @@ public:
 	void ApplyImpulse( const Vec3& impulse );
 	void ApplyImpulseAt( const Vec3& impulse, const Vec3& point );
 
-protected:
-	// Note: Called by the PhysicsWorld once, right before the first step it takes while not Static
-	virtual void OnFirstStep() {}
-
-	// Note: Called by the PhysicsWorld at most once a frame, after all its steps
-	virtual void OnInterpolatedPoseChanged() {}
-
-	// Note: Called by the PhysicsWorld once a frame, when every body is already where to draw it
-	virtual void OnWorldUpdated() {}
-
 private:
 	friend class IslandFinder;
+	friend class PhysicsActor;
 	friend class PhysicsWorld;
 	friend class Solver;
 	friend struct ConstraintAxis;
@@ -133,7 +122,6 @@ private:
 		m_AngularVelocity = HasLockedRotation() ? RemoveLocked( m_AngularVelocity + angular ) : m_AngularVelocity + angular;
 	}
 
-	void StartSimulating();
 	void GatherForces( float deltaTime );
 	void AverageForces( float gatheredTime );
 	void ClearForces();
@@ -149,8 +137,8 @@ private:
 	void  UpdateStillTime( float stepTime );
 	float GetOverallSpeed() const;
 
-	// Note: stepFraction is 0 at the step before the last and 1 at the last one
-	void UpdateInterpolatedPose( float stepFraction );
+	// Note: stepFraction is 0 at the step before the last and 1 at the last one. False when it is still at the same place
+	bool UpdateInterpolatedPose( float stepFraction );
 
 	// Note: After the last step, after the one before, and between both
 	RigidTransform m_Pose;

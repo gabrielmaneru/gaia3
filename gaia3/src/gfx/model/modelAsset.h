@@ -1,11 +1,11 @@
 #pragma once
 
+#include <animation/animation.h>
+#include <animation/skeleton.h>
 #include <core/types.h>
 #include <gfx/material.h>
-#include <gfx/model/animation.h>
 #include <gfx/model/modelData.h>
 #include <gfx/model/polygonMesh.h>
-#include <gfx/model/skeleton.h>
 #include <math/matrix.h>
 #include <math/scaledTransform.h>
 

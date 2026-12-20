@@ -59,6 +59,38 @@ TEST( ColliderDataTests, EachSolidHasItsSizesInItsPlace )
 	}
 }
 
+TEST( ColliderDataTests, AColliderTakesWhatItsShapeHasOfASize )
+{
+	const ShapeSize size{ Vec3( 1.0f, 2.0f, 3.0f ), 0.4f, 2.0f };
+	const Vec3      scale( 2.0f, 3.0f, 0.5f );
+	const Vec3      halfSizes[] = { Vec3( 1.2f, 1.2f, 1.2f ), Vec3( 1.0f, 3.0f, 0.75f ), Vec3( 0.8f, 3.0f, 0.8f ), Vec3( 0.8f, 3.0f, 0.8f ) };
+	for( int i = 0; i < 4; ++i )
+	{
+		const unique<Collider> collider = MakeCollider( kSolidTypes[i] );
+		ASSERT_EQ( collider->GetType(), kSolidTypes[i] );
+		collider->SetShapeSize( size, scale );
+		ExpectSameBox( collider->GetBounds(), -halfSizes[i], halfSizes[i] );
+
+		// Note: With nothing left it still has an inertia
+		collider->SetShapeSize( size, Vec3::V_Zero );
+		EXPECT_GT( collider->GetMassProperties().inertia.x, 0.0f );
+	}
+}
+
+TEST( ColliderDataTests, ASimpleColliderIsItsOnlyShape )
+{
+	const unique<Collider> box = MakeCollider( ColliderType::Box );
+	ASSERT_EQ( box->GetShapeCount(), 1u );
+	EXPECT_EQ( &box->GetShape( 0 ), box.get() );
+	EXPECT_EQ( box->GetShapePose( 0 ), RigidTransform::V_Identity );
+	EXPECT_EQ( box->MakeShapeFeature( 0, 7 ), 7u );
+
+	CollisionFlags flags;
+	flags.types = 4;
+	box->SetShapeFlags( 0, flags );
+	EXPECT_EQ( box->GetCollisionFlags().types, 4u );
+}
+
 TEST( ColliderDataTests, ScalingTheEntityIsTheSameAsScalingTheShape )
 {
 	const RigidTransform pose( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) );
@@ -104,7 +136,7 @@ TEST( ColliderDataTests, AJointOfEachTypeHasItsValues )
 	EXPECT_NEAR( ball->GetLean(), 0.4f, 1e-4f );
 	EXPECT_TRUE( IsClose( ball->GetFirstPlace().position, TransformPoint( model, joint.place.position ), 1e-5f ) );
 
-	joint.type                    = ColliderJointType::Hinge;
+	joint.type                    = JointType::Hinge;
 	joint.motorSpeed              = 3.0f;
 	joint.motorTorque             = 4.0f;
 	const unique<Joint> madeHinge = MakeJoint( joint, &first, &second, model );
@@ -115,7 +147,7 @@ TEST( ColliderDataTests, AJointOfEachTypeHasItsValues )
 	EXPECT_EQ( hinge->GetMotorTorque(), 4.0f );
 	EXPECT_NEAR( hinge->GetAngle(), 0.0f, 1e-4f );
 
-	joint.type                     = ColliderJointType::Spring;
+	joint.type                     = JointType::Spring;
 	joint.end                      = Vec3( 1.0f, 5.0f, 0.0f );
 	joint.length                   = 2.5f;
 	joint.frequency                = 3.0f;
@@ -136,7 +168,7 @@ TEST( ColliderDataTests, AMirroredJointBendsTheMirroredWay )
 	const Vec3     scale( -1.0f, 1.0f, 1.0f );
 	const Quat     mirroredTurn( turn.x, -turn.y, -turn.z, turn.w );
 	const Matrix44 mirror = MakeScale( scale );
-	for( const ColliderJointType type : { ColliderJointType::Ball, ColliderJointType::Hinge } )
+	for( const JointType type : { JointType::Ball, JointType::Hinge } )
 	{
 		ColliderJoint joint;
 		joint.type    = type;
@@ -179,7 +211,7 @@ TEST( ColliderDataTests, AMirroredJointBendsTheMirroredWay )
 TEST( ColliderDataTests, AScaledSpringIsLongerByAsMuch )
 {
 	ColliderJoint joint;
-	joint.type     = ColliderJointType::Spring;
+	joint.type     = JointType::Spring;
 	joint.end      = Vec3( 0.0f, 2.0f, 0.0f );
 	joint.length   = 2.0f;
 	joint.shortest = 1.0f;

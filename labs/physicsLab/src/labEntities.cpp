@@ -1,8 +1,7 @@
 #include "labEntities.h"
 
-#include <components/colliderComponent.h>
 #include <components/modelComponent.h>
-#include <components/rigidBodyComponent.h>
+#include <components/physicsComponent.h>
 #include <core/app.h>
 #include <editor/editorShell.h>
 #include <editor/physicsDraw.h>
@@ -13,21 +12,20 @@
 
 namespace
 {
-// Note: What the model assets measure, as a ColliderComponent's shapes do by default
+// Note: What the model assets measure, as a PhysicsComponent's shapes do by default
 constexpr float kModelRadius = 0.5f;
 constexpr float kModelHeight = 2.0f;
 
 bool IsAsleep( const Entity& entity )
 {
-	const RigidBodyComponent* body = entity.GetComponent<RigidBodyComponent>();
-	return body != nullptr && body->GetBody().IsAsleep();
+	return entity.GetActor()->GetBody().IsAsleep();
 }
 
 const char* GetMaterial( const Entity& entity, bool bTouched )
 {
 	if( bTouched )
 		return "lab_touching";
-	if( entity.GetComponent<RigidBodyComponent>() == nullptr )
+	if( entity.GetComponent<PhysicsComponent>()->GetBodyType() == BodyType::Static )
 		return "lab_static";
 
 	return IsAsleep( entity ) ? "lab_sleeping" : "lab_moving";
@@ -42,11 +40,7 @@ Entity& AddEntity( const char* modelName, const RigidTransform& pose, BodyType t
 	model->SetModel( modelName );
 	model->SetMaterialOverride( type != BodyType::Static ? "lab_moving" : "lab_static" );
 
-	entity.AddComponent<ColliderComponent>();
-	if( type != BodyType::Static )
-	{
-		entity.AddComponent<RigidBodyComponent>()->SetType( type );
-	}
+	entity.AddComponent<PhysicsComponent>()->SetBodyType( type );
 	return entity;
 }
 
@@ -79,7 +73,7 @@ void ShowModel( Entity& entity, bool bVisible, bool bTouched )
 Entity& AddLabBox( const Vec3& size, const RigidTransform& pose, BodyType type )
 {
 	Entity& entity = AddEntity( "cube", pose, type );
-	entity.GetComponent<ColliderComponent>()->SetBox( Vec3::V_One );
+	entity.GetComponent<PhysicsComponent>()->SetBox( Vec3::V_One );
 	entity.SetScale( size );
 	return entity;
 }
@@ -87,7 +81,7 @@ Entity& AddLabBox( const Vec3& size, const RigidTransform& pose, BodyType type )
 Entity& AddLabSphere( float radius, const RigidTransform& pose )
 {
 	Entity& entity = AddEntity( "sphere", pose, BodyType::Dynamic );
-	entity.GetComponent<ColliderComponent>()->SetSphere( kModelRadius );
+	entity.GetComponent<PhysicsComponent>()->SetSphere( kModelRadius );
 	entity.SetScale( Vec3::V_One * Scalar( radius / kModelRadius ) );
 	return entity;
 }
@@ -95,7 +89,7 @@ Entity& AddLabSphere( float radius, const RigidTransform& pose )
 Entity& AddLabCylinder( float radius, float height, const RigidTransform& pose )
 {
 	Entity& entity = AddEntity( "cylinder", pose, BodyType::Dynamic );
-	entity.GetComponent<ColliderComponent>()->SetCylinder( kModelRadius, kModelHeight );
+	entity.GetComponent<PhysicsComponent>()->SetCylinder( kModelRadius, kModelHeight );
 	entity.SetScale( Vec3( radius / kModelRadius, height / kModelHeight, radius / kModelRadius ) );
 	return entity;
 }
@@ -103,7 +97,7 @@ Entity& AddLabCylinder( float radius, float height, const RigidTransform& pose )
 Entity& AddLabCapsule( float radius, const RigidTransform& pose )
 {
 	Entity& entity = AddEntity( "capsule", pose, BodyType::Dynamic );
-	entity.GetComponent<ColliderComponent>()->SetCapsule( kModelRadius, kModelHeight );
+	entity.GetComponent<PhysicsComponent>()->SetCapsule( kModelRadius, kModelHeight );
 	entity.SetScale( Vec3::V_One * Scalar( radius / kModelRadius ) );
 	return entity;
 }
@@ -124,7 +118,7 @@ Entity& AddLabModel( const char* modelName, const char* colliderName, float size
 {
 	Entity& entity = AddEntity( modelName, pose, BodyType::Dynamic );
 	SetModelSize( entity, size );
-	entity.GetComponent<ColliderComponent>()->SetCompound( colliderName );
+	entity.GetComponent<PhysicsComponent>()->SetCompound( colliderName );
 	return entity;
 }
 
@@ -132,14 +126,14 @@ Entity& AddLabMesh( const char* modelName, float size, const RigidTransform& pos
 {
 	Entity& entity = AddEntity( modelName, pose, BodyType::Static );
 	SetModelSize( entity, size );
-	entity.GetComponent<ColliderComponent>()->SetMesh( modelName );
+	entity.GetComponent<PhysicsComponent>()->SetMesh( modelName );
 	return entity;
 }
 
 Entity& AddLabCompound( const char* name, const RigidTransform& pose )
 {
 	Entity& entity = AddEntity( name, pose, BodyType::Dynamic );
-	entity.GetComponent<ColliderComponent>()->SetCompound( name );
+	entity.GetComponent<PhysicsComponent>()->SetCompound( name );
 	return entity;
 }
 
@@ -148,28 +142,27 @@ Entity& AddLabRagdoll( const RigidTransform& pose )
 	constexpr float kMass = 74.0f;
 
 	Entity& entity = AddLabCompound( "humanoid", pose );
-	entity.GetComponent<RigidBodyComponent>()->SetMass( kMass );
+	entity.GetComponent<PhysicsComponent>()->SetMass( kMass );
 	return entity;
 }
 
 void DrawLabEntity( Entity& entity, LabView view, bool bTouched )
 {
-	const ColliderComponent& component = *entity.GetComponent<ColliderComponent>();
-	const bool               bMesh     = component.GetType() == ColliderType::Mesh;
-	const bool               bModel    = entity.GetComponent<ModelComponent>() != nullptr;
+	const PhysicsComponent& physics = *entity.GetComponent<PhysicsComponent>();
+	const bool              bMesh   = physics.GetColliderType() == ColliderType::Mesh;
+	const bool              bModel  = entity.GetComponent<ModelComponent>() != nullptr;
 	ShowModel( entity, bMesh || view != LabView::Wireframe, bTouched );
 	if( bMesh || ( bModel && view == LabView::Solid ) )
 		return;
 
-	const Color& moving = IsAsleep( entity ) ? Color::V_SteelBlue : Color::V_LightBlue;
+	const bool   bStatic = physics.GetBodyType() == BodyType::Static;
+	const Color& moving  = IsAsleep( entity ) ? Color::V_SteelBlue : Color::V_LightBlue;
+	const Color& color   = bStatic ? Color::V_Gray : moving;
 
 	// Note: Where the model is drawn, as the bodies can be a step ahead
-	for( u32 i = 0; i < component.GetColliderCount(); ++i )
+	const PhysicsActor& actor = *entity.GetActor();
+	for( u32 i = 0; i < actor.GetBodyCount(); ++i )
 	{
-		const Collider&      collider = component.GetCollider( i );
-		const RigidBody*     body     = collider.GetBody();
-		const RigidTransform pose     = body != nullptr ? body->GetInterpolatedPose() : collider.GetPose();
-		const Color&         color    = body != nullptr ? moving : Color::V_Gray;
-		DrawCollider( App::GetEditor()->GetDebugDraw(), collider, pose, bTouched ? Color::V_Orange : color );
+		DrawCollider( App::GetEditor()->GetDebugDraw(), actor.GetCollider( i ), actor.GetBody( i ).GetInterpolatedPose(), bTouched ? Color::V_Orange : color );
 	}
 }

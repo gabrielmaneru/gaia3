@@ -9,14 +9,13 @@
 #include <math/vector.h>
 #include <physics/collider/collider.h>
 #include <physics/collisionFlags.h>
+#include <physics/joints/joint.h>
 
 #include <float.h>
 
 #include <optional>
 #include <string>
 #include <vector>
-
-class Joint;
 
 // A flat end of a collider, across one of its axes
 struct ColliderCut
@@ -67,7 +66,7 @@ struct ColliderShape
 	// Note: How heavy it is for its size next to the other shapes, 0 for one that is only there to be touched
 	float density = 1.0f;
 
-	// Note: Without them it takes the ColliderComponent's
+	// Note: Without them it takes the PhysicsComponent's
 	std::optional<CollisionFlags> flags;
 
 	// Note: The settings of a hull stay as they are, the Model Editor moves them itself
@@ -87,19 +86,12 @@ struct ColliderBody
 	std::string boneLabel;
 };
 
-enum class ColliderJointType : u8
-{
-	Ball,
-	Hinge,
-	Spring
-};
-
 // How two bodies hold each other, known by their index. See the class of each type for what its values are
 struct ColliderJoint
 {
-	ColliderJointType type   = ColliderJointType::Ball;
-	u32               first  = 0;
-	u32               second = 1;
+	JointType type   = JointType::Ball;
+	u32       first  = 0;
+	u32       second = 1;
 
 	// Note: In the model's space as it is at rest. A ball's axis is its Y and a hinge's its X, and a spring starts there
 	RigidTransform place;
@@ -141,6 +133,9 @@ struct ColliderData
 	// Note: Of every body, in order
 	std::vector<const ColliderShape*> GetShapes() const;
 };
+
+// Note: Without a size, mesh or shapes yet
+unique<Collider> MakeCollider( ColliderType type );
 
 // Note: The pose is where to put it in its body's compound
 unique<Collider> MakeCollider( const ColliderShape& shape, const Vec3& scale, RigidTransform& outPose );

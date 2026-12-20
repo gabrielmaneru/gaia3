@@ -11,6 +11,7 @@
 #include <editor/inspector.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
+#include <math/quaternionTransforms.h>
 
 #include <imgui.h>
 
@@ -242,8 +243,10 @@ void AnimationPanel::Update( bool bAllowTestPose )
 	m_Time = Clamp( m_Time, 0.0, length );
 
 	// Note: The draw data's clips are copies of the asset's
-	data.animationLib.Sample( &data.animationLib.clips[m_ClipIndex], m_Time, data.skeletonData, m_Skeleton );
-	m_Skeleton.Pose( data.skeletonData );
+	SkeletonPose pose;
+	data.animationLib.Sample( &data.animationLib.clips[m_ClipIndex], m_Time, data.skeletonData, pose );
+	m_Skeleton.SetData( data.skeletonData );
+	m_Skeleton.SetPose( pose );
 }
 
 Matrix44 AnimationPanel::GetPosedObjectMatrix( u32 bone ) const
@@ -269,7 +272,7 @@ Matrix44 AnimationPanel::GetPosedParentMatrix( u32 bone ) const
 ScaledTransform AnimationPanel::GetPosedLocal( u32 bone ) const
 {
 	if( bone < m_Skeleton.GetBoneCount() )
-		return m_Skeleton.GetLocalTransform( bone );
+		return m_Skeleton.GetPose().bones[bone];
 
 	const Matrix44 parentMatrix = GetPosedParentMatrix( bone );
 	if( parentMatrix.IsInvertible() )
@@ -320,25 +323,25 @@ void AnimationPanel::PoseTestSkeleton()
 	// Note: Starts from the rest pose as drawn, a bound bone where it was bound, again whenever the bones change
 	const SkeletonData& data  = m_Model.GetDrawData().skeletonData;
 	const u32           count = static_cast<u32>( data.GetBoneCount() );
-	if( m_TestPose.size() != count )
+	if( m_TestPose.bones.size() != count )
 	{
 		ResetTestPose();
 	}
-	m_Skeleton.ResetLocals( data );
-	for( u32 bone = 0; bone < count; ++bone )
+	for( ScaledTransform& bone : m_TestPose.bones )
 	{
-		m_Skeleton.SetLocalTransform( bone, m_TestPose[bone] );
+		bone.rotation = Normalize( bone.rotation );
 	}
-	m_Skeleton.Pose( data );
+	m_Skeleton.SetData( data );
+	m_Skeleton.SetPose( m_TestPose );
 }
 
 void AnimationPanel::ResetTestPose()
 {
 	m_Skeleton.Clear();
-	m_TestPose.clear();
+	m_TestPose.bones.clear();
 	for( u32 bone = 0; bone < m_Model.GetDrawData().skeletonData.GetBoneCount(); ++bone )
 	{
-		m_TestPose.push_back( GetPosedLocal( bone ) );
+		m_TestPose.bones.push_back( GetPosedLocal( bone ) );
 	}
 }
 
@@ -353,9 +356,9 @@ void AnimationPanel::MoveTestBones( const std::vector<u32>& bones, const std::ve
 	for( u64 i = 0; i < bones.size(); ++i )
 	{
 		const Matrix44 parentMatrix = GetPosedParentMatrix( bones[i] );
-		if( bones[i] < m_TestPose.size() && parentMatrix.IsInvertible() )
+		if( bones[i] < m_TestPose.bones.size() && parentMatrix.IsInvertible() )
 		{
-			m_TestPose[bones[i]] = GetScaledTransformFromMatrix44( Inverse( parentMatrix ) * modelMatrices[i] );
+			m_TestPose.bones[bones[i]] = GetScaledTransformFromMatrix44( Inverse( parentMatrix ) * modelMatrices[i] );
 		}
 	}
 	PoseTestSkeleton();
@@ -367,7 +370,7 @@ void AnimationPanel::BendBones( const std::vector<std::pair<u32, RigidTransform>
 		return;
 
 	// Note: Posed the same way as the test pose, which comes back afterwards
-	const std::vector<ScaledTransform> testPose = m_TestPose;
+	const SkeletonPose testPose = m_TestPose;
 	ResetTestPose();
 	std::vector<Matrix44> bent;
 	for( const auto& [bone, bend] : bones )

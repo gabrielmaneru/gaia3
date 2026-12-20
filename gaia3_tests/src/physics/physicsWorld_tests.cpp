@@ -1,12 +1,10 @@
+#include "testActors.h"
 #include "testAsserts.h"
-
-#include <physics/physicsWorld.h>
 
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
-#include <physics/rigidBody.h>
 
 #include <gtest/gtest.h>
 
@@ -14,19 +12,18 @@
 
 namespace
 {
-class CountingBody : public RigidBody
+class CountingEntity : public TestPhysicsEntity
 {
 public:
-	int changedCount = 0;
+	void SetPoseFromPhysics( const RigidTransform& pose ) override { ++changedCount; }
 
-private:
-	void OnInterpolatedPoseChanged() override { ++changedCount; }
+	int changedCount = 0;
 };
 
 class PhysicsWorldTests : public testing::Test
 {
 protected:
-	void SetUp() override { m_World.AddBody( &m_Body ); }
+	void SetUp() override { m_Actor.SetEntity( &m_Entity ); }
 
 	void RunFrames( int count, float frameTime )
 	{
@@ -38,8 +35,11 @@ protected:
 
 	static constexpr float kStep = 1.0f / PhysicsWorld::kDefaultStepRate;
 
-	PhysicsWorld m_World;
-	CountingBody m_Body;
+	// Note: A body without a collider
+	PhysicsWorld   m_World;
+	PhysicsActor&  m_Actor = *m_World.CreateActor();
+	RigidBody&     m_Body  = m_Actor.GetBody();
+	CountingEntity m_Entity;
 };
 
 void SetMassAndInertia( RigidBody& body, float mass, const Vec3& inertia )
@@ -97,14 +97,13 @@ TEST_F( PhysicsWorldTests, AStaticBodyStays )
 	RunFrames( 10, kStep );
 
 	EXPECT_TRUE( m_Body.GetCentroid() == Vec3::V_Zero );
-	EXPECT_EQ( m_Body.changedCount, 0 );
+	EXPECT_EQ( m_Entity.changedCount, 0 );
 }
 
 TEST_F( PhysicsWorldTests, StepsTheSameWhateverTheFrames )
 {
-	CountingBody other;
 	PhysicsWorld otherWorld;
-	otherWorld.AddBody( &other );
+	RigidBody&   other = otherWorld.CreateActor()->GetBody();
 
 	// Note: The same second in short and long frames, half a step over so rounding can't drop the last one
 	RunFrames( 240, 1.0f / 240.0f );
@@ -131,34 +130,31 @@ TEST_F( PhysicsWorldTests, MeasuresOnlyUpdatesThatTakeAStep )
 TEST_F( PhysicsWorldTests, TellsABodyItMovedOnceAFrame )
 {
 	m_World.Update( kStep * 0.5f );
-	EXPECT_EQ( m_Body.changedCount, 0 );
+	EXPECT_EQ( m_Entity.changedCount, 0 );
 
 	m_World.Update( kStep * 4.0f );
-	EXPECT_EQ( m_Body.changedCount, 1 );
+	EXPECT_EQ( m_Entity.changedCount, 1 );
 
-	m_World.RemoveBody( &m_Body );
+	m_World.DestroyActor( &m_Actor );
 	m_World.Update( kStep );
-	EXPECT_EQ( m_Body.changedCount, 1 );
+	EXPECT_EQ( m_Entity.changedCount, 1 );
 }
 
 // Note: A force that cancels gravity, added once a frame, has to hold the body at any frame rate
 TEST_F( PhysicsWorldTests, AForceAddedEachFramePushesTheSameAtAnyFrameRate )
 {
-	SetMassAndInertia( m_Body, 2.0f, Vec3::V_One );
 	for( const float frameTime : { 1.0f / 240.0f, 1.0f / 144.0f, kStep, 1.0f / 30.0f, 0.1f } )
 	{
-		m_World.RemoveBody( &m_Body );
-		m_World.Reset();
-		m_World.AddBody( &m_Body );
-		m_Body.Place( RigidTransform( Vec3::V_Zero, Quat::V_Identity ) );
-		m_Body.SetLinearVelocity( Vec3::V_Zero );
+		PhysicsWorld world;
+		RigidBody&   body = world.CreateActor()->GetBody();
+		SetMassAndInertia( body, 2.0f, Vec3::V_One );
 		for( float time = 0.0f; time < 2.0f; time += frameTime )
 		{
-			m_Body.AddForce( -m_World.GetGravity() * Scalar( m_Body.GetMass() ) );
-			m_World.Update( frameTime );
+			body.AddForce( -world.GetGravity() * Scalar( body.GetMass() ) );
+			world.Update( frameTime );
 		}
 
-		EXPECT_TRUE( IsClose( m_Body.GetCentroid(), Vec3::V_Zero, 1e-3f ) ) << frameTime;
+		EXPECT_TRUE( IsClose( body.GetCentroid(), Vec3::V_Zero, 1e-3f ) ) << frameTime;
 	}
 }
 
@@ -167,8 +163,7 @@ TEST_F( PhysicsWorldTests, FallsTheSameAtAnyStepRate )
 	for( const u32 rate : { 60u, 144u, 240u } )
 	{
 		PhysicsWorld world;
-		CountingBody body;
-		world.AddBody( &body );
+		RigidBody&   body = world.CreateActor()->GetBody();
 		world.SetStepRate( rate );
 		EXPECT_FLOAT_EQ( world.GetStepTime(), 1.0f / static_cast<float>( rate ) );
 
@@ -218,9 +213,9 @@ TEST_F( PhysicsWorldTests, IsDrawnMovingEvenlyWithUnevenFrames )
 	m_Body.SetAngularVelocity( Vec3::V_Zero );
 	m_World.Update( kStep );
 	EXPECT_TRUE( m_Body.GetInterpolatedPose().position == m_Body.GetCentroid() );
-	const int changedCount = m_Body.changedCount;
+	const int changedCount = m_Entity.changedCount;
 	m_World.Update( kStep );
-	EXPECT_EQ( m_Body.changedCount, changedCount );
+	EXPECT_EQ( m_Entity.changedCount, changedCount );
 }
 
 TEST_F( PhysicsWorldTests, PlacingABodyKeepsItAsFarAhead )
@@ -243,14 +238,14 @@ TEST_F( PhysicsWorldTests, PlacingABodyKeepsItAsFarAhead )
 TEST_F( PhysicsWorldTests, ResettingForgetsTheTimeLeft )
 {
 	m_World.Update( kStep * 0.75f );
-	m_World.RemoveBody( &m_Body );
+	m_World.DestroyActor( &m_Actor );
 	m_World.Reset();
-	m_World.AddBody( &m_Body );
+	m_World.CreateActor()->SetEntity( &m_Entity );
 	m_World.Update( kStep * 0.75f );
-	EXPECT_EQ( m_Body.changedCount, 0 );
+	EXPECT_EQ( m_Entity.changedCount, 0 );
 }
 
-TEST_F( PhysicsWorldTests, ResettingAssertsForABodyLeftBehind )
+TEST_F( PhysicsWorldTests, ResettingAssertsForAnActorLeftBehind )
 {
 	ExpectAsserts expected( 1 );
 	m_World.Reset();
@@ -451,15 +446,14 @@ TEST_F( PhysicsWorldTests, TumblesTheSameWhateverItsSpaceIs )
 	properties.inertia = Vec3( 1.0f, 2.0f, 3.0f );
 	m_Body.SetMassProperties( 2.0f, properties );
 
-	CountingBody   other;
+	RigidBody&     other           = m_World.CreateActor()->GetBody();
 	MassProperties otherProperties = properties;
 	otherProperties.centroid       = space.position;
 	otherProperties.axes           = space.rotation;
 	other.SetMassProperties( 2.0f, otherProperties );
 	other.Place( Inverse( space ) );
-	m_World.AddBody( &other );
 
-	for( RigidBody* body : { static_cast<RigidBody*>( &m_Body ), static_cast<RigidBody*>( &other ) } )
+	for( RigidBody* body : { &m_Body, &other } )
 	{
 		body->SetAngularVelocity( Vec3( 1.0f, 3.0f, 0.5f ) );
 		body->ApplyImpulseAt( Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 0.2f, 0.0f, -0.3f ) );

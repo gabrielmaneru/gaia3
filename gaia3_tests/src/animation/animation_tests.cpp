@@ -1,6 +1,6 @@
 #include "testHelpers.h"
 
-#include <gfx/model/animation.h>
+#include <animation/animation.h>
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
@@ -233,12 +233,14 @@ TEST( AnimationLibraryTests, AClipSetsTheLocalsOfTheBonesItAnimates )
 {
 	const SlidingModel model = MakeSlidingModel();
 
-	Skeleton skeleton;
-	model.animationLib.Sample( &model.animationLib.clips[0], 0.5, model.skeletonData, skeleton );
-	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 0 ), Vec3( 10.0f, 0.0f, 0.0f ), 1e-5f ) );
-	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 1 ), Vec3( 2.0f, 1.0f, 0.0f ), 1e-5f ) );
+	SkeletonPose pose;
+	model.animationLib.Sample( &model.animationLib.clips[0], 0.5, model.skeletonData, pose );
+	EXPECT_TRUE( IsClose( pose.bones[0].position, Vec3( 10.0f, 0.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( pose.bones[1].position, Vec3( 2.0f, 1.0f, 0.0f ), 1e-5f ) );
 
-	skeleton.Pose( model.skeletonData );
+	Skeleton skeleton;
+	skeleton.SetData( model.skeletonData );
+	skeleton.SetPose( pose );
 	EXPECT_TRUE( IsClose( TransformPoint( skeleton.GetObjectMatrix( 1 ), Vec3::V_Zero ), Vec3( 12.0f, 1.0f, 0.0f ), 1e-5f ) );
 }
 
@@ -251,22 +253,22 @@ TEST( AnimationLibraryTests, RotationsAreEulerAnglesTurnedInTheirChannelsOrder )
 	model.animationLib.clips[0].layers[0].channels.push_back( rotation );
 	model.animationLib.clips[0].layers[0].channels.push_back( scale );
 
-	Skeleton skeleton;
-	model.animationLib.Sample( &model.animationLib.clips[0], 0.0, model.skeletonData, skeleton );
+	SkeletonPose pose;
+	model.animationLib.Sample( &model.animationLib.clips[0], 0.0, model.skeletonData, pose );
 	const Vec3 expected = TransformPoint( GetMatrix44FromEuler( Vec3( 90.0f, 90.0f, 0.0f ), EulerOrder::ZYX ), Vec3( 0.0f, 1.0f, 0.0f ) );
-	EXPECT_TRUE( IsClose( skeleton.GetLocalRotation( 0 ).Rotate( Vec3( 0.0f, 1.0f, 0.0f ) ), expected, 1e-5f ) );
-	EXPECT_TRUE( IsClose( skeleton.GetLocalScale( 0 ), Vec3( 2.0f, 3.0f, 4.0f ), 1e-6f ) );
-	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 0 ), Vec3( 10.0f, 0.0f, 0.0f ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( pose.bones[0].rotation.Rotate( Vec3( 0.0f, 1.0f, 0.0f ) ), expected, 1e-5f ) );
+	EXPECT_TRUE( IsClose( pose.bones[0].scale, Vec3( 2.0f, 3.0f, 4.0f ), 1e-6f ) );
+	EXPECT_TRUE( IsClose( pose.bones[0].position, Vec3( 10.0f, 0.0f, 0.0f ), 1e-6f ) );
 }
 
 TEST( AnimationLibraryTests, NoClipPutsEveryBoneBackAtItsDefault )
 {
 	const SlidingModel model = MakeSlidingModel();
 
-	Skeleton skeleton;
-	model.animationLib.Sample( &model.animationLib.clips[0], 1.0, model.skeletonData, skeleton );
-	model.animationLib.Sample( nullptr, 0.0, model.skeletonData, skeleton );
-	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 1 ), Vec3( 0.0f, 1.0f, 0.0f ), 1e-6f ) );
+	SkeletonPose pose;
+	model.animationLib.Sample( &model.animationLib.clips[0], 1.0, model.skeletonData, pose );
+	model.animationLib.Sample( nullptr, 0.0, model.skeletonData, pose );
+	EXPECT_TRUE( IsClose( pose.bones[1].position, Vec3( 0.0f, 1.0f, 0.0f ), 1e-6f ) );
 }
 
 TEST( AnimationLibraryTests, ChannelsOnBonesTheSkeletonDoesntHaveAreSkipped )
@@ -274,9 +276,9 @@ TEST( AnimationLibraryTests, ChannelsOnBonesTheSkeletonDoesntHaveAreSkipped )
 	SlidingModel model                                     = MakeSlidingModel();
 	model.animationLib.clips[0].layers[0].channels[0].bone = 5;
 
-	Skeleton skeleton;
-	model.animationLib.Sample( &model.animationLib.clips[0], 0.5, model.skeletonData, skeleton );
-	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( 1 ), Vec3( 0.0f, 1.0f, 0.0f ), 1e-6f ) );
+	SkeletonPose pose;
+	model.animationLib.Sample( &model.animationLib.clips[0], 0.5, model.skeletonData, pose );
+	EXPECT_TRUE( IsClose( pose.bones[1].position, Vec3( 0.0f, 1.0f, 0.0f ), 1e-6f ) );
 }
 
 TEST( AnimationLibraryTests, ClipsAreFoundByName )

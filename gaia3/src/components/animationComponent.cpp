@@ -1,10 +1,10 @@
 #include "animationComponent.h"
 
 #include <components/modelComponent.h>
-#include <components/rigidBodyComponent.h>
 #include <editor/inspector.h>
 #include <gfx/model.h>
 #include <math/mathHelpers.h>
+#include <physics/physicsActor.h>
 #include <scene/entity.h>
 
 #include <cmath>
@@ -15,13 +15,15 @@ RTTI_DEFINE_COMP( AnimationComponent,
                   RTTI_PROPERTY( m_bLoopAnimation ),
                   RTTI_PROPERTY( m_AnimationSpeed ) )
 
+void AnimationComponent::OnAddComponent()
+{
+	GetOwner()->UpdateSkeleton();
+}
+
 void AnimationComponent::OnRemoveComponent()
 {
-	// Note: The model goes back to rest once nothing poses it
-	if( ModelComponent* modelComponent = FindModelComponent() )
-	{
-		modelComponent->ResetSkeleton();
-	}
+	m_Skeleton.reset();
+	GetOwner()->UpdateSkeleton();
 }
 
 void AnimationComponent::OnPropertyChanged( std::string_view propertyName )
@@ -34,12 +36,8 @@ void AnimationComponent::OnPropertyChanged( std::string_view propertyName )
 
 void AnimationComponent::Update( float deltaTime )
 {
-	// Todo: Blend both, so a character can go from its animation to a ragdoll and back
-	if( IsPosedByBodies() )
-		return;
-
-	ModelComponent* modelComponent = FindModelComponent();
-	const Model*    model          = modelComponent != nullptr ? modelComponent->GetModel() : nullptr;
+	const ModelComponent* modelComponent = FindModelComponent();
+	const Model*          model          = modelComponent != nullptr ? modelComponent->GetModel() : nullptr;
 	if( model == nullptr || model->GetSkeletonData().IsEmpty() )
 		return;
 
@@ -63,9 +61,22 @@ void AnimationComponent::Update( float deltaTime )
 		}
 	}
 
-	Skeleton& skeleton = modelComponent->GetSkeleton();
-	animationLib.Sample( clip, m_AnimationTime, model->GetSkeletonData(), skeleton );
-	skeleton.Pose( model->GetSkeletonData() );
+	SkeletonPose pose;
+	animationLib.Sample( clip, m_AnimationTime, model->GetSkeletonData(), pose );
+	SetPose( pose );
+}
+
+void AnimationComponent::SetPose( const SkeletonPose& pose )
+{
+	PhysicsActor* actor = HasOwner() ? GetOwner()->GetActor() : nullptr;
+	if( actor != nullptr )
+	{
+		actor->SetAnimationPose( pose );
+	}
+	else if( m_Skeleton != nullptr )
+	{
+		m_Skeleton->SetPose( pose );
+	}
 }
 
 void AnimationComponent::DrawInspector()
@@ -80,9 +91,10 @@ void AnimationComponent::DrawInspector()
 	{
 		Inspector::ShowNote( "This model has no clips" );
 	}
-	if( IsPosedByBodies() )
+	const PhysicsActor* actor = HasOwner() ? GetOwner()->GetActor() : nullptr;
+	if( actor != nullptr && actor->MovesBones() )
 	{
-		Inspector::ShowNote( "The bodies of the RigidBodyComponent pose this model, so it plays no clips" );
+		Inspector::ShowNote( "The bodies of the PhysicsComponent move the bones, so the clip plays without being seen" );
 	}
 
 	std::vector<std::string> clipNames;
@@ -112,10 +124,4 @@ void AnimationComponent::SetAnimation( std::string_view clipName )
 ModelComponent* AnimationComponent::FindModelComponent() const
 {
 	return HasOwner() ? GetOwner()->GetComponent<ModelComponent>() : nullptr;
-}
-
-bool AnimationComponent::IsPosedByBodies() const
-{
-	const RigidBodyComponent* body = HasOwner() ? GetOwner()->GetComponent<RigidBodyComponent>() : nullptr;
-	return body != nullptr && body->PosesBones();
 }

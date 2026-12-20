@@ -1,8 +1,9 @@
 #include "levelEditor.h"
 
 #include <components/cameraComponent.h>
-#include <components/colliderComponent.h>
 #include <components/lightComponent.h>
+#include <components/modelComponent.h>
+#include <components/physicsComponent.h>
 #include <core/app.h>
 #include <core/log.h>
 #include <editor/editorStyle.h>
@@ -216,13 +217,13 @@ void LevelEditor::DrawPhysics()
 
 	DrawPhysicsWorld( GetDebugDraw(), level->GetPhysicsWorld(), m_PhysicsDraw );
 
-	const Entity*            entity   = GetSelectedEntity();
-	const ColliderComponent* collider = entity != nullptr ? entity->GetComponent<ColliderComponent>() : nullptr;
-	if( collider != nullptr && !m_PhysicsDraw.bColliders && App::GetSession().GetPlayState() != PlayState::Playing )
+	const Entity*       entity = GetSelectedEntity();
+	const PhysicsActor* actor  = entity != nullptr ? entity->GetActor() : nullptr;
+	if( actor != nullptr && !m_PhysicsDraw.bColliders && App::GetSession().GetPlayState() != PlayState::Playing )
 	{
-		for( u32 i = 0; i < collider->GetColliderCount(); ++i )
+		for( u32 i = 0; i < actor->GetBodyCount(); ++i )
 		{
-			DrawCollider( GetDebugDraw(), collider->GetCollider( i ) );
+			DrawCollider( GetDebugDraw(), actor->GetCollider( i ) );
 		}
 	}
 }
@@ -275,6 +276,20 @@ void LevelEditor::SetGizmoTarget( const ScaledTransform& transform )
 	}
 }
 
+const Entity* LevelEditor::FindEntityOf( const Renderable* renderable ) const
+{
+	const Level* level = GetLevel();
+	if( renderable == nullptr || level == nullptr )
+		return nullptr;
+
+	for( const unique<Entity>& entity : level->GetEntities() )
+	{
+		if( entity->GetComponent<ModelComponent>() == renderable )
+			return entity.get();
+	}
+	return nullptr;
+}
+
 void LevelEditor::OnViewportPicked( const PickResult& result, Vec2 pixel )
 {
 	// Note: The icons are drawn over everything, so a click takes them first
@@ -284,8 +299,7 @@ void LevelEditor::OnViewportPicked( const PickResult& result, Vec2 pixel )
 		return;
 	}
 
-	const Component* component = dynamic_cast<const Component*>( result.renderable );
-	SelectEntity( component != nullptr ? component->GetOwner() : nullptr );
+	SelectEntity( FindEntityOf( result.renderable ) );
 }
 
 bool LevelEditor::DrawViewportOverlay( Vec2 position, Vec2 size )
@@ -355,7 +369,7 @@ std::vector<LevelEditor::EntityIcon> LevelEditor::FindEntityIcons( rect size ) c
 		}
 
 		float      depth  = 0.0f;
-		const bool bDrawn = std::any_of( entity->GetComponents().begin(), entity->GetComponents().end(), []( const shared<Component>& component ) { return dynamic_cast<const Renderable*>( component.get() ) != nullptr; } );
+		const bool bDrawn = entity->GetComponent<ModelComponent>() != nullptr;
 		if( bDrawn || !projection.Project( entity->GetPosition(), icon.pixel, depth ) )
 			continue;
 
@@ -454,12 +468,9 @@ bool LevelEditor::DropToSurface( u64 id )
 bool LevelEditor::DropToSurface( Entity& entity )
 {
 	BoundingBox bounds;
-	for( const shared<Component>& component : entity.GetComponents() )
+	if( const ModelComponent* model = entity.GetComponent<ModelComponent>() )
 	{
-		if( const Renderable* renderable = dynamic_cast<const Renderable*>( component.get() ) )
-		{
-			bounds.Add( renderable->GetWorldBoundingBox() );
-		}
+		bounds.Add( model->GetWorldBoundingBox() );
 	}
 	if( bounds.IsEmpty() )
 	{
@@ -706,7 +717,7 @@ void LevelEditor::DrawAddComponentMenu( Entity& entity )
 {
 	for( const std::string& typeName : ComponentFactory::GetRegisteredTypeNames() )
 	{
-		if( ImGui::MenuItem( typeName.c_str(), nullptr, false, !entity.HasComponent( typeName ) ) )
+		if( ImGui::MenuItem( typeName.c_str(), nullptr, false, entity.CanAddComponent( typeName ) ) )
 		{
 			entity.AddComponentByName( typeName );
 		}

@@ -37,7 +37,13 @@ struct TypeInfo
 	const PropertyInfo* Properties;
 	size_t              PropertyCount;
 
+	// Note: Null without one
+	const TypeInfo* Base;
+
 	const PropertyInfo* FindProperty( std::string_view propertyName ) const;
+
+	// Note: The same type, or one that derives from it
+	bool IsA( const TypeInfo& other ) const;
 };
 
 class Registry
@@ -287,10 +293,36 @@ PropertyInfo MakeProperty( const char* propertyName, size_t propertyOffset )
 	                     resourceTypeId };
 }
 
+// Note: The base's first, with their offsets in the derived type. A base that derives from a registered type has to be one too
+std::vector<PropertyInfo> AddBaseProperties( const TypeInfo& baseInfo, u64 baseTypeId, size_t baseOffset, const std::vector<PropertyInfo>& properties );
+
+template <typename T>
+std::vector<PropertyInfo> WithBaseProperties( const std::vector<PropertyInfo>& properties )
+{
+	using Base = typename T::Super;
+	if constexpr( HasStaticTypeInfo<Base>::value )
+	{
+		// Note: Any address does, nothing is read from it
+		constexpr size_t kAddress   = 4096;
+		const Base*      base       = static_cast<const Base*>( reinterpret_cast<const T*>( kAddress ) );
+		const size_t     baseOffset = reinterpret_cast<size_t>( base ) - kAddress;
+		return AddBaseProperties( Base::StaticTypeInfo(), GetTypeId<Base>(), baseOffset, properties );
+	}
+	else
+	{
+		return properties;
+	}
+}
+
 template <typename T>
 TypeInfo CreateTypeInfo( const char* typeName, const PropertyInfo* properties, size_t propertyCount )
 {
-	return TypeInfo{ typeName, GetTypeId<T>(), properties, propertyCount };
+	const TypeInfo* base = nullptr;
+	if constexpr( HasStaticTypeInfo<typename T::Super>::value )
+	{
+		base = &T::Super::StaticTypeInfo();
+	}
+	return TypeInfo{ typeName, GetTypeId<T>(), properties, propertyCount, base };
 }
 
 bool SerializeObject( const void* instance, const TypeInfo& typeInfo, Json::Value& outObject );
@@ -309,26 +341,31 @@ bool Deserialize( T& instance, const Json::Value& sourceObject )
 }
 } // namespace rtti
 
-#define RTTI_DECLARE_TYPE( TypeName )                \
+// Note: Super is the base whose properties it also has, void without one
+#define RTTI_DECLARE_DERIVED( TypeName, BaseType )   \
 public:                                              \
+	using DeclaredType = TypeName;                   \
+	using Super        = BaseType;                   \
 	static const ::rtti::TypeInfo& StaticTypeInfo(); \
                                                      \
 private:
 
+#define RTTI_DECLARE_TYPE( TypeName ) RTTI_DECLARE_DERIVED( TypeName, void )
+
 // The property list may be empty: a type can be registered with no properties.
-#define RTTI_DEFINE_TYPE( TypeName, ... )                                                              \
-	const ::rtti::TypeInfo& TypeName::StaticTypeInfo()                                                 \
-	{                                                                                                  \
-		using ThisType                                             = TypeName;                         \
-		static const std::vector<::rtti::PropertyInfo> kProperties = { __VA_ARGS__ };                  \
-		static const ::rtti::TypeInfo                  kTypeInfo   = ::rtti::CreateTypeInfo<TypeName>( \
-		    #TypeName, kProperties.data(), kProperties.size() );                                       \
-		static const bool kRegistered = []() {                                                         \
-			::rtti::Registry::Instance().Register( kTypeInfo );                                        \
-			return true;                                                                               \
-		}();                                                                                           \
-		(void)kRegistered;                                                                             \
-		return kTypeInfo;                                                                              \
+#define RTTI_DEFINE_TYPE( TypeName, ... )                                                                                     \
+	const ::rtti::TypeInfo& TypeName::StaticTypeInfo()                                                                        \
+	{                                                                                                                         \
+		using ThisType                                             = TypeName;                                                \
+		static const std::vector<::rtti::PropertyInfo> kProperties = ::rtti::WithBaseProperties<TypeName>( { __VA_ARGS__ } ); \
+		static const ::rtti::TypeInfo                  kTypeInfo   = ::rtti::CreateTypeInfo<TypeName>(                        \
+		    #TypeName, kProperties.data(), kProperties.size() );                                                              \
+		static const bool kRegistered = []() {                                                                                \
+			::rtti::Registry::Instance().Register( kTypeInfo );                                                               \
+			return true;                                                                                                      \
+		}();                                                                                                                  \
+		(void)kRegistered;                                                                                                    \
+		return kTypeInfo;                                                                                                     \
 	}
 
 #define RTTI_PROPERTY( MemberName ) ::rtti::MakeProperty<decltype( ThisType::MemberName )>( #MemberName, offsetof( ThisType, MemberName ) )

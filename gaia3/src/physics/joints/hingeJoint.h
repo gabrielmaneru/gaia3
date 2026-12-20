@@ -11,6 +11,8 @@ class HingeJoint : public Joint
 public:
 	HingeJoint( RigidBody* first, RigidBody* second, const RigidTransform& place );
 
+	JointType GetType() const override { return JointType::Hinge; }
+
 	// Note: In radians, how far the second can turn, with 0 for how they were joined. From -pi to pi for any way
 	float GetLowestAngle() const { return m_LowestAngle; }
 	float GetHighestAngle() const { return m_HighestAngle; }

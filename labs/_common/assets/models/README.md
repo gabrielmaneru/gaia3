@@ -36,4 +36,4 @@ Made of the same boxes, spheres and cylinders as the `.collider` of the same nam
 
 A person of 1.8 m made of boxes and capsules, Y up and facing -Z, to try skeletons and ragdolls with. It is one skinned mesh with two materials, and each part of it follows only one bone.
 
-`../colliders/humanoid.collider` has its ragdoll: a body for each of its 15 bones and 14 joints between them, hinges at the knees and elbows and balls at the others. Both can be edited in the Model Editor, which finds the bones again by their names. An entity with the model, the collider and a RigidBodyComponent is a ragdoll.
+`../colliders/humanoid.collider` has its ragdoll: a body for each of its 15 bones and 14 joints between them, hinges at the knees and elbows and balls at the others. Both can be edited in the Model Editor, which finds the bones again by their names. An entity with the model and a Dynamic `PhysicsComponent` that has the collider is a ragdoll.

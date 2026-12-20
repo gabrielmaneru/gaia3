@@ -1,3 +1,4 @@
+#include "../testActors.h"
 #include "testHelpers.h"
 
 #include <math/conversions.h>
@@ -11,8 +12,6 @@
 #include <physics/collider/cylinderCollider.h>
 #include <physics/collider/hullCollider.h>
 #include <physics/collider/sphereCollider.h>
-#include <physics/physicsWorld.h>
-#include <physics/rigidBody.h>
 
 #include <cfloat>
 #include <utility>
@@ -204,18 +203,15 @@ TEST( CompoundColliderTests, MovingOrRemovingAShapeLeavesTheBodyInItsPlace )
 // Note: Its body only moves the compound, and the world its shapes with it
 TEST( CompoundColliderTests, ItsShapesFollowItInTheWorld )
 {
-	RigidBody        body;
-	CompoundCollider compound;
-	compound.SetBody( &body );
-	compound.AddShape( new_unique<SphereCollider>( 0.5f ), RigidTransform( Vec3( 1.0f, 0.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 30.0f, 0.0f ) ) ) );
-	compound.AddShape( new_unique<BoxCollider>(), MakePlace( Vec3( -1.0f, 0.0f, 2.0f ) ) );
-	body.SetMassProperties( 1.0f, compound.GetMassProperties() );
-	body.SetLinearVelocity( Vec3( 1.0f, 2.0f, 3.0f ) );
-	body.SetAngularVelocity( Vec3( 3.0f, 2.0f, 1.0f ) );
+	unique<CompoundCollider> added = new_unique<CompoundCollider>();
+	added->AddShape( new_unique<SphereCollider>( 0.5f ), RigidTransform( Vec3( 1.0f, 0.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 30.0f, 0.0f ) ) ) );
+	added->AddShape( new_unique<BoxCollider>(), MakePlace( Vec3( -1.0f, 0.0f, 2.0f ) ) );
+	const CompoundCollider& compound = *added;
 
-	PhysicsWorld world;
-	world.AddBody( &body );
-	world.AddCollider( &compound );
+	PhysicsWorld     world;
+	PhysicsActor&    actor = AddActor( world, std::move( added ) );
+	const RigidBody& body  = actor.GetBody();
+	actor.SetVelocity( Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 3.0f, 2.0f, 1.0f ) );
 	for( int i = 0; i < 30; ++i )
 	{
 		world.Update( world.GetStepTime() );
@@ -226,11 +222,8 @@ TEST( CompoundColliderTests, ItsShapesFollowItInTheWorld )
 	}
 	EXPECT_GT( body.GetPose().position.Distance( Vec3::V_Zero ), 0.5f );
 
-	body.Place( kPose );
-	world.UpdateCollider( &compound );
+	actor.Place( kPose );
 	EXPECT_EQ( compound.GetShape( 0 ).GetPose(), body.GetPose() * compound.GetShapePose( 0 ) );
-	world.RemoveCollider( &compound );
-	world.RemoveBody( &body );
 }
 
 TEST( CompoundColliderTests, ItsFlagsAreAllOfItsShapes )

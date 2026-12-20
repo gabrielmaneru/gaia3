@@ -7,6 +7,7 @@
 // The shared base of the light types
 class LightComponent : public Component, public RenderLight
 {
+	RTTI_DECLARE_DERIVED( LightComponent, Component )
 public:
 	void OnAddComponent() override { RenderLight::Register(); }
 	void OnRemoveComponent() override { RenderLight::Unregister(); }

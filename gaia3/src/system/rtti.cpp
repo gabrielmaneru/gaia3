@@ -13,6 +13,35 @@ const rtti::PropertyInfo* rtti::TypeInfo::FindProperty( std::string_view propert
 	return nullptr;
 }
 
+bool rtti::TypeInfo::IsA( const TypeInfo& other ) const
+{
+	for( const TypeInfo* type = this; type != nullptr; type = type->Base )
+	{
+		if( type == &other )
+			return true;
+	}
+	return false;
+}
+
+std::vector<rtti::PropertyInfo> rtti::AddBaseProperties( const TypeInfo& baseInfo, u64 baseTypeId, size_t baseOffset, const std::vector<PropertyInfo>& properties )
+{
+	GAIA_ASSERT( baseInfo.TypeId == baseTypeId );
+
+	std::vector<PropertyInfo> all;
+	for( size_t i = 0; i < baseInfo.PropertyCount; ++i )
+	{
+		all.push_back( baseInfo.Properties[i] );
+		all.back().Offset += baseOffset;
+	}
+	for( const PropertyInfo& property : properties )
+	{
+		// Note: They are saved by name, so one would overwrite the other
+		GAIA_ASSERT( baseInfo.FindProperty( property.Name ) == nullptr );
+		all.push_back( property );
+	}
+	return all;
+}
+
 rtti::Registry& rtti::Registry::Instance()
 {
 	static Registry instance;

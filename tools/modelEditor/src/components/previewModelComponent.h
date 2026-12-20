@@ -1,8 +1,8 @@
 #pragma once
 
+#include <animation/skeleton.h>
 #include <gfx/model/matrixPalette.h>
 #include <gfx/model/poseBuffer.h>
-#include <gfx/model/skeleton.h>
 #include <gfx/renderer/rendererTypes.h>
 #include <scene/componentFactory.h>
 
@@ -44,7 +44,7 @@ private:
 
 	shared<Model>   m_Model;
 	const Skeleton* m_Skeleton = nullptr;
-	SkeletonPose    m_Pose;
+	MatrixPalette   m_Palette;
 	PoseBuffer      m_PoseBuffer;
 
 	std::vector<bool> m_bHiddenSubMeshes;

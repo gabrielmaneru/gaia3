@@ -15,7 +15,7 @@ constexpr u32 kFeatureBits  = 16;
 constexpr u32 kWholeFeature = ( 1u << kFeatureBits ) - 1;
 } // namespace
 
-u32 CompoundCollider::MakeShapeFeature( u32 shape, u32 feature )
+u32 CompoundCollider::MakeShapeFeature( u32 shape, u32 feature ) const
 {
 	return shape << kFeatureBits | Min( feature, kWholeFeature );
 }

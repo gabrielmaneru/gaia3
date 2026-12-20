@@ -1,8 +1,8 @@
 #pragma once
 
+#include <animation/animation.h>
 #include <core/types.h>
 #include <gfx/material.h>
-#include <gfx/model/animation.h>
 #include <gfx/model/matrixPalette.h>
 #include <math/boundingBox.h>
 #include <math/vector.h>

@@ -17,13 +17,7 @@ class IslandTests : public JointTests
 protected:
 	void SetUp() override
 	{
-		m_Floor.SetPose( RigidTransform( Vec3( 0.0f, -0.5f, 0.0f ), Quat::V_Identity ) );
-		m_World.AddCollider( &m_Floor );
-	}
-	void TearDown() override
-	{
-		RemoveObjects();
-		m_World.RemoveCollider( &m_Floor );
+		AddActor( m_World, new_unique<BoxCollider>( Vec3( 20.0f, 0.5f, 20.0f ) ), RigidTransform( Vec3( 0.0f, -0.5f, 0.0f ), Quat::V_Identity ), BodyType::Static );
 	}
 
 	RigidBody& AddBox( const Vec3& position, BodyType type = BodyType::Dynamic )
@@ -47,8 +41,6 @@ protected:
 		const Island* island = FindIsland( body );
 		return island != nullptr && island->bodies.front()->IsAsleep();
 	}
-
-	BoxCollider m_Floor = BoxCollider( Vec3( 20.0f, 0.5f, 20.0f ) );
 };
 
 TEST_F( IslandTests, EachStackOnTheSameFloorIsItsOwn )
@@ -90,7 +82,12 @@ TEST_F( IslandTests, TouchingOneThatTouchesAnotherIsEnough )
 	AddBox( Vec3( 3.0f, 0.5f, 0.0f ) );
 	RunSeconds( m_World.GetStepTime() );
 	ASSERT_EQ( m_World.GetIslands().size(), 1u );
-	EXPECT_EQ( m_World.GetIslands()[0].bodies, m_World.GetBodies() );
+	std::vector<RigidBody*> boxes;
+	for( PhysicsActor* object : m_Objects )
+	{
+		boxes.push_back( &object->GetBody() );
+	}
+	EXPECT_EQ( m_World.GetIslands()[0].bodies, boxes );
 
 	// Note: And two again without one of the middle
 	far.Place( RigidTransform( Vec3( 12.0f, 0.5f, 0.0f ), Quat::V_Identity ) );
@@ -100,21 +97,18 @@ TEST_F( IslandTests, TouchingOneThatTouchesAnotherIsEnough )
 
 TEST_F( IslandTests, AJointMakesOneOfTwoThatDontTouch )
 {
-	RigidBody&  first  = AddBox( Vec3( -3.0f, 0.5f, 0.0f ) );
-	RigidBody&  second = AddBox( Vec3( 3.0f, 0.5f, 0.0f ) );
-	SpringJoint joint( &first, &second, first.GetCentroid(), second.GetCentroid() );
-	m_World.AddJoint( &joint );
+	RigidBody&   first  = AddBox( Vec3( -3.0f, 0.5f, 0.0f ) );
+	RigidBody&   second = AddBox( Vec3( 3.0f, 0.5f, 0.0f ) );
+	SpringJoint& joint  = AddJoint( new_unique<SpringJoint>( &first, &second, first.GetCentroid(), second.GetCentroid() ) );
 	RunSeconds( 1.0f );
 	ASSERT_EQ( m_World.GetIslands().size(), 1u );
 	EXPECT_TRUE( m_World.GetIslands()[0].bodies.front()->IsAsleep() );
 
 	// Note: One joined to the world is still alone
-	m_World.RemoveJoint( &joint );
-	BallJoint toWorld( nullptr, &first, RigidTransform( first.GetCentroid(), Quat::V_Identity ) );
-	m_World.AddJoint( &toWorld );
+	RemoveJoint( joint );
+	AddJoint( new_unique<BallJoint>( nullptr, &first, RigidTransform( first.GetCentroid(), Quat::V_Identity ) ) );
 	RunSeconds( m_World.GetStepTime() );
 	EXPECT_EQ( m_World.GetIslands().size(), 2u );
-	m_World.RemoveJoint( &toWorld );
 }
 
 TEST_F( IslandTests, OneThatMovesKeepsTheRestOfItsIslandAwake )
@@ -163,8 +157,7 @@ TEST_F( IslandTests, NothingInTheAirSleeps )
 	// Note: Both stop for a moment, one at its highest point and the other at each end of its swing
 	RigidBody& ball = AddObject( new_unique<SphereCollider>( 0.5f ), RigidTransform( Vec3( -5.0f, 1.0f, 0.0f ), Quat::V_Identity ) );
 	RigidBody& bob  = AddObject( new_unique<SphereCollider>( 0.1f ), RigidTransform( Vec3( 5.5f, 3.0f, 0.0f ), Quat::V_Identity ) );
-	BallJoint  joint( nullptr, &bob, RigidTransform( Vec3( 5.0f, 5.0f, 0.0f ), Quat::V_Identity ) );
-	m_World.AddJoint( &joint );
+	AddJoint( new_unique<BallJoint>( nullptr, &bob, RigidTransform( Vec3( 5.0f, 5.0f, 0.0f ), Quat::V_Identity ) ) );
 	ball.SetLinearVelocity( Vec3( 0.0f, 10.0f, 0.0f ) );
 	for( int i = 0; i < 110; ++i )
 	{
@@ -172,9 +165,6 @@ TEST_F( IslandTests, NothingInTheAirSleeps )
 		EXPECT_FALSE( ball.IsAsleep() ) << i;
 		EXPECT_FALSE( bob.IsAsleep() ) << i;
 	}
-
-	// Note: Before their joints go
-	RemoveObjects();
 }
 
 TEST_F( IslandTests, TurningCountsAsMoving )
@@ -196,13 +186,10 @@ TEST_F( IslandTests, ARemovedBodyLeavesItsIsland )
 	RigidBody& second = AddBox( Vec3( 0.0f, 1.5f, 0.0f ) );
 	RunSeconds( 0.1f );
 	ASSERT_NE( FindIsland( second ), nullptr );
-	m_World.RemoveCollider( m_Objects[0]->collider.get() );
-	m_World.RemoveBody( &m_Objects[0]->body );
+	m_World.DestroyActor( m_Objects[0] );
 	ASSERT_EQ( m_World.GetIslands().size(), 1u );
 	EXPECT_EQ( m_World.GetIslands()[0].bodies, std::vector<RigidBody*>{ &second } );
 
-	m_World.RemoveCollider( m_Objects[1]->collider.get() );
-	m_World.RemoveBody( &second );
+	m_World.DestroyActor( m_Objects[1] );
 	EXPECT_TRUE( m_World.GetIslands().empty() );
-	m_Objects.clear();
 }

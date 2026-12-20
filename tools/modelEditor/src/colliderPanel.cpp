@@ -891,7 +891,7 @@ void ColliderPanel::DrawPhysics()
 		shape.flags = bOwnFlags ? std::optional<CollisionFlags>( CollisionFlags() ) : std::nullopt;
 		Apply( "Change Shape Flags", shape );
 	}
-	ImGui::SetItemTooltip( "What this shape touches. Without them it takes the ones of the ColliderComponent" );
+	ImGui::SetItemTooltip( "What this shape touches. Without them it takes the ones of the PhysicsComponent" );
 	if( shape.flags.has_value() && Inspector::EditCollisionFlags( *shape.flags ) )
 	{
 		Apply( "Change Shape Flags", shape );
@@ -1014,7 +1014,7 @@ void ColliderPanel::DrawExport()
 	AssetFolders::DrawPicker( m_ExportFolder );
 	Inspector::PropertyLabel( "Name" );
 	ImGui::InputText( "##Name", m_ExportName, sizeof( m_ExportName ) );
-	ImGui::SetItemTooltip( "The name a ColliderComponent of type Compound finds it by. Importing a model brings the collider with its name from the same folder" );
+	ImGui::SetItemTooltip( "The name a PhysicsComponent with the shape Compound finds it by. Importing a model brings the collider with its name from the same folder" );
 	ImGui::BeginDisabled( m_ExportName[0] == '\0' );
 	if( ToolButton( "Export .collider", "Writes it in the folder's colliders, over the one with that name" ) )
 	{

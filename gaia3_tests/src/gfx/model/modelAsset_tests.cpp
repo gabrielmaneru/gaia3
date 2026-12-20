@@ -1,8 +1,8 @@
 #include "testHelpers.h"
 #include "testSkinning.h"
 
+#include <animation/skeleton.h>
 #include <gfx/model/modelAsset.h>
-#include <gfx/model/skeleton.h>
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
@@ -56,7 +56,7 @@ ModelAsset MakeSkinnedTriangle()
 	return asset;
 }
 
-std::vector<Vec3> GetPosedPositions( const ModelData& data, const SkeletonPose& pose )
+std::vector<Vec3> GetPosedPositions( const ModelData& data, const MatrixPalette& pose )
 {
 	std::vector<Vec3> positions;
 	for( u64 vertex = 0; vertex < data.positions.size(); ++vertex )
@@ -73,10 +73,8 @@ std::vector<Vec3> GetPosedPositions( const ModelData& data, const SkeletonPose& 
 
 std::vector<Vec3> PoseAt( const ModelData& data, const AnimationClip* clip, double seconds )
 {
-	Skeleton skeleton;
-	data.animationLib.Sample( clip, seconds, data.skeletonData, skeleton );
-	skeleton.Pose( data.skeletonData );
-	return GetPosedPositions( data, BuildTestPose( skeleton, data.palette ) );
+	const Skeleton skeleton = PoseTestSkeleton( data.animationLib, clip, seconds, data.skeletonData );
+	return GetPosedPositions( data, BuildTestPalette( skeleton, data.palette ) );
 }
 } // namespace
 

@@ -2,7 +2,6 @@
 
 #include <gfx/model/matrixPalette.h>
 #include <gfx/model/poseBuffer.h>
-#include <gfx/model/skeleton.h>
 #include <gfx/renderer/rendererTypes.h>
 #include <scene/componentFactory.h>
 #include <system/resourceRef.h>
@@ -43,15 +42,11 @@ public:
 	// Note: Null until a model is set and loaded
 	const Model* GetModel() const;
 
-	// Note: Empty for a model nothing moves, at rest until something like an AnimationComponent poses it
-	Skeleton&       GetSkeleton() { return m_Skeleton; }
-	const Skeleton& GetSkeleton() const { return m_Skeleton; }
+	// Note: The bones of its model, null without any. Tests have their own
+	virtual const SkeletonData* GetSkeletonData() const;
 
-	// Note: Back to rest, once nothing poses it
-	void ResetSkeleton();
-
-	// Note: Built from the skeleton once a frame for the draws
-	const SkeletonPose& GetPose() const { return m_Pose; }
+	// Note: Of the entity's skeleton, worked out once a frame for the draws. At rest without one
+	const MatrixPalette& GetPalette() const;
 
 private:
 	void PrepareDraw() override;
@@ -59,6 +54,8 @@ private:
 	void Draw( const DrawContext& context, const Drawable& drawable, DrawPass pass ) const override;
 	void DrawPick( const DrawContext& context, const Shader& pickShader ) const override;
 	void ResolveResources();
+
+	const PoseBuffer& GetPoseBuffer() const;
 
 	ResourceRef<Model> m_Model;
 
@@ -70,7 +67,9 @@ private:
 
 	bool m_bVisible = true;
 
-	Skeleton     m_Skeleton;
-	SkeletonPose m_Pose;
-	PoseBuffer   m_PoseBuffer;
+	// Note: The one whose bones the entity's skeleton has, so they are there until it changes to others
+	shared<Model> m_SkeletonModel;
+
+	MatrixPalette m_Palette;
+	PoseBuffer    m_PoseBuffer;
 };

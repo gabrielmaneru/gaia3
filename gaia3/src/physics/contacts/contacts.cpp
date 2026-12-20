@@ -4,7 +4,6 @@
 #include <math/geometry/intersection.h>
 #include <physics/collider/boxCollider.h>
 #include <physics/collider/capsuleCollider.h>
-#include <physics/collider/compoundCollider.h>
 #include <physics/collider/cylinderCollider.h>
 #include <physics/collider/sphereCollider.h>
 #include <physics/contacts/gjkEpaContacts.h>
@@ -158,8 +157,8 @@ void AddCompoundContacts( const Collider& first, const Collider& second, float m
 				for( u32 k = 0; k < manifold.pointCount; ++k )
 				{
 					ContactFeature& feature = manifold.points[k].feature;
-					feature.first           = first.GetType() == ColliderType::Compound ? CompoundCollider::MakeShapeFeature( i, feature.first ) : feature.first;
-					feature.second          = second.GetType() == ColliderType::Compound ? CompoundCollider::MakeShapeFeature( j, feature.second ) : feature.second;
+					feature.first           = first.MakeShapeFeature( i, feature.first );
+					feature.second          = second.MakeShapeFeature( j, feature.second );
 				}
 				contacts.push_back( { &firstShape, &secondShape, manifold } );
 			}

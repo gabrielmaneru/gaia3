@@ -5,16 +5,16 @@
 #include <math/quaternionTransforms.h>
 #include <scene/entity.h>
 
-RTTI_DEFINE_COMP( DirectionalLightComponent,
+RTTI_DEFINE_TYPE( LightComponent,
                   RTTI_PROPERTY( m_Color ),
-                  RTTI_PROPERTY( m_Intensity ),
+                  RTTI_PROPERTY( m_Intensity ) )
+
+RTTI_DEFINE_COMP( DirectionalLightComponent,
                   RTTI_PROPERTY( m_bCastShadows ),
                   RTTI_PROPERTY( m_ShadowSize ),
                   RTTI_PROPERTY( m_ShadowDepth ) )
 
 RTTI_DEFINE_COMP( PointLightComponent,
-                  RTTI_PROPERTY( m_Color ),
-                  RTTI_PROPERTY( m_Intensity ),
                   RTTI_PROPERTY( m_Range ) )
 
 LightParameters DirectionalLightComponent::GetLightParameters() const

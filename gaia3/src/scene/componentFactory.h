@@ -28,6 +28,7 @@ public:
 	template <typename T>
 	static bool RegisterType();
 
+	// Note: Also those of a type derived from it
 	template <typename T>
 	std::vector<shared<T>> GetComponents();
 
@@ -38,13 +39,32 @@ private:
 	std::unordered_map<u64, std::vector<WeakComponent>> m_ComponentsByType;
 };
 
+// Note: A base that isn't in the factory needs RTTI_DECLARE_DERIVED( TypeName, Component )
+template <typename T>
+const rtti::TypeInfo& FindBaseTypeInfo()
+{
+	if constexpr( std::is_same_v<typename T::Super, Component> )
+	{
+		return T::StaticTypeInfo();
+	}
+	else
+	{
+		return FindBaseTypeInfo<typename T::Super>();
+	}
+}
+
 #define RTTI_DECLARE_COMP( TypeName, BaseType )                 \
 public:                                                         \
-	using Super = BaseType;                                     \
+	using DeclaredType = TypeName;                              \
+	using Super        = BaseType;                              \
 	static const ::rtti::TypeInfo& StaticTypeInfo();            \
 	const ::rtti::TypeInfo&        GetTypeInfo() const override \
 	{                                                           \
 		return TypeName::StaticTypeInfo();                      \
+	}                                                           \
+	const ::rtti::TypeInfo& GetBaseTypeInfo() const override    \
+	{                                                           \
+		return FindBaseTypeInfo<TypeName>();                    \
 	}                                                           \
                                                                 \
 private:
@@ -69,24 +89,24 @@ std::vector<shared<T>> ComponentFactory::GetComponents()
 	static_assert( std::is_base_of_v<Component, T>, "T must derive from Component" );
 
 	std::vector<shared<T>> result;
-	auto                   it = m_ComponentsByType.find( T::StaticTypeInfo().TypeId );
-	if( it == m_ComponentsByType.end() )
-		return result;
-
-	auto& components = it->second;
-	for( auto iter = components.begin(); iter != components.end(); )
+	for( auto& [typeId, components] : m_ComponentsByType )
 	{
-		shared<Component> component = iter->lock();
-		if( component == nullptr )
+		for( auto iter = components.begin(); iter != components.end(); )
 		{
-			iter = components.erase( iter );
-			continue;
+			shared<Component> component = iter->lock();
+			if( component == nullptr )
+			{
+				iter = components.erase( iter );
+				continue;
+			}
+
+			if( IsComponentOf<T>( *component ) )
+			{
+				result.push_back( std::static_pointer_cast<T>( component ) );
+			}
+
+			++iter;
 		}
-
-		if( shared<T> typed = std::dynamic_pointer_cast<T>( component ) )
-			result.push_back( typed );
-
-		++iter;
 	}
 
 	return result;

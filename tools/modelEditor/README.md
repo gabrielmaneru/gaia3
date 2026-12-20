@@ -76,7 +76,7 @@ Physics uses a simple solid instead of the model, with few corners and no hollow
 
 1. **Generate** makes it around the whole model, or only around the selected meshes.
 2. **Corners** and **Fit** shape it. A fit of 0 is inside the model and 1 is around all of it.
-3. **Export** writes the `.collider`. A `ColliderComponent` of type **Compound** takes its name.
+3. **Export** writes the `.collider`. A `PhysicsComponent` with the shape **Compound** takes its name.
 
 **Open .collider**, at the top, puts an exported one back on the model to keep editing it. A model opens with the one of its same name by itself.
 
@@ -100,11 +100,11 @@ A model with hollows, like a table or a teapot's handle, fits better in several 
 | **Cut with a plane** | Shows a plane to move and turn with the gizmo. **Cut** makes a shape from the model on each side |
 | **Forget its cuts** | Makes the shape from all of its model again |
 | **Density** | How heavy it is for its size next to the others, 0 for one that is only there to be touched |
-| **Its own flags** | What this shape touches, instead of the `ColliderComponent`'s |
+| **Its own flags** | What this shape touches, instead of the `PhysicsComponent`'s |
 
 ### Parts that move
 
-A door or a ragdoll has several **bodies**. Each one moves on its own with all its shapes, and **joints** hold them together. In the game a `ColliderComponent` still puts all of them in one solid, and joints are only made from code.
+A door or a ragdoll has several **bodies**. Each one moves on its own with all its shapes, and **joints** hold them together. In the game a `PhysicsComponent` still puts all of them in one solid, and joints are only made from code.
 
 | Tool | What it does |
 |---|---|

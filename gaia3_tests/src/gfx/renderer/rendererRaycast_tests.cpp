@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <components/modelComponent.h>
 #include <core/app.h>
 #include <editor/levelEditor.h>
 #include <gfx/renderer/renderer.h>
@@ -10,17 +11,11 @@
 
 namespace
 {
-// Note: A box around its entity's position, drawing nothing, that rays hit
-class BoxRenderComponent : public Component, public Renderable
+// Note: A model that is a box around its entity's position, drawing nothing, that rays hit
+class BoxRenderComponent : public ModelComponent
 {
-	RTTI_DECLARE_COMP( BoxRenderComponent, Component )
+	RTTI_DECLARE_COMP( BoxRenderComponent, ModelComponent )
 public:
-	void OnAddComponent() override { Renderable::Register(); }
-	void OnRemoveComponent() override { Renderable::Unregister(); }
-
-	Matrix44 GetModelMatrix() const override { return Matrix44(); }
-	void     Draw( const DrawContext&, const Drawable&, DrawPass ) const override {}
-
 	BoundingBox GetWorldBoundingBox() const override
 	{
 		BoundingBox box;

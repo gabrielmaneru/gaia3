@@ -1,6 +1,7 @@
 #pragma once
 
 #include <gfx/model/modelData.h>
+#include <gfx/model/poseBuffer.h>
 #include <gfx/renderer/rendererTypes.h>
 #include <math/spatial/triangleBvh.h>
 #include <system/resource.h>
@@ -10,11 +11,9 @@
 
 class DrawableWriter;
 class Material;
-class PoseBuffer;
 class Shader;
 struct Drawable;
 struct MaterialEntry;
-struct SkeletonPose;
 
 class Model : public Resource
 {
@@ -38,15 +37,20 @@ public:
 
 	// Note: All empty for a model nothing moves
 	const SkeletonData&      GetSkeletonData() const { return m_SkeletonData; }
-	const MatrixPaletteData& GetMatrixPalette() const { return m_Palette; }
+	const MatrixPaletteData& GetMatrixPaletteData() const { return m_PaletteData; }
 	const AnimationLibrary&  GetAnimationLib() const { return m_AnimationLib; }
+
+	// Note: For whoever draws it without a skeleton. Empty when its bones at rest leave it as built, which a skin saved in another
+	// pose doesn't
+	const MatrixPalette& GetRestPalette() const { return m_RestPalette; }
+	const PoseBuffer&    GetRestPoseBuffer() const { return m_RestPoseBuffer; }
 
 	// Note: In model space, as built
 	const BoundingBox& GetBounds() const { return m_Bounds; }
 	const TriangleBvh& GetTriangles() const { return m_Triangles; }
 
-	// Note: A pose that doesn't fit the palette gives the bounds as built, as the draws use the model as built then
-	BoundingBox GetPosedBounds( const SkeletonPose* pose ) const;
+	// Note: A palette that doesn't fit the model gives the bounds as built, as the draws use the model as built then
+	BoundingBox GetPosedBounds( const MatrixPalette* palette ) const;
 
 	// Note: The nearest triangle, placed by modelMatrix, in world space like the ray. A skinned model is tested as built,
 	// not in its pose
@@ -56,8 +60,8 @@ public:
 	std::vector<const MaterialEntry*> GetMaterials() const;
 
 	// Note: One drawable per sub-mesh with a material, the element is its index. overrideMaterials replaces all of them
-	// when it has one per sub-mesh. Each box is the sub-mesh's in pose, placed by the writer's model matrix
-	void GatherDrawables( DrawableWriter& writer, const std::vector<const MaterialEntry*>& overrideMaterials, const SkeletonPose* pose = nullptr ) const;
+	// when it has one per sub-mesh. Each box is the sub-mesh's as posed, placed by the writer's model matrix
+	void GatherDrawables( DrawableWriter& writer, const std::vector<const MaterialEntry*>& overrideMaterials, const MatrixPalette* palette = nullptr ) const;
 
 	// Note: The drawable's sub-mesh, its shader and material already bound by the renderer. A pose buffer of another size
 	// than the palette draws it as built
@@ -69,7 +73,9 @@ public:
 private:
 	struct SubMesh;
 
-	bool FitsPose( const SkeletonPose* pose ) const;
+	void BuildRestPalette();
+
+	bool Fits( const MatrixPalette* palette ) const;
 
 	// Note: False when the pose doesn't fit the model
 	bool BindPose( const PoseBuffer* poseBuffer ) const;
@@ -99,8 +105,10 @@ private:
 	BoundingBox       m_Bounds;
 	TriangleBvh       m_Triangles;
 	SkeletonData      m_SkeletonData;
-	MatrixPaletteData m_Palette;
+	MatrixPaletteData m_PaletteData;
 	AnimationLibrary  m_AnimationLib;
+	MatrixPalette     m_RestPalette;
+	PoseBuffer        m_RestPoseBuffer;
 
 	std::vector<SubMesh> m_SubMeshes;
 

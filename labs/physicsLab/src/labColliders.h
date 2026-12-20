@@ -8,7 +8,7 @@
 
 #include <vector>
 
-// Note: About a unit in size, stretched by the scale as a ColliderComponent's is
+// Note: About a unit in size, stretched by the scale as a PhysicsComponent's is
 unique<Collider> MakeLabCollider( ColliderType type, const Vec3& scale = Vec3::V_One );
 
 // Note: From the model's .collider, about as big as the others, around its center of mass. It is along the axes of its inertia, which

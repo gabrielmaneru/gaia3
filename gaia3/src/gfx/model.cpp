@@ -157,8 +157,9 @@ bool Model::Build( ModelData data )
 			m_BoneIndexBuffer  = CreateIndexAttributeBuffer( kBoneIndexAttribute, data.boneIndices );
 			m_BoneWeightBuffer = CreateAttributeBuffer( kBoneWeightAttribute, data.boneWeights );
 			m_SkeletonData     = std::move( data.skeletonData );
-			m_Palette          = std::move( data.palette );
+			m_PaletteData      = std::move( data.palette );
 			m_AnimationLib     = std::move( data.animationLib );
+			BuildRestPalette();
 		}
 
 		glGenBuffers( 1, &m_IndexBuffer );
@@ -237,6 +238,20 @@ bool Model::Build( ModelData data )
 	return true;
 }
 
+void Model::BuildRestPalette()
+{
+	constexpr float kTolerance = 1e-4f;
+
+	Skeleton skeleton;
+	skeleton.SetData( m_SkeletonData );
+	m_PaletteData.GetPalette( skeleton, m_RestPalette );
+	if( m_RestPalette.IsIdentity( kTolerance ) )
+	{
+		m_RestPalette.Clear();
+	}
+	m_RestPoseBuffer.Upload( m_RestPalette );
+}
+
 bool Model::UnloadInternal()
 {
 	const u32 buffers[] = { m_PositionBuffer, m_NormalBuffer, m_UVBuffer, m_TangentBuffer, m_IndexBuffer, m_BoneIndexBuffer, m_BoneWeightBuffer };
@@ -255,8 +270,10 @@ bool Model::UnloadInternal()
 	m_Bounds           = BoundingBox();
 	m_Triangles.Clear();
 	m_SkeletonData = SkeletonData();
-	m_Palette      = MatrixPaletteData();
+	m_PaletteData  = MatrixPaletteData();
 	m_AnimationLib = AnimationLibrary();
+	m_RestPalette.Clear();
+	m_RestPoseBuffer.Destroy();
 
 	m_SubMeshes.clear();
 	m_Libraries.clear();
@@ -307,14 +324,14 @@ std::vector<const MaterialEntry*> Model::GetMaterials() const
 	return materials;
 }
 
-BoundingBox Model::GetPosedBounds( const SkeletonPose* pose ) const
+BoundingBox Model::GetPosedBounds( const MatrixPalette* palette ) const
 {
-	return FitsPose( pose ) ? pose->GetPosedBounds( m_Bounds ) : m_Bounds;
+	return Fits( palette ) ? palette->GetPosedBounds( m_Bounds ) : m_Bounds;
 }
 
-bool Model::FitsPose( const SkeletonPose* pose ) const
+bool Model::Fits( const MatrixPalette* palette ) const
 {
-	return pose != nullptr && !pose->IsEmpty() && pose->matrices.size() == m_Palette.entries.size();
+	return palette != nullptr && !palette->IsEmpty() && palette->matrices.size() == m_PaletteData.entries.size();
 }
 
 bool Model::RaycastWorld( const Ray& ray, const Matrix44& modelMatrix, float maxDistance, RayHit& outHit, u32& outTriangle ) const
@@ -324,21 +341,21 @@ bool Model::RaycastWorld( const Ray& ray, const Matrix44& modelMatrix, float max
 
 bool Model::BindPose( const PoseBuffer* poseBuffer ) const
 {
-	if( m_BoneIndexBuffer == 0 || poseBuffer == nullptr || poseBuffer->IsEmpty() || poseBuffer->GetMatrixCount() != m_Palette.entries.size() )
+	if( m_BoneIndexBuffer == 0 || poseBuffer == nullptr || poseBuffer->IsEmpty() || poseBuffer->GetMatrixCount() != m_PaletteData.entries.size() )
 		return false;
 
 	poseBuffer->Bind();
 	return true;
 }
 
-void Model::GatherDrawables( DrawableWriter& writer, const std::vector<const MaterialEntry*>& overrideMaterials, const SkeletonPose* pose ) const
+void Model::GatherDrawables( DrawableWriter& writer, const std::vector<const MaterialEntry*>& overrideMaterials, const MatrixPalette* palette ) const
 {
 	const bool bOverride = overrideMaterials.size() == m_SubMeshes.size();
-	const bool bPosed    = FitsPose( pose );
+	const bool bPosed    = Fits( palette );
 	for( u32 i = 0; i < m_SubMeshes.size(); ++i )
 	{
 		const SubMesh&    subMesh = m_SubMeshes[i];
-		const BoundingBox bounds  = bPosed ? pose->GetPosedBounds( subMesh.bounds ) : subMesh.bounds;
+		const BoundingBox bounds  = bPosed ? palette->GetPosedBounds( subMesh.bounds ) : subMesh.bounds;
 		writer.Add( i, bOverride ? overrideMaterials[i] : subMesh.material, bounds.Transformed( writer.GetModelMatrix() ) );
 	}
 }

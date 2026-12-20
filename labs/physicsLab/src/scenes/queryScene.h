@@ -4,6 +4,7 @@
 
 #include <core/types.h>
 #include <physics/collider/collider.h>
+#include <physics/physicsActor.h>
 #include <physics/physicsWorld.h>
 
 #include <vector>
@@ -30,17 +31,6 @@ private:
 		Count
 	};
 
-	// Counts what it is told
-	class CollisionCounter : public ColliderListener
-	{
-	public:
-		void OnCollisionStarted( Collider& collider, Collider& other ) override { ++startedCount; }
-		void OnCollisionEnded( Collider& collider, Collider& other ) override { ++endedCount; }
-
-		int startedCount = 0;
-		int endedCount   = 0;
-	};
-
 	void Build() override;
 	void Clear() override;
 	void AddShapes();
@@ -59,10 +49,13 @@ private:
 	Query        m_Query = Query::Raycast;
 	ColliderType m_Type  = ColliderType::Box;
 
-	// Note: Detects everything. Not an entity, as it asks like the shape of an overlap does
-	unique<Collider> m_Zone;
-	CollisionCounter m_ZoneCounter;
-	Vec3             m_ZoneScale = Vec3::V_One;
+	// Note: Detects everything. Not an entity's, as it asks like the shape of an overlap does
+	PhysicsActor* m_Zone      = nullptr;
+	Vec3          m_ZoneScale = Vec3::V_One;
+
+	// Note: How many times one has started and stopped touching the zone
+	int m_StartedCount = 0;
+	int m_EndedCount   = 0;
 
 	// Note: The last update's results. The hit is the nearest one, and only of a ray
 	bool                         m_bHit = false;

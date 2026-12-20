@@ -6,7 +6,8 @@
 #include <math/mathHelpers.h>
 #include <physics/collider/collider.h>
 #include <physics/contacts/contacts.h>
-#include <physics/joints/joint.h>
+#include <physics/physicsActor.h>
+#include <physics/physicsEntity.h>
 #include <physics/rigidBody.h>
 #include <physics/solver/lastImpulses.h>
 
@@ -19,7 +20,7 @@ namespace
 {
 bool HasBodyOfType( const Collider& collider, BodyType type )
 {
-	return collider.GetBody() != nullptr && collider.GetBody()->GetType() == type;
+	return collider.GetBody()->GetType() == type;
 }
 
 // Note: For a collider or one of its shapes
@@ -32,27 +33,27 @@ bool IsFound( const Collider& collider, const QueryFilter& filter )
 	return flags.resolve != 0 || ( filter.bDetectors && flags.detect != 0 );
 }
 
-void WakeBody( const Collider& collider )
+// Note: Null when there is nobody to tell. Bodies of the same actor can touch each other, and that isn't a collision
+PhysicsEntity* GetEntityToTell( const Collider& collider, const Collider& other )
 {
-	if( collider.GetBody() != nullptr )
+	return collider.GetActor() != other.GetActor() ? collider.GetActor()->GetEntity() : nullptr;
+}
+
+void SendCollisionStarted( const Collider& collider, const Collider& other )
+{
+	PhysicsEntity* entity = GetEntityToTell( collider, other );
+	if( entity != nullptr )
 	{
-		collider.GetBody()->WakeUp();
+		entity->OnCollisionStarted( collider.GetBodyIndex(), *other.GetActor(), other.GetBodyIndex() );
 	}
 }
 
-void SendCollisionStarted( Collider& collider, Collider& other )
+void SendCollisionEnded( const Collider& collider, const Collider& other )
 {
-	if( collider.GetListener() != nullptr )
+	PhysicsEntity* entity = GetEntityToTell( collider, other );
+	if( entity != nullptr )
 	{
-		collider.GetListener()->OnCollisionStarted( collider, other );
-	}
-}
-
-void SendCollisionEnded( Collider& collider, Collider& other )
-{
-	if( collider.GetListener() != nullptr )
-	{
-		collider.GetListener()->OnCollisionEnded( collider, other );
+		entity->OnCollisionEnded( collider.GetBodyIndex(), *other.GetActor(), other.GetBodyIndex() );
 	}
 }
 
@@ -82,56 +83,64 @@ bool HasShapes( const Collider& first, const Collider& second, const ContactFilt
 }
 } // namespace
 
-void PhysicsWorld::AddBody( RigidBody* body )
+PhysicsWorld::PhysicsWorld()  = default;
+PhysicsWorld::~PhysicsWorld() = default;
+
+PhysicsActor* PhysicsWorld::CreateActor()
 {
-	GAIA_ASSERT( !Contains( m_Bodies, body ) );
-	m_Bodies.push_back( body );
+	m_Actors.push_back( unique<PhysicsActor>( new PhysicsActor( *this ) ) );
+	return m_Actors.back().get();
 }
 
 // Note: The others keep their order, so the same level always steps the same
-void PhysicsWorld::RemoveBody( RigidBody* body )
+void PhysicsWorld::DestroyActor( PhysicsActor* actor )
 {
-	WakeTouching( body );
-	for( u64 i = m_Joints.size(); i > 0; --i )
+	actor->LeaveWorld();
+	std::erase_if( m_Actors, [actor]( const unique<PhysicsActor>& other ) { return other.get() == actor; } );
+}
+
+std::vector<RigidBody*> PhysicsWorld::GetBodies() const
+{
+	std::vector<RigidBody*> bodies;
+	for( const unique<PhysicsActor>& actor : m_Actors )
 	{
-		Joint* joint = m_Joints[i - 1];
-		if( joint->GetFirst() == body || joint->GetSecond() == body )
+		for( u32 i = 0; i < actor->GetBodyCount(); ++i )
 		{
-			RemoveJoint( joint );
+			bodies.push_back( &actor->GetBody( i ) );
 		}
 	}
-	std::erase_if( m_IgnoredPairs, [body]( const auto& pair ) { return pair.first == body || pair.second == body; } );
-	std::erase( m_Bodies, body );
+	return bodies;
+}
+
+std::vector<Joint*> PhysicsWorld::GetJoints() const
+{
+	std::vector<Joint*> joints;
+	for( const unique<PhysicsActor>& actor : m_Actors )
+	{
+		for( u32 i = 0; i < actor->GetJointCount(); ++i )
+		{
+			joints.push_back( &actor->GetJoint( i ) );
+		}
+		for( const ActorChild& child : actor->GetChildren() )
+		{
+			joints.push_back( child.joint.get() );
+		}
+	}
+	return joints;
+}
+
+void PhysicsWorld::RemoveBody( RigidBody& body )
+{
+	WakeTouching( body );
+	for( const unique<PhysicsActor>& actor : m_Actors )
+	{
+		actor->RemoveJointsOf( body );
+	}
 	for( Island& island : m_Islands )
 	{
-		std::erase( island.bodies, body );
+		std::erase( island.bodies, &body );
 	}
 	std::erase_if( m_Islands, []( const Island& island ) { return island.bodies.empty(); } );
-}
-
-void PhysicsWorld::IgnorePair( RigidBody* first, RigidBody* second )
-{
-	first->WakeUp();
-	second->WakeUp();
-	m_IgnoredPairs.push_back( { first, second } );
-}
-
-void PhysicsWorld::AddJoint( Joint* joint )
-{
-	GAIA_ASSERT( !joint->m_bInWorld );
-	GAIA_ASSERT( joint->GetFirst() == nullptr || Contains( m_Bodies, joint->GetFirst() ) );
-	GAIA_ASSERT( joint->GetSecond() == nullptr || Contains( m_Bodies, joint->GetSecond() ) );
-	joint->m_bInWorld = true;
-	joint->WakeBodies();
-	m_Joints.push_back( joint );
-}
-
-void PhysicsWorld::RemoveJoint( Joint* joint )
-{
-	GAIA_ASSERT( joint->m_bInWorld );
-	joint->m_bInWorld = false;
-	joint->WakeBodies();
-	std::erase( m_Joints, joint );
 }
 
 void PhysicsWorld::AddCollider( Collider* collider )
@@ -195,7 +204,7 @@ void PhysicsWorld::WakeAround( const Collider& collider )
 {
 	// Note: Its body wakes the others with it
 	RigidBody* body = collider.GetBody();
-	if( body != nullptr && body->GetType() != BodyType::Static )
+	if( body->GetType() != BodyType::Static )
 	{
 		body->WakeUp();
 		return;
@@ -208,7 +217,7 @@ void PhysicsWorld::WakeAround( const Collider& collider )
 	// Note: Those asleep are all in the static tree
 	for( const u32 handle : m_StaticTree.Query( AxisAlignedBox( collider.GetBounds().Grown( ContactManifold::kMargin ) ) ) )
 	{
-		WakeBody( *m_Colliders[handle] );
+		m_Colliders[handle]->GetBody()->WakeUp();
 	}
 }
 
@@ -218,25 +227,25 @@ void PhysicsWorld::WakeTouching( const Collider* collider )
 	{
 		if( contact.first == collider || contact.second == collider )
 		{
-			WakeBody( *contact.first );
-			WakeBody( *contact.second );
+			contact.first->GetBody()->WakeUp();
+			contact.second->GetBody()->WakeUp();
 		}
 	}
 	for( const ColliderPair& pair : m_DetectedPairs )
 	{
 		if( pair.first == collider || pair.second == collider )
 		{
-			WakeBody( *pair.first );
-			WakeBody( *pair.second );
+			pair.first->GetBody()->WakeUp();
+			pair.second->GetBody()->WakeUp();
 		}
 	}
 }
 
-void PhysicsWorld::WakeTouching( const RigidBody* body )
+void PhysicsWorld::WakeTouching( const RigidBody& body )
 {
 	for( const Contact& contact : m_Contacts )
 	{
-		if( contact.first->GetBody() == body || contact.second->GetBody() == body )
+		if( contact.first->GetBody() == &body || contact.second->GetBody() == &body )
 		{
 			WakeTouching( contact.first );
 		}
@@ -245,7 +254,7 @@ void PhysicsWorld::WakeTouching( const RigidBody* body )
 
 void PhysicsWorld::WakeAll()
 {
-	for( RigidBody* body : m_Bodies )
+	for( RigidBody* body : GetBodies() )
 	{
 		body->WakeUp();
 	}
@@ -263,7 +272,7 @@ void PhysicsWorld::SetCanSleep( bool bCanSleep )
 u64 PhysicsWorld::GetAsleepCount() const
 {
 	u64 count = 0;
-	for( const RigidBody* body : m_Bodies )
+	for( const RigidBody* body : GetBodies() )
 	{
 		count += body->IsAsleep() ? 1 : 0;
 	}
@@ -286,8 +295,9 @@ void PhysicsWorld::PlaceCollider( Collider* collider )
 	collider->m_Bounds = collider->GetBounds();
 
 	// Note: Its body can change type or sleep at any time
-	const bool bMoving = collider->m_Body != nullptr && collider->m_Body->GetType() != BodyType::Static && !collider->m_Body->IsAsleep();
-	collider->m_Reach  = 0.0f;
+	const bool bMoving     = collider->m_Body->GetType() != BodyType::Static && !collider->m_Body->IsAsleep();
+	collider->m_PlacedPose = collider->m_Body->GetPose();
+	collider->m_Reach      = 0.0f;
 	if( bMoving )
 	{
 		const RigidBody& body  = *collider->m_Body;
@@ -320,47 +330,60 @@ void PhysicsWorld::SetStepRate( u32 stepsPerSecond )
 
 void PhysicsWorld::Update( float deltaTime )
 {
+	const std::vector<RigidBody*> bodies = GetBodies();
 	m_Time.Advance( deltaTime );
-	for( RigidBody* body : m_Bodies )
+	for( RigidBody* body : bodies )
 	{
 		body->GatherForces( deltaTime );
 	}
 
 	if( m_Time.HasStep() )
 	{
-		TakeSteps();
+		TakeSteps( bodies );
 	}
 
-	for( RigidBody* body : m_Bodies )
+	// Note: First all of them, so an entity that looks at another actor finds it in its place
+	for( const unique<PhysicsActor>& actor : m_Actors )
 	{
-		body->UpdateInterpolatedPose( m_Time.GetStepFraction() );
+		actor->UpdateInterpolatedPose( m_Time.GetStepFraction() );
 	}
-	for( RigidBody* body : m_Bodies )
+	for( const unique<PhysicsActor>& actor : m_Actors )
 	{
-		body->OnWorldUpdated();
+		actor->UpdateEntity();
 	}
 }
 
-void PhysicsWorld::TakeSteps()
+void PhysicsWorld::TakeSteps( const std::vector<RigidBody*>& bodies )
 {
-	const auto start = std::chrono::steady_clock::now();
-	for( RigidBody* body : m_Bodies )
+	const auto              start = std::chrono::steady_clock::now();
+	std::vector<RigidBody*> moving;
+	for( const unique<PhysicsActor>& actor : m_Actors )
 	{
-		body->StartSimulating();
+		actor->StartSimulating();
+	}
+	for( RigidBody* body : bodies )
+	{
 		body->AverageForces( m_Time.gatheredTime );
+
+		// Note: Also a Static one, which could have been moving until now
+		body->StartStep();
+		if( body->GetType() != BodyType::Static )
+		{
+			moving.push_back( body );
+		}
 	}
 
 	u32 steps = 0;
 	while( m_Time.TakeStep() )
 	{
-		Step();
+		Step( moving );
 		++steps;
 	}
 
 	// Note: For the queries made until the next step
 	UpdateColliders();
 
-	for( RigidBody* body : m_Bodies )
+	for( RigidBody* body : bodies )
 	{
 		body->ClearForces();
 	}
@@ -369,9 +392,7 @@ void PhysicsWorld::TakeSteps()
 
 void PhysicsWorld::Reset()
 {
-	GAIA_ASSERT( m_Bodies.empty() );
-	GAIA_ASSERT( m_Joints.empty() );
-	GAIA_ASSERT( m_FreeHandles.size() == m_Colliders.size() );
+	GAIA_ASSERT( m_Actors.empty() );
 	m_Colliders.clear();
 	m_FreeHandles.clear();
 	m_MovingTree.Clear();
@@ -404,25 +425,25 @@ void PhysicsWorld::PhysicsTime::Reset()
 	gatheredTime = 0.0f;
 }
 
-void PhysicsWorld::Step()
+void PhysicsWorld::Step( const std::vector<RigidBody*>& bodies )
 {
 	// Note: Also before finding what they touch now, or one that lost what was under it could stay asleep
-	FindIslands();
+	FindIslands( bodies );
 	UpdateColliders();
 	FindPairs();
 	FindContacts();
 	UpdateDetections();
-	FindIslands();
+	FindIslands( bodies );
 	if( m_bCanSleep )
 	{
-		SleepAtRest();
+		SleepAtRest( bodies );
 	}
-	for( RigidBody* body : m_Bodies )
+	for( RigidBody* body : bodies )
 	{
 		body->StartStep();
 	}
-	m_Solver.Step( m_Bodies, m_Joints, m_Contacts, m_Gravity, m_Time.stepTime );
-	for( RigidBody* body : m_Bodies )
+	m_Solver.Step( bodies, GetJoints(), m_Contacts, m_Gravity, m_Time.stepTime );
+	for( RigidBody* body : bodies )
 	{
 		body->UpdateStillTime( m_Time.stepTime );
 	}
@@ -432,11 +453,13 @@ void PhysicsWorld::UpdateColliders()
 {
 	for( Collider* collider : m_Colliders )
 	{
-		if( collider == nullptr || collider->m_Body == nullptr )
+		if( collider == nullptr )
 			continue;
 
-		// Note: One that has just fallen asleep still has to go to the static tree
-		if( !collider->m_Body->IsAsleep() || collider->m_bMovingTree )
+		// Note: One that has just stopped still has to go to the static tree, and a Static one can be placed by its body
+		const RigidBody& body     = *collider->m_Body;
+		const bool       bCanMove = body.GetType() != BodyType::Static && !body.IsAsleep();
+		if( bCanMove || collider->m_bMovingTree || collider->m_PlacedPose != body.GetPose() )
 		{
 			PlaceCollider( collider );
 		}
@@ -446,12 +469,15 @@ void PhysicsWorld::UpdateColliders()
 std::set<std::pair<const RigidBody*, const RigidBody*>> PhysicsWorld::GetIgnoredPairs() const
 {
 	std::set<std::pair<const RigidBody*, const RigidBody*>> ignored;
-	for( const auto& [first, second] : m_IgnoredPairs )
+	for( const unique<PhysicsActor>& actor : m_Actors )
 	{
-		ignored.insert( { first, second } );
-		ignored.insert( { second, first } );
+		for( const auto& [first, second] : actor->m_IgnoredPairs )
+		{
+			ignored.insert( { first, second } );
+			ignored.insert( { second, first } );
+		}
 	}
-	for( const Joint* joint : m_Joints )
+	for( const Joint* joint : GetJoints() )
 	{
 		if( !joint->DoBodiesCollide() )
 		{
@@ -485,7 +511,7 @@ void PhysicsWorld::FindPairs()
 		if( response == CollisionResponse::Ignore || !Intersects( AxisAlignedBox( first->m_Bounds.Grown( GetContactMargin( *first, *second ) ) ), AxisAlignedBox( second->m_Bounds ) ) )
 			continue;
 
-		const bool bIgnored = first->GetBody() != nullptr && second->GetBody() != nullptr && ignored.contains( { first->GetBody(), second->GetBody() } );
+		const bool bIgnored = ignored.contains( { first->GetBody(), second->GetBody() } );
 
 		// Note: Compounds can do both, when some of their shapes push and others only detect
 		if( HasShapes( *first, *second, detectsFn ) )
@@ -526,14 +552,14 @@ void PhysicsWorld::FindContacts()
 	}
 }
 
-void PhysicsWorld::FindIslands()
+void PhysicsWorld::FindIslands( const std::vector<RigidBody*>& bodies )
 {
-	IslandFinder finder( m_Bodies );
+	IslandFinder finder( bodies );
 	for( const Contact& contact : m_Contacts )
 	{
 		finder.Join( contact.first->GetBody(), contact.second->GetBody() );
 	}
-	for( const Joint* joint : m_Joints )
+	for( const Joint* joint : GetJoints() )
 	{
 		finder.Join( joint->GetFirst(), joint->GetSecond() );
 	}
@@ -548,11 +574,11 @@ void PhysicsWorld::FindIslands()
 	}
 }
 
-void PhysicsWorld::SleepAtRest()
+void PhysicsWorld::SleepAtRest( const std::vector<RigidBody*>& bodies )
 {
-	for( RigidBody* body : m_Bodies )
+	for( RigidBody* body : bodies )
 	{
-		if( body->GetType() != BodyType::Static && body->IsAtRest() )
+		if( body->IsAtRest() )
 		{
 			body->FallAsleep();
 		}
@@ -561,8 +587,8 @@ void PhysicsWorld::SleepAtRest()
 
 bool PhysicsWorld::AreAsleep( const Collider& first, const Collider& second )
 {
-	const bool bAnyBody = ( first.m_Body != nullptr && first.m_Body->IsAsleep() ) || ( second.m_Body != nullptr && second.m_Body->IsAsleep() );
-	return bAnyBody && !first.m_bMovingTree && !second.m_bMovingTree;
+	const bool bAnyAsleep = first.m_Body->IsAsleep() || second.m_Body->IsAsleep();
+	return bAnyAsleep && !first.m_bMovingTree && !second.m_bMovingTree;
 }
 
 void PhysicsWorld::UpdateDetections()
@@ -639,7 +665,7 @@ bool PhysicsWorld::Raycast( const Ray& ray, float maxDistance, QueryHit& outHit,
 			{
 				bHit     = true;
 				distance = hit.distance;
-				outHit   = QueryHit{ hit, collider, collider->GetType() == ColliderType::Compound ? i : QueryHit::kNoShape };
+				outHit   = QueryHit{ hit, collider, i };
 			}
 		}
 		return bHit;

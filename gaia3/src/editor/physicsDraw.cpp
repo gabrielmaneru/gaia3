@@ -8,7 +8,6 @@
 #include <math/spatial/bvh.h>
 #include <physics/collider/boxCollider.h>
 #include <physics/collider/capsuleCollider.h>
-#include <physics/collider/compoundCollider.h>
 #include <physics/collider/cylinderCollider.h>
 #include <physics/collider/hullCollider.h>
 #include <physics/collider/meshCollider.h>
@@ -164,6 +163,41 @@ void DrawSpring( EditorDebugDraw& draw, const Vec3& from, const Vec3& to )
 		last = point;
 	}
 }
+
+// Note: Not a compound
+void DrawShape( EditorDebugDraw& draw, const Collider& collider, const RigidTransform& pose, const Color& color, bool bDepthTest )
+{
+	switch( collider.GetType() )
+	{
+	case ColliderType::Sphere:
+		draw.AddSphere( static_cast<const SphereCollider&>( collider ).GetSphere( pose ), pose.rotation, color, bDepthTest );
+		break;
+	case ColliderType::Box:
+		draw.AddOrientedBox( static_cast<const BoxCollider&>( collider ).GetBox( pose ), color, bDepthTest );
+		break;
+	case ColliderType::Capsule:
+		draw.AddCapsule( static_cast<const CapsuleCollider&>( collider ).GetCapsule( pose ), pose.rotation, color, bDepthTest );
+		break;
+	case ColliderType::Mesh:
+		if( const CollisionMesh* mesh = static_cast<const MeshCollider&>( collider ).GetMesh() )
+		{
+			DrawMesh( draw, *mesh, pose, color, bDepthTest );
+		}
+		break;
+	case ColliderType::Hull:
+		if( const CollisionHull* hull = static_cast<const HullCollider&>( collider ).GetHull() )
+		{
+			DrawHull( draw, hull->GetHull(), pose, color, bDepthTest );
+		}
+		break;
+	case ColliderType::Cylinder:
+		draw.AddCylinder( static_cast<const CylinderCollider&>( collider ).GetCylinder( pose ), pose.rotation, color, bDepthTest );
+		break;
+	case ColliderType::Compound:
+	case ColliderType::Triangle:
+		break;
+	}
+}
 } // namespace
 
 void DrawPhysicsWorld( EditorDebugDraw& draw, const PhysicsWorld& world, const PhysicsDrawSettings& settings )
@@ -203,58 +237,18 @@ void DrawPhysicsWorld( EditorDebugDraw& draw, const PhysicsWorld& world, const P
 void DrawCollider( EditorDebugDraw& draw, const Collider& collider )
 {
 	const RigidTransform pose = collider.GetBody() != nullptr ? collider.GetBody()->GetInterpolatedPose() : collider.GetPose();
-	if( collider.GetType() != ColliderType::Compound )
+	for( u32 i = 0; i < collider.GetShapeCount(); ++i )
 	{
-		DrawCollider( draw, collider, pose, GetColliderColor( collider.GetCollisionFlags(), collider.GetBody() ), false );
-		return;
-	}
-
-	const CompoundCollider& compound = static_cast<const CompoundCollider&>( collider );
-	for( u32 i = 0; i < compound.GetShapeCount(); ++i )
-	{
-		const Collider& shape = compound.GetShape( i );
-		DrawCollider( draw, shape, pose * compound.GetShapePose( i ), GetColliderColor( shape.GetCollisionFlags(), collider.GetBody() ), false );
+		const Collider& shape = collider.GetShape( i );
+		DrawShape( draw, shape, pose * collider.GetShapePose( i ), GetColliderColor( shape.GetCollisionFlags(), collider.GetBody() ), false );
 	}
 }
 
 void DrawCollider( EditorDebugDraw& draw, const Collider& collider, const RigidTransform& pose, const Color& color, bool bDepthTest )
 {
-	switch( collider.GetType() )
+	for( u32 i = 0; i < collider.GetShapeCount(); ++i )
 	{
-	case ColliderType::Sphere:
-		draw.AddSphere( static_cast<const SphereCollider&>( collider ).GetSphere( pose ), pose.rotation, color, bDepthTest );
-		break;
-	case ColliderType::Box:
-		draw.AddOrientedBox( static_cast<const BoxCollider&>( collider ).GetBox( pose ), color, bDepthTest );
-		break;
-	case ColliderType::Capsule:
-		draw.AddCapsule( static_cast<const CapsuleCollider&>( collider ).GetCapsule( pose ), pose.rotation, color, bDepthTest );
-		break;
-	case ColliderType::Mesh:
-		if( const CollisionMesh* mesh = static_cast<const MeshCollider&>( collider ).GetMesh() )
-		{
-			DrawMesh( draw, *mesh, pose, color, bDepthTest );
-		}
-		break;
-	case ColliderType::Hull:
-		if( const CollisionHull* hull = static_cast<const HullCollider&>( collider ).GetHull() )
-		{
-			DrawHull( draw, hull->GetHull(), pose, color, bDepthTest );
-		}
-		break;
-	case ColliderType::Cylinder:
-		draw.AddCylinder( static_cast<const CylinderCollider&>( collider ).GetCylinder( pose ), pose.rotation, color, bDepthTest );
-		break;
-	case ColliderType::Compound: {
-		const CompoundCollider& compound = static_cast<const CompoundCollider&>( collider );
-		for( u32 i = 0; i < compound.GetShapeCount(); ++i )
-		{
-			DrawCollider( draw, compound.GetShape( i ), pose * compound.GetShapePose( i ), color, bDepthTest );
-		}
-		break;
-	}
-	case ColliderType::Triangle:
-		break;
+		DrawShape( draw, collider.GetShape( i ), pose * collider.GetShapePose( i ), color, bDepthTest );
 	}
 }
 
@@ -310,7 +304,7 @@ void DrawJoint( EditorDebugDraw& draw, const Joint& joint )
 	const RigidTransform first  = GetDrawnPlace( joint.GetFirst(), joint.GetFirstFrame() );
 	const RigidTransform second = GetDrawnPlace( joint.GetSecond(), joint.GetSecondFrame() );
 	draw.AddSphere( Sphere( first.position, kPointRadius ), Color::V_White, false );
-	if( dynamic_cast<const SpringJoint*>( &joint ) != nullptr )
+	if( joint.GetType() == JointType::Spring )
 	{
 		DrawSpring( draw, first.position, second.position );
 	}
@@ -327,13 +321,13 @@ void DrawJoint( EditorDebugDraw& draw, const Joint& joint )
 		draw.AddLine( GetDrawnCentroid( *joint.GetSecond() ), second.position, Color::V_White, false );
 	}
 
-	if( const BallJoint* ball = dynamic_cast<const BallJoint*>( &joint ) )
+	if( joint.GetType() == JointType::Ball )
 	{
-		DrawBallLimits( draw, *ball, first, second );
+		DrawBallLimits( draw, static_cast<const BallJoint&>( joint ), first, second );
 	}
-	if( const HingeJoint* hinge = dynamic_cast<const HingeJoint*>( &joint ) )
+	if( joint.GetType() == JointType::Hinge )
 	{
-		DrawHingeLimits( draw, *hinge, first, second );
+		DrawHingeLimits( draw, static_cast<const HingeJoint&>( joint ), first, second );
 	}
 }
 

@@ -21,7 +21,7 @@ namespace
 // Note: In the first one there was only a list of shapes, called pieces
 constexpr u32 kVersion = 2;
 
-// Note: In the order of ColliderJointType
+// Note: In the order of JointType
 const std::vector<std::string> kJointNames = { "Ball", "Hinge", "Spring" };
 
 // Note: The ones that a shape can be
@@ -249,17 +249,17 @@ Json::Value MakeJointValue( const ColliderJoint& joint )
 	value["rotation"]      = MakeQuat( joint.place.rotation );
 	value["friction"]      = joint.friction;
 	value["bodiesCollide"] = joint.bBodiesCollide;
-	if( joint.type == ColliderJointType::Ball )
+	if( joint.type == JointType::Ball )
 	{
 		value["cone"]   = joint.cone;
 		value["middle"] = MakeQuat( joint.middle );
 	}
-	if( joint.type == ColliderJointType::Hinge )
+	if( joint.type == JointType::Hinge )
 	{
 		value["motorSpeed"]  = joint.motorSpeed;
 		value["motorTorque"] = joint.motorTorque;
 	}
-	if( joint.type != ColliderJointType::Spring )
+	if( joint.type != JointType::Spring )
 	{
 		value["lowest"]  = joint.lowest;
 		value["highest"] = joint.highest;
@@ -457,7 +457,7 @@ bool ReadJoint( const Json::Value& value, ColliderJoint& outJoint )
 	if( !bCollide.isNull() && !bCollide.isBool() )
 		return false;
 
-	outJoint.type           = static_cast<ColliderJointType>( IndexOf( kJointNames, typeName ) );
+	outJoint.type           = static_cast<JointType>( IndexOf( kJointNames, typeName ) );
 	outJoint.first          = value["first"].asUInt();
 	outJoint.second         = value["second"].asUInt();
 	outJoint.bBodiesCollide = !bCollide.isNull() && bCollide.asBool();

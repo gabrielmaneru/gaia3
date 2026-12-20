@@ -1,9 +1,9 @@
 #include "testHelpers.h"
 #include "testSkinning.h"
 
+#include <animation/skeleton.h>
 #include <gfx/model/utils/fbxDocument.h>
 #include <gfx/model/utils/fbxFile.h>
-#include <gfx/model/skeleton.h>
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
@@ -390,16 +390,13 @@ ModelAsset MakeArm()
 // Note: Every bone's object matrix through the clip, sampled at its frames and between them
 float GetPoseDistance( const ModelAsset& a, const ModelAsset& b, u64 clip )
 {
-	float           distance = 0.0f;
-	const double    length   = a.animationLib.clips[clip].GetLength();
-	Skeleton        poseA;
-	Skeleton        poseB;
+	float        distance = 0.0f;
+	const double length   = a.animationLib.clips[clip].GetLength();
 	for( int step = 0; step <= 48; ++step )
 	{
-		a.animationLib.Sample( &a.animationLib.clips[clip], length * step / 48.0, a.skeleton, poseA );
-		b.animationLib.Sample( &b.animationLib.clips[clip], length * step / 48.0, b.skeleton, poseB );
-		poseA.Pose( a.skeleton );
-		poseB.Pose( b.skeleton );
+		const double   seconds = length * step / 48.0;
+		const Skeleton poseA   = PoseTestSkeleton( a.animationLib, &a.animationLib.clips[clip], seconds, a.skeleton );
+		const Skeleton poseB   = PoseTestSkeleton( b.animationLib, &b.animationLib.clips[clip], seconds, b.skeleton );
 		for( u32 bone = 0; bone < poseA.GetBoneCount(); ++bone )
 		{
 			for( int column = 0; column < 4; ++column )
@@ -493,8 +490,8 @@ TEST( FbxFileImportTests, AxesAndUnitsBecomeTheRootMatrix )
 	FbxNode&    settings = document.FindNode( "GlobalSettings" )->children[0];
 	settings.children    = { MakeP( "UpAxis", "int", { FbxProperty::MakeInt32( 2 ) } ), MakeP( "FrontAxis", "int", { FbxProperty::MakeInt32( 1 ) } ), MakeP( "FrontAxisSign", "int", { FbxProperty::MakeInt32( -1 ) } ), MakeP( "UnitScaleFactor", "double", { FbxProperty::MakeDouble( 1.0 ) } ) };
 
-	ScopedTempDir    directory;
-	const Matrix44   root = ImportDocument( document, directory ).skeleton.rootMatrix;
+	ScopedTempDir  directory;
+	const Matrix44 root = ImportDocument( document, directory ).skeleton.rootMatrix;
 
 	EXPECT_TRUE( IsClose( TransformPoint( root, Vec3( 0.0f, 0.0f, 100.0f ) ), Vec3( 0.0f, 1.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( TransformPoint( root, Vec3( 0.0f, 100.0f, 0.0f ) ), Vec3( 0.0f, 0.0f, -1.0f ), 1e-5f ) );
@@ -592,10 +589,10 @@ TEST( FbxFileImportTests, ABoneWithPivotsOrPreRotationsIsBakedOnceAFrame )
 		}
 	}
 
-	Skeleton skeleton;
-	asset.animationLib.Sample( &asset.animationLib.clips[0], 0.5, asset.skeleton, skeleton );
-	EXPECT_TRUE( IsClose( skeleton.GetLocalPosition( square ), Vec3( 1.0f, 3.0f, 0.0f ), 1e-5f ) );
-	EXPECT_TRUE( IsClose( skeleton.GetLocalRotation( square ).Rotate( Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 0.0f, 0.0f, -1.0f ), 1e-5f ) );
+	SkeletonPose pose;
+	asset.animationLib.Sample( &asset.animationLib.clips[0], 0.5, asset.skeleton, pose );
+	EXPECT_TRUE( IsClose( pose.bones[square].position, Vec3( 1.0f, 3.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( pose.bones[square].rotation.Rotate( Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 0.0f, 0.0f, -1.0f ), 1e-5f ) );
 }
 
 TEST( FbxFileImportTests, AnimatedBonesMoveTheirVertices )
@@ -607,13 +604,9 @@ TEST( FbxFileImportTests, AnimatedBonesMoveTheirVertices )
 	asset.BuildModelData( data );
 	ASSERT_FALSE( data.skeletonData.IsEmpty() );
 
-	Skeleton skeleton;
-	data.animationLib.Sample( &data.animationLib.clips[0], 0.0, data.skeletonData, skeleton );
-	skeleton.Pose( data.skeletonData );
-	const SkeletonPose start = BuildTestPose( skeleton, data.palette );
-	data.animationLib.Sample( &data.animationLib.clips[0], 1.0, data.skeletonData, skeleton );
-	skeleton.Pose( data.skeletonData );
-	const SkeletonPose end = BuildTestPose( skeleton, data.palette );
+	const AnimationLibrary& library = data.animationLib;
+	const MatrixPalette     start   = BuildTestPalette( PoseTestSkeleton( library, &library.clips[0], 0.0, data.skeletonData ), data.palette );
+	const MatrixPalette     end     = BuildTestPalette( PoseTestSkeleton( library, &library.clips[0], 1.0, data.skeletonData ), data.palette );
 
 	const Vec3 moved = Vec3( asset.GetBoneMatrix( asset.FindBone( "Group" ) ) * Vec4( 2.0f, 0.0f, 0.0f, 0.0f ) );
 	for( u64 vertex = 0; vertex < data.positions.size(); ++vertex )
@@ -735,9 +728,9 @@ TEST( FbxFileExportTests, WritingIsTheSameEveryTime )
 TEST( FbxFileExportTests, RotationsInAnotherOrderAreTurnedToTheBones )
 {
 	// Note: The copy turns the elbow in XYZ, the bone is written in ZYX, so the copy is sampled once a frame
-	ModelAsset    asset = MakeArm();
-	AnimationClip copy  = asset.animationLib.clips[0];
-	copy.name           = "Copy";
+	ModelAsset    asset                      = MakeArm();
+	AnimationClip copy                       = asset.animationLib.clips[0];
+	copy.name                                = "Copy";
 	copy.layers[0].channels[0].rotationOrder = EulerOrder::XYZ;
 	copy.layers[0].channels[0].curves[0]     = copy.layers[0].channels[0].curves[2];
 	asset.animationLib.clips.push_back( copy );
@@ -767,7 +760,7 @@ TEST( FbxFileExportTests, TheRootMatrixBecomesAxesAndUnits )
 	EXPECT_TRUE( IsClose( WriteAndRead( asset, directory ).skeleton.rootMatrix, asset.skeleton.rootMatrix, 1e-7f ) );
 
 	// Note: A root that turns part way keeps only its axes and size
-	ModelAsset turned         = asset;
+	ModelAsset turned          = asset;
 	turned.skeleton.rootMatrix = GetMatrix44FromScaledTransform( ScaledTransform( Vec3::V_Zero, GetQuatFromEuler( Vec3( 0.0f, 30.0f, 0.0f ) ), Vec3::V_One ) );
 	LogCapture log;
 	EXPECT_TRUE( WriteAndRead( turned, directory ).skeleton.rootMatrix.IsInvertible() );
@@ -832,7 +825,7 @@ TEST( FbxFileExportTests, PolygonsWithoutAMaterialGetNone )
 
 TEST( FbxFileExportTests, ASecondMeshOnABoneGetsAModelOfItsOwnUnderIt )
 {
-	ModelAsset asset = MakeArm();
+	ModelAsset       asset = MakeArm();
 	ModelAsset::Mesh second;
 	second.name     = "Second";
 	second.bone     = asset.meshes[0].bone;
