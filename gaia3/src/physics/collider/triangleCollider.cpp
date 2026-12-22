@@ -12,7 +12,6 @@ constexpr u32 kWholeFeature = ( 1u << kFeatureBits ) - 1;
 TriangleCollider::TriangleCollider( const Triangle& triangle )
     : m_Triangle( triangle )
 {
-	SetPose( RigidTransform( ( triangle.a + triangle.b + triangle.c ) * Scalar( 1.0f / 3.0f ), Quat::V_Identity ) );
 }
 
 u32 TriangleCollider::MakeSurfaceFeature( u32 number, u32 feature )
@@ -42,6 +41,11 @@ void TriangleCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo&
 	{
 		outSupport = { m_Triangle.c, 2 };
 	}
+}
+
+Vec3 TriangleCollider::GetCentroid() const
+{
+	return ( m_Triangle.a + m_Triangle.b + m_Triangle.c ) * Scalar( 1.0f / 3.0f );
 }
 
 bool TriangleCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const

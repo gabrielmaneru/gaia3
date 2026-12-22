@@ -7,7 +7,9 @@
 
 #include <vector>
 
+class PhysicsActor;
 class RigidBody;
+class SolverBody;
 
 enum class JointType : u8
 {
@@ -40,12 +42,15 @@ struct JointLimit
 };
 
 // Holds two bodies of the PhysicsWorld together, with a class for each way to do it. Each body has a frame, a place and a
-// rotation in its space. The joint keeps their places together, unless its class says otherwise, and each class limits how the rotations can differ
+// rotation in its space. The joint keeps their places together, unless its class says otherwise, and each class limits how
+// the rotations can differ
 class Joint
 {
 public:
-	// Note: A null one is the world, and they can't be the same. Place is where both frames are now, in the world
-	Joint( RigidBody* first, RigidBody* second, const RigidTransform& place );
+	// Note: Each body by its actor and its number there, or a null actor for the world. They can't be the same, nor both the world. Place is
+	// where both frames are now, in the space of the first actor, or of the second when the first is the world. For a place in the
+	// world, use UnTransform( actor.GetPose(), place )
+	Joint( PhysicsActor* first, u32 firstBody, PhysicsActor* second, u32 secondBody, const RigidTransform& place );
 	virtual ~Joint() = default;
 
 	virtual JointType GetType() const = 0;
@@ -63,6 +68,9 @@ public:
 	// Note: Where the bodies are after the last step
 	RigidTransform GetFirstWorldFrame() const;
 	RigidTransform GetSecondWorldFrame() const;
+
+	// Note: From the first's place to the second's, along the world's axes. As exact far from the origin
+	Vec3 GetStretch() const;
 
 	// Note: The most torque it holds one from turning against the other with. Without any they swing forever
 	float GetFriction() const { return m_Friction; }
@@ -90,16 +98,24 @@ protected:
 	// Note: The part of its friction that holds every turn alike. One that only turns around an axis has a limit for it instead
 	virtual float GetTurnFriction() const { return m_Friction; }
 
-	// Note: Gives each of its limits the axis and the distance for where both bodies are now. They are the ones to make the axes
-	// with, as one that never moves is replaced
-	virtual void UpdateLimits( const RigidBody& first, const RigidBody& second ) = 0;
+	// Note: Gives each of its limits the axis and the distance for where both bodies are now, during a step
+	virtual void UpdateLimits( const SolverBody& first, const SolverBody& second ) = 0;
 
-	// Note: How far the second is turned around an axis of the frames. Whole turns apart are the same, so it is the one nearest
+	// Note: How each frame is turned with its body
+	Quat GetFirstTurn( const SolverBody& first ) const;
+	Quat GetSecondTurn( const SolverBody& second ) const;
+
+	// Note: Where the place of each is from its body's centroid, and how far the second's place is from the first's
+	Vec3 GetFromFirst( const SolverBody& first ) const;
+	Vec3 GetFromSecond( const SolverBody& second ) const;
+	Vec3 GetStretch( const SolverBody& first, const SolverBody& second ) const;
+
+	// Note: How far the second frame is turned around an axis of the frames. Whole turns apart are the same, so it is the one nearest
 	// to the middle of the range, or going past half a turn would jump to its other end
-	float GetTurnAround( const Vec3& frameAxis, float lowest, float highest ) const;
+	static float GetTurnAround( const Quat& firstTurn, const Quat& secondTurn, const Vec3& frameAxis, float lowest, float highest );
 
 	// Note: The limits at both ends of a range of angles, none for a whole turn. The axis is in the world
-	static void UpdateRange( JointLimit& low, JointLimit& high, const RigidBody& first, const RigidBody& second, const Vec3& axis, float angle, float lowest, float highest );
+	static void UpdateRange( JointLimit& low, JointLimit& high, const SolverBody& first, const SolverBody& second, const Vec3& axis, float angle, float lowest, float highest );
 
 	// Note: The same ones for as long as it exists, as each one goes on from its last impulse
 	std::vector<JointLimit> m_Limits;
@@ -107,6 +123,8 @@ protected:
 private:
 	friend class JointConstraintSolver;
 	friend class PhysicsActor;
+
+	static RigidBody* FindBody( PhysicsActor* actor, u32 body );
 
 	void WakeBodies();
 

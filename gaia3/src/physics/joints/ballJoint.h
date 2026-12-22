@@ -9,7 +9,7 @@
 class BallJoint : public Joint
 {
 public:
-	BallJoint( RigidBody* first, RigidBody* second, const RigidTransform& place );
+	BallJoint( PhysicsActor* first, u32 firstBody, PhysicsActor* second, u32 secondBody, const RigidTransform& place );
 
 	JointType GetType() const override { return JointType::Ball; }
 
@@ -27,7 +27,7 @@ public:
 	float GetTwist() const;
 
 protected:
-	void UpdateLimits( const RigidBody& first, const RigidBody& second ) override;
+	void UpdateLimits( const SolverBody& first, const SolverBody& second ) override;
 
 private:
 	// Note: The place of each in the limits
@@ -36,8 +36,12 @@ private:
 	static constexpr u32 kHighTwist  = 2;
 	static constexpr u32 kLimitCount = 3;
 
-	void UpdateCone( const RigidBody& first, const RigidBody& second );
-	void UpdateTwist( const RigidBody& first, const RigidBody& second );
+	// Note: As the frames are turned
+	static float GetLean( const Quat& firstTurn, const Quat& secondTurn );
+	float        GetTwist( const Quat& firstTurn, const Quat& secondTurn ) const;
+
+	void UpdateCone( const SolverBody& first, const SolverBody& second );
+	void UpdateTwist( const SolverBody& first, const SolverBody& second );
 
 	float m_Cone         = kPi;
 	float m_LowestTwist  = -kPi;

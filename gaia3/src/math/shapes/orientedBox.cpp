@@ -1,6 +1,7 @@
 #include "orientedBox.h"
 
 #include <core/log.h>
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/topology/box.h>
@@ -31,7 +32,6 @@ void OrientedBox::GetCorners( Vec3 outCorners[kCornerCount] ) const
 	}
 }
 
-
 OrientedBox OrientedBox::Transformed( const Matrix44& matrix ) const
 {
 	GAIA_ASSERT( matrix.IsInvertible() );
@@ -56,4 +56,9 @@ OrientedBox OrientedBox::Transformed( const Matrix44& matrix ) const
 		}
 	}
 	return transformed;
+}
+
+OrientedBox OrientedBox::Transformed( const RigidTransform& transform ) const
+{
+	return OrientedBox( TransformPoint( transform, center ), GetMatrix33FromQuat( transform.rotation ) * axes, halfSize );
 }

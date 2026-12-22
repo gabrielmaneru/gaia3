@@ -40,7 +40,8 @@ protected:
 		}
 		for( const ColliderJoint& joint : m_Data.joints )
 		{
-			AddJoint( MakeJoint( joint, &m_Objects[firstObject + joint.first]->GetBody(), &m_Objects[firstObject + joint.second]->GetBody(), place ) );
+			// Note: Each one is made where the model is
+			AddJoint( MakeJoint( joint, m_Objects[firstObject + joint.first], 0, m_Objects[firstObject + joint.second], 0, RigidTransform() ) );
 		}
 	}
 
@@ -115,8 +116,7 @@ TEST_F( HumanoidTests, ItsShapesAreAroundTheModel )
 	{
 		RigidTransform         pose;
 		const unique<Collider> collider = MakeCollider( body.shapes[0], Vec3::V_One, pose );
-		collider->SetPose( pose );
-		const BoundingBox bounds = collider->GetBounds();
+		const BoundingBox      bounds   = collider->GetBounds().Transformed( pose );
 		EXPECT_TRUE( IsClose( modelBounds[body.bone].min, bounds.min, kReach ) ) << body.Editor_label;
 		EXPECT_TRUE( IsClose( modelBounds[body.bone].max, bounds.max, kReach ) ) << body.Editor_label;
 	}
@@ -143,11 +143,11 @@ TEST_F( HumanoidTests, FallsAndComesToRest )
 	RunSeconds( 10.0f );
 	for( const PhysicsActor* object : m_Objects )
 	{
-		EXPECT_LT( object->GetBody().GetLinearVelocity().Length(), kAtRest );
-		if( object->GetBody().GetType() == BodyType::Dynamic )
+		EXPECT_LT( object->GetBodyLinearVelocity( 0 ).Length(), kAtRest );
+		if( object->GetBodyType() == BodyType::Dynamic )
 		{
-			EXPECT_GT( object->GetBody().GetCentroid().y, 0.0f );
-			EXPECT_LT( object->GetBody().GetCentroid().y, 1.0f );
+			EXPECT_GT( object->GetBodyCentroid( 0 ).y, 0.0f );
+			EXPECT_LT( object->GetBodyCentroid( 0 ).y, 1.0f );
 		}
 	}
 	for( const Joint* joint : m_World.GetJoints() )

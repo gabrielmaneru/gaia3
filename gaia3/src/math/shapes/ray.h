@@ -3,6 +3,8 @@
 #include <math/matrix.h>
 #include <math/vector.h>
 
+struct RigidTransform;
+
 // Note: From origin along a unit direction, without end
 struct Ray
 {
@@ -18,4 +20,5 @@ struct Ray
 
 	// Note: The direction stays unit length, so distances along the ray change under scale
 	Ray Transformed( const Matrix44& matrix ) const;
+	Ray Transformed( const RigidTransform& transform ) const;
 };

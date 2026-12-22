@@ -142,13 +142,30 @@ unique<Collider> MakeCollider( const ColliderShape& shape, const Vec3& scale, Ri
 	return collider;
 }
 
-unique<Joint> MakeJoint( const ColliderJoint& joint, RigidBody* first, RigidBody* second, const RigidTransform& model )
+unique<Collider> MakeCollider( const ColliderData& data, const Vec3& scale, std::vector<u32>& outBodies )
+{
+	outBodies.clear();
+	unique<CompoundCollider> compound = new_unique<CompoundCollider>();
+	for( u32 i = 0; i < data.bodies.size(); ++i )
+	{
+		for( const ColliderShape& shape : data.bodies[i].shapes )
+		{
+			RigidTransform   pose;
+			unique<Collider> collider = MakeCollider( shape, scale, pose );
+			compound->AddShape( std::move( collider ), pose, shape.density );
+			outBodies.push_back( i );
+		}
+	}
+	return compound;
+}
+
+unique<Joint> MakeJoint( const ColliderJoint& joint, PhysicsActor* first, u32 firstBody, PhysicsActor* second, u32 secondBody, const RigidTransform& model )
 {
 	const RigidTransform place = model * joint.place;
 	unique<Joint>        made;
 	if( joint.type == JointType::Ball )
 	{
-		unique<BallJoint> ball  = new_unique<BallJoint>( first, second, place );
+		unique<BallJoint> ball  = new_unique<BallJoint>( first, firstBody, second, secondBody, place );
 		RigidTransform    frame = ball->GetFirstFrame();
 		frame.rotation          = frame.rotation * joint.middle;
 		ball->SetFirstFrame( frame );
@@ -158,14 +175,14 @@ unique<Joint> MakeJoint( const ColliderJoint& joint, RigidBody* first, RigidBody
 	}
 	else if( joint.type == JointType::Hinge )
 	{
-		unique<HingeJoint> hinge = new_unique<HingeJoint>( first, second, place );
+		unique<HingeJoint> hinge = new_unique<HingeJoint>( first, firstBody, second, secondBody, place );
 		hinge->SetRange( joint.lowest, joint.highest );
 		hinge->SetMotor( joint.motorSpeed, joint.motorTorque );
 		made = std::move( hinge );
 	}
 	else
 	{
-		unique<SpringJoint> spring = new_unique<SpringJoint>( first, second, place.position, TransformPoint( model, joint.end ) );
+		unique<SpringJoint> spring = new_unique<SpringJoint>( first, firstBody, second, secondBody, place.position, TransformPoint( model, joint.end ) );
 		spring->SetLength( joint.length );
 		spring->SetSpring( joint.frequency, joint.damping );
 		spring->SetRange( joint.shortest, joint.longest );

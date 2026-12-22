@@ -8,7 +8,7 @@
 #include <math/quaternionTransforms.h>
 #include <math/scaledTransform.h>
 #include <math/vectorTransforms.h>
-#include <physics/collider/compoundCollider.h>
+#include <physics/collider/collider.h>
 #include <physics/collider/meshCollider.h>
 #include <physics/colliderAsset.h>
 #include <physics/shapes/collisionHull.h>
@@ -16,8 +16,8 @@
 #include <scene/level.h>
 
 #include <math.h>
-#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 RTTI_DEFINE_COMP( PhysicsComponent,
@@ -39,7 +39,8 @@ RTTI_DEFINE_COMP( PhysicsComponent,
                   RTTI_PROPERTY( m_bLockedX ),
                   RTTI_PROPERTY( m_bLockedY ),
                   RTTI_PROPERTY( m_bLockedZ ),
-                  RTTI_PROPERTY( m_bCanSleep ) )
+                  RTTI_PROPERTY( m_bCanSleep ),
+                  RTTI_PROPERTY( m_bSelfCollides ) )
 
 void PhysicsComponent::OnAddComponent()
 {
@@ -179,6 +180,12 @@ void PhysicsComponent::SetCanSleep( bool bCanSleep )
 	UpdateBodySettings();
 }
 
+void PhysicsComponent::SetSelfCollides( bool bSelfCollides )
+{
+	m_bSelfCollides = bSelfCollides;
+	UpdateBodySettings();
+}
+
 void PhysicsComponent::SetMass( float mass )
 {
 	m_Mass = mass;
@@ -261,20 +268,19 @@ void PhysicsComponent::Editor_DrawShapeInspector()
 void PhysicsComponent::Editor_DrawSurfaceInspector()
 {
 	// Note: Some shape can resolve with its own flags
-	u32 resolved = 0;
-	for( u32 i = 0; i < GetActor()->GetColliderCount(); ++i )
+	bool bChanged = false;
+	if( GetActor()->GetCollider().GetCollisionFlags().resolve != 0 )
 	{
-		resolved |= GetActor()->GetCollider( i ).GetCollisionFlags().resolve;
-	}
-	if( resolved != 0 )
-	{
-		Inspector::EditSlider( "Friction", m_Friction, 0.0f, 1.0f );
-		Inspector::EditSlider( "Restitution", m_Restitution, 0.0f, 1.0f );
-		Inspector::EditSlider( "RollingFriction", m_RollingFriction, 0.0f, 0.1f, "%.3f m" );
+		bChanged |= Inspector::EditSlider( "Friction", m_Friction, 0.0f, 1.0f );
+		bChanged |= Inspector::EditSlider( "Restitution", m_Restitution, 0.0f, 1.0f );
+		bChanged |= Inspector::EditSlider( "RollingFriction", m_RollingFriction, 0.0f, 0.1f, "%.3f m" );
 	}
 
-	Inspector::EditCollisionFlags( m_CollisionFlags );
-	UpdateColliderSettings();
+	bChanged |= Inspector::EditCollisionFlags( m_CollisionFlags );
+	if( bChanged )
+	{
+		UpdateColliderSettings();
+	}
 }
 
 void PhysicsComponent::Editor_DrawBodyInspector()
@@ -297,10 +303,15 @@ void PhysicsComponent::Editor_DrawBodyInspector()
 		UpdateBodySettings();
 	}
 
+	if( GetActor()->GetBodyCount() > 1 && Inspector::EditBool( "SelfCollides", m_bSelfCollides ) )
+	{
+		UpdateBodySettings();
+	}
+
 	// Note: The ones it starts with, and once it is simulated the ones it has
-	const bool bSimulated      = GetActor()->GetBody().HasSimulated();
-	Vec3       linearVelocity  = bSimulated ? GetActor()->GetBody().GetLinearVelocity() : m_InitialLinearVelocity;
-	Vec3       angularVelocity = bSimulated ? GetActor()->GetBody().GetAngularVelocity() : m_InitialAngularVelocity;
+	const bool bSimulated      = GetActor()->HasSimulated();
+	Vec3       linearVelocity  = bSimulated ? GetActor()->GetLinearVelocity() : m_InitialLinearVelocity;
+	Vec3       angularVelocity = bSimulated ? GetActor()->GetAngularVelocity() : m_InitialAngularVelocity;
 	bool       bChanged        = Inspector::EditVec3( "LinearVelocity", linearVelocity );
 
 	Vec3 degrees( ToDegrees( angularVelocity.x ), ToDegrees( angularVelocity.y ), ToDegrees( angularVelocity.z ) );
@@ -343,49 +354,36 @@ void PhysicsComponent::UpdateShape()
 		GAIA_ERROR( "PhysicsComponent: failed to load {}", m_Collider.GetName() );
 	}
 
-	MakeColliders();
-	UpdateSizes();
-	UpdateColliderSettings();
 	UpdateLocalPose();
-	GetActor()->UpdateShape();
+	std::vector<u32> bodies;
+	unique<Collider> collider = MakeActorCollider( bodies );
+	GetActor()->SetCollider( std::move( collider ), bodies );
+	UpdateColliderSettings();
 	AddJoints();
 	SetActorBones();
 }
 
-void PhysicsComponent::MakeColliders()
+unique<Collider> PhysicsComponent::MakeActorCollider( std::vector<u32>& outBodies )
 {
-	const ColliderData* data  = GetColliderData();
-	const u64           count = data != nullptr && !data->IsEmpty() ? data->bodies.size() : 1;
-	if( GetActor()->GetColliderCount() == count && GetActor()->GetCollider().GetType() == GetColliderType() )
-		return;
-
-	std::vector<unique<Collider>> colliders;
-	for( u64 i = 0; i < count; ++i )
-	{
-		colliders.push_back( MakeCollider( GetColliderType() ) );
-	}
-	GetActor()->SetColliders( std::move( colliders ) );
-}
-
-void PhysicsComponent::UpdateSizes()
-{
-	const Vec3 entityScale = GetOwner()->GetScale();
-	const Vec3 scale       = Max( entityScale, -entityScale );
+	unique<Collider> collider;
 	if( GetColliderType() == ColliderType::Mesh )
 	{
-		UpdateMesh();
+		collider = MakeMesh();
 	}
-	else if( GetColliderType() == ColliderType::Compound )
+	else if( GetColliderData() != nullptr )
 	{
-		UpdateCompound();
+		collider = MakeCollider( *GetColliderData(), GetOwner()->GetScale(), outBodies );
 	}
 	else
 	{
-		GetActor()->GetCollider().SetShapeSize( { m_Size, m_Radius, m_Height }, scale );
+		const Vec3 scale = GetOwner()->GetScale();
+		collider         = MakeCollider( GetColliderType() );
+		collider->SetShapeSize( { m_Size, m_Radius, m_Height }, Max( scale, -scale ) );
 	}
+	return collider;
 }
 
-void PhysicsComponent::UpdateMesh()
+unique<Collider> PhysicsComponent::MakeMesh()
 {
 	if( !m_Model.Resolve( App::GetSession().GetResourceManager() ) )
 	{
@@ -398,29 +396,9 @@ void PhysicsComponent::UpdateMesh()
 		const TriangleBvh& triangles = m_Model.Get()->GetTriangles();
 		mesh                         = new_shared<CollisionMesh>( triangles.GetPositions(), triangles.GetIndices(), GetOwner()->GetScale() );
 	}
-	static_cast<MeshCollider&>( GetActor()->GetCollider() ).SetMesh( mesh );
-}
-
-void PhysicsComponent::UpdateCompound()
-{
-	const ColliderData* data = GetColliderData();
-	for( u32 i = 0; i < GetActor()->GetColliderCount(); ++i )
-	{
-		CompoundCollider& compound = static_cast<CompoundCollider&>( GetActor()->GetCollider( i ) );
-		while( compound.GetShapeCount() > 0 )
-		{
-			compound.RemoveShape( compound.GetShapeCount() - 1 );
-		}
-		if( data == nullptr || data->IsEmpty() )
-			continue;
-
-		for( const ColliderShape& shape : data->bodies[i].shapes )
-		{
-			RigidTransform   pose;
-			unique<Collider> collider = MakeCollider( shape, GetOwner()->GetScale(), pose );
-			compound.AddShape( std::move( collider ), pose, shape.density );
-		}
-	}
+	unique<MeshCollider> collider = new_unique<MeshCollider>();
+	collider->SetMesh( mesh );
+	return collider;
 }
 
 void PhysicsComponent::AddJoints()
@@ -431,7 +409,7 @@ void PhysicsComponent::AddJoints()
 	for( ColliderJoint joint : GetColliderData()->joints )
 	{
 		joint.Editor_Transform( MakeScale( GetOwner()->GetScale() ) );
-		GetActor()->AddJoint( MakeJoint( joint, &GetActor()->GetBody( joint.first ), &GetActor()->GetBody( joint.second ), GetActor()->GetBody().GetPose() ) );
+		GetActor()->AddJoint( MakeJoint( joint, GetActor(), joint.first, GetActor(), joint.second, GetActor()->GetLocalPose() ) );
 	}
 	GetActor()->IgnoreOverlaps();
 }
@@ -453,27 +431,21 @@ void PhysicsComponent::UpdateColliderSettings()
 	if( GetActor() == nullptr )
 		return;
 
-	const ColliderData* data = GetColliderData();
-	for( u32 i = 0; i < GetActor()->GetColliderCount(); ++i )
-	{
-		Collider& collider = GetActor()->GetCollider( i );
-		collider.SetFriction( m_Friction );
-		collider.SetRestitution( m_Restitution );
-		collider.SetRollingFriction( m_RollingFriction );
-		collider.SetCollisionFlags( GetCollisionFlags() );
-		if( data == nullptr )
-			continue;
+	GetActor()->SetFriction( m_Friction );
+	GetActor()->SetRestitution( m_Restitution );
+	GetActor()->SetRollingFriction( m_RollingFriction );
+	GetActor()->SetCollisionFlags( GetCollisionFlags() );
+	if( GetColliderData() == nullptr )
+		return;
 
-		for( u32 shape = 0; shape < collider.GetShapeCount(); ++shape )
+	const std::vector<const ColliderShape*> shapes = GetColliderData()->GetShapes();
+	for( u32 i = 0; i < shapes.size(); ++i )
+	{
+		if( shapes[i]->flags.has_value() )
 		{
-			const std::optional<CollisionFlags>& flags = data->bodies[i].shapes[shape].flags;
-			if( flags.has_value() )
-			{
-				collider.SetShapeFlags( shape, *flags );
-			}
+			GetActor()->SetShapeFlags( i, *shapes[i]->flags );
 		}
 	}
-	GetActor()->WakeAround();
 }
 
 void PhysicsComponent::UpdateBodySettings()
@@ -484,6 +456,7 @@ void PhysicsComponent::UpdateBodySettings()
 	GetActor()->SetBodyType( GetBodyType() );
 	GetActor()->SetLockedRotation( m_bLockedX, m_bLockedY, m_bLockedZ );
 	GetActor()->SetCanSleep( m_bCanSleep );
+	GetActor()->SetSelfCollides( m_bSelfCollides );
 	GetActor()->SetMass( m_Mass );
 	GetActor()->SetInitialVelocity( m_InitialLinearVelocity, m_InitialAngularVelocity );
 }

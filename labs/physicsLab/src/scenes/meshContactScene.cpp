@@ -1,6 +1,5 @@
 #include "meshContactScene.h"
 
-#include "labColliders.h"
 #include "labModels.h"
 
 #include <editor/debugDraw.h>
@@ -87,25 +86,18 @@ void MeshContactScene::Build()
 	m_MeshCollider.SetMesh( new_shared<CollisionMesh>( m_Model.positions, m_Model.indices ) );
 }
 
-unique<Collider> MeshContactScene::MakeCollider() const
-{
-	const ScaledTransform& transform = GetHandles()[m_Shape].transform;
-	unique<Collider>       collider  = MakeLabCollider( m_Type, transform.scale );
-	collider->SetPose( RigidTransform( transform ) );
-	return collider;
-}
-
 void MeshContactScene::Update()
 {
 	const unique<Collider> collider = MakeCollider();
-
+	const RigidTransform   pose     = GetPose();
 	m_Manifolds.clear();
-	AddContacts( *collider, m_MeshCollider, m_Manifolds );
+	AddContacts( *collider, pose, m_MeshCollider, RigidTransform::V_Identity, m_Manifolds );
 
 	DrawLabModel( m_Model, m_Model.positions, Color::V_Gray );
-	DrawLabCollider( *collider, Color::V_White );
-	for( const ContactManifold& manifold : m_Manifolds )
+	DrawLabCollider( *collider, pose, Color::V_White );
+	for( ContactManifold& manifold : m_Manifolds )
 	{
+		manifold = manifold.Transformed( pose );
 		DrawLabContacts( manifold );
 		for( u32 i = 0; i < manifold.pointCount; ++i )
 		{
@@ -119,7 +111,7 @@ void MeshContactScene::Update()
 
 bool MeshContactScene::RaycastHandle( u32 handle, const Ray& ray, RayHit& outHit ) const
 {
-	return RaycastLabCollider( *MakeCollider(), ray, outHit );
+	return RaycastLabCollider( *MakeCollider(), GetPose(), ray, outHit );
 }
 
 void MeshContactScene::DrawWindow()

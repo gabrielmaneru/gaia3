@@ -12,10 +12,10 @@
 class JointTests : public testing::Test
 {
 protected:
-	RigidBody& AddObject( unique<Collider> collider, const RigidTransform& place, float mass = 1.0f, BodyType type = BodyType::Dynamic )
+	PhysicsActor& AddObject( unique<Collider> collider, const RigidTransform& place, float mass = 1.0f, BodyType type = BodyType::Dynamic )
 	{
 		m_Objects.push_back( &AddActor( m_World, std::move( collider ), place, type, mass ) );
-		return m_Objects.back()->GetBody();
+		return *m_Objects.back();
 	}
 
 	// Note: Also takes out their joints
@@ -32,10 +32,10 @@ protected:
 	template <typename TJoint>
 	TJoint& AddJoint( unique<TJoint> joint )
 	{
-		PhysicsActor& actor = FindActor( m_World, *joint->GetSecond() );
+		PhysicsActor& actor = *joint->GetSecond()->GetActor();
 		return actor.AddJoint( std::move( joint ) );
 	}
-	void RemoveJoint( Joint& joint ) { FindActor( m_World, *joint.GetSecond() ).RemoveJoint( joint ); }
+	void RemoveJoint( Joint& joint ) { joint.GetSecond()->GetActor()->RemoveJoint( joint ); }
 
 	void RunSeconds( float seconds )
 	{

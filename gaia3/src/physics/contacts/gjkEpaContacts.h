@@ -1,6 +1,7 @@
 #pragma once
 
 #include <core/types.h>
+#include <math/rigidTransform.h>
 #include <math/vector.h>
 #include <physics/contacts/contactManifold.h>
 
@@ -17,7 +18,7 @@ struct DifferencePoint
 	Vec3 onSecond = Vec3::V_Zero;
 
 	// Note: The difference's farthest along the direction
-	static DifferencePoint GetFarthest( const Collider& first, const Collider& second, const Vec3& direction );
+	static DifferencePoint GetFarthest( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose, const Vec3& direction );
 
 	bool IsSamePair( const DifferencePoint& other ) const { return onFirst == other.onFirst && onSecond == other.onSecond; }
 };
@@ -38,11 +39,11 @@ struct Simplex
 
 // The Gilbert-Johnson-Keerthi algorithm: how far apart two convex colliders are, and where. Its simplex moves to the origin, each
 // step with the farthest point of the difference toward it. It only knows their support points, so a round one counts as its middle,
-// and they have to outlive it
+// and the colliders have to outlive it
 class Gjk
 {
 public:
-	Gjk( const Collider& first, const Collider& second );
+	Gjk( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose );
 
 	// Note: Steps until the end, or until they are known to be more than this far apart
 	void Run( float maxDistance );
@@ -63,7 +64,9 @@ public:
 
 private:
 	const Collider& m_First;
+	RigidTransform  m_FirstPose;
 	const Collider& m_Second;
+	RigidTransform  m_SecondPose;
 	Simplex         m_Simplex;
 	float           m_LeastDistance = 0.0f;
 	bool            m_bOverlapping  = false;
@@ -82,7 +85,8 @@ struct Penetration
 };
 
 // The expanding polytope algorithm: it grows inside the Minkowski difference of two colliders that overlap until it reaches the
-// difference's nearest face to the origin, whose normal and distance part them. One of the two needs some volume, and they have to outlive it
+// difference's nearest face to the origin, whose normal and distance part them. One of the two needs some volume, and the colliders
+// have to outlive it
 class Epa
 {
 public:
@@ -96,7 +100,7 @@ public:
 	};
 
 	// Note: From GJK's last simplex, adding points to the ones with less than 4
-	Epa( const Collider& first, const Collider& second, const Simplex& simplex );
+	Epa( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose, const Simplex& simplex );
 
 	void Run();
 
@@ -120,7 +124,9 @@ private:
 	void AddFace( u32 a, u32 b, u32 c );
 
 	const Collider&              m_First;
+	RigidTransform               m_FirstPose;
 	const Collider&              m_Second;
+	RigidTransform               m_SecondPose;
 	std::vector<DifferencePoint> m_Points;
 	std::vector<Face>            m_Faces;
 
@@ -133,4 +139,4 @@ private:
 
 // Note: Where two convex colliders touch, by GJK, and by EPA when their middles overlap. One of the two needs some volume without its
 // radius. False when they are farther apart than the margin
-bool GetContact_ConvexConvex( const Collider& first, const Collider& second, ContactManifold& outManifold, float margin = 0.0f );
+bool GetContact_ConvexConvex( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose, ContactManifold& outManifold, float margin = 0.0f );

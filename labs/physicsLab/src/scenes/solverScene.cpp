@@ -122,7 +122,7 @@ void SolverScene::AddTower( float x, int count, float speed )
 	{
 		const Vec3 place( x, kFloorHeight + ( static_cast<float>( i ) + 0.5f ) * kSize, 0.0f );
 		Entity&    box = Add( AddLabBox( Vec3( kSize, kSize, kSize ), RigidTransform( place, Quat::V_Identity ) ) );
-		box.GetActor()->GetBody().SetLinearVelocity( Vec3( speed, 0.0f, 0.0f ) );
+		box.GetActor()->SetLinearVelocity( Vec3( speed, 0.0f, 0.0f ) );
 	}
 }
 
@@ -187,7 +187,7 @@ void SolverScene::BuildLocked()
 		// Note: At its upper end, so it turns whatever can
 		const Vec3 target = capsule.GetPosition() + lean.Rotate( Vec3( 0.0f, kRadius, 0.0f ) );
 		Entity&    ball   = Add( AddLabSphere( kBallRadius, RigidTransform( target - Vec3( 5.0f, 0.0f, 0.0f ), Quat::V_Identity ) ) );
-		ball.GetActor()->GetBody().SetLinearVelocity( Vec3( 8.0f, 2.0f, 0.0f ) );
+		ball.GetActor()->SetLinearVelocity( Vec3( 8.0f, 2.0f, 0.0f ) );
 	}
 }
 
@@ -202,8 +202,8 @@ void SolverScene::BuildRolling()
 		const Vec3 place( kRollingStart, kFloorHeight + kRollingRadius, ( static_cast<float>( i ) - 2.5f ) * 1.5f );
 		Entity&    ball = Add( AddLabSphere( kRollingRadius, RigidTransform( place, Quat::V_Identity ) ) );
 		ball.GetComponent<PhysicsComponent>()->SetRollingFriction( kFrictions[i] );
-		ball.GetActor()->GetBody().SetLinearVelocity( Vec3( kRollingSpeed, 0.0f, 0.0f ) );
-		ball.GetActor()->GetBody().SetAngularVelocity( Vec3( 0.0f, 0.0f, -kRollingSpeed / kRollingRadius ) );
+		ball.GetActor()->SetLinearVelocity( Vec3( kRollingSpeed, 0.0f, 0.0f ) );
+		ball.GetActor()->SetAngularVelocity( Vec3( 0.0f, 0.0f, -kRollingSpeed / kRollingRadius ) );
 	}
 
 	// Note: Spinning in place, one that goes on and one that stops
@@ -212,7 +212,7 @@ void SolverScene::BuildRolling()
 		const Vec3 place( static_cast<float>( i ) * 2.0f, kFloorHeight + kRollingRadius, 5.0f );
 		Entity&    ball = Add( AddLabSphere( kRollingRadius, RigidTransform( place, Quat::V_Identity ) ) );
 		ball.GetComponent<PhysicsComponent>()->SetRollingFriction( i == 0 ? 0.0f : 0.01f );
-		ball.GetActor()->GetBody().SetAngularVelocity( Vec3( 0.0f, 10.0f, 0.0f ) );
+		ball.GetActor()->SetAngularVelocity( Vec3( 0.0f, 10.0f, 0.0f ) );
 	}
 }
 
@@ -323,7 +323,7 @@ void SolverScene::ThrowBall()
 
 	Entity& ball = Add( AddLabSphere( kRadius, MakePlace( -8.0f, 0.0f ) ) );
 	ball.GetComponent<PhysicsComponent>()->SetMass( kMass );
-	ball.GetActor()->GetBody().SetLinearVelocity( Vec3( 15.0f, 2.0f, 0.0f ) );
+	ball.GetActor()->SetLinearVelocity( Vec3( 15.0f, 2.0f, 0.0f ) );
 }
 
 void SolverScene::Update()
@@ -343,7 +343,7 @@ void SolverScene::Update()
 		for( const Entity* entity : m_Entities )
 		{
 			const PhysicsActor& actor = *entity->GetActor();
-			if( actor.GetBody().GetType() != BodyType::Static )
+			if( actor.GetBodyType() != BodyType::Static )
 			{
 				DrawLabPoint( actor.GetCentroid(), Color::V_Orange );
 			}
@@ -355,7 +355,7 @@ void SolverScene::Update()
 		for( const Entity* entity : m_Entities )
 		{
 			const PhysicsActor& actor = *entity->GetActor();
-			if( actor.GetBody().GetType() == BodyType::Static )
+			if( actor.GetBodyType() == BodyType::Static )
 				continue;
 
 			const float restitution = actor.GetCollider().GetRestitution();

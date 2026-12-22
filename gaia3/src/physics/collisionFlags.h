@@ -31,4 +31,6 @@ public:
 
 	// Note: What both agree on, the weaker of the two. One with several types gets the strongest of its types
 	CollisionResponse GetResponse( const CollisionFlags& other ) const;
+
+	bool operator==( const CollisionFlags& other ) const { return types == other.types && resolve == other.resolve && detect == other.detect; }
 };

@@ -1254,8 +1254,7 @@ bool ColliderPanel::PickShape( const ScreenProjection& projection, Vec2 pixel )
 			RayHit                 hit;
 			RigidTransform         pose;
 			const unique<Collider> collider = MakeCollider( GetData().bodies[body].shapes[i], Vec3::V_One, pose );
-			collider->SetPose( pose );
-			if( collider->Raycast( Ray( origin, direction ), nearest, hit ) )
+			if( RaycastTransformed( *collider, pose, Ray( origin, direction ), nearest, hit ) )
 			{
 				pickedBody  = body;
 				pickedShape = i;

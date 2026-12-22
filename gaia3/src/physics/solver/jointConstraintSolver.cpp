@@ -3,28 +3,18 @@
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
 #include <physics/joints/joint.h>
+#include <physics/solver/solverBody.h>
 
-RigidBody* JointConstraintSolver::GetMovingBody( RigidBody* body )
-{
-	// Note: A Static body can have a velocity, for when it changes type
-	return body != nullptr && body->GetType() != BodyType::Static ? body : &m_Ground;
-}
-
-void JointConstraintSolver::Prepare( const std::vector<Joint*>& joints, float substepTime )
+void JointConstraintSolver::Prepare( const std::vector<SolverJoint>& joints, float substepTime )
 {
 	m_SubstepTime = substepTime;
-	m_Ground.SetType( BodyType::Static );
 	m_Constraints.clear();
-	for( Joint* joint : joints )
+	for( const SolverJoint& solved : joints )
 	{
-		JointConstraint constraint;
-		constraint.joint  = joint;
-		constraint.first  = GetMovingBody( joint->GetFirst() );
-		constraint.second = GetMovingBody( joint->GetSecond() );
-		if( CanPush( constraint.first ) || CanPush( constraint.second ) )
-		{
-			m_Constraints.push_back( constraint );
-		}
+		JointConstraint& constraint = m_Constraints.emplace_back();
+		constraint.joint            = solved.joint;
+		constraint.first            = solved.first;
+		constraint.second           = solved.second;
 	}
 }
 
@@ -32,9 +22,9 @@ void JointConstraintSolver::StartSubstep( bool bWarmStart )
 {
 	for( JointConstraint& constraint : m_Constraints )
 	{
-		Joint&     joint  = *constraint.joint;
-		RigidBody& first  = *constraint.first;
-		RigidBody& second = *constraint.second;
+		Joint&      joint  = *constraint.joint;
+		SolverBody& first  = *constraint.first;
+		SolverBody& second = *constraint.second;
 		if( !bWarmStart )
 		{
 			joint.m_PointImpulse    = Vec3::V_Zero;
@@ -45,7 +35,7 @@ void JointConstraintSolver::StartSubstep( bool bWarmStart )
 			joint.m_FrictionImpulse = Vec3::V_Zero;
 		}
 
-		constraint.point.Prepare( first, second, joint.GetFirstWorldFrame().position, joint.GetSecondWorldFrame().position );
+		constraint.point.Prepare( first, second, joint.GetFromFirst( first ), joint.GetFromSecond( second ), joint.GetStretch( first, second ) );
 		constraint.point.WarmStart( first, second, joint.m_PointImpulse );
 		constraint.friction.Prepare( first, second );
 		constraint.friction.WarmStart( first, second, joint.m_FrictionImpulse );

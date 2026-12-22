@@ -18,8 +18,8 @@ struct ColliderData;
 struct TransformChanged;
 
 // Has the level's PhysicsWorld make an actor for its entity, with a shape that the entity's scale stretches. Static by default, like a
-// wall. With a .collider of several bodies the actor has one for each, and the joints between them. The entity goes with the first one,
-// and the bones of its model with all of them
+// wall. A .collider is always a single compound, with several bodies when it has them, and the joints between them. The entity goes with
+// the first one, and the bones of its model with all of them
 class PhysicsComponent : public Component
 {
 	RTTI_DECLARE_COMP( PhysicsComponent, Component )
@@ -65,6 +65,9 @@ public:
 	void     SetLockedRotation( bool bX, bool bY, bool bZ );
 	void     SetCanSleep( bool bCanSleep );
 
+	// Note: Whether its bodies push each other, when it has several
+	void SetSelfCollides( bool bSelfCollides );
+
 	// Note: The whole one, that each body has a share of by its volume and density
 	void SetMass( float mass );
 
@@ -89,13 +92,10 @@ private:
 	// Note: Everything that the type, the sizes, the local pose or the entity's scale change
 	void UpdateShape();
 
-	// Note: One for each body of the .collider
-	void MakeColliders();
-
-	// Note: With the entity's scale. A sphere, a capsule and a cylinder stay round, growing with the largest one across
-	void UpdateSizes();
-	void UpdateMesh();
-	void UpdateCompound();
+	// Note: With the entity's scale and its settings, and the number of the body of each shape. A sphere, a capsule and a cylinder stay
+	// round, growing with the largest one across
+	unique<Collider> MakeActorCollider( std::vector<u32>& outBodies );
+	unique<Collider> MakeMesh();
 
 	// Note: The ones of the .collider, while every body is in its place at rest
 	void AddJoints();
@@ -105,7 +105,7 @@ private:
 	// Note: The frictions, the restitution and the flags, of each shape that has none in its .collider
 	void UpdateColliderSettings();
 
-	// Note: The type, the locked rotation, the mass, whether they can sleep and the initial velocity
+	// Note: The type, the locked rotation, the mass, whether they can sleep or touch each other, and the initial velocity
 	void UpdateBodySettings();
 
 	// Note: Where the entity is
@@ -134,12 +134,13 @@ private:
 	float          m_RollingFriction = 0.01f;
 	CollisionFlags m_CollisionFlags;
 
-	BodyType m_BodyType  = BodyType::Static;
-	float    m_Mass      = 1.0f;
-	bool     m_bLockedX  = false;
-	bool     m_bLockedY  = false;
-	bool     m_bLockedZ  = false;
-	bool     m_bCanSleep = true;
+	BodyType m_BodyType      = BodyType::Static;
+	float    m_Mass          = 1.0f;
+	bool     m_bLockedX      = false;
+	bool     m_bLockedY      = false;
+	bool     m_bLockedZ      = false;
+	bool     m_bCanSleep     = true;
+	bool     m_bSelfCollides = true;
 	Vec3     m_InitialLinearVelocity;
 	Vec3     m_InitialAngularVelocity;
 };

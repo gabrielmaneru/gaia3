@@ -5,6 +5,8 @@
 
 #include <vector>
 
+struct RigidTransform;
+
 // What gave the normal of a contact
 enum class AxisSource : u8
 {
@@ -23,13 +25,19 @@ struct ContactFeature
 	u32 first  = kWhole;
 	u32 second = kWhole;
 
+	// Note: Which shape of each one, always 0 for one that isn't a compound
+	u32 firstShape  = 0;
+	u32 secondShape = 0;
+
 	bool operator==( const ContactFeature& rhs ) const = default;
-	bool operator<( const ContactFeature& rhs ) const { return first != rhs.first ? first < rhs.first : second < rhs.second; }
+
+	// Note: By the first one's shape and part, and then by the second's
+	bool operator<( const ContactFeature& rhs ) const;
 };
 
 struct ContactPoint
 {
-	// Note: In the world, halfway between the two surfaces
+	// Note: Halfway between the two surfaces
 	Vec3 position = Vec3::V_Zero;
 
 	// Note: How far the shapes overlap there, along the normal
@@ -39,7 +47,7 @@ struct ContactPoint
 	ContactFeature feature;
 };
 
-// Where two shapes touch, up to four points with the same normal
+// Where two shapes touch, up to four points with the same normal, in the space of the first collider
 struct ContactManifold
 {
 	static constexpr u32 kMaxPoints = 4;
@@ -64,6 +72,8 @@ struct ContactManifold
 
 	// Note: As if the shapes came in the other order
 	void Flip();
+
+	ContactManifold Transformed( const RigidTransform& transform ) const;
 
 	// Note: Its deepest point's, negative when they are still apart, 0 without any
 	float GetDepth() const;

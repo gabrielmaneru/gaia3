@@ -15,8 +15,8 @@ public:
 	// Note: Where to draw it, at most once a frame, after all its steps. It doesn't have to move the actor, which is already there
 	virtual void SetPoseFromPhysics( const RigidTransform& pose ) = 0;
 
-	// Note: When one of its bodies starts and stops touching one of another actor that it detects, also when that one is removed. Those
-	// that are pushed apart tell nothing
-	virtual void OnCollisionStarted( u32 body, PhysicsActor& other, u32 otherBody ) = 0;
-	virtual void OnCollisionEnded( u32 body, PhysicsActor& other, u32 otherBody )   = 0;
+	// Note: When it starts and stops touching another one that it detects, also when that one is removed. Those that are pushed apart
+	// tell nothing
+	virtual void OnCollisionStarted( PhysicsActor& other ) = 0;
+	virtual void OnCollisionEnded( PhysicsActor& other )   = 0;
 };

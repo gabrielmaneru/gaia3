@@ -17,3 +17,8 @@ Triangle Triangle::Transformed( const Matrix44& matrix ) const
 {
 	return Triangle( TransformPoint( matrix, a ), TransformPoint( matrix, b ), TransformPoint( matrix, c ) );
 }
+
+Triangle Triangle::Transformed( const RigidTransform& transform ) const
+{
+	return Triangle( TransformPoint( transform, a ), TransformPoint( transform, b ), TransformPoint( transform, c ) );
+}

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <math/matrixTransforms.h>
+#include <physics/collider/collider.h>
 #include <physics/physicsActor.h>
 #include <physics/physicsEntity.h>
 #include <physics/physicsWorld.h>
@@ -11,9 +13,36 @@ class TestPhysicsEntity : public PhysicsEntity
 {
 public:
 	void SetPoseFromPhysics( const RigidTransform& pose ) override {}
-	void OnCollisionStarted( u32 body, PhysicsActor& other, u32 otherBody ) override {}
-	void OnCollisionEnded( u32 body, PhysicsActor& other, u32 otherBody ) override {}
+	void OnCollisionStarted( PhysicsActor& other ) override {}
+	void OnCollisionEnded( PhysicsActor& other ) override {}
 };
+
+// Touches nothing, and only gives its body the mass properties that are asked
+class MassCollider : public Collider
+{
+public:
+	explicit MassCollider( const MassProperties& properties )
+	    : m_Properties( properties )
+	{
+	}
+
+	ColliderType   GetType() const override { return ColliderType::Hull; }
+	void           GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const override {}
+	bool           IsEmpty() const override { return true; }
+	BoundingBox    GetBounds() const override { return BoundingBox{ Vec3::V_Zero, Vec3::V_Zero }; }
+	MassProperties GetMassProperties() const override { return m_Properties; }
+	Vec3           GetCentroid() const override { return m_Properties.centroid; }
+	bool           Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override { return false; }
+
+private:
+	MassProperties m_Properties;
+};
+
+inline void SetMassProperties( PhysicsActor& actor, float mass, const MassProperties& properties )
+{
+	actor.SetMass( mass );
+	actor.SetCollider( new_unique<MassCollider>( properties ) );
+}
 
 // Note: With one body
 inline PhysicsActor& AddActor( PhysicsWorld& world, unique<Collider> collider, const RigidTransform& place = RigidTransform(), BodyType type = BodyType::Dynamic, float mass = 1.0f )
@@ -26,18 +55,25 @@ inline PhysicsActor& AddActor( PhysicsWorld& world, unique<Collider> collider, c
 	return actor;
 }
 
-// Note: The one that has the body
-inline PhysicsActor& FindActor( const PhysicsWorld& world, const RigidBody& body )
+inline RigidTransform GetPlaceForJoint( const PhysicsActor* first, const PhysicsActor* second, const RigidTransform& place )
 {
-	for( const unique<PhysicsActor>& actor : world.GetActors() )
-	{
-		for( u32 i = 0; i < actor->GetBodyCount(); ++i )
-		{
-			if( &actor->GetBody( i ) == &body )
-				return *actor;
-		}
-	}
-	return *world.GetActors().front();
+	const PhysicsActor& actor = first != nullptr ? *first : *second;
+	return UnTransform( actor.GetPose(), place );
+}
+
+// Note: A joint of two actors of one body, or of one and the world, made at a place in the world
+template <typename TJoint>
+unique<TJoint> MakeJointAt( PhysicsActor* first, PhysicsActor* second, const RigidTransform& place )
+{
+	return new_unique<TJoint>( first, 0, second, 0, GetPlaceForJoint( first, second, place ) );
+}
+
+template <typename TJoint>
+unique<TJoint> MakeJointAt( PhysicsActor* first, PhysicsActor* second, const Vec3& onFirst, const Vec3& onSecond )
+{
+	const Vec3 start = GetPlaceForJoint( first, second, RigidTransform( onFirst, Quat::V_Identity ) ).position;
+	const Vec3 end   = GetPlaceForJoint( first, second, RigidTransform( onSecond, Quat::V_Identity ) ).position;
+	return new_unique<TJoint>( first, 0, second, 0, start, end );
 }
 
 inline void DestroyActors( PhysicsWorld& world )

@@ -8,98 +8,161 @@
 #include <math/quaternionTransforms.h>
 #include <math/scaledTransform.h>
 #include <math/vectorTransforms.h>
+#include <physics/collider/compoundCollider.h>
 #include <physics/colliderData.h>
 #include <physics/contacts/contacts.h>
 #include <physics/physicsEntity.h>
 #include <physics/physicsWorld.h>
+#include <physics/solver/solverBody.h>
 
 PhysicsActor::PhysicsActor( PhysicsWorld& world )
     : m_World( world )
 {
-	m_Bodies.push_back( new_unique<RigidBody>() );
+	m_Bodies.push_back( new_unique<RigidBody>( *this, 0 ) );
+	m_MassProperties.emplace_back();
 }
 
 void PhysicsActor::LeaveWorld()
 {
-	RemoveColliders();
+	SetCollider( nullptr );
 	for( const unique<RigidBody>& body : m_Bodies )
 	{
 		m_World.RemoveBody( *body );
 	}
 }
 
-void PhysicsActor::SetCollider( unique<Collider> collider )
+void PhysicsActor::SetCollider( unique<Collider> collider, const std::vector<u32>& bodies )
 {
-	std::vector<unique<Collider>> colliders;
-	colliders.push_back( std::move( collider ) );
-	SetColliders( std::move( colliders ) );
-}
+	GAIA_ASSERT( !m_World.m_bUpdating );
 
-void PhysicsActor::SetColliders( std::vector<unique<Collider>> colliders )
-{
-	RemoveColliders();
-	m_Colliders = std::move( colliders );
-	UpdateBodies();
-	for( const unique<Collider>& collider : m_Colliders )
+	u32 count = 1;
+	for( const u32 body : bodies )
 	{
-		m_World.AddCollider( collider.get() );
+		count = Max( count, body + 1 );
 	}
+	GAIA_ASSERT( count == 1 || ( collider != nullptr && collider->GetType() == ColliderType::Compound ) );
+	GAIA_ASSERT( bodies.empty() || ( collider != nullptr && bodies.size() == collider->GetShapeCount() ) );
+
+	if( collider == nullptr )
+	{
+		m_World.RemoveCollider( *this );
+	}
+	else
+	{
+		m_World.RemoveContacts( *this );
+	}
+	m_Collider = std::move( collider );
+	UpdateBodies( count );
+	AssignShapes( bodies );
+	m_World.UpdateColliderAndWake( *this );
 	UpdateMass();
 }
 
-void PhysicsActor::RemoveColliders()
+void PhysicsActor::UpdateBodies( u32 count )
 {
-	for( const unique<Collider>& collider : m_Colliders )
-	{
-		m_World.RemoveCollider( collider.get() );
-	}
-	m_Colliders.clear();
-}
-
-void PhysicsActor::UpdateShape()
-{
-	UpdateBodies();
-	UpdateColliderPosesAndWake();
-	UpdateMass();
-}
-
-void PhysicsActor::UpdateBodies()
-{
-	const u32 count = Max( GetColliderCount(), 1u );
 	RemoveJointsBetweenBodies();
 	for( u32 i = 1; i < GetBodyCount(); ++i )
 	{
 		m_World.WakeTouching( GetBody( i ) );
 		if( i >= count )
 		{
-			m_World.RemoveBody( GetBody( i ) );
+			m_World.RemoveBody( GetMutableBody( i ) );
 		}
 	}
 	m_Bodies.resize( Min( GetBodyCount(), count ) );
 	while( GetBodyCount() < count )
 	{
-		m_Bodies.push_back( new_unique<RigidBody>() );
+		m_Bodies.push_back( new_unique<RigidBody>( *this, GetBodyCount() ) );
 	}
 
 	for( u32 i = 1; i < count; ++i )
 	{
-		GetBody( i ).StartAs( GetBody() );
+		GetMutableBody( i ).StartAs( GetBody() );
 	}
-	for( u32 i = 0; i < GetColliderCount(); ++i )
-	{
-		m_Colliders[i]->SetBody( m_Bodies[i].get() );
-		m_Colliders[i]->m_Actor     = this;
-		m_Colliders[i]->m_BodyIndex = i;
-	}
+	WakeUp();
 	m_IgnoredPairs.clear();
 	m_bBodiesMoved = true;
 }
 
-void PhysicsActor::WakeAround()
+void PhysicsActor::AssignShapes( const std::vector<u32>& bodies )
 {
-	for( const unique<Collider>& collider : m_Colliders )
+	m_Shapes.clear();
+	m_MassProperties.assign( GetBodyCount(), MassProperties() );
+	if( !HasCollider() )
+		return;
+
+	std::vector<std::vector<u32>> shapesOfBodies( GetBodyCount() );
+	std::vector<BoundingBox>      boundsOfBodies( GetBodyCount() );
+	for( u32 i = 0; i < GetCollider().GetShapeCount(); ++i )
 	{
-		m_World.WakeAround( *collider );
+		const Collider& shape = GetCollider().GetShape( i );
+		const u32       body  = bodies.empty() ? 0 : bodies[i];
+		m_Shapes.push_back( { body, GetCollider().GetShapePose( i ) } );
+		shapesOfBodies[body].push_back( i );
+		if( !shape.IsEmpty() )
+		{
+			boundsOfBodies[body].Add( shape.GetBounds().Transformed( GetShapePose( i ) ) );
+		}
+	}
+
+	for( u32 i = 0; i < GetBodyCount(); ++i )
+	{
+		GetMutableBody( i ).m_Radius = boundsOfBodies[i].IsEmpty() ? 0.0f : boundsOfBodies[i].GetSize().Length() * 0.5f;
+	}
+	if( GetBodyCount() == 1 )
+	{
+		m_MassProperties[0] = GetCollider().GetMassProperties();
+		return;
+	}
+
+	const CompoundCollider& compound = static_cast<const CompoundCollider&>( GetCollider() );
+	for( u32 i = 0; i < GetBodyCount(); ++i )
+	{
+		m_MassProperties[i] = compound.GetMassProperties( shapesOfBodies[i] );
+	}
+}
+
+void PhysicsActor::SetFriction( float friction )
+{
+	if( HasCollider() && friction != GetCollider().GetFriction() )
+	{
+		m_Collider->SetFriction( friction );
+		WakeAround();
+	}
+}
+
+void PhysicsActor::SetRestitution( float restitution )
+{
+	if( HasCollider() && restitution != GetCollider().GetRestitution() )
+	{
+		m_Collider->SetRestitution( restitution );
+		WakeAround();
+	}
+}
+
+void PhysicsActor::SetRollingFriction( float friction )
+{
+	if( HasCollider() && friction != GetCollider().GetRollingFriction() )
+	{
+		m_Collider->SetRollingFriction( friction );
+		WakeAround();
+	}
+}
+
+void PhysicsActor::SetCollisionFlags( const CollisionFlags& flags )
+{
+	for( u32 i = 0; i < GetShapeCount(); ++i )
+	{
+		SetShapeFlags( i, flags );
+	}
+}
+
+void PhysicsActor::SetShapeFlags( u32 shape, const CollisionFlags& flags )
+{
+	if( GetCollider().GetShape( shape ).GetCollisionFlags() != flags )
+	{
+		m_Collider->SetShapeFlags( shape, flags );
+		WakeAround();
 	}
 }
 
@@ -148,17 +211,17 @@ void PhysicsActor::RemoveJointsOf( const RigidBody& body )
 	}
 }
 
-void PhysicsActor::MoveJointsToWorld( const RigidTransform& movement )
+void PhysicsActor::MoveJointsToWorld( const RigidTransform& previous )
 {
 	for( const unique<Joint>& joint : m_Joints )
 	{
 		if( joint->GetFirst() == nullptr )
 		{
-			joint->SetFirstFrame( movement * joint->GetFirstFrame() );
+			joint->SetFirstFrame( m_InterpolatedPose * UnTransform( previous, joint->GetFirstFrame() ) );
 		}
 		if( joint->GetSecond() == nullptr )
 		{
-			joint->SetSecondFrame( movement * joint->GetSecondFrame() );
+			joint->SetSecondFrame( m_InterpolatedPose * UnTransform( previous, joint->GetSecondFrame() ) );
 		}
 	}
 }
@@ -228,44 +291,76 @@ bool PhysicsActor::HasBody( const RigidBody* body ) const
 
 void PhysicsActor::IgnoreOverlaps()
 {
-	for( u32 i = 0; i < GetColliderCount(); ++i )
+	if( !HasCollider() )
+		return;
+
+	auto pairFn = [this]( u32 first, u32 second ) {
+		const u32 firstBody  = GetBodyOfShape( first ).GetIndex();
+		const u32 secondBody = GetBodyOfShape( second ).GetIndex();
+		return ShapePair{ firstBody < secondBody, 0.0f, firstBody * GetBodyCount() + secondBody };
+	};
+	std::vector<ContactManifold> manifolds;
+	AddContacts( GetCollider(), RigidTransform::V_Identity, GetCollider(), RigidTransform::V_Identity, manifolds, 0.0f, pairFn );
+	for( const ContactManifold& manifold : manifolds )
 	{
-		for( u32 j = i + 1; j < GetColliderCount(); ++j )
-		{
-			if( AreTouching( GetCollider( i ), GetCollider( j ) ) )
-			{
-				m_IgnoredPairs.push_back( { &GetBody( i ), &GetBody( j ) } );
-			}
-		}
+		const ContactFeature& feature = manifold.points[0].feature;
+		m_IgnoredPairs.push_back( { &GetBodyOfShape( feature.firstShape ), &GetBodyOfShape( feature.secondShape ) } );
 	}
 	WakeAround();
 }
 
-void PhysicsActor::SetBodyType( BodyType type )
+void PhysicsActor::SetSelfCollides( bool bSelfCollides )
+{
+	if( bSelfCollides != m_bSelfCollides )
+	{
+		m_bSelfCollides = bSelfCollides;
+		WakeUp();
+	}
+}
+
+void PhysicsActor::WakeUp()
 {
 	for( const unique<RigidBody>& body : m_Bodies )
 	{
-		body->SetType( type );
+		body->m_StillTime = 0.0f;
+		body->m_bAsleep   = false;
 	}
+}
+
+void PhysicsActor::SetBodyType( BodyType type )
+{
+	for( u32 i = 0; i < GetBodyCount(); ++i )
+	{
+		// Note: A Kinematic body can be turning around a locked axis
+		GetMutableBody( i ).m_Mass.type = type;
+		SetBodyAngularVelocity( i, GetBodyAngularVelocity( i ) );
+	}
+	WakeUp();
 
 	// Note: Those that can move are in another tree of the world
-	UpdateColliderPosesAndWake();
+	m_World.UpdateColliderAndWake( *this );
 }
 
 void PhysicsActor::SetLockedRotation( bool bX, bool bY, bool bZ )
 {
-	for( const unique<RigidBody>& body : m_Bodies )
+	for( u32 i = 0; i < GetBodyCount(); ++i )
 	{
-		body->SetLockedRotation( bX, bY, bZ );
+		BodyMass& mass = GetMutableBody( i ).m_Mass;
+		mass.bLockedX  = bX;
+		mass.bLockedY  = bY;
+		mass.bLockedZ  = bZ;
+		SetBodyAngularVelocity( i, GetBodyAngularVelocity( i ) );
 	}
+	WakeUp();
 }
 
 void PhysicsActor::SetCanSleep( bool bCanSleep )
 {
 	for( const unique<RigidBody>& body : m_Bodies )
 	{
-		body->SetCanSleep( bCanSleep );
+		body->m_bCanSleep = bCanSleep;
 	}
+	WakeUp();
 }
 
 void PhysicsActor::SetMass( float mass )
@@ -278,77 +373,156 @@ void PhysicsActor::UpdateMass()
 {
 	constexpr float kMinMass = 0.001f;
 
-	if( m_Colliders.empty() )
+	float volume = 0.0f;
+	for( const MassProperties& properties : m_MassProperties )
 	{
-		GetBody().SetMassProperties( Max( m_Mass, kMinMass ), MassProperties() );
-		return;
-	}
-
-	std::vector<MassProperties> properties;
-	float                       volume = 0.0f;
-	for( const unique<Collider>& collider : m_Colliders )
-	{
-		properties.push_back( collider->GetMassProperties() );
-		volume += properties.back().volume;
+		volume += properties.volume;
 	}
 	for( u32 i = 0; i < GetBodyCount(); ++i )
 	{
-		const float share = volume > 0.0f ? properties[i].volume / volume : 1.0f / static_cast<float>( GetBodyCount() );
-		GetBody( i ).SetMassProperties( Max( m_Mass * share, kMinMass ), properties[i] );
+		const float share = volume > 0.0f ? m_MassProperties[i].volume / volume : 1.0f / static_cast<float>( GetBodyCount() );
+		GetMutableBody( i ).SetMassProperties( Max( m_Mass * share, kMinMass ), m_MassProperties[i] );
 	}
+	WakeUp();
 }
 
-RigidTransform PhysicsActor::GetPose() const
+BodyMass PhysicsActor::GetWholeMass() const
 {
-	return GetBody().GetPose() * Inverse( m_LocalPose );
+	// Note: Exactly the one of a single body, that rounds nothing
+	BodyMass whole = GetBody().m_Mass;
+	if( GetBodyCount() == 1 )
+	{
+		whole.centroid    = GetBody().GetLocalCentroid();
+		whole.inertiaAxes = GetLocalPose().rotation * whole.inertiaAxes;
+		return whole;
+	}
+
+	// Note: With their mass as the volume, to count each one by it
+	std::vector<MassProperties> properties;
+	whole.mass = 0.0f;
+	for( const unique<RigidBody>& body : m_Bodies )
+	{
+		const BodyMass& mass = body->m_Mass;
+		properties.push_back( { mass.mass, body->GetLocalCentroid(), body->GetLocalPose().rotation * mass.inertiaAxes, mass.inertia / Scalar( mass.mass ) } );
+		whole.mass += mass.mass;
+	}
+	const MassProperties combined = CombineMassProperties( properties );
+	whole.centroid                = combined.centroid;
+	whole.inertia                 = combined.inertia * Scalar( whole.mass );
+	whole.inertiaAxes             = combined.axes;
+	return whole;
 }
 
-RigidTransform PhysicsActor::GetInterpolatedPose() const
+void PhysicsActor::AddVelocity( const Vec3& linear, const Vec3& angular )
 {
-	return GetBody().GetInterpolatedPose() * Inverse( m_LocalPose );
+	if( linear == Vec3::V_Zero && angular == Vec3::V_Zero )
+		return;
+
+	for( u32 i = 0; i < GetBodyCount(); ++i )
+	{
+		SetBodyLinearVelocity( i, GetBodyLinearVelocity( i ) + linear + Cross( angular, GetFromCentroid( GetBody( i ) ) ) );
+		if( angular != Vec3::V_Zero )
+		{
+			SetBodyAngularVelocity( i, GetBodyAngularVelocity( i ) + angular );
+		}
+	}
 }
 
 void PhysicsActor::SetInterpolatedPose( const RigidTransform& pose )
 {
-	const RigidTransform previous = GetBody().GetInterpolatedPose();
-	const RigidTransform toFirst  = Inverse( previous );
-	GetBody().SetInterpolatedPose( RigidTransform( pose.position, NormalizeSafe( pose.rotation ) ) * m_LocalPose );
-	for( u32 i = 1; i < GetBodyCount(); ++i )
+	const RigidTransform previous = m_InterpolatedPose;
+	const RigidTransform placed( pose.position, NormalizeSafe( pose.rotation ) );
+	RigidTransform       moved[2] = { m_Pose, m_PrevPose };
+	for( RigidTransform& other : moved )
 	{
-		GetBody( i ).SetInterpolatedPose( GetBody().GetInterpolatedPose() * toFirst * GetBody( i ).GetInterpolatedPose() );
+		// Note: One that isn't ahead goes exactly there, without rounding
+		if( other == previous )
+		{
+			other = placed;
+			continue;
+		}
+
+		const Vec3 centroid = GetBody().GetLocalCentroid();
+		const Vec3 ahead    = other.position - previous.position + other.rotation.Rotate( centroid ) - previous.rotation.Rotate( centroid );
+		other.rotation      = Normalize( other.rotation * previous.rotation.Inverse() * placed.rotation );
+		other.position      = placed.position + ( ahead + placed.rotation.Rotate( centroid ) - other.rotation.Rotate( centroid ) );
 	}
 
-	// Note: Only when it really moves, or setting the same pose many times would add up the rounding
-	if( GetBody().GetInterpolatedPose() != previous )
+	for( u32 i = 0; i < GetBodyCount(); ++i )
 	{
-		MoveJointsToWorld( GetBody().GetInterpolatedPose() * toFirst );
+		GetMutableBody( i ).TurnVelocity( GetBodyPose( i ).rotation, ( moved[0] * GetBody( i ).GetLocalPose() ).rotation );
 	}
-	m_bBodiesMoved = true;
-	UpdateColliderPosesAndWake();
+	m_Pose             = moved[0];
+	m_PrevPose         = moved[1];
+	m_InterpolatedPose = placed;
+
+	// Note: Only when it really moves, or setting the same pose many times would add up the rounding
+	if( placed != previous )
+	{
+		MoveJointsToWorld( previous );
+	}
+	WakeUp();
+	m_World.UpdateColliderAndWake( *this );
 }
 
 void PhysicsActor::SetLocalPose( const RigidTransform& pose )
 {
-	GetBody().MovePose( Inverse( m_LocalPose ) * pose );
-	m_LocalPose = pose;
-	UpdateColliderPosesAndWake();
+	GetMutableBody( 0 ).MoveLocalPose( RigidTransform( pose.position, NormalizeSafe( pose.rotation ) ) );
+	WakeUp();
+	m_World.UpdateColliderAndWake( *this );
 }
 
-void PhysicsActor::UpdateColliderPosesAndWake()
+Vec3 PhysicsActor::GetCentroid() const
 {
-	for( const unique<Collider>& collider : m_Colliders )
+	return TransformPoint( m_Pose, GetLocalCentroid() );
+}
+
+Vec3 PhysicsActor::GetLinearVelocity() const
+{
+	if( GetBodyCount() == 1 )
+		return GetBodyLinearVelocity( 0 );
+
+	Vec3  momentum = Vec3::V_Zero;
+	float mass     = 0.0f;
+	for( u32 i = 0; i < GetBodyCount(); ++i )
 	{
-		m_World.UpdateColliderPoseAndWake( collider.get() );
+		momentum += GetBodyLinearVelocity( i ) * Scalar( GetBody( i ).GetMass() );
+		mass += GetBody( i ).GetMass();
 	}
+	return momentum / Scalar( mass );
+}
+
+Vec3 PhysicsActor::GetAngularVelocity() const
+{
+	return GetBodyAngularVelocity( 0 );
+}
+
+void PhysicsActor::SetLinearVelocity( const Vec3& velocity )
+{
+	if( GetBodyCount() == 1 )
+	{
+		SetBodyLinearVelocity( 0, velocity );
+		return;
+	}
+	AddVelocity( velocity - GetLinearVelocity(), Vec3::V_Zero );
+}
+
+void PhysicsActor::SetAngularVelocity( const Vec3& velocity )
+{
+	if( GetBodyCount() == 1 )
+	{
+		SetBodyAngularVelocity( 0, velocity );
+		return;
+	}
+	AddVelocity( Vec3::V_Zero, GetBody().m_Mass.RemoveLocked( velocity ) - GetAngularVelocity() );
 }
 
 void PhysicsActor::SetVelocity( const Vec3& linear, const Vec3& angular )
 {
-	const Vec3 centroid = GetCentroid();
-	for( const unique<RigidBody>& body : m_Bodies )
+	for( u32 i = 0; i < GetBodyCount(); ++i )
 	{
-		body->SetLinearVelocity( linear + Cross( angular, body->GetCentroid() - centroid ) );
-		body->SetAngularVelocity( angular );
+		SetBodyLinearVelocity( i, linear + Cross( angular, GetFromCentroid( GetBody( i ) ) ) );
+		SetBodyAngularVelocity( i, angular );
 	}
 }
 
@@ -358,53 +532,344 @@ void PhysicsActor::SetInitialVelocity( const Vec3& linear, const Vec3& angular )
 	m_InitialAngularVelocity = angular;
 }
 
-Vec3 PhysicsActor::GetCentroid() const
+Vec3 PhysicsActor::GetVelocityAt( const Vec3& point ) const
+{
+	return GetLinearVelocity() + Cross( GetAngularVelocity(), point - GetCentroid() );
+}
+
+void PhysicsActor::AddForce( const Vec3& force )
+{
+	const float mass = GetWholeMass().mass;
+	for( u32 i = 0; i < GetBodyCount(); ++i )
+	{
+		AddBodyForce( i, force * Scalar( GetBody( i ).GetMass() / mass ) );
+	}
+}
+
+void PhysicsActor::AddForceAt( const Vec3& force, const Vec3& point )
+{
+	AddForce( force );
+	AddTorque( Cross( point - GetCentroid(), force ) );
+}
+
+void PhysicsActor::AddTorque( const Vec3& torque )
+{
+	if( GetBodyCount() == 1 )
+	{
+		AddBodyTorque( 0, torque );
+		return;
+	}
+
+	// Note: What makes each of them speed up as the whole would
+	const BodyMass whole        = GetWholeMass();
+	const Vec3     acceleration = whole.ApplyInverseInertia( m_Pose.rotation * whole.inertiaAxes, torque );
+	for( u32 i = 0; i < GetBodyCount(); ++i )
+	{
+		const BodyMass& mass = GetBody( i ).m_Mass;
+		AddBodyForce( i, Cross( acceleration, GetFromCentroid( GetBody( i ) ) ) * Scalar( mass.mass ) );
+		AddBodyTorque( i, mass.ApplyInertia( GetBodyPose( i ).rotation * mass.inertiaAxes, acceleration ) );
+	}
+}
+
+void PhysicsActor::ApplyImpulse( const Vec3& impulse )
+{
+	AddVelocity( impulse * Scalar( GetWholeMass().GetInverseMass() ), Vec3::V_Zero );
+}
+
+void PhysicsActor::ApplyImpulseAt( const Vec3& impulse, const Vec3& point )
+{
+	if( GetBodyCount() == 1 )
+	{
+		ApplyBodyImpulseAt( 0, impulse, point );
+		return;
+	}
+
+	const BodyMass whole = GetWholeMass();
+	const Vec3     turn  = whole.ApplyInverseInertia( m_Pose.rotation * whole.inertiaAxes, Cross( point - GetCentroid(), impulse ) );
+	AddVelocity( impulse * Scalar( whole.GetInverseMass() ), turn );
+}
+
+RigidTransform PhysicsActor::GetBodyPose( u32 body ) const
+{
+	return m_Pose * GetBody( body ).m_LocalPose;
+}
+
+RigidTransform PhysicsActor::GetInterpolatedBodyPose( u32 body ) const
+{
+	return m_InterpolatedPose * GetBody( body ).m_InterpolatedLocalPose;
+}
+
+Vec3 PhysicsActor::GetBodyCentroid( u32 body ) const
+{
+	return TransformPoint( m_Pose, GetBody( body ).GetLocalCentroid() );
+}
+
+RigidTransform PhysicsActor::GetBodyPoseFrom( u32 body, const Vec3& origin ) const
+{
+	return RigidTransform( m_Pose.position - origin, m_Pose.rotation ) * GetBody( body ).GetLocalPose();
+}
+
+void PhysicsActor::SetBodyPose( u32 body, const RigidTransform& pose )
+{
+	const RigidTransform placed( pose.position, NormalizeSafe( pose.rotation ) );
+	if( body == 0 )
+	{
+		SetInterpolatedPose( placed * Inverse( GetLocalPose() ) );
+		return;
+	}
+
+	RigidBody& moved = GetMutableBody( body );
+	moved.TurnVelocity( GetBodyPose( body ).rotation, placed.rotation );
+	moved.m_LocalPose             = UnTransform( m_InterpolatedPose, placed );
+	moved.m_PrevLocalPose         = moved.m_LocalPose;
+	moved.m_InterpolatedLocalPose = moved.m_LocalPose;
+	m_bBodiesMoved                = true;
+	WakeUp();
+	m_World.UpdateColliderAndWake( *this );
+}
+
+Vec3 PhysicsActor::GetBodyLinearVelocity( u32 body ) const
+{
+	return GetBodyPose( body ).rotation.Rotate( GetBody( body ).m_LinearVelocity );
+}
+
+Vec3 PhysicsActor::GetBodyAngularVelocity( u32 body ) const
+{
+	// Note: Without what the rounding gives it around a locked axis
+	return GetBody( body ).m_Mass.RemoveLocked( GetBodyPose( body ).rotation.Rotate( GetBody( body ).m_AngularVelocity ) );
+}
+
+// Note: The same one again doesn't wake it, so it can be set every frame
+void PhysicsActor::SetBodyLinearVelocity( u32 body, const Vec3& velocity )
+{
+	const Vec3 own = GetBodyPose( body ).rotation.Inverse().Rotate( velocity );
+	if( own != GetBody( body ).m_LinearVelocity )
+	{
+		GetMutableBody( body ).m_LinearVelocity = own;
+		WakeUp();
+	}
+}
+
+void PhysicsActor::SetBodyAngularVelocity( u32 body, const Vec3& velocity )
+{
+	const Vec3 own = GetBodyPose( body ).rotation.Inverse().Rotate( GetBody( body ).m_Mass.RemoveLocked( velocity ) );
+	if( own != GetBody( body ).m_AngularVelocity )
+	{
+		GetMutableBody( body ).m_AngularVelocity = own;
+		WakeUp();
+	}
+}
+
+Vec3 PhysicsActor::GetBodyVelocityAt( u32 body, const Vec3& point ) const
+{
+	return GetBodyLinearVelocity( body ) + Cross( GetBodyAngularVelocity( body ), point - GetBodyCentroid( body ) );
+}
+
+void PhysicsActor::AddBodyForce( u32 body, const Vec3& force )
+{
+	if( force != Vec3::V_Zero )
+	{
+		GetMutableBody( body ).m_Force += force;
+		WakeUp();
+	}
+}
+
+void PhysicsActor::AddBodyForceAt( u32 body, const Vec3& force, const Vec3& point )
+{
+	AddBodyForce( body, force );
+	AddBodyTorque( body, Cross( point - GetBodyCentroid( body ), force ) );
+}
+
+void PhysicsActor::AddBodyTorque( u32 body, const Vec3& torque )
+{
+	if( torque != Vec3::V_Zero )
+	{
+		GetMutableBody( body ).m_Torque += torque;
+		WakeUp();
+	}
+}
+
+void PhysicsActor::ApplyBodyImpulse( u32 body, const Vec3& impulse )
+{
+	SetBodyLinearVelocity( body, GetBodyLinearVelocity( body ) + impulse * Scalar( GetBody( body ).GetInverseMass() ) );
+}
+
+void PhysicsActor::ApplyBodyImpulseAt( u32 body, const Vec3& impulse, const Vec3& point )
+{
+	const BodyMass& mass = GetBody( body ).m_Mass;
+	const Vec3      turn = mass.ApplyInverseInertia( GetBodyPose( body ).rotation * mass.inertiaAxes, Cross( point - GetBodyCentroid( body ), impulse ) );
+	ApplyBodyImpulse( body, impulse );
+	SetBodyAngularVelocity( body, GetBodyAngularVelocity( body ) + turn );
+}
+
+void PhysicsActor::WakeAround()
+{
+	m_World.WakeAround( *this );
+}
+
+Vec3 PhysicsActor::GetLocalCentroid() const
 {
 	// Note: From the first one, so without others it is exactly its own
-	const Vec3 first  = GetBody().GetCentroid();
+	const Vec3 first  = GetBody().GetLocalCentroid();
 	Vec3       offset = Vec3::V_Zero;
 	float      mass   = 0.0f;
 	for( const unique<RigidBody>& body : m_Bodies )
 	{
-		offset += ( body->GetCentroid() - first ) * Scalar( body->GetMass() );
+		offset += ( body->GetLocalCentroid() - first ) * Scalar( body->GetMass() );
 		mass += body->GetMass();
 	}
 	return first + offset / Scalar( mass );
 }
 
+Vec3 PhysicsActor::GetFromCentroid( const RigidBody& body ) const
+{
+	return m_Pose.rotation.Rotate( body.GetLocalCentroid() - GetLocalCentroid() );
+}
+
+BoundingBox PhysicsActor::GetReachedBounds( float margin ) const
+{
+	if( GetBodyCount() == 1 )
+		return GetCollider().GetBounds().Transformed( GetBodyPose( 0 ) ).Grown( GetBody().GetReach() + margin );
+
+	BoundingBox bounds;
+	for( u32 i = 0; i < GetShapeCount(); ++i )
+	{
+		const RigidBody& body  = GetBodyOfShape( i );
+		const Collider&  shape = GetCollider().GetShape( i );
+		bounds.Add( shape.GetBounds().Transformed( GetBodyPose( body.GetIndex() ) * GetShapePose( i ) ).Grown( body.GetReach() + margin ) );
+	}
+	return bounds;
+}
+
 void PhysicsActor::StartSimulating()
 {
+	if( HasSimulated() || GetBodyType() == BodyType::Static )
+		return;
+
 	for( const unique<RigidBody>& body : m_Bodies )
 	{
-		if( body->HasSimulated() || body->GetType() == BodyType::Static )
-			continue;
-
 		body->m_bSimulated = true;
-		const Vec3 turning = Cross( m_InitialAngularVelocity, body->GetCentroid() - GetCentroid() );
-		body->SetLinearVelocity( body->GetLinearVelocity() + m_InitialLinearVelocity + turning );
-		body->SetAngularVelocity( body->GetAngularVelocity() + m_InitialAngularVelocity );
 	}
+	AddVelocity( m_InitialLinearVelocity, m_InitialAngularVelocity );
 }
 
-void PhysicsActor::InterpolateBodyPoses( float stepFraction )
+void PhysicsActor::UpdateColliderPosesFromBodies()
 {
-	for( u32 i = 0; i < GetBodyCount(); ++i )
+	// Note: With a single body its shapes never move from each other
+	if( GetBodyCount() == 1 )
+		return;
+
+	CompoundCollider& compound = static_cast<CompoundCollider&>( *m_Collider );
+	for( u32 i = 0; i < GetShapeCount(); ++i )
 	{
-		if( GetBody( i ).InterpolatePose( stepFraction ) )
-		{
-			m_bPoseChanged = m_bPoseChanged || i == 0;
-			m_bBodiesMoved = true;
-		}
+		compound.SetShapePose( i, UnTransform( GetLocalPose(), GetBodyOfShape( i ).GetLocalPose() ) * GetShapePose( i ) );
 	}
 }
 
-void PhysicsActor::UpdateEntityPoseFromBody()
+void PhysicsActor::ShareStillTime()
+{
+	if( GetBodyCount() == 1 )
+		return;
+
+	float stillTime = GetBody().m_StillTime;
+	for( const unique<RigidBody>& body : m_Bodies )
+	{
+		stillTime = Min( stillTime, body->m_StillTime );
+	}
+	for( const unique<RigidBody>& body : m_Bodies )
+	{
+		body->m_StillTime = stillTime;
+	}
+}
+
+void PhysicsActor::StartStep()
+{
+	m_PrevPose = m_Pose;
+	for( const unique<RigidBody>& body : m_Bodies )
+	{
+		body->m_PrevLocalPose = body->m_LocalPose;
+	}
+}
+
+void PhysicsActor::InterpolatePoses( float stepFraction )
+{
+	bool bMoved = m_Pose != m_PrevPose;
+	for( const unique<RigidBody>& body : m_Bodies )
+	{
+		bMoved = bMoved || body->m_LocalPose != body->m_PrevLocalPose;
+	}
+
+	// Note: The centroid of each body goes straight in the world, which between its poses in a turning actor it wouldn't. From where the
+	// actor was, as exact wherever it is
+	auto interpolateFn = [this, stepFraction]( const RigidBody& body ) {
+		const RigidTransform from     = RigidTransform( Vec3::V_Zero, m_PrevPose.rotation ) * body.m_PrevLocalPose;
+		const RigidTransform to       = GetBodyPoseFrom( body.GetIndex(), m_PrevPose.position );
+		const Vec3&          centroid = body.m_Mass.centroid;
+		const Quat           rotation = Lerp( from.rotation, to.rotation, stepFraction );
+		const Vec3           place    = Lerp( TransformPoint( from, centroid ), TransformPoint( to, centroid ), stepFraction );
+		return RigidTransform( place - rotation.Rotate( centroid ), rotation );
+	};
+
+	// Note: One at rest stays exactly where it is, without rounding
+	const RigidTransform first = bMoved ? interpolateFn( GetBody() ) : RigidTransform();
+	RigidTransform       pose  = m_Pose;
+	if( bMoved )
+	{
+		pose = GetPoseAroundBody( first );
+		pose.position += m_PrevPose.position;
+	}
+	m_bPoseChanged     = m_bPoseChanged || pose != m_InterpolatedPose;
+	m_InterpolatedPose = pose;
+	for( u32 i = 1; i < GetBodyCount(); ++i )
+	{
+		RigidBody&           body  = GetMutableBody( i );
+		const RigidTransform local = bMoved ? GetLocalPose() * UnTransform( first, interpolateFn( body ) ) : body.m_LocalPose;
+		m_bBodiesMoved             = m_bBodiesMoved || local != body.m_InterpolatedLocalPose;
+
+		body.m_InterpolatedLocalPose = local;
+	}
+}
+
+void PhysicsActor::UpdateEntityPose()
 {
 	if( !m_bPoseChanged || m_Entity == nullptr )
 		return;
 
 	m_bPoseChanged = false;
-	m_Entity->SetPoseFromPhysics( GetInterpolatedPose() );
+	m_Entity->SetPoseFromPhysics( m_InterpolatedPose );
+}
+
+void PhysicsActor::TakeFromSolver( const SolverBody* solved, const Vec3& origin )
+{
+	bool       bMoved   = false;
+	const Quat previous = GetBodyPoseFrom( 0, origin ).rotation;
+	for( u32 i = 0; i < GetBodyCount(); ++i )
+	{
+		const RigidTransform pose = GetBodyPoseFrom( i, origin );
+		GetMutableBody( i ).TakeVelocityFromSolver( solved[i], pose.rotation );
+		bMoved = bMoved || solved[i].GetPose() != pose;
+	}
+	if( !bMoved )
+		return;
+
+	// Note: Its place in the world is the only one that is rounded by how far it is, and all its bodies go along
+	const RigidTransform& first = solved[0].GetPose();
+	RigidTransform        pose  = GetPoseAroundBody( first );
+	if( first.rotation == previous )
+	{
+		pose.rotation = m_Pose.rotation;
+	}
+	m_Pose = RigidTransform( origin + pose.position, pose.rotation );
+	for( u32 i = 1; i < GetBodyCount(); ++i )
+	{
+		GetMutableBody( i ).m_LocalPose = GetLocalPose() * UnTransform( first, solved[i].GetPose() );
+	}
+}
+
+RigidTransform PhysicsActor::GetPoseAroundBody( const RigidTransform& bodyPose ) const
+{
+	const Quat rotation = Normalize( bodyPose.rotation * GetLocalPose().rotation.Inverse() );
+	return RigidTransform( bodyPose.position - rotation.Rotate( GetLocalPose().position ), rotation );
 }
 
 void PhysicsActor::SetSkeleton( unique<Skeleton> skeleton )
@@ -474,9 +939,9 @@ std::vector<BoneMatrix> PhysicsActor::GetBoneMatricesFromBodies() const
 	Skeleton rest;
 	rest.SetData( *m_Skeleton->GetData() );
 
-	// Note: How far each body is from its place at rest next to the first one, which the entity goes with, in the model's space
+	// Note: How far each body is from its place at rest, where the first one always is, in the model's space
 	const Matrix44          unscale = Inverse( scale );
-	const RigidTransform    toFirst = m_LocalPose * Inverse( GetBody().GetInterpolatedPose() );
+	const RigidTransform    toRest  = Inverse( GetLocalPose() );
 	std::vector<BoneMatrix> boneMatrices;
 	for( u32 i = 0; i < GetBodyCount() && i < m_Bones.size(); ++i )
 	{
@@ -484,7 +949,7 @@ std::vector<BoneMatrix> PhysicsActor::GetBoneMatricesFromBodies() const
 		if( bone >= rest.GetBoneCount() )
 			continue;
 
-		const RigidTransform moved = toFirst * GetBody( i ).GetInterpolatedPose() * Inverse( m_LocalPose );
+		const RigidTransform moved = GetBody( i ).m_InterpolatedLocalPose * toRest;
 		boneMatrices.push_back( { bone, unscale * GetMatrix44FromScaledTransform( ScaledTransform( moved ) ) * scale * rest.GetObjectMatrix( bone ) } );
 	}
 	return boneMatrices;

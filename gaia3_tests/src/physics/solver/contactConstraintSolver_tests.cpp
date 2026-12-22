@@ -68,16 +68,16 @@ unique<Collider> MakeMeshFloor()
 	return new_unique<MeshCollider>( new_shared<CollisionMesh>( positions, indices ) );
 }
 
-Vec3 GetMomentum( const RigidBody& body )
+Vec3 GetMomentum( const PhysicsActor& body )
 {
 	return body.GetLinearVelocity() * Scalar( body.GetMass() );
 }
 
 // Note: Around the world's origin
-Vec3 GetAngularMomentum( const RigidBody& body )
+Vec3 GetAngularMomentum( const PhysicsActor& body )
 {
-	const Quat axes = body.GetInertiaAxes();
-	return axes.Rotate( axes.Inverse().Rotate( body.GetAngularVelocity() ) * body.GetInertia() ) + Cross( body.GetCentroid(), GetMomentum( body ) );
+	const Quat axes = body.GetPose().rotation * body.GetBody().GetInertiaAxes();
+	return axes.Rotate( axes.Inverse().Rotate( body.GetAngularVelocity() ) * body.GetBody().GetInertia() ) + Cross( body.GetCentroid(), GetMomentum( body ) );
 }
 
 class ContactConstraintSolverTests : public testing::Test
@@ -114,7 +114,7 @@ protected:
 	{
 		for( PhysicsActor* object : m_Objects )
 		{
-			object->GetCollider().SetRollingFriction( friction );
+			object->SetRollingFriction( friction );
 		}
 	}
 
@@ -138,15 +138,15 @@ TEST_F( ContactConstraintSolverTests, ARestingBoxStaysPut )
 	AddFloor();
 	PhysicsActor& box = AddObject( MakeBox( Vec3::V_One ), Vec3( 0.0f, 0.5f, 0.0f ), Vec3( 0.0f, 30.0f, 0.0f ) );
 	RunSeconds( 1.0f );
-	const Vec3 rested = box.GetBody().GetCentroid();
+	const Vec3 rested = box.GetCentroid();
 	EXPECT_NEAR( rested.y, 0.5f, 0.001f );
 
 	RunSeconds( 10.0f );
-	EXPECT_TRUE( IsClose( box.GetBody().GetCentroid(), rested, 1e-3f ) );
+	EXPECT_TRUE( IsClose( box.GetCentroid(), rested, 1e-3f ) );
 	EXPECT_NEAR( rested.x, 0.0f, 1e-3f );
 	EXPECT_NEAR( rested.z, 0.0f, 1e-3f );
-	EXPECT_LT( box.GetBody().GetLinearVelocity().Length(), 1e-3f );
-	EXPECT_LT( box.GetBody().GetAngularVelocity().Length(), 1e-3f );
+	EXPECT_LT( box.GetLinearVelocity().Length(), 1e-3f );
+	EXPECT_LT( box.GetAngularVelocity().Length(), 1e-3f );
 }
 
 TEST_F( ContactConstraintSolverTests, EveryShapeRestsOnABoxAndOnAMesh )
@@ -165,11 +165,11 @@ TEST_F( ContactConstraintSolverTests, EveryShapeRestsOnABoxAndOnAMesh )
 		colliders.push_back( new_unique<CapsuleCollider>( 0.4f, 0.5f ) );
 		colliders.push_back( new_unique<CylinderCollider>( 0.4f, 0.6f ) );
 		colliders.push_back( new_unique<CylinderCollider>( 0.4f, 0.6f ) );
-		std::vector<RigidBody*> bodies;
+		std::vector<PhysicsActor*> bodies;
 		for( int i = 0; i < 5; ++i )
 		{
 			const RigidTransform place( Vec3( i * 3.0f - 6.0f, 1.0f, 0.3f ), GetQuatFromEuler( eulers[i] ) );
-			bodies.push_back( &AddActor( world, std::move( colliders[i] ), place ).GetBody() );
+			bodies.push_back( &AddActor( world, std::move( colliders[i] ), place ) );
 		}
 		for( int i = 0; i < 300; ++i )
 		{
@@ -192,15 +192,15 @@ TEST_F( ContactConstraintSolverTests, ABounceKeepsItsRestitution )
 	for( const float restitution : { 0.0f, 0.5f, 0.8f, 1.0f } )
 	{
 		PhysicsActor& ball = AddObject( MakeSphere( 0.5f ), Vec3( restitution * 10.0f, 0.5f + kDrop, 0.0f ) );
-		ball.GetCollider().SetRestitution( restitution );
+		ball.SetRestitution( restitution );
 
 		float highest = 0.0f;
 		bool  bHit    = false;
 		for( int i = 0; i < 180; ++i )
 		{
 			RunSteps( 1 );
-			const float height = ball.GetBody().GetCentroid().y - 0.5f;
-			const float up     = ball.GetBody().GetLinearVelocity().y;
+			const float height = ball.GetCentroid().y - 0.5f;
+			const float up     = ball.GetLinearVelocity().y;
 
 			// Note: Up to the top of the first bounce
 			if( bHit && up < 0.0f )
@@ -231,41 +231,41 @@ TEST_F( ContactConstraintSolverTests, FrictionHoldsABoxOnASlopeUntilItIsTooSteep
 		RunSeconds( 2.0f );
 		const float angle    = ToRadians( degrees );
 		const float expected = Max( 10.0f * ( sinf( angle ) - kFriction * cosf( angle ) ), 0.0f );
-		EXPECT_NEAR( box.GetBody().GetLinearVelocity().Dot( along ), expected * 2.0f, 0.05f + expected * 0.05f ) << degrees;
-		EXPECT_NEAR( ( box.GetBody().GetCentroid() - place ).Dot( along ), expected * 2.0f, 0.02f + expected * 0.1f ) << degrees;
+		EXPECT_NEAR( box.GetLinearVelocity().Dot( along ), expected * 2.0f, 0.05f + expected * 0.05f ) << degrees;
+		EXPECT_NEAR( ( box.GetCentroid() - place ).Dot( along ), expected * 2.0f, 0.02f + expected * 0.1f ) << degrees;
 	}
 }
 
 TEST_F( ContactConstraintSolverTests, ALockedCapsuleLandsAndIsHitWithoutTurning )
 {
 	AddFloor();
-	const Vec3 euler( 30.0f, 0.0f, 0.0f );
-	RigidBody& capsule = AddObject( new_unique<CapsuleCollider>( 0.3f, 0.6f ), Vec3( 0.0f, 2.0f, 0.0f ), euler ).GetBody();
+	const Vec3    euler( 30.0f, 0.0f, 0.0f );
+	PhysicsActor& capsule = AddObject( new_unique<CapsuleCollider>( 0.3f, 0.6f ), Vec3( 0.0f, 2.0f, 0.0f ), euler );
 	capsule.SetLockedRotation( true, true, true );
-	const Quat orientation = capsule.GetOrientation();
+	const Quat orientation = capsule.GetPose().rotation;
 	RunSeconds( 2.0f );
-	EXPECT_TRUE( capsule.GetOrientation() == orientation );
+	EXPECT_TRUE( capsule.GetPose().rotation == orientation );
 	EXPECT_NEAR( capsule.GetCentroid().y, 0.3f + 0.6f * cosf( ToRadians( 30.0f ) ), 0.01f );
 	EXPECT_LT( capsule.GetLinearVelocity().Length(), 1e-3f );
 
 	const float before = capsule.GetCentroid().x;
-	AddObject( MakeSphere( 0.3f ), capsule.GetCentroid() + Vec3( -2.0f, 0.4f, 0.1f ) ).GetBody().SetLinearVelocity( Vec3( 10.0f, 0.0f, 0.0f ) );
+	AddObject( MakeSphere( 0.3f ), capsule.GetCentroid() + Vec3( -2.0f, 0.4f, 0.1f ) ).SetLinearVelocity( Vec3( 10.0f, 0.0f, 0.0f ) );
 	RunSeconds( 2.0f );
-	EXPECT_TRUE( capsule.GetOrientation() == orientation );
+	EXPECT_TRUE( capsule.GetPose().rotation == orientation );
 	EXPECT_GT( capsule.GetCentroid().x, before + 0.1f );
 }
 
 TEST_F( ContactConstraintSolverTests, AHitOnlyTurnsItAroundItsFreeAxis )
 {
 	m_World.SetGravity( Vec3::V_Zero );
-	RigidBody& box = AddObject( MakeBox( Vec3::V_One ), Vec3::V_Zero ).GetBody();
+	PhysicsActor& box = AddObject( MakeBox( Vec3::V_One ), Vec3::V_Zero );
 	box.SetLockedRotation( true, false, true );
-	AddObject( MakeSphere( 0.2f ), Vec3( -2.0f, 0.3f, 0.3f ) ).GetBody().SetLinearVelocity( Vec3( 8.0f, 0.0f, 0.0f ) );
+	AddObject( MakeSphere( 0.2f ), Vec3( -2.0f, 0.3f, 0.3f ) ).SetLinearVelocity( Vec3( 8.0f, 0.0f, 0.0f ) );
 	RunSeconds( 2.0f );
 	EXPECT_GT( fabsf( box.GetAngularVelocity().y ), 0.5f );
 	EXPECT_EQ( box.GetAngularVelocity().x, 0.0f );
 	EXPECT_EQ( box.GetAngularVelocity().z, 0.0f );
-	EXPECT_TRUE( IsClose( box.GetOrientation().Rotate( Vec3::V_Up ), Vec3::V_Up, 1e-5f ) );
+	EXPECT_TRUE( IsClose( box.GetPose().rotation.Rotate( Vec3::V_Up ), Vec3::V_Up, 1e-5f ) );
 }
 
 TEST_F( ContactConstraintSolverTests, AHitOffTheCenterOfALockedBoxMovesItAsMuch )
@@ -275,10 +275,10 @@ TEST_F( ContactConstraintSolverTests, AHitOffTheCenterOfALockedBoxMovesItAsMuch 
 	for( u32 i = 0; i < 3; ++i )
 	{
 		// Note: At its center, off it, and off it without locking
-		const Vec3 place( 0.0f, static_cast<float>( i ) * 10.0f, 0.0f );
-		RigidBody& box = AddObject( MakeBox( Vec3::V_One ), place ).GetBody();
+		const Vec3    place( 0.0f, static_cast<float>( i ) * 10.0f, 0.0f );
+		PhysicsActor& box = AddObject( MakeBox( Vec3::V_One ), place );
 		box.SetLockedRotation( i < 2, i < 2, i < 2 );
-		AddObject( MakeSphere( 0.2f ), place + Vec3( -2.0f, i == 0 ? 0.0f : 0.4f, 0.0f ) ).GetBody().SetLinearVelocity( Vec3( 8.0f, 0.0f, 0.0f ) );
+		AddObject( MakeSphere( 0.2f ), place + Vec3( -2.0f, i == 0 ? 0.0f : 0.4f, 0.0f ) ).SetLinearVelocity( Vec3( 8.0f, 0.0f, 0.0f ) );
 		RunSeconds( 1.0f );
 		speeds[i] = box.GetLinearVelocity().x;
 	}
@@ -295,14 +295,14 @@ TEST_F( ContactConstraintSolverTests, LockedBoxesStillSlideRestAndStack )
 	const Vec3      up       = slope.Rotate( Vec3::V_Up );
 	const Vec3      place( 0.0f, 0.0f, 100.0f );
 	AddStatic( MakeBox( Vec3( 80.0f, 1.0f, 5.0f ) ), place - up * Scalar( 0.5f ), Vec3( 0.0f, 0.0f, kDegrees ) );
-	RigidBody& sliding = AddObject( MakeBox( Vec3( 1.0f, 0.5f, 1.0f ) ), place + up * Scalar( 0.249f ), Vec3( 0.0f, 0.0f, kDegrees ) ).GetBody();
+	PhysicsActor& sliding = AddObject( MakeBox( Vec3( 1.0f, 0.5f, 1.0f ) ), place + up * Scalar( 0.249f ), Vec3( 0.0f, 0.0f, kDegrees ) );
 	sliding.SetLockedRotation( true, true, true );
 
 	AddFloor();
-	std::vector<RigidBody*> stack;
+	std::vector<PhysicsActor*> stack;
 	for( u32 i = 0; i < 8; ++i )
 	{
-		stack.push_back( &AddObject( MakeBox( Vec3::V_One ), Vec3( 0.0f, 0.5f + static_cast<float>( i ), 0.0f ) ).GetBody() );
+		stack.push_back( &AddObject( MakeBox( Vec3::V_One ), Vec3( 0.0f, 0.5f + static_cast<float>( i ), 0.0f ) ) );
 		stack.back()->SetLockedRotation( true, i % 2 == 0, true );
 	}
 
@@ -332,10 +332,54 @@ TEST_F( ContactConstraintSolverTests, AStackOfBoxesStaysStanding )
 	RunSeconds( 20.0f );
 	for( int i = 0; i < kCount; ++i )
 	{
-		const RigidBody& body = m_Objects[i + 1]->GetBody();
+		const PhysicsActor& body = *m_Objects[i + 1];
 		EXPECT_TRUE( IsClose( body.GetCentroid(), Vec3( 0.0f, 0.5f + static_cast<float>( i ), 0.0f ), 0.01f ) ) << i;
-		EXPECT_GT( body.GetOrientation().Rotate( Vec3::V_Up ).y, 0.999f ) << i;
+		EXPECT_GT( body.GetPose().rotation.Rotate( Vec3::V_Up ).y, 0.999f ) << i;
 		EXPECT_LT( body.GetLinearVelocity().Length(), 0.01f ) << i;
+	}
+}
+
+TEST_F( ContactConstraintSolverTests, AStackFarFromTheOriginStaysStanding )
+{
+	const Vec3 far( 8192.0f, 0.0f, -8192.0f );
+	AddStatic( MakeBox( Vec3( 50.0f, 1.0f, 50.0f ) ), far + Vec3( 0.0f, -0.5f, 0.0f ) );
+	for( int i = 0; i < 8; ++i )
+	{
+		AddObject( MakeBox( Vec3::V_One ), far + Vec3( 0.0f, 0.5f + static_cast<float>( i ), 0.0f ) );
+	}
+	RunSeconds( 5.0f );
+	EXPECT_LT( GetDeepest(), 0.002f );
+	EXPECT_TRUE( IsClose( m_Objects.back()->GetCentroid(), far + Vec3( 0.0f, 7.5f, 0.0f ), 0.01f ) );
+	EXPECT_TRUE( m_Objects.back()->IsAsleep() );
+}
+
+// Note: Whichever way the slope looks, what holds the box is the same for the slope
+TEST_F( ContactConstraintSolverTests, FrictionIsInTheSpaceOfTheFirstBody )
+{
+	constexpr float kDegrees = 20.0f;
+	const Quat      tilt     = GetQuatFromEuler( Vec3( 0.0f, 0.0f, kDegrees ) );
+	for( const float heading : { 0.0f, 90.0f, 200.0f } )
+	{
+		RemoveObjects();
+		const RigidTransform slopePose( Vec3::V_Zero, GetQuatFromEuler( Vec3( 0.0f, heading, 0.0f ) ) * tilt );
+		PhysicsActor&        slope = AddActor( m_World, MakeBox( Vec3( 10.0f, 1.0f, 10.0f ) ), slopePose, BodyType::Static );
+		PhysicsActor&        box   = AddActor( m_World, MakeBox( Vec3::V_One ), RigidTransform( slopePose.rotation.Rotate( Vec3( 0.0f, 1.0f, 0.0f ) ), slopePose.rotation ) );
+		slope.SetFriction( 1.0f );
+		box.SetFriction( 1.0f );
+		RunSeconds( 2.0f );
+
+		ASSERT_EQ( m_World.GetContacts().size(), 1u );
+		const Contact& contact = m_World.GetContacts()[0];
+		ASSERT_EQ( contact.first, &slope.GetBody() );
+		Vec3 friction = Vec3::V_Zero;
+		for( u32 i = 0; i < contact.manifold.pointCount; ++i )
+		{
+			friction += contact.impulses[i].friction;
+		}
+
+		// Note: Up along it, as much as its weight pulls down
+		const float weight = -m_World.GetGravity().y * kStep / static_cast<float>( m_World.GetSolverSettings().substeps );
+		EXPECT_TRUE( IsClose( friction, Vec3( weight * sinf( ToRadians( kDegrees ) ), 0.0f, 0.0f ), weight * 0.01f ) ) << heading;
 	}
 }
 
@@ -380,7 +424,7 @@ TEST_F( ContactConstraintSolverTests, EdgesThatCrossKeepTheirContactBetweenSteps
 		// Note: Just its weight, every substep
 		EXPECT_NEAR( contact.impulses[0].normal, -m_World.GetGravity().y * kStep / static_cast<float>( m_World.GetSolverSettings().substeps ), 0.002f ) << i;
 	}
-	EXPECT_NEAR( box.GetBody().GetCentroid().y, top, 0.002f );
+	EXPECT_NEAR( box.GetCentroid().y, top, 0.002f );
 }
 
 TEST_F( ContactConstraintSolverTests, AHitKeepsTheMomentum )
@@ -389,16 +433,16 @@ TEST_F( ContactConstraintSolverTests, AHitKeepsTheMomentum )
 	PhysicsActor& first  = AddObject( MakeBox( Vec3( 1.0f, 2.0f, 0.5f ) ), Vec3( -2.0f, 0.3f, 0.1f ), Vec3( 10.0f, 20.0f, 30.0f ) );
 	PhysicsActor& second = AddObject( MakeBox( Vec3::V_One ), Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 40.0f, 10.0f, 0.0f ) );
 	second.SetMass( 3.0f );
-	first.GetBody().SetLinearVelocity( Vec3( 4.0f, 0.0f, 0.0f ) );
-	second.GetBody().SetLinearVelocity( Vec3( -1.0f, 0.0f, 0.0f ) );
-	second.GetBody().SetAngularVelocity( Vec3( 0.0f, 1.0f, 0.0f ) );
+	first.SetLinearVelocity( Vec3( 4.0f, 0.0f, 0.0f ) );
+	second.SetLinearVelocity( Vec3( -1.0f, 0.0f, 0.0f ) );
+	second.SetAngularVelocity( Vec3( 0.0f, 1.0f, 0.0f ) );
 
-	const Vec3 momentum        = GetMomentum( first.GetBody() ) + GetMomentum( second.GetBody() );
-	const Vec3 angularMomentum = GetAngularMomentum( first.GetBody() ) + GetAngularMomentum( second.GetBody() );
+	const Vec3 momentum        = GetMomentum( first ) + GetMomentum( second );
+	const Vec3 angularMomentum = GetAngularMomentum( first ) + GetAngularMomentum( second );
 	RunSeconds( 3.0f );
-	EXPECT_GT( ( first.GetBody().GetLinearVelocity() - Vec3( 4.0f, 0.0f, 0.0f ) ).Length(), 1.0f );
-	EXPECT_TRUE( IsClose( GetMomentum( first.GetBody() ) + GetMomentum( second.GetBody() ), momentum, 1e-3f ) );
-	EXPECT_TRUE( IsClose( GetAngularMomentum( first.GetBody() ) + GetAngularMomentum( second.GetBody() ), angularMomentum, 0.15f ) );
+	EXPECT_GT( ( first.GetLinearVelocity() - Vec3( 4.0f, 0.0f, 0.0f ) ).Length(), 1.0f );
+	EXPECT_TRUE( IsClose( GetMomentum( first ) + GetMomentum( second ), momentum, 1e-3f ) );
+	EXPECT_TRUE( IsClose( GetAngularMomentum( first ) + GetAngularMomentum( second ), angularMomentum, 0.15f ) );
 }
 
 TEST_F( ContactConstraintSolverTests, EqualBallsSwapTheirSpeeds )
@@ -406,11 +450,11 @@ TEST_F( ContactConstraintSolverTests, EqualBallsSwapTheirSpeeds )
 	m_World.SetGravity( Vec3::V_Zero );
 	PhysicsActor& first  = AddObject( MakeSphere( 0.5f ), Vec3( -2.0f, 0.0f, 0.0f ) );
 	PhysicsActor& second = AddObject( MakeSphere( 0.5f ), Vec3::V_Zero );
-	first.GetCollider().SetRestitution( 1.0f );
-	first.GetBody().SetLinearVelocity( Vec3( 3.0f, 0.0f, 0.0f ) );
+	first.SetRestitution( 1.0f );
+	first.SetLinearVelocity( Vec3( 3.0f, 0.0f, 0.0f ) );
 	RunSeconds( 2.0f );
-	EXPECT_TRUE( IsClose( first.GetBody().GetLinearVelocity(), Vec3::V_Zero, 1e-3f ) );
-	EXPECT_TRUE( IsClose( second.GetBody().GetLinearVelocity(), Vec3( 3.0f, 0.0f, 0.0f ), 1e-3f ) );
+	EXPECT_TRUE( IsClose( first.GetLinearVelocity(), Vec3::V_Zero, 1e-3f ) );
+	EXPECT_TRUE( IsClose( second.GetLinearVelocity(), Vec3( 3.0f, 0.0f, 0.0f ), 1e-3f ) );
 }
 
 TEST_F( ContactConstraintSolverTests, AKinematicBodyPushesWithoutSlowing )
@@ -418,30 +462,30 @@ TEST_F( ContactConstraintSolverTests, AKinematicBodyPushesWithoutSlowing )
 	AddFloor();
 	PhysicsActor& pusher = AddObject( MakeBox( Vec3::V_One ), Vec3( -2.0f, 0.6f, 0.0f ), Vec3::V_Zero, BodyType::Kinematic );
 	PhysicsActor& box    = AddObject( MakeBox( Vec3::V_One ), Vec3( 0.0f, 0.5f, 0.0f ) );
-	pusher.GetBody().SetLinearVelocity( Vec3( 2.0f, 0.0f, 0.0f ) );
+	pusher.SetLinearVelocity( Vec3( 2.0f, 0.0f, 0.0f ) );
 	RunSeconds( 3.0f );
-	EXPECT_TRUE( IsClose( pusher.GetBody().GetCentroid(), Vec3( 4.0f, 0.6f, 0.0f ), 1e-3f ) );
-	EXPECT_NEAR( box.GetBody().GetCentroid().x, 5.0f, 0.05f );
-	EXPECT_NEAR( box.GetBody().GetLinearVelocity().x, 2.0f, 0.05f );
+	EXPECT_TRUE( IsClose( pusher.GetCentroid(), Vec3( 4.0f, 0.6f, 0.0f ), 1e-3f ) );
+	EXPECT_NEAR( box.GetCentroid().x, 5.0f, 0.05f );
+	EXPECT_NEAR( box.GetLinearVelocity().x, 2.0f, 0.05f );
 }
 
 TEST_F( ContactConstraintSolverTests, AMovingPlatformCarriesWhatIsOnIt )
 {
 	PhysicsActor& platform = AddObject( MakeBox( Vec3( 4.0f, 1.0f, 4.0f ) ), Vec3( 0.0f, -0.5f, 0.0f ), Vec3::V_Zero, BodyType::Kinematic );
 	PhysicsActor& box      = AddObject( MakeBox( Vec3::V_One ), Vec3( 0.0f, 0.5f, 0.0f ) );
-	platform.GetBody().SetLinearVelocity( Vec3( 1.0f, 0.0f, 0.0f ) );
+	platform.SetLinearVelocity( Vec3( 1.0f, 0.0f, 0.0f ) );
 	RunSeconds( 4.0f );
-	EXPECT_NEAR( box.GetBody().GetLinearVelocity().x, 1.0f, 1e-3f );
-	EXPECT_NEAR( box.GetBody().GetCentroid().x, 4.0f, 0.15f );
+	EXPECT_NEAR( box.GetLinearVelocity().x, 1.0f, 1e-3f );
+	EXPECT_NEAR( box.GetCentroid().x, 4.0f, 0.15f );
 }
 
 TEST_F( ContactConstraintSolverTests, AStaticBodyPushesNothingWithItsVelocity )
 {
 	PhysicsActor& floor = AddFloor();
-	floor.GetBody().SetLinearVelocity( Vec3( 5.0f, 5.0f, 0.0f ) );
+	floor.SetLinearVelocity( Vec3( 5.0f, 5.0f, 0.0f ) );
 	PhysicsActor& box = AddObject( MakeBox( Vec3::V_One ), Vec3( 0.0f, 0.5f, 0.0f ) );
 	RunSeconds( 1.0f );
-	EXPECT_TRUE( IsClose( box.GetBody().GetCentroid(), Vec3( 0.0f, 0.5f, 0.0f ), 0.01f ) );
+	EXPECT_TRUE( IsClose( box.GetCentroid(), Vec3( 0.0f, 0.5f, 0.0f ), 0.01f ) );
 }
 
 // Note: Its contact is found the step before it gets there, however fast it falls, where it used to go in as far as it fell in a
@@ -467,7 +511,7 @@ TEST_F( ContactConstraintSolverTests, ADroppedBoxLandsWithoutSinkingIn )
 		EXPECT_LT( deepest, bMesh ? 0.003f : 0.001f );
 		for( int i = 0; i < kCount; ++i )
 		{
-			EXPECT_NEAR( m_Objects[i + 1]->GetBody().GetCentroid().y, 0.5f, 0.001f ) << i;
+			EXPECT_NEAR( m_Objects[i + 1]->GetCentroid().y, 0.5f, 0.001f ) << i;
 		}
 		RemoveObjects();
 	}
@@ -480,9 +524,9 @@ TEST_F( ContactConstraintSolverTests, ADeepOverlapComesApartWithoutThrowing )
 	PhysicsActor& second = AddObject( MakeBox( Vec3::V_One ), Vec3( 0.1f, 0.6f, 0.0f ) );
 	RunSeconds( 2.0f );
 	EXPECT_LT( GetDeepest(), 0.001f );
-	EXPECT_NEAR( second.GetBody().GetCentroid().y - first.GetBody().GetCentroid().y, 1.0f, 0.03f );
-	EXPECT_TRUE( IsClose( first.GetBody().GetLinearVelocity(), Vec3::V_Zero, 0.01f ) );
-	EXPECT_TRUE( IsClose( second.GetBody().GetLinearVelocity(), Vec3::V_Zero, 0.01f ) );
+	EXPECT_NEAR( second.GetCentroid().y - first.GetCentroid().y, 1.0f, 0.03f );
+	EXPECT_TRUE( IsClose( first.GetLinearVelocity(), Vec3::V_Zero, 0.01f ) );
+	EXPECT_TRUE( IsClose( second.GetLinearVelocity(), Vec3::V_Zero, 0.01f ) );
 }
 
 TEST_F( ContactConstraintSolverTests, NothingTripsOnTheEdgesInsideAFloor )
@@ -492,16 +536,16 @@ TEST_F( ContactConstraintSolverTests, NothingTripsOnTheEdgesInsideAFloor )
 	PhysicsActor& box  = AddObject( MakeBox( Vec3::V_One ), Vec3( -8.0f, 0.499f, 4.21f ), Vec3( 0.0f, 20.0f, 0.0f ) );
 	for( PhysicsActor* object : { &ball, &box } )
 	{
-		object->GetCollider().SetFriction( 0.0f );
-		object->GetBody().SetLinearVelocity( Vec3( 5.0f, 0.0f, 0.3f ) );
+		object->SetFriction( 0.0f );
+		object->SetLinearVelocity( Vec3( 5.0f, 0.0f, 0.3f ) );
 	}
 	for( int i = 0; i < 180; ++i )
 	{
 		RunSteps( 1 );
 		for( const PhysicsActor* object : { &ball, &box } )
 		{
-			ASSERT_NEAR( object->GetBody().GetCentroid().y, 0.5f, 0.002f ) << i;
-			ASSERT_TRUE( IsClose( object->GetBody().GetLinearVelocity(), Vec3( 5.0f, 0.0f, 0.3f ), 0.01f ) ) << i;
+			ASSERT_NEAR( object->GetCentroid().y, 0.5f, 0.002f ) << i;
+			ASSERT_TRUE( IsClose( object->GetLinearVelocity(), Vec3( 5.0f, 0.0f, 0.3f ), 0.01f ) ) << i;
 		}
 	}
 }
@@ -512,10 +556,10 @@ TEST_F( ContactConstraintSolverTests, FrictionTurnsASlidingBallIntoARollingOne )
 	AddFloor();
 	PhysicsActor& ball = AddObject( MakeSphere( 0.5f ), Vec3( 0.0f, 0.5f, 0.0f ) );
 	SetRollingFriction( 0.0f );
-	ball.GetBody().SetLinearVelocity( Vec3( 7.0f, 0.0f, 0.0f ) );
+	ball.SetLinearVelocity( Vec3( 7.0f, 0.0f, 0.0f ) );
 	RunSeconds( 2.0f );
-	EXPECT_NEAR( ball.GetBody().GetLinearVelocity().x, 5.0f, 0.05f );
-	EXPECT_NEAR( ball.GetBody().GetAngularVelocity().z, -10.0f, 0.1f );
+	EXPECT_NEAR( ball.GetLinearVelocity().x, 5.0f, 0.05f );
+	EXPECT_NEAR( ball.GetAngularVelocity().z, -10.0f, 0.1f );
 }
 
 TEST_F( ContactConstraintSolverTests, ACylinderStaysLyingAndRollsStraight )
@@ -529,7 +573,7 @@ TEST_F( ContactConstraintSolverTests, ACylinderStaysLyingAndRollsStraight )
 		const Vec3    place( static_cast<float>( i % 4 ) * 5.0f - 7.5f, 0.5f, static_cast<float>( i / 4 ) * 5.0f - 5.0f );
 		PhysicsActor& still = AddObject( new_unique<CylinderCollider>( 0.5f, 0.6f ), place, euler );
 		RunSeconds( 5.0f );
-		EXPECT_TRUE( IsClose( still.GetBody().GetCentroid(), place, 0.002f ) ) << i;
+		EXPECT_TRUE( IsClose( still.GetCentroid(), place, 0.002f ) ) << i;
 	}
 
 	// Note: Out of the way of the others
@@ -538,16 +582,16 @@ TEST_F( ContactConstraintSolverTests, ACylinderStaysLyingAndRollsStraight )
 		SCOPED_TRACE( i );
 		const float   angle   = static_cast<float>( i ) * 10.0f;
 		PhysicsActor& rolling = AddObject( new_unique<CylinderCollider>( 0.5f, 0.6f ), Vec3( 15.0f, 0.5f, 0.0f ), Vec3( 90.0f, angle, 0.0f ) );
-		const Vec3    axis    = rolling.GetBody().GetPose().rotation.Rotate( Vec3::V_Up );
+		const Vec3    axis    = rolling.GetPose().rotation.Rotate( Vec3::V_Up );
 		SetRollingFriction( 0.0f );
 		const Vec3 forward = Cross( axis, Vec3::V_Up ) * Scalar( Cross( axis, Vec3::V_Up ).x > 0.0f ? 1.0f : -1.0f );
-		rolling.GetBody().SetLinearVelocity( forward * Scalar( kSpeed ) );
-		rolling.GetBody().SetAngularVelocity( Cross( Vec3::V_Up, forward ) * Scalar( kSpeed / 0.5f ) );
+		rolling.SetLinearVelocity( forward * Scalar( kSpeed ) );
+		rolling.SetAngularVelocity( Cross( Vec3::V_Up, forward ) * Scalar( kSpeed / 0.5f ) );
 		RunSeconds( 4.0f );
-		const Vec3 moved = rolling.GetBody().GetCentroid() - Vec3( 15.0f, 0.5f, 0.0f );
+		const Vec3 moved = rolling.GetCentroid() - Vec3( 15.0f, 0.5f, 0.0f );
 		EXPECT_NEAR( moved.Dot( forward ), kSpeed * 4.0f, 0.1f );
 		EXPECT_NEAR( moved.Dot( axis ), 0.0f, 0.03f );
-		rolling.GetBody().SetInterpolatedPose( RigidTransform( Vec3( 0.0f, 5.0f + static_cast<float>( i ) * 3.0f, 20.0f ), Quat::V_Identity ) );
+		rolling.SetInterpolatedPose( RigidTransform( Vec3( 0.0f, 5.0f + static_cast<float>( i ) * 3.0f, 20.0f ), Quat::V_Identity ) );
 	}
 }
 
@@ -565,14 +609,14 @@ TEST_F( ContactConstraintSolverTests, ARollingBallStopsWhereItsRollingFrictionSa
 		{
 			SCOPED_TRACE( testing::Message() << aside << " " << friction );
 			PhysicsActor& ball = AddObject( MakeSphere( kRadius ), Vec3( -5.0f, kRadius, aside + friction * 60.0f ) );
-			ball.GetCollider().SetRollingFriction( friction );
-			ball.GetBody().SetLinearVelocity( Vec3( kSpeed, 0.0f, 0.0f ) );
-			ball.GetBody().SetAngularVelocity( Vec3( 0.0f, 0.0f, -kSpeed / kRadius ) );
+			ball.SetRollingFriction( friction );
+			ball.SetLinearVelocity( Vec3( kSpeed, 0.0f, 0.0f ) );
+			ball.SetAngularVelocity( Vec3( 0.0f, 0.0f, -kSpeed / kRadius ) );
 			RunSeconds( 10.0f );
 			const float distance = 0.7f * kSpeed * kSpeed * kRadius / ( friction * 9.81f );
-			EXPECT_NEAR( ball.GetBody().GetCentroid().x, distance - 5.0f, distance * 0.02f );
-			EXPECT_LT( ball.GetBody().GetLinearVelocity().Length(), 1e-3f );
-			EXPECT_LT( ball.GetBody().GetAngularVelocity().Length(), 1e-3f );
+			EXPECT_NEAR( ball.GetCentroid().x, distance - 5.0f, distance * 0.02f );
+			EXPECT_LT( ball.GetLinearVelocity().Length(), 1e-3f );
+			EXPECT_LT( ball.GetAngularVelocity().Length(), 1e-3f );
 		}
 	}
 }
@@ -582,19 +626,19 @@ TEST_F( ContactConstraintSolverTests, ABallSpinningInPlaceStops )
 	constexpr float kSpin   = 5.0f;
 	constexpr float kRadius = 0.5f;
 
-	AddFloor().GetCollider().SetRollingFriction( 0.0f );
+	AddFloor().SetRollingFriction( 0.0f );
 	PhysicsActor& stops = AddObject( MakeSphere( kRadius ), Vec3( 0.0f, kRadius, 0.0f ) );
 	PhysicsActor& goes  = AddObject( MakeSphere( kRadius ), Vec3( 3.0f, kRadius, 0.0f ) );
-	goes.GetCollider().SetRollingFriction( 0.0f );
-	stops.GetBody().SetAngularVelocity( Vec3( 0.0f, kSpin, 0.0f ) );
-	goes.GetBody().SetAngularVelocity( Vec3( 0.0f, kSpin, 0.0f ) );
+	goes.SetRollingFriction( 0.0f );
+	stops.SetAngularVelocity( Vec3( 0.0f, kSpin, 0.0f ) );
+	goes.SetAngularVelocity( Vec3( 0.0f, kSpin, 0.0f ) );
 
 	const float slowing = stops.GetCollider().GetRollingFriction() * 9.81f / ( 0.4f * kRadius * kRadius );
 	RunSeconds( 2.0f );
-	EXPECT_NEAR( stops.GetBody().GetAngularVelocity().y, kSpin - slowing * 2.0f, 0.05f );
+	EXPECT_NEAR( stops.GetAngularVelocity().y, kSpin - slowing * 2.0f, 0.05f );
 	RunSeconds( kSpin / slowing );
-	EXPECT_NEAR( stops.GetBody().GetAngularVelocity().Length(), 0.0f, 1e-3f );
-	EXPECT_NEAR( goes.GetBody().GetAngularVelocity().y, kSpin, 1e-3f );
+	EXPECT_NEAR( stops.GetAngularVelocity().Length(), 0.0f, 1e-3f );
+	EXPECT_NEAR( goes.GetAngularVelocity().y, kSpin, 1e-3f );
 }
 
 // Note: It rolls from the angle whose tangent is the lever over the radius, 5.7 degrees here
@@ -612,26 +656,26 @@ TEST_F( ContactConstraintSolverTests, RollingFrictionHoldsABallOnAGentleSlope )
 		AddStatic( MakeBox( Vec3( 30.0f, 1.0f, 5.0f ) ), place, euler );
 		const Vec3    start = place + turn.Rotate( Vec3( 0.0f, 0.5f + kRadius, 0.0f ) );
 		PhysicsActor& ball  = AddObject( MakeSphere( kRadius ), start );
-		ball.GetCollider().SetRollingFriction( kFriction );
+		ball.SetRollingFriction( kFriction );
 		RunSeconds( 2.0f );
 
 		const float slope = ToRadians( angle );
 		const float pull  = 9.81f * Max( sinf( slope ) - kFriction / kRadius * cosf( slope ), 0.0f ) / 1.4f;
-		EXPECT_NEAR( ( ball.GetBody().GetCentroid() - start ).Length(), pull * 2.0f, 0.02f );
+		EXPECT_NEAR( ( ball.GetCentroid() - start ).Length(), pull * 2.0f, 0.02f );
 	}
 }
 
 TEST_F( ContactConstraintSolverTests, RollingFrictionDoesNotSlowASlidingBox )
 {
-	AddFloor().GetCollider().SetRollingFriction( 0.0f );
+	AddFloor().SetRollingFriction( 0.0f );
 	for( int i = 0; i < 2; ++i )
 	{
 		PhysicsActor& box = AddObject( MakeBox( Vec3( 1.0f, 0.4f, 1.0f ) ), Vec3( 0.0f, 0.2f, static_cast<float>( i ) * 5.0f ) );
-		box.GetCollider().SetRollingFriction( i == 0 ? 0.0f : 0.1f );
-		box.GetBody().SetLinearVelocity( Vec3( 4.0f, 0.0f, 0.0f ) );
+		box.SetRollingFriction( i == 0 ? 0.0f : 0.1f );
+		box.SetLinearVelocity( Vec3( 4.0f, 0.0f, 0.0f ) );
 	}
 	RunSeconds( 3.0f );
-	EXPECT_NEAR( m_Objects[1]->GetBody().GetCentroid().x, m_Objects[2]->GetBody().GetCentroid().x, 0.01f );
+	EXPECT_NEAR( m_Objects[1]->GetCentroid().x, m_Objects[2]->GetCentroid().x, 0.01f );
 }
 
 // Note: A long one that leans, as turning it around one axis also turns it around the others
@@ -641,26 +685,26 @@ TEST_F( ContactConstraintSolverTests, RollingFrictionKeepsTheAngularMomentum )
 	PhysicsActor& ball    = AddObject( MakeSphere( 0.5f ), Vec3( -1.0f, 0.0f, 0.0f ) );
 	PhysicsActor& capsule = AddObject( new_unique<CapsuleCollider>( 0.2f, 1.0f ), Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 40.0f, 0.0f, 30.0f ) );
 	SetRollingFriction( 0.1f );
-	ball.GetBody().SetLinearVelocity( Vec3( 2.0f, 0.0f, 0.0f ) );
-	ball.GetBody().SetAngularVelocity( Vec3( 10.0f, 5.0f, -3.0f ) );
+	ball.SetLinearVelocity( Vec3( 2.0f, 0.0f, 0.0f ) );
+	ball.SetAngularVelocity( Vec3( 10.0f, 5.0f, -3.0f ) );
 
-	const Vec3 start = GetAngularMomentum( ball.GetBody() ) + GetAngularMomentum( capsule.GetBody() );
+	const Vec3 start = GetAngularMomentum( ball ) + GetAngularMomentum( capsule );
 	RunSeconds( 1.0f );
-	EXPECT_LT( ball.GetBody().GetAngularVelocity().x, 9.5f );
-	EXPECT_TRUE( IsClose( GetAngularMomentum( ball.GetBody() ) + GetAngularMomentum( capsule.GetBody() ), start, 0.01f ) );
+	EXPECT_LT( ball.GetAngularVelocity().x, 9.5f );
+	EXPECT_TRUE( IsClose( GetAngularMomentum( ball ) + GetAngularMomentum( capsule ), start, 0.01f ) );
 }
 
 TEST_F( ContactConstraintSolverTests, ALockedBallSlidesWithRollingFriction )
 {
 	AddFloor();
 	PhysicsActor& ball = AddObject( MakeSphere( 0.5f ), Vec3( 0.0f, 0.5f, 0.0f ) );
-	ball.GetBody().SetLockedRotation( true, true, true );
-	ball.GetBody().SetLinearVelocity( Vec3( 3.0f, 0.0f, 0.0f ) );
+	ball.SetLockedRotation( true, true, true );
+	ball.SetLinearVelocity( Vec3( 3.0f, 0.0f, 0.0f ) );
 	RunSeconds( 2.0f );
 
 	// Note: Only its friction stops it
-	EXPECT_NEAR( ball.GetBody().GetCentroid().x, 3.0f * 3.0f / ( 2.0f * 0.5f * 9.81f ), 0.05f );
-	EXPECT_EQ( ball.GetBody().GetAngularVelocity(), Vec3::V_Zero );
+	EXPECT_NEAR( ball.GetCentroid().x, 3.0f * 3.0f / ( 2.0f * 0.5f * 9.81f ), 0.05f );
+	EXPECT_EQ( ball.GetAngularVelocity(), Vec3::V_Zero );
 }
 
 // Note: The triangles beside the one it is on would slow it down
@@ -675,12 +719,12 @@ TEST_F( ContactConstraintSolverTests, ACylinderKeepsRollingOverAMesh )
 		const Vec3    forward = turn.Rotate( Vec3::V_Right );
 		PhysicsActor& rolling = AddObject( new_unique<CylinderCollider>( 0.5f, 0.6f ), Vec3::V_Zero );
 		SetRollingFriction( 0.0f );
-		rolling.GetBody().SetInterpolatedPose( RigidTransform( Vec3( -8.0f, 0.5f, 0.0f ), turn * GetQuatFromEuler( Vec3( 90.0f, 0.0f, 0.0f ) ) ) );
-		rolling.GetBody().SetLinearVelocity( forward * Scalar( kSpeed ) );
-		rolling.GetBody().SetAngularVelocity( Cross( Vec3::V_Up, forward ) * Scalar( kSpeed / 0.5f ) );
+		rolling.SetInterpolatedPose( RigidTransform( Vec3( -8.0f, 0.5f, 0.0f ), turn * GetQuatFromEuler( Vec3( 90.0f, 0.0f, 0.0f ) ) ) );
+		rolling.SetLinearVelocity( forward * Scalar( kSpeed ) );
+		rolling.SetAngularVelocity( Cross( Vec3::V_Up, forward ) * Scalar( kSpeed / 0.5f ) );
 		RunSeconds( 5.0f );
-		EXPECT_NEAR( rolling.GetBody().GetLinearVelocity().Dot( forward ), kSpeed, 0.02f ) << i;
-		rolling.GetBody().SetInterpolatedPose( RigidTransform( Vec3( 0.0f, 500.0f, 0.0f ), Quat::V_Identity ) );
+		EXPECT_NEAR( rolling.GetLinearVelocity().Dot( forward ), kSpeed, 0.02f ) << i;
+		rolling.SetInterpolatedPose( RigidTransform( Vec3( 0.0f, 500.0f, 0.0f ), Quat::V_Identity ) );
 	}
 }
 
@@ -696,9 +740,9 @@ TEST_F( ContactConstraintSolverTests, AStackOfCylindersStaysStanding )
 	RunSeconds( 15.0f );
 	for( int i = 0; i < kCount; ++i )
 	{
-		EXPECT_NEAR( m_Objects[i + 1]->GetBody().GetCentroid().y, 0.3f + static_cast<float>( i ) * 0.6f, 0.01f ) << i;
+		EXPECT_NEAR( m_Objects[i + 1]->GetCentroid().y, 0.3f + static_cast<float>( i ) * 0.6f, 0.01f ) << i;
 	}
-	EXPECT_LT( m_Objects[kCount]->GetBody().GetLinearVelocity().Length(), 0.05f );
+	EXPECT_LT( m_Objects[kCount]->GetLinearVelocity().Length(), 0.05f );
 }
 
 TEST_F( ContactConstraintSolverTests, APileSettlesOnTheFloorTheSameEveryTime )
@@ -719,8 +763,8 @@ TEST_F( ContactConstraintSolverTests, APileSettlesOnTheFloorTheSameEveryTime )
 		RunSeconds( 8.0f );
 		for( PhysicsActor* object : m_Objects )
 		{
-			run.push_back( object->GetBody().GetCentroid() );
-			EXPECT_GT( object->GetBody().GetCentroid().y, object == m_Objects[0] ? -1.0f : 0.15f );
+			run.push_back( object->GetCentroid() );
+			EXPECT_GT( object->GetCentroid().y, object == m_Objects[0] ? -1.0f : 0.15f );
 		}
 		EXPECT_LT( GetDeepest(), 0.005f );
 	}
@@ -755,7 +799,7 @@ TEST_F( ContactConstraintSolverTests, AHullRestsOnItsFlatBaseAndKeepsItsContacts
 		EXPECT_EQ( world.GetContacts().size(), 1u );
 		EXPECT_GE( features.size(), 3u );
 
-		const Vec3 rested = object.GetBody().GetCentroid();
+		const Vec3 rested = object.GetCentroid();
 		for( int i = 0; i < 600; ++i )
 		{
 			world.Update( world.GetStepTime() );
@@ -768,9 +812,9 @@ TEST_F( ContactConstraintSolverTests, AHullRestsOnItsFlatBaseAndKeepsItsContacts
 			}
 		}
 		EXPECT_NEAR( rested.y, mass.centroid.y, 0.01f );
-		EXPECT_TRUE( IsClose( object.GetBody().GetCentroid(), rested, 1e-3f ) );
-		EXPECT_LT( object.GetBody().GetLinearVelocity().Length(), 1e-3f );
-		EXPECT_LT( object.GetBody().GetAngularVelocity().Length(), 1e-3f );
+		EXPECT_TRUE( IsClose( object.GetCentroid(), rested, 1e-3f ) );
+		EXPECT_LT( object.GetLinearVelocity().Length(), 1e-3f );
+		EXPECT_LT( object.GetAngularVelocity().Length(), 1e-3f );
 	}
 }
 
@@ -787,7 +831,7 @@ TEST_F( ContactConstraintSolverTests, APileOfHullsSettles )
 	EXPECT_LT( GetDeepest(), 0.002f );
 	for( PhysicsActor* object : m_Objects )
 	{
-		EXPECT_LT( object->GetBody().GetLinearVelocity().Length(), 0.1f );
-		EXPECT_GT( object->GetBody().GetCentroid().y, -1.0f );
+		EXPECT_LT( object->GetLinearVelocity().Length(), 0.1f );
+		EXPECT_GT( object->GetCentroid().y, -1.0f );
 	}
 }

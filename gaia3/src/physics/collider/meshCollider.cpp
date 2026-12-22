@@ -1,9 +1,6 @@
 #include "meshCollider.h"
 
-#include <math/conversions.h>
-#include <math/geometry/intersection.h>
 #include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
 #include <physics/collider/triangleCollider.h>
 #include <physics/shapes/collisionMesh.h>
 
@@ -18,22 +15,19 @@ MeshCollider::MeshCollider( shared<const CollisionMesh> mesh )
 
 void MeshCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const
 {
-	const RigidTransform pose  = GetPose();
-	const Vec3           local = pose.rotation.Inverse().Rotate( direction );
-	SupportPointInfo     farthest;
-	float                reach = -FLT_MAX;
+	outSupport  = SupportPointInfo();
+	float reach = -FLT_MAX;
 	for( u32 i = 0; m_Mesh != nullptr && i < m_Mesh->GetTriangleCount(); ++i )
 	{
 		SupportPointInfo corner;
-		TriangleCollider( m_Mesh->GetTriangle( i ) ).GetSupportPoint( local, corner );
-		const float cornerReach = corner.point.Dot( local );
+		TriangleCollider( m_Mesh->GetTriangle( i ) ).GetSupportPoint( direction, corner );
+		const float cornerReach = corner.point.Dot( direction );
 		if( cornerReach > reach )
 		{
-			farthest = { corner.point, TriangleCollider::MakeSurfaceFeature( i, corner.feature ) };
-			reach    = cornerReach;
+			outSupport = { corner.point, TriangleCollider::MakeSurfaceFeature( i, corner.feature ) };
+			reach      = cornerReach;
 		}
 	}
-	outSupport = { TransformPoint( pose, farthest.point ), farthest.feature };
 }
 
 void MeshCollider::AddTriangles( const BoundingBox& bounds, std::vector<SurfaceTriangle>& outTriangles ) const
@@ -41,34 +35,21 @@ void MeshCollider::AddTriangles( const BoundingBox& bounds, std::vector<SurfaceT
 	if( m_Mesh == nullptr )
 		return;
 
-	// Note: The tree is in the mesh's space, and gives them in its own order
-	const RigidTransform pose        = GetPose();
-	const BoundingBox    localBounds = bounds.Transformed( GetMatrix44FromScaledTransform( ScaledTransform( Inverse( pose ) ) ) );
-	std::vector<u32>     numbers     = m_Mesh->Query( localBounds );
+	// Note: The tree gives them in its own order
+	std::vector<u32> numbers = m_Mesh->Query( bounds );
 	std::sort( numbers.begin(), numbers.end() );
 
-	const Matrix44 toWorld = GetMatrix44FromScaledTransform( ScaledTransform( pose ) );
 	outTriangles.reserve( outTriangles.size() + numbers.size() );
 	for( const u32 number : numbers )
 	{
-		SurfaceTriangle added = m_Mesh->GetSurfaceTriangle( number );
-		added.triangle        = added.triangle.Transformed( toWorld );
-
-		// Note: The bounds grow when they turn, so some are out of the real ones
-		const Vec3 least = Min( added.triangle.a, Min( added.triangle.b, added.triangle.c ) );
-		const Vec3 most  = Max( added.triangle.a, Max( added.triangle.b, added.triangle.c ) );
-		if( Intersects( AxisAlignedBox( BoundingBox{ least, most } ), AxisAlignedBox( bounds ) ) )
-		{
-			outTriangles.push_back( added );
-		}
+		outTriangles.push_back( m_Mesh->GetSurfaceTriangle( number ) );
 	}
 }
 
 BoundingBox MeshCollider::GetBounds() const
 {
-	const RigidTransform pose   = GetPose();
-	const BoundingBox    bounds = m_Mesh != nullptr ? m_Mesh->GetBounds() : BoundingBox();
-	return bounds.IsEmpty() ? BoundingBox{ pose.position, pose.position } : bounds.Transformed( GetMatrix44FromScaledTransform( ScaledTransform( pose ) ) );
+	const BoundingBox bounds = m_Mesh != nullptr ? m_Mesh->GetBounds() : BoundingBox();
+	return bounds.IsEmpty() ? BoundingBox{ Vec3::V_Zero, Vec3::V_Zero } : bounds;
 }
 
 MassProperties MeshCollider::GetMassProperties() const
@@ -85,24 +66,15 @@ bool MeshCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) 
 	if( m_Mesh == nullptr )
 		return false;
 
-	const RigidTransform pose    = GetPose();
-	const RigidTransform toLocal = Inverse( pose );
-	const Ray            localRay( TransformPoint( toLocal, ray.origin ), TransformDirection( toLocal, ray.direction ) );
-
 	auto testTriangleFn = [&]( u32 number, float& distance ) {
 		const Triangle triangle = m_Mesh->GetTriangle( number );
 		RayHit         hit;
-		if( triangle.GetNormal().Dot( localRay.direction ) >= 0.0f || !::Raycast( localRay, triangle, hit ) || hit.distance > distance )
+		if( triangle.GetNormal().Dot( ray.direction ) >= 0.0f || !::Raycast( ray, triangle, hit ) || hit.distance > distance )
 			return false;
 
 		distance = hit.distance;
 		outHit   = hit;
 		return true;
 	};
-	if( !m_Mesh->Raycast( localRay, maxDistance, testTriangleFn ) )
-		return false;
-
-	outHit.point  = TransformPoint( pose, outHit.point );
-	outHit.normal = TransformDirection( pose, outHit.normal );
-	return true;
+	return m_Mesh->Raycast( ray, maxDistance, testTriangleFn );
 }

@@ -2,6 +2,7 @@
 
 #include <math/boundingBox.h>
 #include <math/geometry/intersection.h>
+#include <math/matrixTransforms.h>
 #include <physics/collider/boxCollider.h>
 #include <physics/collider/capsuleCollider.h>
 #include <physics/collider/cylinderCollider.h>
@@ -17,70 +18,73 @@
 namespace
 {
 // Note: The pairs with a simpler way have their own function, and any other goes through GJK and EPA
-bool GetSolidContact( const Collider& first, const Collider& second, float margin, ContactManifold& outManifold )
+bool GetSolidContact( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose, float margin, ContactManifold& outManifold )
 {
 	if( first.GetType() == ColliderType::Sphere && second.GetType() == ColliderType::Sphere )
 	{
-		const Sphere firstSphere  = static_cast<const SphereCollider&>( first ).GetSphere( first.GetPose() );
-		const Sphere secondSphere = static_cast<const SphereCollider&>( second ).GetSphere( second.GetPose() );
+		const Sphere firstSphere  = static_cast<const SphereCollider&>( first ).GetSphere().Transformed( firstPose );
+		const Sphere secondSphere = static_cast<const SphereCollider&>( second ).GetSphere().Transformed( secondPose );
 		return GetContact_SphereSphere( firstSphere, secondSphere, outManifold, margin );
 	}
 
 	if( IsRound( first ) && IsRound( second ) )
-		return GetContact_CapsuleCapsule( MakeRoundCapsule( first ), MakeRoundCapsule( second ), outManifold, margin );
+		return GetContact_CapsuleCapsule( MakeRoundCapsule( first ).Transformed( firstPose ), MakeRoundCapsule( second ).Transformed( secondPose ), outManifold, margin );
 
 	if( first.GetType() == ColliderType::Box && second.GetType() == ColliderType::Box )
 	{
-		const OrientedBox firstBox  = static_cast<const BoxCollider&>( first ).GetBox( first.GetPose() );
-		const OrientedBox secondBox = static_cast<const BoxCollider&>( second ).GetBox( second.GetPose() );
+		const OrientedBox firstBox  = static_cast<const BoxCollider&>( first ).GetBox().Transformed( firstPose );
+		const OrientedBox secondBox = static_cast<const BoxCollider&>( second ).GetBox().Transformed( secondPose );
 		if( !GetContact_PolytopePolytope( Polytope( firstBox ), Polytope( secondBox ), outManifold, margin ) )
 			return false;
 
-		return outManifold.pointCount > 0 || GetContact_ConvexConvex( first, second, outManifold, margin );
+		return outManifold.pointCount > 0 || GetContact_ConvexConvex( first, firstPose, second, secondPose, outManifold, margin );
 	}
 
 	if( first.GetType() == ColliderType::Cylinder && second.GetType() == ColliderType::Sphere )
 	{
-		const Cylinder cylinder = static_cast<const CylinderCollider&>( first ).GetCylinder( first.GetPose() );
-		const Sphere   sphere   = static_cast<const SphereCollider&>( second ).GetSphere( second.GetPose() );
+		const Cylinder cylinder = static_cast<const CylinderCollider&>( first ).GetCylinder().Transformed( firstPose );
+		const Sphere   sphere   = static_cast<const SphereCollider&>( second ).GetSphere().Transformed( secondPose );
 		return GetContact_CylinderSphere( cylinder, sphere, outManifold, margin );
 	}
 
 	if( first.GetType() == ColliderType::Sphere && second.GetType() == ColliderType::Cylinder )
 	{
-		const bool bTouching = GetSolidContact( second, first, margin, outManifold );
+		const bool bTouching = GetSolidContact( second, secondPose, first, firstPose, margin, outManifold );
 		outManifold.Flip();
 		return bTouching;
 	}
 
-	return GetContact_ConvexConvex( first, second, outManifold, margin );
+	return GetContact_ConvexConvex( first, firstPose, second, secondPose, outManifold, margin );
 }
 
 // Note: Neither is a compound
-void AddShapeContacts( const Collider& first, const Collider& second, float margin, std::vector<ContactManifold>& outManifolds )
+void AddShapeContacts( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose, float margin, std::vector<ContactManifold>& outManifolds )
 {
 	if( first.IsEmpty() || second.IsEmpty() || ( first.IsSurface() && second.IsSurface() ) )
 		return;
 
-	if( second.IsSurface() )
+	// Note: A surface is compared in its own space, so its triangles are used as they are
+	if( first.IsSurface() || second.IsSurface() )
 	{
-		AddSurfaceContacts( first, second, outManifolds, margin );
-		return;
-	}
-
-	if( first.IsSurface() )
-	{
-		const u64 start = outManifolds.size();
-		AddSurfaceContacts( second, first, outManifolds, margin );
-		for( u64 i = start; i < outManifolds.size(); ++i )
+		const Collider&              solid       = first.IsSurface() ? second : first;
+		const Collider&              surface     = first.IsSurface() ? first : second;
+		const RigidTransform&        solidPose   = first.IsSurface() ? secondPose : firstPose;
+		const RigidTransform&        surfacePose = first.IsSurface() ? firstPose : secondPose;
+		std::vector<ContactManifold> manifolds;
+		AddSurfaceContacts( solid, UnTransform( surfacePose, solidPose ), surface, manifolds, margin );
+		for( ContactManifold& manifold : manifolds )
 		{
-			outManifolds[i].Flip();
+			if( first.IsSurface() )
+			{
+				manifold.Flip();
+			}
+			outManifolds.push_back( manifold.Transformed( surfacePose ) );
 		}
 		return;
 	}
 
 	ContactManifold manifold;
-	if( GetSolidContact( first, second, margin, manifold ) )
+	if( GetSolidContact( first, firstPose, second, secondPose, margin, manifold ) )
 	{
 		outManifolds.push_back( manifold );
 	}
@@ -89,24 +93,27 @@ void AddShapeContacts( const Collider& first, const Collider& second, float marg
 // Where a shape of one collider touches one of the other
 struct ShapeContact
 {
-	const Collider* first  = nullptr;
+	const Collider* first = nullptr;
+	RigidTransform  firstPose;
 	const Collider* second = nullptr;
+	RigidTransform  secondPose;
 	ContactManifold manifold;
+	u32             group = 0;
 };
 
-float GetReach( const Collider& shape, const Vec3& direction )
+float GetReach( const Collider& shape, const RigidTransform& shapePose, const Vec3& direction )
 {
 	SupportPointInfo farthest;
-	shape.GetSupportPoint( direction, farthest );
+	GetTransformedSupportPoint( shape, shapePose, direction, farthest );
 	return farthest.point.Dot( direction ) + shape.GetRadius();
 }
 
 // Note: Whether what touches both shapes from outward is already held away from the first one by the second, as that one is at least
 // as far out
-bool IsBehind( const Collider& shape, const Collider& other, const Vec3& outward )
+bool IsBehind( const Collider& shape, const RigidTransform& shapePose, const Collider& other, const RigidTransform& otherPose, const Vec3& outward )
 {
 	constexpr float kTolerance = 0.001f;
-	return &shape != &other && GetReach( shape, outward ) < GetReach( other, outward ) + kTolerance;
+	return &shape != &other && GetReach( shape, shapePose, outward ) < GetReach( other, otherPose, outward ) + kTolerance;
 }
 
 // Note: Where two shapes meet, what moves over the line can touch the side of the next one, which is inside the compound. It would
@@ -121,50 +128,17 @@ bool IsInside( const ShapeContact& contact, const std::vector<ShapeContact>& con
 			continue;
 
 		// Note: The one that touches both has to be convex, or it could go around
-		const bool bBehindFirst  = other.second == contact.second && !contact.second->IsSurface() && IsBehind( *contact.first, *other.first, normal );
-		const bool bBehindSecond = other.first == contact.first && !contact.first->IsSurface() && IsBehind( *contact.second, *other.second, -normal );
+		const bool bBehindFirst  = other.second == contact.second && !contact.second->IsSurface() && IsBehind( *contact.first, contact.firstPose, *other.first, other.firstPose, normal );
+		const bool bBehindSecond = other.first == contact.first && !contact.first->IsSurface() && IsBehind( *contact.second, contact.secondPose, *other.second, other.secondPose, -normal );
 		if( bBehindFirst || bBehindSecond )
 			return true;
 	}
 	return false;
 }
 
-// Note: Each shape of one that is near the other, against each shape of that one
-void AddCompoundContacts( const Collider& first, const Collider& second, float margin, const ContactFilterFn& filterFn, std::vector<ContactManifold>& outManifolds )
+// Note: All of them push the same two bodies
+void AddMergedContacts( std::vector<ShapeContact>& contacts, std::vector<ContactManifold>& outManifolds )
 {
-	std::vector<BoundingBox> secondBounds;
-	for( u32 i = 0; i < second.GetShapeCount(); ++i )
-	{
-		secondBounds.push_back( second.GetShapeBounds( i ).Grown( margin ) );
-	}
-
-	std::vector<ShapeContact>    contacts;
-	std::vector<ContactManifold> manifolds;
-	for( u32 i = 0; i < first.GetShapeCount(); ++i )
-	{
-		const Collider&      firstShape = first.GetShape( i );
-		const AxisAlignedBox firstBounds( first.GetShapeBounds( i ) );
-		for( u32 j = 0; j < second.GetShapeCount(); ++j )
-		{
-			const Collider& secondShape = second.GetShape( j );
-			if( !Intersects( firstBounds, AxisAlignedBox( secondBounds[j] ) ) || ( filterFn && !filterFn( firstShape, secondShape ) ) )
-				continue;
-
-			manifolds.clear();
-			AddShapeContacts( firstShape, secondShape, margin, manifolds );
-			for( ContactManifold& manifold : manifolds )
-			{
-				for( u32 k = 0; k < manifold.pointCount; ++k )
-				{
-					ContactFeature& feature = manifold.points[k].feature;
-					feature.first           = first.MakeShapeFeature( i, feature.first );
-					feature.second          = second.MakeShapeFeature( j, feature.second );
-				}
-				contacts.push_back( { &firstShape, &secondShape, manifold } );
-			}
-		}
-	}
-
 	if( contacts.size() == 1 )
 	{
 		outManifolds.push_back( contacts[0].manifold );
@@ -173,8 +147,8 @@ void AddCompoundContacts( const Collider& first, const Collider& second, float m
 
 	// Note: The deepest first, as the ones pushing the same way take its normal
 	std::stable_sort( contacts.begin(), contacts.end(), []( const ShapeContact& a, const ShapeContact& b ) { return a.manifold.GetDepth() > b.manifold.GetDepth(); } );
-	manifolds.clear();
-	std::vector<bool> bCounted;
+	std::vector<ContactManifold> manifolds;
+	std::vector<bool>            bCounted;
 	for( const ShapeContact& contact : contacts )
 	{
 		manifolds.push_back( contact.manifold );
@@ -182,23 +156,81 @@ void AddCompoundContacts( const Collider& first, const Collider& second, float m
 	}
 	AddMergedManifolds( manifolds, bCounted, outManifolds );
 }
+
+// Note: Each shape of one that is near the other, against each shape of that one. The pose is from the first one
+void AddCompoundContacts( const Collider& first, const Collider& second, const RigidTransform& secondPose, float margin, const ShapePairFn& pairFn, std::vector<ContactManifold>& outManifolds )
+{
+	std::vector<RigidTransform> secondPoses;
+	std::vector<BoundingBox>    secondBounds;
+	for( u32 i = 0; i < second.GetShapeCount(); ++i )
+	{
+		secondPoses.push_back( second.FindShapePose( secondPose, i ) );
+		secondBounds.push_back( second.GetShape( i ).GetBounds().Transformed( secondPoses[i] ) );
+	}
+
+	std::vector<ShapeContact>    contacts;
+	std::vector<ContactManifold> manifolds;
+	for( u32 i = 0; i < first.GetShapeCount(); ++i )
+	{
+		const Collider&      firstShape     = first.GetShape( i );
+		const RigidTransform firstShapePose = first.FindShapePose( RigidTransform::V_Identity, i );
+		const AxisAlignedBox firstBounds( firstShape.GetBounds().Transformed( firstShapePose ) );
+		for( u32 j = 0; j < secondPoses.size(); ++j )
+		{
+			const ShapePair pair       = pairFn ? pairFn( i, j ) : ShapePair();
+			const float     pairMargin = margin + pair.reach;
+			if( !pair.bCompared || !Intersects( firstBounds, AxisAlignedBox( secondBounds[j].Grown( pairMargin ) ) ) )
+				continue;
+
+			const Collider& secondShape = second.GetShape( j );
+			manifolds.clear();
+			AddShapeContacts( firstShape, firstShapePose, secondShape, secondPoses[j], pairMargin, manifolds );
+			for( ContactManifold& manifold : manifolds )
+			{
+				for( u32 k = 0; k < manifold.pointCount; ++k )
+				{
+					ContactFeature& feature = manifold.points[k].feature;
+					feature.firstShape      = i;
+					feature.secondShape     = j;
+				}
+				contacts.push_back( { &firstShape, firstShapePose, &secondShape, secondPoses[j], manifold, pair.group } );
+			}
+		}
+	}
+
+	while( !contacts.empty() )
+	{
+		std::vector<ShapeContact> group;
+		std::vector<ShapeContact> others;
+		for( const ShapeContact& contact : contacts )
+		{
+			( contact.group == contacts.front().group ? group : others ).push_back( contact );
+		}
+		AddMergedContacts( group, outManifolds );
+		contacts = std::move( others );
+	}
+}
 } // namespace
 
-void AddContacts( const Collider& first, const Collider& second, std::vector<ContactManifold>& outManifolds, float margin, const ContactFilterFn& filterFn )
+void AddContacts( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose, std::vector<ContactManifold>& outManifolds, float margin, const ShapePairFn& pairFn )
 {
+	const RigidTransform secondFromFirst = UnTransform( firstPose, secondPose );
 	if( first.GetType() == ColliderType::Compound || second.GetType() == ColliderType::Compound )
 	{
-		AddCompoundContacts( first, second, margin, filterFn, outManifolds );
+		AddCompoundContacts( first, second, secondFromFirst, margin, pairFn, outManifolds );
+		return;
 	}
-	else if( !filterFn || filterFn( first, second ) )
+
+	const ShapePair pair = pairFn ? pairFn( 0, 0 ) : ShapePair();
+	if( pair.bCompared )
 	{
-		AddShapeContacts( first, second, margin, outManifolds );
+		AddShapeContacts( first, RigidTransform::V_Identity, second, secondFromFirst, margin + pair.reach, outManifolds );
 	}
 }
 
-bool AreTouching( const Collider& first, const Collider& second, const ContactFilterFn& filterFn )
+bool AreTouching( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose, const ShapePairFn& pairFn )
 {
 	std::vector<ContactManifold> manifolds;
-	AddContacts( first, second, manifolds, 0.0f, filterFn );
+	AddContacts( first, firstPose, second, secondPose, manifolds, 0.0f, pairFn );
 	return !manifolds.empty();
 }

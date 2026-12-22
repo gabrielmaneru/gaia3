@@ -4,6 +4,7 @@
 #include <math/vector.h>
 #include <physics/solver/contactConstraintSolver.h>
 #include <physics/solver/jointConstraintSolver.h>
+#include <physics/solver/solverBody.h>
 
 #include <vector>
 
@@ -35,13 +36,35 @@ public:
 	const SolverSettings& GetSettings() const { return m_Settings; }
 	void                  SetSettings( const SolverSettings& settings );
 
-	// Note: The contacts are those of where the bodies are now, and are left with what the last substep pushed with
-	void Step( const std::vector<RigidBody*>& bodies, const std::vector<Joint*>& joints, std::vector<Contact>& contacts, const Vec3& gravity, float stepTime );
+	// Note: For one island, with every body of its actors. It moves those bodies, and the others that its contacts and joints have only
+	// push or hold, as they can be in several. The contacts are those of where the bodies are now, and are left with what the last
+	// substep pushed with
+	void Step( const std::vector<RigidBody*>& bodies, const std::vector<Contact*>& contacts, const std::vector<Joint*>& joints, const Vec3& gravity, float stepTime );
 
 private:
-	void Substep( const std::vector<RigidBody*>& bodies, const Vec3& gravity, float substepTime );
+	// Note: More than the settings say when something with joints turns very fast
+	u32 FindSubsteps( float stepTime ) const;
 
-	SolverSettings          m_Settings;
+	void AddBody( RigidBody* body );
+	bool HasBody( const RigidBody* body ) const;
+
+	// Note: Once all of them are added. The world for a null one
+	SolverBody* GetBody( const RigidBody* body );
+
+	void Substep( const Vec3& gravity, float substepTime );
+
+	SolverSettings m_Settings;
+
+	// Note: Those of the island, and what the solver moves of each
+	std::vector<RigidBody*>    m_Bodies;
+	std::vector<SolverBody>    m_SolverBodies;
+	std::vector<SolverContact> m_Contacts;
+	std::vector<SolverJoint>   m_Joints;
+	SolverBody                 m_World;
+
+	// Note: Where its first body's actor is at the start, so it doesn't move during the step
+	Vec3 m_Origin;
+
 	JointConstraintSolver   m_JointConstraintSolver;
 	ContactConstraintSolver m_ContactConstraintSolver;
 };

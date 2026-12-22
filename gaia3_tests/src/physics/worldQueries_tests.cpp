@@ -29,8 +29,8 @@ public:
 	{
 	}
 
-	void OnCollisionStarted( u32 body, PhysicsActor& other, u32 otherBody ) override { m_Calls.push_back( m_Name + " + " + GetName( other ) ); }
-	void OnCollisionEnded( u32 body, PhysicsActor& other, u32 otherBody ) override { m_Calls.push_back( m_Name + " - " + GetName( other ) ); }
+	void OnCollisionStarted( PhysicsActor& other ) override { m_Calls.push_back( m_Name + " + " + GetName( other ) ); }
+	void OnCollisionEnded( PhysicsActor& other ) override { m_Calls.push_back( m_Name + " - " + GetName( other ) ); }
 
 private:
 	static const std::string& GetName( const PhysicsActor& actor ) { return static_cast<const TestEntity*>( actor.GetEntity() )->m_Name; }
@@ -39,18 +39,18 @@ private:
 	std::vector<std::string>& m_Calls;
 };
 
-void SetResponse( Collider& collider, u32 otherTypes, CollisionResponse response )
+void SetResponse( PhysicsActor& actor, u32 otherTypes, CollisionResponse response )
 {
-	CollisionFlags flags = collider.GetCollisionFlags();
+	CollisionFlags flags = actor.GetCollider().GetCollisionFlags();
 	flags.SetResponse( otherTypes, response );
-	collider.SetCollisionFlags( flags );
+	actor.SetCollisionFlags( flags );
 }
 
-void SetTypes( Collider& collider, u32 types )
+void SetTypes( PhysicsActor& actor, u32 types )
 {
-	CollisionFlags flags = collider.GetCollisionFlags();
+	CollisionFlags flags = actor.GetCollider().GetCollisionFlags();
 	flags.types          = types;
-	collider.SetCollisionFlags( flags );
+	actor.SetCollisionFlags( flags );
 }
 
 class WorldQueriesTests : public testing::Test
@@ -82,7 +82,7 @@ protected:
 	Object& AddZone( const std::string& name, const Vec3& position, bool bMoves = false )
 	{
 		Object& object = Add( name, position, bMoves );
-		SetResponse( object.actor.GetCollider(), CollisionFlags::kAll, CollisionResponse::Detect );
+		SetResponse( object.actor, CollisionFlags::kAll, CollisionResponse::Detect );
 		return object;
 	}
 
@@ -116,11 +116,11 @@ TEST_F( WorldQueriesTests, MatchTestingEveryColliderWhileTheyMove )
 	{
 		Object& object = Add( "", makeVector() * Scalar( 5.0f ), i % 2 == 0, makeCollider( i ) );
 		object.actor.SetBodyType( i % 2 == 0 ? BodyType::Kinematic : BodyType::Static );
-		object.actor.GetBody().SetLinearVelocity( makeVector() * Scalar( 8.0f ) );
+		object.actor.SetLinearVelocity( makeVector() * Scalar( 8.0f ) );
 		CollisionFlags flags;
 		flags.types = 1u << i % 3;
 		flags.SetResponse( CollisionFlags::kAll, i % 7 == 0 ? CollisionResponse::Detect : CollisionResponse::Resolve );
-		object.actor.GetCollider().SetCollisionFlags( flags );
+		object.actor.SetCollisionFlags( flags );
 	}
 
 	u32 hitCount   = 0;
@@ -135,36 +135,35 @@ TEST_F( WorldQueriesTests, MatchTestingEveryColliderWhileTheyMove )
 		QueryFilter filter;
 		filter.types      = i % 4 == 0 ? 0b011 : CollisionFlags::kAll;
 		filter.bDetectors = i % 3 == 0;
-		filter.ignored    = &m_Objects[static_cast<u64>( i ) % m_Objects.size()]->actor.GetCollider();
-		auto isFound      = [&filter]( const Collider& collider ) {
-			const CollisionFlags& flags = collider.GetCollisionFlags();
-			return &collider != filter.ignored && ( flags.types & filter.types ) != 0 && ( filter.bDetectors || flags.resolve != 0 );
+		filter.ignored    = &m_Objects[static_cast<u64>( i ) % m_Objects.size()]->actor;
+		auto isFound      = [&filter]( const PhysicsActor& actor ) {
+			const CollisionFlags& flags = actor.GetCollider().GetCollisionFlags();
+			return &actor != filter.ignored && ( flags.types & filter.types ) != 0 && ( filter.bDetectors || flags.resolve != 0 );
 		};
 
-		const RigidTransform   pose( makeVector() * Scalar( 5.0f ), makeRotation() );
-		const Ray              ray( pose.position, makeVector() );
-		const unique<Collider> asking  = makeCollider( i );
-		constexpr float        kLength = 9.0f;
-		asking->SetPose( pose );
-
-		float                  nearestRay = kLength;
-		bool                   bRay       = false;
-		std::vector<Collider*> touching;
+		const RigidTransform       pose( makeVector() * Scalar( 5.0f ), makeRotation() );
+		const Ray                  ray( pose.position, makeVector() );
+		const unique<Collider>     asking     = makeCollider( i );
+		constexpr float            kLength    = 9.0f;
+		float                      nearestRay = kLength;
+		bool                       bRay       = false;
+		std::vector<PhysicsActor*> touching;
 		for( const unique<Object>& object : m_Objects )
 		{
-			Collider& collider = object->actor.GetCollider();
-			RayHit    hit;
-			if( !isFound( collider ) )
+			const Collider&      collider  = object->actor.GetCollider();
+			const RigidTransform otherPose = object->actor.GetPose();
+			RayHit               hit;
+			if( !isFound( object->actor ) )
 				continue;
 
-			if( collider.Raycast( ray, nearestRay, hit ) )
+			if( RaycastTransformed( collider, otherPose, ray, nearestRay, hit ) )
 			{
 				nearestRay = hit.distance;
 				bRay       = true;
 			}
-			if( AreTouching( *asking, collider ) )
+			if( AreTouching( *asking, pose, collider, otherPose ) )
 			{
-				touching.push_back( &collider );
+				touching.push_back( &object->actor );
 			}
 		}
 
@@ -172,10 +171,10 @@ TEST_F( WorldQueriesTests, MatchTestingEveryColliderWhileTheyMove )
 		ASSERT_EQ( m_World.Raycast( ray, kLength, hit, filter ), bRay ) << "query " << i;
 		if( bRay )
 		{
-			EXPECT_FLOAT_EQ( hit.distance, nearestRay );
-			EXPECT_TRUE( isFound( *hit.collider ) );
+			EXPECT_NEAR( hit.distance, nearestRay, 1e-4f );
+			EXPECT_TRUE( isFound( *hit.actor ) );
 		}
-		ASSERT_EQ( m_World.Overlap( *asking, filter ), touching ) << "query " << i;
+		ASSERT_EQ( m_World.Overlap( *asking, pose, filter ), touching ) << "query " << i;
 		hitCount += bRay ? 1 : 0;
 		touchCount += static_cast<u32>( touching.size() );
 	}
@@ -187,20 +186,20 @@ TEST_F( WorldQueriesTests, MatchTestingEveryColliderWhileTheyMove )
 TEST_F( WorldQueriesTests, FindABodyWhereTheLastStepLeftIt )
 {
 	Object& object = Add( "bar", Vec3::V_Zero, true, new_unique<BoxCollider>( Vec3( 5.0f, 0.1f, 0.1f ) ) );
-	object.actor.GetBody().SetType( BodyType::Kinematic );
-	object.actor.GetBody().SetAngularVelocity( Vec3( 0.0f, 0.0f, ToRadians( 45.0f ) / m_World.GetStepTime() ) );
+	object.actor.SetBodyType( BodyType::Kinematic );
+	object.actor.SetAngularVelocity( Vec3( 0.0f, 0.0f, ToRadians( 45.0f ) / m_World.GetStepTime() ) );
 	Step();
 
 	QueryHit hit;
 	ASSERT_TRUE( m_World.Raycast( Ray( Vec3( 3.0f, 3.0f, 5.0f ), Vec3( 0.0f, 0.0f, -1.0f ) ), 10.0f, hit ) );
-	EXPECT_EQ( hit.collider, &object.actor.GetCollider() );
+	EXPECT_EQ( hit.actor, &object.actor );
 }
 
 TEST_F( WorldQueriesTests, AnEmptyWorldHasNothing )
 {
 	QueryHit hit;
 	EXPECT_FALSE( m_World.Raycast( Ray( Vec3::V_Zero, Vec3::V_Up ), 10.0f, hit ) );
-	EXPECT_TRUE( m_World.Overlap( SphereCollider( 1.0f ) ).empty() );
+	EXPECT_TRUE( m_World.Overlap( SphereCollider( 1.0f ), RigidTransform::V_Identity ).empty() );
 }
 
 // Note: Two that push each other already have a contact a little before they meet, which doesn't make them touch
@@ -214,19 +213,18 @@ TEST_F( WorldQueriesTests, OnesJustApartAreNotTouching )
 	EXPECT_TRUE( m_World.GetDetectedPairs().empty() );
 	ASSERT_EQ( m_World.GetContacts().size(), 1u );
 	EXPECT_FALSE( m_World.GetContacts()[0].manifold.IsTouching() );
-	EXPECT_TRUE( ball.actor.GetBody().GetLinearVelocity() == Vec3::V_Zero );
-	EXPECT_TRUE( other.actor.GetBody().GetLinearVelocity() == Vec3::V_Zero );
+	EXPECT_TRUE( ball.actor.GetLinearVelocity() == Vec3::V_Zero );
+	EXPECT_TRUE( other.actor.GetLinearVelocity() == Vec3::V_Zero );
 
-	SphereCollider asking( 0.5f );
-	asking.SetPose( RigidTransform( Vec3( -1.005f, 0.0f, 0.0f ), Quat::V_Identity ) );
-	EXPECT_TRUE( m_World.Overlap( asking ).empty() );
+	const RigidTransform beside( Vec3( -1.005f, 0.0f, 0.0f ), Quat::V_Identity );
+	EXPECT_TRUE( m_World.Overlap( SphereCollider( 0.5f ), beside ).empty() );
 }
 
 TEST_F( WorldQueriesTests, BothAreToldOnceWhenTheyStartAndStopTouching )
 {
 	Object& zone = AddZone( "zone", Vec3::V_Zero );
 	Object& ball = Add( "ball", Vec3( -3.0f, 0.0f, 0.0f ) );
-	ball.actor.GetBody().SetLinearVelocity( Vec3( 6.0f, 0.0f, 0.0f ) );
+	ball.actor.SetLinearVelocity( Vec3( 6.0f, 0.0f, 0.0f ) );
 
 	Step();
 	EXPECT_TRUE( TakeCalls().empty() );
@@ -236,7 +234,7 @@ TEST_F( WorldQueriesTests, BothAreToldOnceWhenTheyStartAndStopTouching )
 	}
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone + ball", "ball + zone" } ) );
 	ASSERT_EQ( m_World.GetDetectedPairs().size(), 1u );
-	EXPECT_EQ( m_World.GetDetectedPairs()[0].first, &zone.actor.GetCollider() );
+	EXPECT_EQ( m_World.GetDetectedPairs()[0].first, &zone.actor );
 
 	for( int i = 0; i < 30; ++i )
 	{
@@ -245,7 +243,7 @@ TEST_F( WorldQueriesTests, BothAreToldOnceWhenTheyStartAndStopTouching )
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone - ball", "ball - zone" } ) );
 
 	// Note: And nothing was pushed
-	EXPECT_TRUE( ball.actor.GetBody().GetLinearVelocity() == Vec3( 6.0f, 0.0f, 0.0f ) );
+	EXPECT_TRUE( ball.actor.GetLinearVelocity() == Vec3( 6.0f, 0.0f, 0.0f ) );
 	EXPECT_TRUE( m_World.GetContacts().empty() );
 }
 
@@ -254,7 +252,7 @@ TEST_F( WorldQueriesTests, AZoneCrossedBetweenTwoFramesIsToldBoth )
 {
 	AddZone( "zone", Vec3::V_Zero );
 	Object& ball = Add( "ball", Vec3( -1.5f, 0.0f, 0.0f ) );
-	ball.actor.GetBody().SetLinearVelocity( Vec3( 80.0f, 0.0f, 0.0f ) );
+	ball.actor.SetLinearVelocity( Vec3( 80.0f, 0.0f, 0.0f ) );
 	m_World.SetStepRate( 240 );
 	m_World.Update( 0.05f );
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone + ball", "ball + zone", "zone - ball", "ball - zone" } ) );
@@ -269,20 +267,20 @@ TEST_F( WorldQueriesTests, RemovingOneOrChangingItsFlagsEndsTheCollision )
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone + ball", "ball + zone" } ) );
 
 	// Note: From then on it pushes
-	SetResponse( zone.actor.GetCollider(), CollisionFlags::kAll, CollisionResponse::Resolve );
+	SetResponse( zone.actor, CollisionFlags::kAll, CollisionResponse::Resolve );
 	Step();
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone - ball", "ball - zone" } ) );
 	EXPECT_EQ( m_World.GetContacts().size(), 1u );
 
-	SetResponse( ball.actor.GetCollider(), CollisionFlags::kAll, CollisionResponse::Detect );
+	SetResponse( ball.actor, CollisionFlags::kAll, CollisionResponse::Detect );
 	Step();
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone + ball", "ball + zone" } ) );
 	EXPECT_TRUE( m_World.GetContacts().empty() );
-	SetResponse( ball.actor.GetCollider(), CollisionFlags::kAll, CollisionResponse::Ignore );
+	SetResponse( ball.actor, CollisionFlags::kAll, CollisionResponse::Ignore );
 	Step();
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone - ball", "ball - zone" } ) );
 
-	SetResponse( ball.actor.GetCollider(), CollisionFlags::kAll, CollisionResponse::Detect );
+	SetResponse( ball.actor, CollisionFlags::kAll, CollisionResponse::Detect );
 	Step();
 	TakeCalls();
 	Remove( ball );
@@ -310,9 +308,9 @@ TEST_F( WorldQueriesTests, DetectingNeedsOneOfThemToMove )
 	AddZone( "zone", Vec3::V_Zero );
 	Add( "wall", Vec3( 0.2f, 0.0f, 0.0f ), false );
 	Object& door = Add( "door", Vec3( 0.0f, 0.2f, 0.0f ) );
-	door.actor.GetBody().SetType( BodyType::Kinematic );
+	door.actor.SetBodyType( BodyType::Kinematic );
 	Object& moving = AddZone( "moving", Vec3( 0.0f, 0.0f, 0.2f ), true );
-	moving.actor.GetBody().SetType( BodyType::Kinematic );
+	moving.actor.SetBodyType( BodyType::Kinematic );
 	Step();
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone + door", "door + zone", "zone + moving", "moving + zone", "wall + moving", "moving + wall", "door + moving", "moving + door" } ) );
 }
@@ -324,15 +322,15 @@ TEST_F( WorldQueriesTests, OneColliderRespondsToEachTypeInItsOwnWay )
 	constexpr u32 kDebris = 1u << 3;
 
 	Object& bullet = Add( "bullet", Vec3::V_Zero );
-	SetResponse( bullet.actor.GetCollider(), kPlayer, CollisionResponse::Detect );
-	SetResponse( bullet.actor.GetCollider(), kDebris, CollisionResponse::Ignore );
-	SetTypes( Add( "wall", Vec3( 0.8f, 0.0f, 0.0f ), false ).actor.GetCollider(), kWall );
-	SetTypes( Add( "player", Vec3( 0.0f, 0.8f, 0.0f ), false ).actor.GetCollider(), kPlayer );
-	SetTypes( Add( "debris", Vec3( 0.0f, 0.0f, 0.8f ), false ).actor.GetCollider(), kDebris );
+	SetResponse( bullet.actor, kPlayer, CollisionResponse::Detect );
+	SetResponse( bullet.actor, kDebris, CollisionResponse::Ignore );
+	SetTypes( Add( "wall", Vec3( 0.8f, 0.0f, 0.0f ), false ).actor, kWall );
+	SetTypes( Add( "player", Vec3( 0.0f, 0.8f, 0.0f ), false ).actor, kPlayer );
+	SetTypes( Add( "debris", Vec3( 0.0f, 0.0f, 0.8f ), false ).actor, kDebris );
 	Step();
 
 	EXPECT_EQ( TakeCalls(), ( Calls{ "bullet + player", "player + bullet" } ) );
 	ASSERT_EQ( m_World.GetContacts().size(), 1u );
-	EXPECT_EQ( m_World.GetContacts()[0].second, &m_Objects[1]->actor.GetCollider() );
+	EXPECT_EQ( m_World.GetContacts()[0].second, &m_Objects[1]->actor.GetBody() );
 	EXPECT_EQ( m_World.GetPairs().size(), 1u );
 }

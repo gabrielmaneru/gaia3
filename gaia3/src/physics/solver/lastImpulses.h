@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-class Collider;
+class RigidBody;
 
 // What each contact point was pushed with in the last step, for the same points to start the next one from
 class LastImpulses
@@ -15,7 +15,7 @@ class LastImpulses
 public:
 	explicit LastImpulses( const std::vector<Contact>& contacts );
 
-	// Note: All the contacts of the same two colliders, from that one to the last
+	// Note: All the contacts of the same two bodies, from that one to the last
 	void Restore( std::vector<Contact>& contacts, u64 firstContact ) const;
 
 private:
@@ -35,5 +35,5 @@ private:
 
 	static const ContactImpulse* FindImpulse( const std::vector<PointImpulse>& points, const ContactFeature& feature );
 
-	std::map<std::pair<const Collider*, const Collider*>, PairImpulses> m_Pairs;
+	std::map<std::pair<const RigidBody*, const RigidBody*>, PairImpulses> m_Pairs;
 };

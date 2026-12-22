@@ -387,8 +387,7 @@ Vec3 GetMiddle( const ColliderBody& body )
 	{
 		RigidTransform         pose;
 		const unique<Collider> collider = MakeCollider( shape, Vec3::V_One, pose );
-		collider->SetPose( pose );
-		bounds.Add( collider->GetBounds() );
+		bounds.Add( collider->GetBounds().Transformed( pose ) );
 	}
 	return body.shapes.empty() ? Vec3::V_Zero : bounds.GetCenter();
 }

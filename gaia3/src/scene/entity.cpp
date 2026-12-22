@@ -3,7 +3,6 @@
 #include <components/animationComponent.h>
 #include <components/modelComponent.h>
 #include <core/log.h>
-#include <physics/collider/collider.h>
 #include <physics/physicsActor.h>
 #include <scene/component.h>
 #include <scene/componentFactory.h>
@@ -11,15 +10,6 @@
 
 #include <algorithm>
 #include <utility>
-
-namespace
-{
-// Note: Null for an actor of nobody. Nothing else in a level is a PhysicsEntity
-Entity* GetActorEntity( const PhysicsActor& actor )
-{
-	return static_cast<Entity*>( actor.GetEntity() );
-}
-} // namespace
 
 RTTI_DEFINE_TYPE( Entity,
                   RTTI_PROPERTY( m_Name ),
@@ -38,9 +28,11 @@ Entity::~Entity()
 
 void Entity::Update( float deltaTime )
 {
-	for( auto& pComp : m_Components )
+	// Note: By index and keeping it, as a component can add others or remove itself
+	for( size_t i = 0; i < m_Components.size(); ++i )
 	{
-		pComp->Update( deltaTime );
+		const shared<Component> component = m_Components[i];
+		component->Update( deltaTime );
 	}
 }
 
@@ -80,9 +72,9 @@ void Entity::SetScale( const Vec3& newScale )
 	SetTransform( ScaledTransform( m_Transform.position, m_Transform.rotation, newScale ) );
 }
 
-Entity* Entity::FromCollider( const Collider* collider )
+Entity* Entity::FromActor( const PhysicsActor* actor )
 {
-	return collider != nullptr && collider->GetActor() != nullptr ? GetActorEntity( *collider->GetActor() ) : nullptr;
+	return actor != nullptr ? static_cast<Entity*>( actor->GetEntity() ) : nullptr;
 }
 
 void Entity::SetActor( PhysicsActor* actor )
@@ -143,21 +135,21 @@ void Entity::GiveSkeleton( unique<Skeleton> skeleton )
 	}
 }
 
-void Entity::OnCollisionStarted( u32 body, PhysicsActor& other, u32 otherBody )
+void Entity::OnCollisionStarted( PhysicsActor& other )
 {
-	const Entity* entity = GetActorEntity( other );
+	const Entity* entity = FromActor( &other );
 	if( entity != nullptr )
 	{
-		QueueEvent( CollisionStarted{ entity->GetId(), body, otherBody } );
+		QueueEvent( CollisionStarted{ entity->GetId() } );
 	}
 }
 
-void Entity::OnCollisionEnded( u32 body, PhysicsActor& other, u32 otherBody )
+void Entity::OnCollisionEnded( PhysicsActor& other )
 {
-	const Entity* entity = GetActorEntity( other );
+	const Entity* entity = FromActor( &other );
 	if( entity != nullptr )
 	{
-		QueueEvent( CollisionEnded{ entity->GetId(), body, otherBody } );
+		QueueEvent( CollisionEnded{ entity->GetId() } );
 	}
 }
 
@@ -253,9 +245,11 @@ bool Entity::DeserializeComponents( const Json::Value& inComponents )
 
 void Entity::Editor_Update( float deltaTime )
 {
-	for( auto& pComp : m_Components )
+	// Note: By index and keeping it, as a component can add others or remove itself
+	for( size_t i = 0; i < m_Components.size(); ++i )
 	{
-		pComp->Editor_Update( deltaTime );
+		const shared<Component> component = m_Components[i];
+		component->Editor_Update( deltaTime );
 	}
 }
 

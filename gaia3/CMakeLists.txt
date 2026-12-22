@@ -78,6 +78,7 @@ add_library(gaia3 STATIC
     src/math/topology/quad.cpp
     src/math/vector.cpp
     src/math/vectorTransforms.cpp
+    src/physics/bodyMass.cpp
     src/physics/collider/boxCollider.cpp
     src/physics/collider/capsuleCollider.cpp
     src/physics/collider/collider.cpp
@@ -118,6 +119,7 @@ add_library(gaia3 STATIC
     src/physics/solver/lastImpulses.cpp
     src/physics/solver/pointHold.cpp
     src/physics/solver/solver.cpp
+    src/physics/solver/solverBody.cpp
     src/physics/solver/turnFriction.cpp
     src/platform/input.cpp
     src/platform/window.cpp

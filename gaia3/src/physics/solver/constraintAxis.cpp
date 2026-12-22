@@ -1,13 +1,13 @@
 #include "constraintAxis.h"
 
 #include <math/vectorTransforms.h>
-#include <physics/rigidBody.h>
+#include <physics/solver/solverBody.h>
 
-ConstraintAxis::ConstraintAxis( const RigidBody& first, const RigidBody& second, const Vec3& point, const Vec3& _direction )
+ConstraintAxis::ConstraintAxis( const SolverBody& first, const SolverBody& second, const Vec3& fromFirst, const Vec3& fromSecond, const Vec3& _direction )
     : direction( _direction )
 {
-	firstTorque  = Cross( point - first.GetCentroid(), direction );
-	secondTorque = Cross( point - second.GetCentroid(), direction );
+	firstTorque  = Cross( fromFirst, direction );
+	secondTorque = Cross( fromSecond, direction );
 	firstTurn    = first.ApplyInverseInertia( firstTorque );
 	secondTurn   = second.ApplyInverseInertia( secondTorque );
 
@@ -15,7 +15,7 @@ ConstraintAxis::ConstraintAxis( const RigidBody& first, const RigidBody& second,
 	mass                    = inverseMass > 0.0f ? 1.0f / inverseMass : 0.0f;
 }
 
-ConstraintAxis ConstraintAxis::MakeTurn( const RigidBody& first, const RigidBody& second, const Vec3& axis )
+ConstraintAxis ConstraintAxis::MakeTurn( const SolverBody& first, const SolverBody& second, const Vec3& axis )
 {
 	ConstraintAxis turn;
 	turn.firstTorque  = axis;
@@ -28,12 +28,12 @@ ConstraintAxis ConstraintAxis::MakeTurn( const RigidBody& first, const RigidBody
 	return turn;
 }
 
-float ConstraintAxis::GetSpeed( const RigidBody& first, const RigidBody& second ) const
+float ConstraintAxis::GetSpeed( const SolverBody& first, const SolverBody& second ) const
 {
 	return direction.Dot( second.GetLinearVelocity() - first.GetLinearVelocity() ) + secondTorque.Dot( second.GetAngularVelocity() ) - firstTorque.Dot( first.GetAngularVelocity() );
 }
 
-void ConstraintAxis::Push( RigidBody& first, RigidBody& second, float impulse ) const
+void ConstraintAxis::Push( SolverBody& first, SolverBody& second, float impulse ) const
 {
 	first.AddVelocity( -direction * Scalar( impulse * first.GetInverseMass() ), -firstTurn * Scalar( impulse ) );
 	second.AddVelocity( direction * Scalar( impulse * second.GetInverseMass() ), secondTurn * Scalar( impulse ) );

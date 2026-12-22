@@ -2,7 +2,6 @@
 
 #include <math/mathDefines.h>
 #include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
 #include <physics/shapes/collisionHull.h>
 
 #include <cfloat>
@@ -53,35 +52,32 @@ HullCollider::HullCollider( shared<const CollisionHull> hull )
 
 void HullCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const
 {
-	const RigidTransform pose = GetPose();
 	if( m_Hull == nullptr )
 	{
-		outSupport = { pose.position };
+		outSupport = SupportPointInfo();
 		return;
 	}
 
 	// Note: Checks them all. Going from neighbor to neighbor is only faster past 64 or so, and can stop early where a hull
 	// merged faces that were nearly flat
-	const Vec3               local    = pose.rotation.Inverse().Rotate( direction );
 	const std::vector<Vec3>& corners  = m_Hull->GetHull().GetCorners();
 	u32                      farthest = 0;
 	float                    reach    = -FLT_MAX;
 	for( u32 i = 0; i < corners.size(); ++i )
 	{
-		const float cornerReach = corners[i].Dot( local );
+		const float cornerReach = corners[i].Dot( direction );
 		if( cornerReach > reach )
 		{
 			farthest = i;
 			reach    = cornerReach;
 		}
 	}
-	outSupport = { TransformPoint( pose, corners[farthest] ), farthest };
+	outSupport = { corners[farthest], farthest };
 }
 
 Vec3 HullCollider::GetCentroid() const
 {
-	const RigidTransform pose = GetPose();
-	return m_Hull != nullptr ? TransformPoint( pose, m_Hull->GetMass().centroid ) : pose.position;
+	return m_Hull != nullptr ? m_Hull->GetMass().centroid : Vec3::V_Zero;
 }
 
 MassProperties HullCollider::GetMassProperties() const
@@ -96,16 +92,5 @@ MassProperties HullCollider::GetMassProperties() const
 
 bool HullCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const
 {
-	if( m_Hull == nullptr )
-		return false;
-
-	const RigidTransform pose    = GetPose();
-	const RigidTransform toLocal = Inverse( pose );
-	const Ray            localRay( TransformPoint( toLocal, ray.origin ), TransformDirection( toLocal, ray.direction ) );
-	if( !RaycastHull( localRay, m_Hull->GetHull(), outHit ) || outHit.distance > maxDistance )
-		return false;
-
-	outHit.point  = TransformPoint( pose, outHit.point );
-	outHit.normal = TransformDirection( pose, outHit.normal );
-	return true;
+	return m_Hull != nullptr && RaycastHull( ray, m_Hull->GetHull(), outHit ) && outHit.distance <= maxDistance;
 }

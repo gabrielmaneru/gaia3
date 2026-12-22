@@ -160,9 +160,5 @@ void DrawLabEntity( Entity& entity, bool bWireframe, bool bTouched )
 	const Color& color   = bStatic ? Color::V_Gray : moving;
 
 	// Note: Where the model is drawn, as the bodies can be a step ahead
-	const PhysicsActor& actor = *entity.GetActor();
-	for( u32 i = 0; i < actor.GetBodyCount(); ++i )
-	{
-		DrawCollider( App::GetEditor()->GetDebugDraw(), actor.GetCollider( i ), actor.GetBody( i ).GetInterpolatedPose(), bTouched ? Color::V_Orange : color );
-	}
+	DrawCollider( App::GetEditor()->GetDebugDraw(), *entity.GetActor(), bTouched ? Color::V_Orange : color );
 }

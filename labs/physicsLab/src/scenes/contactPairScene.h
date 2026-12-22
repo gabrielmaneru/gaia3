@@ -21,7 +21,6 @@ public:
 	bool RaycastHandle( u32 handle, const Ray& ray, RayHit& outHit ) const override;
 
 private:
-	// Note: Where its handle is
 	unique<Collider> MakeCollider( u32 handle ) const;
 
 	u32          m_First      = 0;

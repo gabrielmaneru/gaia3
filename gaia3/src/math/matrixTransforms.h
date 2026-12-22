@@ -25,6 +25,12 @@ Matrix44        Inverse( const Matrix44& matrix );
 ScaledTransform Inverse( const ScaledTransform& transform );
 RigidTransform  Inverse( const RigidTransform& transform );
 
+// Note: Undoes transform * other, so it gives other back from what that makes. As the inverse of transform times transformed, but by
+// their distance, as far from the origin the product would round more. Also right for a scale that isn't the same on every axis, where
+// the inverse isn't. Asserts the transform is invertible
+ScaledTransform UnTransform( const ScaledTransform& transform, const ScaledTransform& transformed );
+RigidTransform  UnTransform( const RigidTransform& transform, const RigidTransform& transformed );
+
 Matrix33 MakeLookAtMatrix33( const Vec3& forwardDir, const Vec3& upAxis );
 
 Matrix44 MakeTranslation( const Vec3& translation );

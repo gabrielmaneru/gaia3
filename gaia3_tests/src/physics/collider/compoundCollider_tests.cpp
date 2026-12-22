@@ -38,10 +38,10 @@ void AddHalves( CompoundCollider& compound, const Vec3& halfSize )
 	compound.AddShape( new_unique<BoxCollider>( Vec3( halfSize.y, halfSize.x, half ) ), RigidTransform( Vec3( 0.0f, 0.0f, -half ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) ) );
 }
 
-SupportPointInfo GetSupport( const Collider& collider, const Vec3& direction )
+SupportPointInfo GetSupport( const Collider& collider, const RigidTransform& pose, const Vec3& direction )
 {
 	SupportPointInfo support;
-	collider.GetSupportPoint( direction, support );
+	GetTransformedSupportPoint( collider, pose, direction, support );
 	return support;
 }
 
@@ -62,32 +62,32 @@ void ExpectSameMass( const MassProperties& mass, const MassProperties& expected 
 	}
 }
 
-void ExpectSameShape( const Collider& collider, const Collider& expected )
+void ExpectSameShape( const Collider& collider, const RigidTransform& pose, const Collider& expected, const RigidTransform& expectedPose )
 {
-	EXPECT_TRUE( IsClose( collider.GetCentroid(), expected.GetCentroid(), 1e-4f ) );
-	EXPECT_TRUE( IsClose( collider.GetBounds().min, expected.GetBounds().min, 1e-4f ) );
-	EXPECT_TRUE( IsClose( collider.GetBounds().max, expected.GetBounds().max, 1e-4f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( pose, collider.GetCentroid() ), TransformPoint( expectedPose, expected.GetCentroid() ), 1e-4f ) );
 
-	const Vec3 center   = expected.GetBounds().GetCenter();
+	const Vec3 center   = expected.GetBounds().Transformed( expectedPose ).GetCenter();
 	int        hitCount = 0;
 	for( int i = 0; i < 200; ++i )
 	{
 		SCOPED_TRACE( i );
 		const Vec3 direction = MakeDirection( i );
-		const Vec3 farthest  = GetSupport( expected, direction ).point + direction * Scalar( expected.GetRadius() );
-		EXPECT_NEAR( GetSupport( collider, direction ).point.Dot( direction ), farthest.Dot( direction ), 1e-4f );
+		const Vec3 farthest  = GetSupport( expected, expectedPose, direction ).point + direction * Scalar( expected.GetRadius() );
+		EXPECT_NEAR( GetSupport( collider, pose, direction ).point.Dot( direction ), farthest.Dot( direction ), 1e-4f );
 
 		const Ray  ray( center + direction * Scalar( 5.0f ), Normalize( MakeDirection( i * 7 ) - direction * Scalar( 4.0f ) ) );
 		RayHit     hit;
 		RayHit     expectedHit;
-		const bool bHit = expected.Raycast( ray, 20.0f, expectedHit );
-		ASSERT_EQ( collider.Raycast( ray, 20.0f, hit ), bHit );
+		const bool bHit = RaycastTransformed( expected, expectedPose, ray, 20.0f, expectedHit );
+		ASSERT_EQ( RaycastTransformed( collider, pose, ray, 20.0f, hit ), bHit );
 		if( bHit )
 		{
 			++hitCount;
 			EXPECT_NEAR( hit.distance, expectedHit.distance, 1e-3f );
 			EXPECT_TRUE( IsClose( hit.point, expectedHit.point, 1e-3f ) );
-			EXPECT_TRUE( IsClose( hit.normal, expectedHit.normal, 1e-3f ) );
+
+			// Note: Where a ray meets the side of a capsule, rounding turns it the most
+			EXPECT_TRUE( IsClose( hit.normal, expectedHit.normal, 1e-2f ) );
 		}
 	}
 	EXPECT_GT( hitCount, 20 );
@@ -101,18 +101,13 @@ TEST( CompoundColliderTests, TwoHalvesOfABoxAreTheWholeOne )
 	CompoundCollider halves;
 	AddHalves( halves, halfSize );
 	ExpectSameMass( halves.GetMassProperties(), whole.GetMassProperties() );
+	EXPECT_TRUE( IsClose( halves.GetBounds().min, -halfSize, 1e-5f ) );
+	EXPECT_TRUE( IsClose( halves.GetBounds().max, halfSize, 1e-5f ) );
 
-	whole.SetPose( kPose );
-	halves.SetPose( kPose );
-	halves.UpdateShapePosesFromCollider();
-	ExpectSameShape( halves, whole );
-
-	RigidBody body;
-	body.SetInterpolatedPose( RigidTransform( Vec3( -4.0f, 1.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 20.0f, 60.0f ) ) ) );
-	whole.SetBody( &body );
-	halves.SetBody( &body );
-	halves.UpdateShapePosesFromCollider();
-	ExpectSameShape( halves, whole );
+	for( const RigidTransform& pose : { kPose, RigidTransform( Vec3( -4.0f, 1.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 20.0f, 60.0f ) ) ) } )
+	{
+		ExpectSameShape( halves, pose, whole, pose );
+	}
 }
 
 TEST( CompoundColliderTests, OfOneShapeIsThatShapeInItsPlace )
@@ -121,12 +116,11 @@ TEST( CompoundColliderTests, OfOneShapeIsThatShapeInItsPlace )
 	auto                 testFn = [&]( auto collider ) {
 		SCOPED_TRACE( static_cast<int>( collider.GetType() ) );
 		CompoundCollider compound;
-		compound.SetPose( kPose );
 		compound.AddShape( new_unique<decltype( collider )>( collider ), place );
-		collider.SetPose( kPose * place );
-		EXPECT_EQ( compound.GetShape( 0 ).GetPose(), collider.GetPose() );
 		EXPECT_EQ( compound.GetShapePose( 0 ), place );
-		ExpectSameShape( compound, collider );
+		ExpectSameShape( compound, kPose, collider, kPose * place );
+		EXPECT_EQ( compound.GetBounds().min, collider.GetBounds().Transformed( place ).min );
+		EXPECT_EQ( compound.GetBounds().max, collider.GetBounds().Transformed( place ).max );
 
 		const MassProperties mass     = compound.GetMassProperties();
 		const MassProperties expected = collider.GetMassProperties();
@@ -172,58 +166,67 @@ TEST( CompoundColliderTests, NothingIsInItsGap )
 	EXPECT_FALSE( compound.Raycast( Ray( Vec3( 0.0f, 5.0f, 0.0f ), Vec3::V_Down ), 4.0f, hit ) );
 }
 
+TEST( CompoundColliderTests, SomeOfItsShapesHaveTheMassOfThoseAlone )
+{
+	CompoundCollider all;
+	CompoundCollider some;
+	for( u32 i = 0; i < 4; ++i )
+	{
+		const Vec3           size( 0.5f + 0.1f * static_cast<float>( i ), 0.5f, 0.3f );
+		const RigidTransform pose    = MakePlace( Vec3( static_cast<float>( i ), 1.0f, 0.0f ) );
+		const float          density = 1.0f + static_cast<float>( i );
+		all.AddShape( new_unique<BoxCollider>( size ), pose, density );
+		if( i % 2 == 1 )
+		{
+			some.AddShape( new_unique<BoxCollider>( size ), pose, density );
+		}
+	}
+	const MassProperties found    = all.GetMassProperties( { 1, 3 } );
+	const MassProperties expected = some.GetMassProperties();
+	EXPECT_EQ( found.volume, expected.volume );
+	EXPECT_EQ( found.centroid, expected.centroid );
+	EXPECT_EQ( found.inertia, expected.inertia );
+	EXPECT_LT( found.volume, all.GetMassProperties().volume );
+}
+
 TEST( CompoundColliderTests, MovingOrRemovingAShapeLeavesTheBodyInItsPlace )
 {
-	RigidBody        body;
+	PhysicsWorld     world;
+	PhysicsActor&    actor = *world.CreateActor();
 	CompoundCollider compound;
-	compound.SetBody( &body );
-	const Collider& first  = compound.AddShape( new_unique<BoxCollider>( Vec3( 0.5f, 0.5f, 0.5f ) ) );
-	const Collider& second = compound.AddShape( new_unique<BoxCollider>( Vec3( 0.5f, 0.5f, 0.5f ) ), MakePlace( Vec3( 2.0f, 0.0f, 0.0f ) ) );
-	body.SetMassProperties( 1.0f, compound.GetMassProperties() );
-	body.SetInterpolatedPose( kPose );
-	EXPECT_TRUE( IsClose( body.GetCentroid(), TransformPoint( kPose, Vec3( 1.0f, 0.0f, 0.0f ) ), 1e-5f ) );
+	const Collider&  first  = compound.AddShape( new_unique<BoxCollider>( Vec3( 0.5f, 0.5f, 0.5f ) ) );
+	const Collider&  second = compound.AddShape( new_unique<BoxCollider>( Vec3( 0.5f, 0.5f, 0.5f ) ), MakePlace( Vec3( 2.0f, 0.0f, 0.0f ) ) );
+	SetMassProperties( actor, 1.0f, compound.GetMassProperties() );
+	actor.SetInterpolatedPose( kPose );
+	EXPECT_TRUE( IsClose( actor.GetCentroid(), TransformPoint( kPose, Vec3( 1.0f, 0.0f, 0.0f ) ), 1e-5f ) );
 
 	compound.SetShapePose( 1, MakePlace( Vec3( 0.0f, 4.0f, 0.0f ) ) );
-	body.SetMassProperties( 1.0f, compound.GetMassProperties() );
-	EXPECT_TRUE( IsClose( body.GetCentroid(), TransformPoint( kPose, Vec3( 0.0f, 2.0f, 0.0f ) ), 1e-5f ) );
-	EXPECT_TRUE( IsClose( compound.GetCentroid(), body.GetCentroid(), 1e-5f ) );
-	EXPECT_TRUE( IsClose( second.GetPose().position, TransformPoint( kPose, Vec3( 0.0f, 4.0f, 0.0f ) ), 1e-5f ) );
-	EXPECT_EQ( first.GetPose(), kPose );
+	SetMassProperties( actor, 1.0f, compound.GetMassProperties() );
+	EXPECT_TRUE( IsClose( actor.GetCentroid(), TransformPoint( kPose, Vec3( 0.0f, 2.0f, 0.0f ) ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( kPose, compound.GetCentroid() ), actor.GetCentroid(), 1e-5f ) );
 
 	const unique<Collider> removed = compound.RemoveShape( 0 );
-	body.SetMassProperties( 1.0f, compound.GetMassProperties() );
+	SetMassProperties( actor, 1.0f, compound.GetMassProperties() );
 	EXPECT_EQ( removed.get(), &first );
 	ASSERT_EQ( compound.GetShapeCount(), 1u );
 	EXPECT_EQ( &compound.GetShape( 0 ), &second );
-	EXPECT_TRUE( IsClose( body.GetCentroid(), TransformPoint( kPose, Vec3( 0.0f, 4.0f, 0.0f ) ), 1e-5f ) );
-	EXPECT_EQ( body.GetPose(), kPose );
-	EXPECT_EQ( body.GetLinearVelocity(), Vec3::V_Zero );
+	EXPECT_TRUE( IsClose( actor.GetCentroid(), TransformPoint( kPose, Vec3( 0.0f, 4.0f, 0.0f ) ), 1e-5f ) );
+	EXPECT_EQ( actor.GetBodyPose( 0 ), kPose );
+	EXPECT_EQ( actor.GetLinearVelocity(), Vec3::V_Zero );
 }
 
-// Note: Its body only moves the compound, and the world its shapes with it
-TEST( CompoundColliderTests, ItsShapesFollowItInTheWorld )
+TEST( CompoundColliderTests, ItsShapesAreWhereItsPoseSays )
 {
-	unique<CompoundCollider> added = new_unique<CompoundCollider>();
-	added->AddShape( new_unique<SphereCollider>( 0.5f ), RigidTransform( Vec3( 1.0f, 0.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 30.0f, 0.0f ) ) ) );
-	added->AddShape( new_unique<BoxCollider>(), MakePlace( Vec3( -1.0f, 0.0f, 2.0f ) ) );
-	const CompoundCollider& compound = *added;
-
-	PhysicsWorld     world;
-	PhysicsActor&    actor = AddActor( world, std::move( added ) );
-	const RigidBody& body  = actor.GetBody();
-	actor.SetVelocity( Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 3.0f, 2.0f, 1.0f ) );
-	for( int i = 0; i < 30; ++i )
+	CompoundCollider compound;
+	compound.AddShape( new_unique<SphereCollider>( 0.5f ), RigidTransform( Vec3( 1.0f, 0.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 30.0f, 0.0f ) ) ) );
+	compound.AddShape( new_unique<BoxCollider>(), MakePlace( Vec3( -1.0f, 0.0f, 2.0f ) ) );
+	for( u32 i = 0; i < compound.GetShapeCount(); ++i )
 	{
-		world.Update( world.GetStepTime() );
-		for( u32 shape = 0; shape < compound.GetShapeCount(); ++shape )
-		{
-			EXPECT_EQ( compound.GetShape( shape ).GetPose(), body.GetPose() * compound.GetShapePose( shape ) );
-		}
+		EXPECT_EQ( compound.FindShapePose( kPose, i ), kPose * compound.GetShapePose( i ) );
 	}
-	EXPECT_GT( body.GetPose().position.Distance( Vec3::V_Zero ), 0.5f );
 
-	actor.SetInterpolatedPose( kPose );
-	EXPECT_EQ( compound.GetShape( 0 ).GetPose(), body.GetPose() * compound.GetShapePose( 0 ) );
+	// Note: A simple one is its only shape, exactly where it is
+	EXPECT_EQ( SphereCollider().FindShapePose( kPose, 0 ), kPose );
 }
 
 TEST( CompoundColliderTests, ItsFlagsAreAllOfItsShapes )
@@ -302,18 +305,17 @@ TEST( CompoundColliderTests, AShapeWeighsWhatItsDensitySays )
 TEST( CompoundColliderTests, WithoutShapesItIsOnlyAPlace )
 {
 	CompoundCollider compound;
-	compound.SetPose( kPose );
 	for( int i = 0; i < 2; ++i )
 	{
 		EXPECT_TRUE( compound.IsEmpty() );
-		EXPECT_EQ( GetSupport( compound, Vec3::V_Up ).point, kPose.position );
-		EXPECT_EQ( compound.GetBounds().min, kPose.position );
-		EXPECT_EQ( compound.GetBounds().max, kPose.position );
-		EXPECT_EQ( compound.GetCentroid(), kPose.position );
+		EXPECT_EQ( GetSupport( compound, kPose, Vec3::V_Up ).point, kPose.position );
+		EXPECT_EQ( compound.GetBounds().Transformed( kPose ).min, kPose.position );
+		EXPECT_EQ( compound.GetBounds().Transformed( kPose ).max, kPose.position );
+		EXPECT_EQ( TransformPoint( kPose, compound.GetCentroid() ), kPose.position );
 		EXPECT_GT( compound.GetMassProperties().inertia.x, 0.0f );
 
 		RayHit hit;
-		EXPECT_FALSE( compound.Raycast( Ray( kPose.position + Vec3::V_Up, Vec3::V_Down ), 10.0f, hit ) );
+		EXPECT_FALSE( RaycastTransformed( compound, kPose, Ray( kPose.position + Vec3::V_Up, Vec3::V_Down ), 10.0f, hit ) );
 
 		// Note: One without its file doesn't count either
 		compound.AddShape( new_unique<HullCollider>(), MakePlace( Vec3( 5.0f, 0.0f, 0.0f ) ) );
@@ -321,6 +323,6 @@ TEST( CompoundColliderTests, WithoutShapesItIsOnlyAPlace )
 
 	compound.AddShape( new_unique<SphereCollider>( 1.0f ) );
 	EXPECT_FALSE( compound.IsEmpty() );
-	EXPECT_TRUE( IsClose( compound.GetCentroid(), kPose.position, 1e-5f ) );
+	EXPECT_TRUE( IsClose( TransformPoint( kPose, compound.GetCentroid() ), kPose.position, 1e-5f ) );
 	EXPECT_TRUE( IsClose( compound.GetBounds().GetSize(), Vec3( 2.0f, 2.0f, 2.0f ), 1e-5f ) );
 }

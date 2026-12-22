@@ -3,58 +3,57 @@
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
 #include <physics/collider/collider.h>
+#include <physics/physicsActor.h>
+#include <physics/solver/solverBody.h>
 
 #include <math.h>
 
-RigidBody* ContactConstraintSolver::GetMovingBody( const Collider& collider )
-{
-	// Note: A Static body can have a velocity, for when it changes type
-	RigidBody* body = collider.GetBody();
-	return body != nullptr && body->GetType() != BodyType::Static ? body : &m_Ground;
-}
-
-void ContactConstraintSolver::Prepare( std::vector<Contact>& contacts, float substepTime )
+void ContactConstraintSolver::Prepare( const std::vector<SolverContact>& contacts, float substepTime )
 {
 	m_SubstepTime = substepTime;
-	m_Ground.SetType( BodyType::Static );
 	m_Constraints.clear();
-	for( Contact& contact : contacts )
+	for( const SolverContact& solved : contacts )
 	{
-		if( !CanPush( contact.first->GetBody() ) && !CanPush( contact.second->GetBody() ) )
-			continue;
+		const Contact&     contact        = *solved.contact;
+		const Collider&    firstCollider  = contact.first->GetActor()->GetCollider();
+		const Collider&    secondCollider = contact.second->GetActor()->GetCollider();
+		ContactConstraint& constraint     = m_Constraints.emplace_back();
+		constraint.contact                = solved.contact;
+		constraint.first                  = solved.first;
+		constraint.second                 = solved.second;
+		constraint.friction               = sqrtf( firstCollider.GetFriction() * secondCollider.GetFriction() );
+		constraint.restitution            = Max( firstCollider.GetRestitution(), secondCollider.GetRestitution() );
+		constraint.rollingFriction        = Max( firstCollider.GetRollingFriction(), secondCollider.GetRollingFriction() );
 
-		ContactConstraint& constraint = m_Constraints.emplace_back();
-		constraint.contact            = &contact;
-		constraint.first              = GetMovingBody( *contact.first );
-		constraint.second             = GetMovingBody( *contact.second );
-		constraint.friction           = sqrtf( contact.first->GetFriction() * contact.second->GetFriction() );
-		constraint.restitution        = Max( contact.first->GetRestitution(), contact.second->GetRestitution() );
-		constraint.rollingFriction    = Max( contact.first->GetRollingFriction(), contact.second->GetRollingFriction() );
-
-		const RigidBody& first  = *constraint.first;
-		const RigidBody& second = *constraint.second;
-		const Vec3       normal = contact.manifold.normal;
-		Vec3             tangents[2];
-		GetPerpendicularAxes( normal, tangents[0], tangents[1] );
+		const SolverBody& first     = *constraint.first;
+		const SolverBody& second    = *constraint.second;
+		const Quat        toWorld   = first.GetOrientation();
+		const Quat        fromWorld = second.GetOrientation().Inverse();
+		const Vec3        between   = second.GetCentroid() - first.GetCentroid();
+		constraint.normal           = toWorld.Rotate( contact.manifold.normal );
+		Vec3 tangents[2];
+		GetPerpendicularAxes( constraint.normal, tangents[0], tangents[1] );
 
 		for( u32 i = 0; i < contact.manifold.pointCount; ++i )
 		{
-			const Vec3       position = contact.manifold.points[i].position;
-			PointConstraint& point    = constraint.points[i];
-			point.normal              = ConstraintAxis( first, second, position, normal );
-			point.tangents[0]         = ConstraintAxis( first, second, position, tangents[0] );
-			point.tangents[1]         = ConstraintAxis( first, second, position, tangents[1] );
-			point.onFirst             = first.GetOrientation().Inverse().Rotate( position - first.GetPose().position );
-			point.onSecond            = second.GetOrientation().Inverse().Rotate( position - second.GetPose().position );
-			point.hitSpeed            = -point.normal.GetSpeed( first, second );
+			const Vec3       fromFirst      = first.GetFromCentroid( contact.manifold.points[i].position );
+			const Vec3       fromSecond     = fromFirst - between;
+			PointConstraint& point          = constraint.points[i];
+			point.normal                    = ConstraintAxis( first, second, fromFirst, fromSecond, constraint.normal );
+			point.tangents[0]               = ConstraintAxis( first, second, fromFirst, fromSecond, tangents[0] );
+			point.tangents[1]               = ConstraintAxis( first, second, fromFirst, fromSecond, tangents[1] );
+			point.onFirst                   = toWorld.Inverse().Rotate( fromFirst );
+			point.onSecond                  = fromWorld.Rotate( fromSecond );
+			point.hitSpeed                  = -point.normal.GetSpeed( first, second );
+			constraint.impulses[i].normal   = contact.impulses[i].normal;
+			constraint.impulses[i].friction = toWorld.Rotate( contact.impulses[i].friction );
 		}
 
-		if( constraint.rollingFriction == 0.0f )
+		if( constraint.rollingFriction > 0.0f )
 		{
-			contact.turnImpulse = Vec3::V_Zero;
-			continue;
+			constraint.turnImpulse = toWorld.Rotate( contact.turnImpulse );
+			constraint.rolling.Prepare( first, second );
 		}
-		constraint.rolling.Prepare( first, second );
 	}
 }
 
@@ -62,14 +61,13 @@ void ContactConstraintSolver::WarmStart()
 {
 	for( ContactConstraint& constraint : m_Constraints )
 	{
-		const Vec3 normal = constraint.contact->manifold.normal;
 		for( u32 i = 0; i < constraint.contact->manifold.pointCount; ++i )
 		{
 			const PointConstraint& point   = constraint.points[i];
-			ContactImpulse&        impulse = constraint.contact->impulses[i];
+			ContactImpulse&        impulse = constraint.impulses[i];
 
 			// Note: The normal can have turned since the last step
-			impulse.friction -= normal * Scalar( impulse.friction.Dot( normal ) );
+			impulse.friction -= constraint.normal * Scalar( impulse.friction.Dot( constraint.normal ) );
 
 			point.normal.Push( *constraint.first, *constraint.second, impulse.normal );
 			for( const ConstraintAxis& tangent : point.tangents )
@@ -78,7 +76,7 @@ void ContactConstraintSolver::WarmStart()
 			}
 		}
 
-		constraint.rolling.WarmStart( *constraint.first, *constraint.second, constraint.contact->turnImpulse );
+		constraint.rolling.WarmStart( *constraint.first, *constraint.second, constraint.turnImpulse );
 	}
 }
 
@@ -86,8 +84,8 @@ void ContactConstraintSolver::ClearImpulses()
 {
 	for( ContactConstraint& constraint : m_Constraints )
 	{
-		constraint.contact->turnImpulse = Vec3::V_Zero;
-		for( ContactImpulse& impulse : constraint.contact->impulses )
+		constraint.turnImpulse = Vec3::V_Zero;
+		for( ContactImpulse& impulse : constraint.impulses )
 		{
 			impulse = ContactImpulse();
 		}
@@ -131,23 +129,38 @@ void ContactConstraintSolver::Bounce()
 	}
 }
 
+void ContactConstraintSolver::StoreImpulses()
+{
+	for( const ContactConstraint& constraint : m_Constraints )
+	{
+		Contact&   contact = *constraint.contact;
+		const Quat toFirst = constraint.first->GetOrientation().Inverse();
+		for( u32 i = 0; i < contact.manifold.pointCount; ++i )
+		{
+			contact.impulses[i].normal   = constraint.impulses[i].normal;
+			contact.impulses[i].friction = toFirst.Rotate( constraint.impulses[i].friction );
+		}
+		contact.turnImpulse = toFirst.Rotate( constraint.turnImpulse );
+	}
+}
+
 void ContactConstraintSolver::SolveRolling( ContactConstraint& constraint )
 {
 	if( constraint.rollingFriction == 0.0f )
 		return;
 
 	float pressed = 0.0f;
-	for( const ContactImpulse& impulse : constraint.contact->impulses )
+	for( const ContactImpulse& impulse : constraint.impulses )
 	{
 		pressed += impulse.normal;
 	}
-	constraint.rolling.Solve( *constraint.first, *constraint.second, constraint.rollingFriction * pressed, constraint.contact->turnImpulse );
+	constraint.rolling.Solve( *constraint.first, *constraint.second, constraint.rollingFriction * pressed, constraint.turnImpulse );
 }
 
 void ContactConstraintSolver::SolveFriction( ContactConstraint& constraint, u32 pointIndex )
 {
 	const PointConstraint& point   = constraint.points[pointIndex];
-	ContactImpulse&        impulse = constraint.contact->impulses[pointIndex];
+	ContactImpulse&        impulse = constraint.impulses[pointIndex];
 
 	// Note: As much as it takes to stop the sliding, up to a share of how hard they press
 	Vec3 friction = impulse.friction;
@@ -195,7 +208,7 @@ void ContactConstraintSolver::SolveNormal( ContactConstraint& constraint, u32 po
 void ContactConstraintSolver::PushApart( ContactConstraint& constraint, u32 pointIndex, const ConstraintSpring& spring )
 {
 	PointConstraint& point   = constraint.points[pointIndex];
-	ContactImpulse&  impulse = constraint.contact->impulses[pointIndex];
+	ContactImpulse&  impulse = constraint.impulses[pointIndex];
 
 	// Note: One pass can take back what another pushed too much, but all of them together never pull
 	const float speed  = point.normal.GetSpeed( *constraint.first, *constraint.second );
@@ -207,8 +220,11 @@ void ContactConstraintSolver::PushApart( ContactConstraint& constraint, u32 poin
 
 float ContactConstraintSolver::GetDepth( const ContactConstraint& constraint, u32 pointIndex )
 {
-	const PointConstraint& point    = constraint.points[pointIndex];
-	const Vec3             onFirst  = constraint.first->GetPose().position + constraint.first->GetOrientation().Rotate( point.onFirst );
-	const Vec3             onSecond = constraint.second->GetPose().position + constraint.second->GetOrientation().Rotate( point.onSecond );
-	return constraint.contact->manifold.points[pointIndex].depth - ( onSecond - onFirst ).Dot( point.normal.direction );
+	const PointConstraint& point      = constraint.points[pointIndex];
+	const SolverBody&      first      = *constraint.first;
+	const SolverBody&      second     = *constraint.second;
+	const Vec3             between    = second.GetCentroid() - first.GetCentroid();
+	const Vec3             fromFirst  = first.GetOrientation().Rotate( point.onFirst );
+	const Vec3             fromSecond = second.GetOrientation().Rotate( point.onSecond );
+	return constraint.contact->manifold.points[pointIndex].depth - ( between + fromSecond - fromFirst ).Dot( constraint.normal );
 }

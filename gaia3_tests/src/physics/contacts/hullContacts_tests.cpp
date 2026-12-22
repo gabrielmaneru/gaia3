@@ -1,3 +1,5 @@
+#include "testContacts.h"
+
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
@@ -83,10 +85,8 @@ private:
 
 std::vector<ContactManifold> GetContacts( const unique<Collider>& first, const RigidTransform& firstPose, const unique<Collider>& second, const RigidTransform& secondPose )
 {
-	first->SetPose( firstPose );
-	second->SetPose( secondPose );
 	std::vector<ContactManifold> manifolds;
-	AddContacts( *first, *second, manifolds );
+	AddWorldContacts( *first, firstPose, *second, secondPose, manifolds );
 	return manifolds;
 }
 
@@ -216,15 +216,13 @@ TEST( HullContactsTests, ARayHitsABoxMadeAsAHullAsABox )
 		const RigidTransform   pose  = random.MakePose( 0.5f );
 		const unique<Collider> hull  = MakeCollider( ColliderType::Hull, sizes );
 		const unique<Collider> box   = MakeCollider( ColliderType::Box, sizes );
-		hull->SetPose( pose );
-		box->SetPose( pose );
-		const Vec3 start = random.MakeVector() * Scalar( 3.0f );
-		const Ray  ray( start, Normalize( random.MakeVector() - start ) );
+		const Vec3             start = random.MakeVector() * Scalar( 3.0f );
+		const Ray              ray( start, Normalize( random.MakeVector() - start ) );
 
 		RayHit     expected;
 		RayHit     hit;
-		const bool bExpected = box->Raycast( ray, 3.0f, expected );
-		ASSERT_EQ( hull->Raycast( ray, 3.0f, hit ), bExpected );
+		const bool bExpected = RaycastTransformed( *box, pose, ray, 3.0f, expected );
+		ASSERT_EQ( RaycastTransformed( *hull, pose, ray, 3.0f, hit ), bExpected );
 		if( bExpected )
 		{
 			++hits;

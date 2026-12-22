@@ -1,13 +1,13 @@
 #include "turnFriction.h"
 
-void TurnFriction::Prepare( const RigidBody& first, const RigidBody& second )
+void TurnFriction::Prepare( const SolverBody& first, const SolverBody& second )
 {
 	m_Axes[0] = ConstraintAxis::MakeTurn( first, second, Vec3::V_Right );
 	m_Axes[1] = ConstraintAxis::MakeTurn( first, second, Vec3::V_Up );
 	m_Axes[2] = ConstraintAxis::MakeTurn( first, second, Vec3::V_Front );
 }
 
-void TurnFriction::WarmStart( RigidBody& first, RigidBody& second, const Vec3& impulse ) const
+void TurnFriction::WarmStart( SolverBody& first, SolverBody& second, const Vec3& impulse ) const
 {
 	for( const ConstraintAxis& axis : m_Axes )
 	{
@@ -15,7 +15,7 @@ void TurnFriction::WarmStart( RigidBody& first, RigidBody& second, const Vec3& i
 	}
 }
 
-void TurnFriction::Solve( RigidBody& first, RigidBody& second, float maxImpulse, Vec3& impulse ) const
+void TurnFriction::Solve( SolverBody& first, SolverBody& second, float maxImpulse, Vec3& impulse ) const
 {
 	// Note: One axis after the other, as a long body that leans turns around the others too
 	for( const ConstraintAxis& axis : m_Axes )

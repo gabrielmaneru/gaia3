@@ -1,3 +1,5 @@
+#include "testContacts.h"
+
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
@@ -33,10 +35,10 @@ std::set<u32> GetFeatures( const ShapeFace& points )
 	return features;
 }
 
-std::set<u32> FindFeatures( const Collider& collider, const Vec3& direction )
+std::set<u32> FindFeatures( const Collider& collider, const RigidTransform& pose, const Vec3& direction )
 {
 	ShapeFace points;
-	GetRestingPoints( collider, direction, points );
+	GetRestingPoints( collider, pose, direction, points );
 	return GetFeatures( points );
 }
 
@@ -48,48 +50,48 @@ RigidTransform MakePose( const Vec3& position, const Vec3& angles )
 
 TEST( RestingPointsTests, ABoxRestsOnAFaceAnEdgeOrACorner )
 {
-	BoxCollider box( Vec3( 0.5f, 1.0f, 2.0f ) );
-	box.SetPose( MakePose( Vec3( 3.0f, -2.0f, 1.0f ), Vec3( 25.0f, 70.0f, -40.0f ) ) );
-	const Quat rotation = box.GetPose().rotation;
+	const BoxCollider    collider( Vec3( 0.5f, 1.0f, 2.0f ) );
+	const RigidTransform boxPose  = MakePose( Vec3( 3.0f, -2.0f, 1.0f ), Vec3( 25.0f, 70.0f, -40.0f ) );
+	const Quat           rotation = boxPose.rotation;
 
 	using Features = std::set<u32>;
-	EXPECT_EQ( FindFeatures( box, rotation.Rotate( Vec3::V_Up ) ), ( Features{ 2, 3, 6, 7 } ) );
-	EXPECT_EQ( FindFeatures( box, rotation.Rotate( -Vec3::V_Right ) ), ( Features{ 0, 3, 4, 7 } ) );
-	EXPECT_EQ( FindFeatures( box, rotation.Rotate( Normalize( Vec3( 1.0f, 1.0f, 0.0f ) ) ) ), ( Features{ 2, 6 } ) );
-	EXPECT_EQ( FindFeatures( box, rotation.Rotate( Normalize( Vec3( 1.0f, 1.0f, 1.0f ) ) ) ), ( Features{ 6 } ) );
+	EXPECT_EQ( FindFeatures( collider, boxPose, rotation.Rotate( Vec3::V_Up ) ), ( Features{ 2, 3, 6, 7 } ) );
+	EXPECT_EQ( FindFeatures( collider, boxPose, rotation.Rotate( -Vec3::V_Right ) ), ( Features{ 0, 3, 4, 7 } ) );
+	EXPECT_EQ( FindFeatures( collider, boxPose, rotation.Rotate( Normalize( Vec3( 1.0f, 1.0f, 0.0f ) ) ) ), ( Features{ 2, 6 } ) );
+	EXPECT_EQ( FindFeatures( collider, boxPose, rotation.Rotate( Normalize( Vec3( 1.0f, 1.0f, 1.0f ) ) ) ), ( Features{ 6 } ) );
 
 	// Note: One degree off is still its face, and four aren't
-	EXPECT_EQ( FindFeatures( box, rotation.Rotate( Normalize( Vec3( 0.0f, 1.0f, 0.017f ) ) ) ).size(), 4u );
-	EXPECT_EQ( FindFeatures( box, rotation.Rotate( Normalize( Vec3( 0.0f, 1.0f, 0.07f ) ) ) ).size(), 2u );
+	EXPECT_EQ( FindFeatures( collider, boxPose, rotation.Rotate( Normalize( Vec3( 0.0f, 1.0f, 0.017f ) ) ) ).size(), 4u );
+	EXPECT_EQ( FindFeatures( collider, boxPose, rotation.Rotate( Normalize( Vec3( 0.0f, 1.0f, 0.07f ) ) ) ).size(), 2u );
 }
 
 TEST( RestingPointsTests, ARoundOneRestsOnItsEnds )
 {
-	SphereCollider  sphere;
-	CapsuleCollider capsule;
-	ShapeFace       face;
-	ShapeFace       points;
-	GetRestingPoints( sphere, Vec3::V_Down, points );
+	const SphereCollider  sphereCollider;
+	const CapsuleCollider capsuleCollider;
+	ShapeFace             face;
+	ShapeFace             points;
+	GetRestingPoints( sphereCollider, RigidTransform::V_Identity, Vec3::V_Down, points );
 	EXPECT_EQ( points.corners.size(), 1u );
-	EXPECT_FALSE( GetRestingFace( sphere, points, face ) );
+	EXPECT_FALSE( GetRestingFace( sphereCollider, RigidTransform::V_Identity, points, face ) );
 
-	EXPECT_EQ( FindFeatures( capsule, Vec3::V_Down ), std::set<u32>{ 0 } );
-	EXPECT_EQ( FindFeatures( capsule, Vec3::V_Up ), std::set<u32>{ 1 } );
-	GetRestingPoints( capsule, Vec3::V_Right, points );
+	EXPECT_EQ( FindFeatures( capsuleCollider, RigidTransform::V_Identity, Vec3::V_Down ), std::set<u32>{ 0 } );
+	EXPECT_EQ( FindFeatures( capsuleCollider, RigidTransform::V_Identity, Vec3::V_Up ), std::set<u32>{ 1 } );
+	GetRestingPoints( capsuleCollider, RigidTransform::V_Identity, Vec3::V_Right, points );
 	EXPECT_EQ( points.corners.size(), 2u );
-	EXPECT_FALSE( GetRestingFace( capsule, points, face ) );
+	EXPECT_FALSE( GetRestingFace( capsuleCollider, RigidTransform::V_Identity, points, face ) );
 }
 
 TEST( RestingPointsTests, ATriangleRestsOnEitherSide )
 {
 	const Triangle         triangle( Vec3::V_Zero, Vec3( 0.0f, 0.0f, 1.0f ), Vec3( 1.0f, 0.0f, 0.0f ) );
-	const TriangleCollider collider( triangle );
+	const TriangleCollider triangleCollider( triangle );
 	for( const Vec3& direction : { triangle.GetNormal(), -triangle.GetNormal() } )
 	{
 		ShapeFace points;
 		ShapeFace face;
-		GetRestingPoints( collider, direction, points );
-		ASSERT_TRUE( GetRestingFace( collider, points, face ) );
+		GetRestingPoints( triangleCollider, RigidTransform::V_Identity, direction, points );
+		ASSERT_TRUE( GetRestingFace( triangleCollider, RigidTransform::V_Identity, points, face ) );
 		EXPECT_EQ( GetFeatures( face ), ( std::set<u32>{ 0, 1, 2 } ) );
 		EXPECT_TRUE( IsClose( face.normal, direction, 1e-5f ) );
 	}
@@ -108,18 +110,17 @@ TEST( RestingPointsTests, AHullRestsOnAnyOfItsFaces )
 		{
 			cloud.push_back( Vec3( unit( random ), unit( random ), unit( random ) ) );
 		}
-		HullCollider collider( new_shared<CollisionHull>( ConvexHull( cloud, 32 ) ) );
-		collider.SetPose( MakePose( Vec3( 1.0f, 2.0f, 3.0f ), Vec3( i * 31.0f, i * 17.0f, i * 7.0f ) ) );
-
-		const ConvexHull& hull = collider.GetHull()->GetHull();
+		const HullCollider   hullCollider( new_shared<CollisionHull>( ConvexHull( cloud, 32 ) ) );
+		const RigidTransform colliderPose = MakePose( Vec3( 1.0f, 2.0f, 3.0f ), Vec3( i * 31.0f, i * 17.0f, i * 7.0f ) );
+		const ConvexHull&    hull         = hullCollider.GetHull()->GetHull();
 		for( u32 j = 0; j < hull.GetPlanes().size(); ++j )
 		{
 			SCOPED_TRACE( testing::Message() << i << " face " << j );
-			const Vec3 normal = collider.GetPose().rotation.Rotate( hull.GetPlanes()[j].normal );
+			const Vec3 normal = colliderPose.rotation.Rotate( hull.GetPlanes()[j].normal );
 			ShapeFace  points;
 			ShapeFace  face;
-			GetRestingPoints( collider, normal, points );
-			ASSERT_TRUE( GetRestingFace( collider, points, face ) );
+			GetRestingPoints( hullCollider, colliderPose, normal, points );
+			ASSERT_TRUE( GetRestingFace( hullCollider, colliderPose, points, face ) );
 
 			EXPECT_TRUE( IsClose( face.normal, normal, 0.03f ) );
 
@@ -138,17 +139,23 @@ TEST( RestingPointsTests, AHullRestsOnAnyOfItsFaces )
 TEST( RestingPointsTests, ACapsuleAlongAnEdgeTouchesAtBothEnds )
 {
 	// Note: The box stands on an edge, with another one up along Z
-	BoxCollider     box( Vec3( 0.5f, 0.5f, 2.0f ) );
-	CapsuleCollider capsule( 0.25f, 0.5f );
-	const float     top = sqrtf( 0.5f );
-	box.SetPose( MakePose( Vec3::V_Zero, Vec3( 0.0f, 0.0f, 45.0f ) ) );
-	capsule.SetPose( MakePose( Vec3( 0.0f, top + 0.24f, 0.0f ), Vec3( 90.0f, 0.0f, 0.0f ) ) );
-
+	const BoxCollider     boxCollider( Vec3( 0.5f, 0.5f, 2.0f ) );
+	const CapsuleCollider capsuleCollider( 0.25f, 0.5f );
+	const float           top         = sqrtf( 0.5f );
+	const RigidTransform  boxPose     = MakePose( Vec3::V_Zero, Vec3( 0.0f, 0.0f, 45.0f ) );
+	RigidTransform        capsulePose = MakePose( Vec3( 0.0f, top + 0.24f, 0.0f ), Vec3( 90.0f, 0.0f, 0.0f ) );
 	for( const bool bBoxFirst : { false, true } )
 	{
 		SCOPED_TRACE( bBoxFirst );
 		std::vector<ContactManifold> manifolds;
-		AddContacts( bBoxFirst ? static_cast<Collider&>( box ) : capsule, bBoxFirst ? static_cast<Collider&>( capsule ) : box, manifolds );
+		if( bBoxFirst )
+		{
+			AddWorldContacts( boxCollider, boxPose, capsuleCollider, capsulePose, manifolds );
+		}
+		else
+		{
+			AddWorldContacts( capsuleCollider, capsulePose, boxCollider, boxPose, manifolds );
+		}
 		ASSERT_EQ( manifolds.size(), 1u );
 		EXPECT_TRUE( IsClose( manifolds[0].normal, bBoxFirst ? Vec3::V_Up : Vec3::V_Down, 1e-3f ) );
 		ASSERT_EQ( manifolds[0].pointCount, 2u );
@@ -161,9 +168,9 @@ TEST( RestingPointsTests, ACapsuleAlongAnEdgeTouchesAtBothEnds )
 	}
 
 	// Note: Across it they only cross at one
-	capsule.SetPose( MakePose( Vec3( 0.0f, top + 0.24f, 0.0f ), Vec3( 0.0f, 0.0f, 90.0f ) ) );
+	capsulePose = MakePose( Vec3( 0.0f, top + 0.24f, 0.0f ), Vec3( 0.0f, 0.0f, 90.0f ) );
 	std::vector<ContactManifold> manifolds;
-	AddContacts( capsule, box, manifolds );
+	AddWorldContacts( capsuleCollider, capsulePose, boxCollider, boxPose, manifolds );
 	ASSERT_EQ( manifolds.size(), 1u );
 	EXPECT_EQ( manifolds[0].pointCount, 1u );
 }
@@ -172,26 +179,33 @@ TEST( RestingPointsTests, ACylinderRestsRightUnderItsAxis )
 {
 	std::mt19937                          random( 5 );
 	std::uniform_real_distribution<float> angle( -180.0f, 180.0f );
-	BoxCollider                           box( Vec3( 5.0f, 0.5f, 5.0f ) );
+	const BoxCollider                     boxCollider( Vec3( 5.0f, 0.5f, 5.0f ) );
+	const CylinderCollider                cylinderCollider( 0.5f, 0.6f );
 	for( u32 i = 0; i < 200; ++i )
 	{
 		SCOPED_TRACE( i );
 
 		// Note: Lying on the floor, turned and rolled any way
-		CylinderCollider cylinder( 0.5f, 0.6f );
-		cylinder.SetPose( RigidTransform( Vec3( 0.3f, 0.99f, 0.2f ), GetQuatFromEuler( Vec3( 0.0f, angle( random ), 0.0f ) ) * GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) * GetQuatFromEuler( Vec3( 0.0f, angle( random ), 0.0f ) ) ) );
-		const Vec3 axis = cylinder.GetPose().rotation.Rotate( Vec3::V_Up );
+		const RigidTransform cylinderPose( Vec3( 0.3f, 0.99f, 0.2f ), GetQuatFromEuler( Vec3( 0.0f, angle( random ), 0.0f ) ) * GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) * GetQuatFromEuler( Vec3( 0.0f, angle( random ), 0.0f ) ) );
+		const Vec3           axis = cylinderPose.rotation.Rotate( Vec3::V_Up );
 
 		for( const bool bBoxFirst : { false, true } )
 		{
 			std::vector<ContactManifold> manifolds;
-			AddContacts( bBoxFirst ? static_cast<Collider&>( box ) : cylinder, bBoxFirst ? static_cast<Collider&>( cylinder ) : box, manifolds );
+			if( bBoxFirst )
+			{
+				AddWorldContacts( boxCollider, RigidTransform::V_Identity, cylinderCollider, cylinderPose, manifolds );
+			}
+			else
+			{
+				AddWorldContacts( cylinderCollider, cylinderPose, boxCollider, RigidTransform::V_Identity, manifolds );
+			}
 			ASSERT_EQ( manifolds.size(), 1u );
 			EXPECT_TRUE( IsClose( manifolds[0].normal, bBoxFirst ? Vec3::V_Up : Vec3::V_Down, 1e-5f ) );
 			ASSERT_EQ( manifolds[0].pointCount, 2u );
 			for( u32 j = 0; j < 2; ++j )
 			{
-				const Vec3 offset = manifolds[0].points[j].position - cylinder.GetPose().position;
+				const Vec3 offset = manifolds[0].points[j].position - cylinderPose.position;
 				EXPECT_NEAR( fabsf( offset.Dot( axis ) ), 0.6f, 1e-3f );
 				EXPECT_NEAR( offset.Dot( Cross( axis, Vec3::V_Up ) ), 0.0f, 1e-3f );
 				EXPECT_NEAR( manifolds[0].points[j].depth, 0.01f, 1e-4f );
@@ -202,10 +216,11 @@ TEST( RestingPointsTests, ACylinderRestsRightUnderItsAxis )
 
 TEST( RestingPointsTests, ACylinderStandsOnTheSamePointsOfItsRim )
 {
-	CylinderCollider cylinder( 0.5f, 0.6f );
-	const auto       findFeatures = [&]( const Vec3& euler ) {
-		cylinder.SetPose( MakePose( Vec3::V_Zero, euler ) );
-		return FindFeatures( cylinder, Vec3::V_Down );
+	const CylinderCollider collider( 0.5f, 0.6f );
+	RigidTransform         cylinderPose = RigidTransform::V_Identity;
+	const auto             findFeatures = [&]( const Vec3& euler ) {
+		cylinderPose = MakePose( Vec3::V_Zero, euler );
+		return FindFeatures( collider, cylinderPose, Vec3::V_Down );
 	};
 	const std::set<u32> standing = findFeatures( Vec3::V_Zero );
 	EXPECT_GE( standing.size(), 4u );
@@ -219,19 +234,19 @@ TEST( RestingPointsTests, ACylinderStandsOnTheSamePointsOfItsRim )
 		EXPECT_FALSE( standing.contains( feature ) );
 	}
 
-	cylinder.SetPose( RigidTransform::V_Identity );
+	cylinderPose = RigidTransform::V_Identity;
 	ShapeFace points;
 	ShapeFace face;
-	GetRestingPoints( cylinder, Vec3::V_Down, points );
-	ASSERT_TRUE( GetRestingFace( cylinder, points, face ) );
+	GetRestingPoints( collider, cylinderPose, Vec3::V_Down, points );
+	ASSERT_TRUE( GetRestingFace( collider, cylinderPose, points, face ) );
 	EXPECT_TRUE( IsClose( face.normal, Vec3::V_Down, 1e-5f ) );
 
 	// Note: Leaning it only touches at one, right under the rest
 	for( int i = 0; i < 40; ++i )
 	{
 		const Quat lean = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 20.0f ) );
-		cylinder.SetPose( RigidTransform( Vec3::V_Zero, lean * GetQuatFromEuler( Vec3( 0.0f, static_cast<float>( i ) * 9.0f, 0.0f ) ) ) );
-		GetRestingPoints( cylinder, Vec3::V_Down, points );
+		cylinderPose    = RigidTransform( Vec3::V_Zero, lean * GetQuatFromEuler( Vec3( 0.0f, static_cast<float>( i ) * 9.0f, 0.0f ) ) );
+		GetRestingPoints( collider, cylinderPose, Vec3::V_Down, points );
 		ASSERT_EQ( points.corners.size(), 1u );
 		EXPECT_TRUE( IsClose( points.GetCorner( 0 ), lean.Rotate( Vec3( -0.5f, -0.6f, 0.0f ) ), 1e-3f ) ) << i;
 	}

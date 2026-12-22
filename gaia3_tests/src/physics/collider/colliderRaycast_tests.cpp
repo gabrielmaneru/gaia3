@@ -85,12 +85,12 @@ TEST( ColliderRaycastTests, ARayStopsAtItsLengthAndAtTheFrontOfAMesh )
 	ASSERT_TRUE( CapsuleCollider( 0.5f, 1.0f ).Raycast( ray, 10.0f, hit ) );
 	EXPECT_NEAR( hit.distance, 3.5f, kTolerance );
 
-	MeshCollider floor = MakeFloorAndWall();
-	floor.SetPose( RigidTransform( Vec3( 0.0f, 2.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) );
-	ASSERT_TRUE( floor.Raycast( Ray( Vec3( 0.3f, 5.0f, 0.2f ), Vec3::V_Down ), 10.0f, hit ) );
+	const MeshCollider   floor = MakeFloorAndWall();
+	const RigidTransform pose( Vec3( 0.0f, 2.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) );
+	ASSERT_TRUE( RaycastTransformed( floor, pose, Ray( Vec3( 0.3f, 5.0f, 0.2f ), Vec3::V_Down ), 10.0f, hit ) );
 	ExpectHit( hit, 3.0f, Vec3( 0.3f, 2.0f, 0.2f ), Vec3::V_Up );
-	EXPECT_FALSE( floor.Raycast( Ray( Vec3( 0.3f, 5.0f, 0.2f ), Vec3::V_Down ), 2.9f, hit ) );
-	EXPECT_FALSE( floor.Raycast( Ray( Vec3( 0.3f, -5.0f, 0.2f ), Vec3::V_Up ), 10.0f, hit ) );
+	EXPECT_FALSE( RaycastTransformed( floor, pose, Ray( Vec3( 0.3f, 5.0f, 0.2f ), Vec3::V_Down ), 2.9f, hit ) );
+	EXPECT_FALSE( RaycastTransformed( floor, pose, Ray( Vec3( 0.3f, -5.0f, 0.2f ), Vec3::V_Up ), 10.0f, hit ) );
 }
 
 TEST( ColliderRaycastTests, ARayHitsABoxsTrianglesAsTheBox )
@@ -106,19 +106,14 @@ TEST( ColliderRaycastTests, ARayHitsABoxsTrianglesAsTheBox )
 		const RigidTransform pose  = random.MakePose( 0.3f );
 		const Ray            ray( start.position, random.MakeDirection( start.position ) );
 
-		box.SetPose( pose );
-		mesh.SetPose( pose );
-
 		// Note: From inside, only the box is hit
-		SphereCollider atStart( 0.01f );
-		atStart.SetPose( start );
-		if( AreTouching( atStart, box ) )
+		if( AreTouching( SphereCollider( 0.01f ), start, box, pose ) )
 			continue;
 
 		RayHit     boxHit;
 		RayHit     meshHit;
-		const bool bHit = box.Raycast( ray, 6.0f, boxHit );
-		ASSERT_EQ( mesh.Raycast( ray, 6.0f, meshHit ), bHit ) << "ray " << i;
+		const bool bHit = RaycastTransformed( box, pose, ray, 6.0f, boxHit );
+		ASSERT_EQ( RaycastTransformed( mesh, pose, ray, 6.0f, meshHit ), bHit ) << "ray " << i;
 		if( bHit )
 		{
 			++hitCount;

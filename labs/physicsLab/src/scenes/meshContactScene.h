@@ -1,5 +1,6 @@
 #pragma once
 
+#include "labColliders.h"
 #include "labScene.h"
 
 #include <core/types.h>
@@ -37,8 +38,10 @@ private:
 
 	void Build();
 
+	unique<Collider> MakeCollider() const { return MakeLabCollider( m_Type, GetHandles()[m_Shape].transform.scale ); }
+
 	// Note: Where its handle is
-	unique<Collider> MakeCollider() const;
+	RigidTransform GetPose() const { return RigidTransform( GetHandles()[m_Shape].transform ); }
 
 	u32          m_Shape = 0;
 	ColliderType m_Type  = ColliderType::Box;

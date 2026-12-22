@@ -4,8 +4,8 @@
 #include <math/mathDefines.h>
 #include <math/vectorTransforms.h>
 
-SpringJoint::SpringJoint( RigidBody* first, RigidBody* second, const Vec3& onFirst, const Vec3& onSecond )
-    : Joint( first, second, RigidTransform( onFirst, Quat::V_Identity ) ), m_Length( ( onSecond - onFirst ).Length() )
+SpringJoint::SpringJoint( PhysicsActor* first, u32 firstBody, PhysicsActor* second, u32 secondBody, const Vec3& onFirst, const Vec3& onSecond )
+    : Joint( first, firstBody, second, secondBody, RigidTransform( onFirst, Quat::V_Identity ) ), m_Length( ( onSecond - onFirst ).Length() )
 {
 	RigidTransform frame = GetSecondFrame();
 	frame.position += frame.rotation.Rotate( onSecond - onFirst );
@@ -39,27 +39,29 @@ void SpringJoint::SetRange( float shortest, float longest )
 
 float SpringJoint::GetDistance() const
 {
-	return ( GetSecondWorldFrame().position - GetFirstWorldFrame().position ).Length();
+	return Joint::GetStretch().Length();
 }
 
-void SpringJoint::UpdateLimits( const RigidBody& first, const RigidBody& second )
+void SpringJoint::UpdateLimits( const SolverBody& first, const SolverBody& second )
 {
 	// Note: Both are pushed along the line between their points, so any place on it turns them the same
-	const Vec3  onFirst  = GetFirstWorldFrame().position;
-	const Vec3  along    = NormalizeSafe( GetSecondWorldFrame().position - onFirst, Vec3::V_Up );
-	const float distance = GetDistance();
+	const Vec3  fromFirst  = GetFromFirst( first );
+	const Vec3  fromSecond = GetFromSecond( second );
+	const Vec3  stretch    = GetStretch( first, second );
+	const Vec3  along      = NormalizeSafe( stretch, Vec3::V_Up );
+	const float distance   = stretch.Length();
 
 	JointLimit& spring = m_Limits[kSpring];
-	spring.axis        = m_Frequency > 0.0f ? ConstraintAxis( first, second, onFirst, along ) : ConstraintAxis();
+	spring.axis        = m_Frequency > 0.0f ? ConstraintAxis( first, second, fromFirst, fromSecond, along ) : ConstraintAxis();
 	spring.distance    = m_Length - distance;
 	spring.frequency   = m_Frequency * 2.0f * kPi;
 	spring.damping     = m_Damping;
 
 	JointLimit& shortest = m_Limits[kShortest];
-	shortest.axis        = ConstraintAxis( first, second, onFirst, along );
+	shortest.axis        = ConstraintAxis( first, second, fromFirst, fromSecond, along );
 	shortest.distance    = m_Shortest - distance;
 
 	JointLimit& longest = m_Limits[kLongest];
-	longest.axis        = ConstraintAxis( first, second, onFirst, -along );
+	longest.axis        = ConstraintAxis( first, second, fromFirst, fromSecond, -along );
 	longest.distance    = distance - m_Longest;
 }

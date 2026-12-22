@@ -14,7 +14,6 @@
 #include <utility>
 #include <vector>
 
-class Collider;
 class Level;
 
 // Sent by an entity each time its transform is set
@@ -29,18 +28,12 @@ struct TransformChanged
 struct CollisionStarted
 {
 	u64 entityId = 0;
-
-	// Note: Which body of each, always 0 for one with a single body
-	u32 ownBody   = 0;
-	u32 otherBody = 0;
 };
 
 // Note: Also when the other entity or its PhysicsComponent is removed, so the id may not find anything
 struct CollisionEnded
 {
-	u64 entityId  = 0;
-	u32 ownBody   = 0;
-	u32 otherBody = 0;
+	u64 entityId = 0;
 };
 
 // Note: Trigger sends its events right away, so only its own components should subscribe
@@ -83,8 +76,8 @@ public:
 	// model, the animation, or whether the bodies of the actor move bones
 	void AssignSkeleton();
 
-	// Note: Of a collider that a query found, null when it is of none
-	static Entity* FromCollider( const Collider* collider );
+	// Note: Of one that a query found, null when it is nobody's. Nothing else in a level is a PhysicsEntity
+	static Entity* FromActor( const PhysicsActor* actor );
 
 	// Note: Trigger, but once the frame's physics is done. For anything another entity causes, which can have been removed
 	// by then, so the event should have its id instead of a pointer
@@ -122,8 +115,8 @@ private:
 	friend class Level;
 
 	void SetPoseFromPhysics( const RigidTransform& pose ) override;
-	void OnCollisionStarted( u32 body, PhysicsActor& other, u32 otherBody ) override;
-	void OnCollisionEnded( u32 body, PhysicsActor& other, u32 otherBody ) override;
+	void OnCollisionStarted( PhysicsActor& other ) override;
+	void OnCollisionEnded( PhysicsActor& other ) override;
 
 	// Note: Without moving its actor
 	void ChangeTransform( const ScaledTransform& newTransform );

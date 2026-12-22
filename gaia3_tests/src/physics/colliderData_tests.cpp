@@ -4,18 +4,34 @@
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/topology/box.h>
+#include <physics/collider/boxCollider.h>
 #include <physics/collider/compoundCollider.h>
 #include <physics/colliderData.h>
 #include <physics/joints/ballJoint.h>
 #include <physics/joints/hingeJoint.h>
 #include <physics/joints/springJoint.h>
+#include <physics/physicsActor.h>
 #include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
 
 #include <math.h>
+#include <utility>
 
 namespace
 {
+// Note: With two bodies in the same place, as at rest
+PhysicsActor& AddTwoBodies( PhysicsWorld& world, const RigidTransform& place )
+{
+	unique<CompoundCollider> compound = new_unique<CompoundCollider>();
+	compound->AddShape( new_unique<BoxCollider>( Vec3::V_One ) );
+	compound->AddShape( new_unique<BoxCollider>( Vec3::V_One ) );
+
+	PhysicsActor& actor = *world.CreateActor();
+	actor.SetCollider( std::move( compound ), { 0, 1 } );
+	actor.SetInterpolatedPose( place );
+	return actor;
+}
+
 const ColliderType kSolidTypes[] = { ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule, ColliderType::Cylinder };
 
 ColliderShape MakeSolid( ColliderType type, const RigidTransform& pose )
@@ -33,8 +49,7 @@ BoundingBox GetShapeBox( const ColliderShape& shape, const Vec3& scale = Vec3::V
 {
 	RigidTransform         pose;
 	const unique<Collider> collider = MakeCollider( shape, scale, pose );
-	collider->SetPose( pose );
-	return collider->GetBounds();
+	return collider->GetBounds().Transformed( pose );
 }
 
 void ExpectSameBox( const BoundingBox& box, const Vec3& min, const Vec3& max )
@@ -83,7 +98,6 @@ TEST( ColliderDataTests, ASimpleColliderIsItsOnlyShape )
 	ASSERT_EQ( box->GetShapeCount(), 1u );
 	EXPECT_EQ( &box->GetShape( 0 ), box.get() );
 	EXPECT_EQ( box->GetShapePose( 0 ), RigidTransform::V_Identity );
-	EXPECT_EQ( box->MakeShapeFeature( 0, 7 ), 7u );
 
 	CollisionFlags flags;
 	flags.types = 4;
@@ -112,11 +126,9 @@ TEST( ColliderDataTests, ScalingTheEntityIsTheSameAsScalingTheShape )
 
 TEST( ColliderDataTests, AJointOfEachTypeHasItsValues )
 {
-	RigidBody            first;
-	RigidBody            second;
 	const RigidTransform model( Vec3( 10.0f, 0.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) );
-	first.SetInterpolatedPose( model );
-	second.SetInterpolatedPose( model );
+	PhysicsWorld         world;
+	PhysicsActor&        actor = AddTwoBodies( world, model );
 
 	ColliderJoint joint;
 	joint.place    = RigidTransform( Vec3( 1.0f, 2.0f, 0.0f ), Quat::V_Identity );
@@ -126,7 +138,7 @@ TEST( ColliderDataTests, AJointOfEachTypeHasItsValues )
 	joint.middle   = GetQuatFromRotationVector( Vec3( 0.4f, 0.0f, 0.0f ) );
 	joint.friction = 2.0f;
 
-	const unique<Joint> madeBall = MakeJoint( joint, &first, &second, model );
+	const unique<Joint> madeBall = MakeJoint( joint, &actor, 0, &actor, 1, actor.GetLocalPose() );
 	const BallJoint*    ball     = dynamic_cast<const BallJoint*>( madeBall.get() );
 	ASSERT_NE( ball, nullptr );
 	EXPECT_EQ( ball->GetCone(), 0.5f );
@@ -139,7 +151,7 @@ TEST( ColliderDataTests, AJointOfEachTypeHasItsValues )
 	joint.type                    = JointType::Hinge;
 	joint.motorSpeed              = 3.0f;
 	joint.motorTorque             = 4.0f;
-	const unique<Joint> madeHinge = MakeJoint( joint, &first, &second, model );
+	const unique<Joint> madeHinge = MakeJoint( joint, &actor, 0, &actor, 1, actor.GetLocalPose() );
 	const HingeJoint*   hinge     = dynamic_cast<const HingeJoint*>( madeHinge.get() );
 	ASSERT_NE( hinge, nullptr );
 	EXPECT_EQ( hinge->GetHighestAngle(), 0.3f );
@@ -152,7 +164,7 @@ TEST( ColliderDataTests, AJointOfEachTypeHasItsValues )
 	joint.length                   = 2.5f;
 	joint.frequency                = 3.0f;
 	joint.bBodiesCollide           = true;
-	const unique<Joint> madeSpring = MakeJoint( joint, &first, &second, model );
+	const unique<Joint> madeSpring = MakeJoint( joint, &actor, 0, &actor, 1, actor.GetLocalPose() );
 	const SpringJoint*  spring     = dynamic_cast<const SpringJoint*>( madeSpring.get() );
 	ASSERT_NE( spring, nullptr );
 	EXPECT_NEAR( spring->GetDistance(), 3.0f, 1e-4f );
@@ -181,17 +193,17 @@ TEST( ColliderDataTests, AMirroredJointBendsTheMirroredWay )
 		mirrored.Editor_Transform( mirror );
 		EXPECT_TRUE( IsClose( mirrored.place.position, Vec3( -1.0f, 2.0f, 3.0f ), 1e-5f ) );
 
-		RigidBody           still;
-		RigidBody           turned;
-		const unique<Joint> made         = MakeJoint( joint, &still, &turned, RigidTransform::V_Identity );
-		const unique<Joint> madeMirrored = MakeJoint( mirrored, &still, &turned, RigidTransform::V_Identity );
-		turned.SetInterpolatedPose( RigidTransform( Vec3::V_Zero, turn ) );
+		PhysicsWorld        world;
+		PhysicsActor&       actor        = AddTwoBodies( world, RigidTransform() );
+		const unique<Joint> made         = MakeJoint( joint, &actor, 0, &actor, 1, RigidTransform() );
+		const unique<Joint> madeMirrored = MakeJoint( mirrored, &actor, 0, &actor, 1, RigidTransform() );
+		actor.SetBodyPose( 1, RigidTransform( Vec3::V_Zero, turn ) );
 		const BallJoint*  ball  = dynamic_cast<const BallJoint*>( made.get() );
 		const HingeJoint* hinge = dynamic_cast<const HingeJoint*>( made.get() );
 		const float       lean  = ball != nullptr ? ball->GetLean() : 0.0f;
 		const float       angle = ball != nullptr ? ball->GetTwist() : hinge->GetAngle();
 
-		turned.SetInterpolatedPose( RigidTransform( Vec3::V_Zero, mirroredTurn ) );
+		actor.SetBodyPose( 1, RigidTransform( Vec3::V_Zero, mirroredTurn ) );
 		if( ball != nullptr )
 		{
 			const BallJoint* other = dynamic_cast<const BallJoint*>( madeMirrored.get() );

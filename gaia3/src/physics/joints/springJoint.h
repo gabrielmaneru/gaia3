@@ -10,9 +10,9 @@
 class SpringJoint : public Joint
 {
 public:
-	// Note: The points are where they are now in the world, and it rests at the distance between them. Unlike with the other
-	// joints the bodies do collide, as nothing keeps them apart otherwise
-	SpringJoint( RigidBody* first, RigidBody* second, const Vec3& onFirst, const Vec3& onSecond );
+	// Note: The points are where they are now, in the same space as the place of any joint, and it rests at the distance between them.
+	// Unlike with the other joints the bodies do collide, as nothing keeps them apart otherwise
+	SpringJoint( PhysicsActor* first, u32 firstBody, PhysicsActor* second, u32 secondBody, const Vec3& onFirst, const Vec3& onSecond );
 
 	JointType GetType() const override { return JointType::Spring; }
 
@@ -35,7 +35,7 @@ public:
 
 protected:
 	bool HoldsPoint() const override { return false; }
-	void UpdateLimits( const RigidBody& first, const RigidBody& second ) override;
+	void UpdateLimits( const SolverBody& first, const SolverBody& second ) override;
 
 private:
 	// Note: The place of each in the limits

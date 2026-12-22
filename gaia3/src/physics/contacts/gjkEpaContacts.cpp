@@ -2,6 +2,7 @@
 
 #include <math/mathDefines.h>
 #include <math/mathHelpers.h>
+#include <math/matrixTransforms.h>
 #include <math/vectorTransforms.h>
 #include <physics/collider/collider.h>
 #include <physics/collider/triangleCollider.h>
@@ -114,15 +115,13 @@ Simplex Reduce( Simplex simplex )
 
 // Note: For a round shape whose middle goes through a triangle. Neither has any volume for EPA to grow in, and a triangle's edges
 // would let it fall through the rest of the surface, so out of its front
-Penetration GetFrontPenetration( const Collider& round, const TriangleCollider& triangle )
+Penetration GetFrontPenetration( const Collider& round, const RigidTransform& roundPose, const Triangle& front )
 {
-	const Triangle& front = triangle.GetTriangle();
-
 	Penetration penetration;
 	penetration.normal = -front.GetNormal();
 
 	SupportPointInfo deepest;
-	round.GetSupportPoint( penetration.normal, deepest );
+	GetTransformedSupportPoint( round, roundPose, penetration.normal, deepest );
 	penetration.onFirst  = deepest.point;
 	penetration.depth    = ( penetration.onFirst - front.a ).Dot( penetration.normal );
 	penetration.onSecond = penetration.onFirst - penetration.normal * Scalar( penetration.depth );
@@ -146,12 +145,12 @@ bool GetRestingEdge( const ShapeFace& first, const ShapeFace& second, ShapeFace&
 }
 
 // Note: Whichever one the other rests on, and its normal. False when neither has a face or an edge for it
-bool FindReference( const Collider& first, const ShapeFace& firstPoints, const Collider& second, const ShapeFace& secondPoints, ShapeFace& outReference, AxisSource& outSource )
+bool FindReference( const Collider& first, const RigidTransform& firstPose, const ShapeFace& firstPoints, const Collider& second, const RigidTransform& secondPose, const ShapeFace& secondPoints, ShapeFace& outReference, AxisSource& outSource )
 {
 	ShapeFace   firstFace;
 	ShapeFace   secondFace;
-	const float firstCos  = GetRestingFace( first, firstPoints, firstFace ) ? firstFace.normal.Dot( firstPoints.normal ) : 0.0f;
-	const float secondCos = GetRestingFace( second, secondPoints, secondFace ) ? secondFace.normal.Dot( secondPoints.normal ) : 0.0f;
+	const float firstCos  = GetRestingFace( first, firstPose, firstPoints, firstFace ) ? firstFace.normal.Dot( firstPoints.normal ) : 0.0f;
+	const float secondCos = GetRestingFace( second, secondPose, secondPoints, secondFace ) ? secondFace.normal.Dot( secondPoints.normal ) : 0.0f;
 
 	// Note: The first's unless the other is better by more than rounding, or two lying flat would change every step
 	constexpr float kGain  = 1e-4f;
@@ -186,12 +185,12 @@ void MoveOut( ShapeFace& points, const Vec3& normal, float radius )
 }
 } // namespace
 
-DifferencePoint DifferencePoint::GetFarthest( const Collider& first, const Collider& second, const Vec3& direction )
+DifferencePoint DifferencePoint::GetFarthest( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose, const Vec3& direction )
 {
 	SupportPointInfo onFirst;
 	SupportPointInfo onSecond;
-	first.GetSupportPoint( direction, onFirst );
-	second.GetSupportPoint( -direction, onSecond );
+	GetTransformedSupportPoint( first, firstPose, direction, onFirst );
+	GetTransformedSupportPoint( second, secondPose, -direction, onSecond );
 	return DifferencePoint{ onFirst.point - onSecond.point, onFirst.point, onSecond.point };
 }
 
@@ -205,11 +204,11 @@ Vec3 Simplex::GetNearest() const
 	return nearest;
 }
 
-Gjk::Gjk( const Collider& first, const Collider& second )
-    : m_First( first ), m_Second( second )
+Gjk::Gjk( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose )
+    : m_First( first ), m_FirstPose( firstPose ), m_Second( second ), m_SecondPose( secondPose )
 {
 	// Note: Any point would do, and the one from each toward the other is often near
-	m_Simplex.points[0]  = DifferencePoint::GetFarthest( first, second, second.GetCentroid() - first.GetCentroid() );
+	m_Simplex.points[0]  = DifferencePoint::GetFarthest( first, firstPose, second, secondPose, TransformPoint( secondPose, second.GetCentroid() ) - TransformPoint( firstPose, first.GetCentroid() ) );
 	m_Simplex.weights[0] = 1.0f;
 	m_Simplex.count      = 1;
 }
@@ -232,7 +231,7 @@ bool Gjk::Step()
 		return false;
 
 	// Note: The whole difference is behind the plane through the farthest point, so the origin is at least this far from it
-	const DifferencePoint farthest = DifferencePoint::GetFarthest( m_First, m_Second, -nearest );
+	const DifferencePoint farthest = DifferencePoint::GetFarthest( m_First, m_FirstPose, m_Second, m_SecondPose, -nearest );
 	m_LeastDistance                = Max( m_LeastDistance, farthest.position.Dot( nearest ) / distance );
 	for( u32 i = 0; i < m_Simplex.count; ++i )
 	{
@@ -261,8 +260,8 @@ void Gjk::GetClosestPoints( Vec3& outOnFirst, Vec3& outOnSecond ) const
 	}
 }
 
-Epa::Epa( const Collider& first, const Collider& second, const Simplex& simplex )
-    : m_First( first ), m_Second( second ), m_Points( simplex.points, simplex.points + simplex.count )
+Epa::Epa( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose, const Simplex& simplex )
+    : m_First( first ), m_FirstPose( firstPose ), m_Second( second ), m_SecondPose( secondPose ), m_Points( simplex.points, simplex.points + simplex.count )
 {
 	constexpr float kMinTolerance = 1e-5f;
 	constexpr float kRounding     = 5e-7f;
@@ -295,7 +294,7 @@ bool Epa::Step()
 {
 	// Note: The difference ends at the nearest face when there is nothing past it
 	const Face            nearest  = GetNearestFace();
-	const DifferencePoint farthest = DifferencePoint::GetFarthest( m_First, m_Second, nearest.normal );
+	const DifferencePoint farthest = DifferencePoint::GetFarthest( m_First, m_FirstPose, m_Second, m_SecondPose, nearest.normal );
 	if( farthest.position.Dot( nearest.normal ) - nearest.distance <= m_Tolerance )
 		return false;
 
@@ -391,7 +390,7 @@ void Epa::CompleteSimplex()
 			for( u32 side = 0; side < 2; ++side )
 			{
 				const Vec3            way      = side == 0 ? directions[i] : -directions[i];
-				const DifferencePoint point    = DifferencePoint::GetFarthest( m_First, m_Second, way );
+				const DifferencePoint point    = DifferencePoint::GetFarthest( m_First, m_FirstPose, m_Second, m_SecondPose, way );
 				const Vec3            offset   = point.position - start;
 				float                 distance = offset.LengthSq();
 				if( count == 2 )
@@ -479,13 +478,13 @@ void Epa::AddFace( u32 a, u32 b, u32 c )
 	m_Faces.push_back( face );
 }
 
-bool GetContact_ConvexConvex( const Collider& first, const Collider& second, ContactManifold& outManifold, float margin )
+bool GetContact_ConvexConvex( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose, ContactManifold& outManifold, float margin )
 {
 	outManifold = ContactManifold();
 
 	// Note: GJK says how far apart their middles are, and the radius of the round ones goes around them
 	const float radius = first.GetRadius() + second.GetRadius();
-	Gjk         gjk( first, second );
+	Gjk         gjk( first, firstPose, second, secondPose );
 	gjk.Run( radius + margin );
 
 	// Note: Only a plane through a support point that has them on each side shows they are apart. On two flat sides GJK can
@@ -506,11 +505,11 @@ bool GetContact_ConvexConvex( const Collider& first, const Collider& second, Con
 	}
 	else if( second.GetType() == ColliderType::Triangle && first.GetRadius() > 0.0f )
 	{
-		penetration = GetFrontPenetration( first, static_cast<const TriangleCollider&>( second ) );
+		penetration = GetFrontPenetration( first, firstPose, static_cast<const TriangleCollider&>( second ).GetTriangle().Transformed( secondPose ) );
 	}
 	else
 	{
-		Epa epa( first, second, gjk.GetSimplex() );
+		Epa epa( first, firstPose, second, secondPose, gjk.GetSimplex() );
 		epa.Run();
 		penetration = epa.GetPenetration();
 	}
@@ -518,20 +517,22 @@ bool GetContact_ConvexConvex( const Collider& first, const Collider& second, Con
 
 	ShapeFace firstPoints;
 	ShapeFace secondPoints;
-	GetRestingPoints( first, normal, firstPoints );
-	GetRestingPoints( second, -normal, secondPoints );
+	GetRestingPoints( first, firstPose, normal, firstPoints );
+	GetRestingPoints( second, secondPose, -normal, secondPoints );
 
 	ShapeFace  reference;
 	AxisSource source = AxisSource::Edges;
-	if( FindReference( first, firstPoints, second, secondPoints, reference, source ) )
+	if( FindReference( first, firstPose, firstPoints, second, secondPose, secondPoints, reference, source ) )
 	{
 		// Note: The middle of a round one, so out to its surface
-		const bool bFirstIsReference = source == AxisSource::FirstFace;
-		ShapeFace& incident          = bFirstIsReference ? secondPoints : firstPoints;
-		if( reference.corners.size() > 2 && ( bFirstIsReference ? second : first ).IsCurved() )
+		const bool            bFirstIsReference = source == AxisSource::FirstFace;
+		ShapeFace&            incident          = bFirstIsReference ? secondPoints : firstPoints;
+		const Collider&       other             = bFirstIsReference ? second : first;
+		const RigidTransform& otherPose         = bFirstIsReference ? secondPose : firstPose;
+		if( reference.corners.size() > 2 && other.IsCurved() )
 		{
 			// Note: GJK's normal is never exact on a curve, and its points would be off to one side
-			GetRestingPoints( bFirstIsReference ? second : first, -reference.normal, incident );
+			GetRestingPoints( other, otherPose, -reference.normal, incident );
 		}
 		MoveOut( reference, reference.normal, bFirstIsReference ? first.GetRadius() : second.GetRadius() );
 		MoveOut( incident, -reference.normal, bFirstIsReference ? second.GetRadius() : first.GetRadius() );

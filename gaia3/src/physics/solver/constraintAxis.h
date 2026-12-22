@@ -2,20 +2,22 @@
 
 #include <math/vector.h>
 
-class RigidBody;
+class SolverBody;
 
 // A direction to push two bodies apart along, at one point, or an axis to turn them apart around
 struct ConstraintAxis
 {
 	ConstraintAxis() = default;
-	ConstraintAxis( const RigidBody& first, const RigidBody& second, const Vec3& point, const Vec3& direction );
+
+	// Note: The point from the centroid of each one, along the world's axes
+	ConstraintAxis( const SolverBody& first, const SolverBody& second, const Vec3& fromFirst, const Vec3& fromSecond, const Vec3& direction );
 
 	// Note: Its speed is how fast the second turns around axis from the first.
-	static ConstraintAxis MakeTurn( const RigidBody& first, const RigidBody& second, const Vec3& axis );
+	static ConstraintAxis MakeTurn( const SolverBody& first, const SolverBody& second, const Vec3& axis );
 
 	// Note: How fast the second leaves the first
-	float GetSpeed( const RigidBody& first, const RigidBody& second ) const;
-	void  Push( RigidBody& first, RigidBody& second, float impulse ) const;
+	float GetSpeed( const SolverBody& first, const SolverBody& second ) const;
+	void  Push( SolverBody& first, SolverBody& second, float impulse ) const;
 
 	// Note: Zero for a turn
 	Vec3 direction;

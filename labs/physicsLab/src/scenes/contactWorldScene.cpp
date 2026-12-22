@@ -53,8 +53,8 @@ void ContactWorldScene::Build()
 		PhysicsComponent* physics = entity.GetComponent<PhysicsComponent>();
 		physics->SetFriction( 0.0f );
 		physics->SetRestitution( 1.0f );
-		entity.GetActor()->GetBody().SetLinearVelocity( makeVector() );
-		entity.GetActor()->GetBody().SetAngularVelocity( makeVector() );
+		entity.GetActor()->SetLinearVelocity( makeVector() );
+		entity.GetActor()->SetAngularVelocity( makeVector() );
 	}
 }
 
@@ -62,12 +62,12 @@ void ContactWorldScene::KeepInside()
 {
 	for( Entity* entity : m_Entities )
 	{
-		RigidBody& body = entity->GetActor()->GetBody();
-		if( body.GetType() == BodyType::Static )
+		PhysicsActor& actor = *entity->GetActor();
+		if( actor.GetBodyType() == BodyType::Static )
 			continue;
 
-		const Vec3 center   = body.GetCentroid();
-		Vec3       velocity = body.GetLinearVelocity();
+		const Vec3 center   = actor.GetCentroid();
+		Vec3       velocity = actor.GetLinearVelocity();
 		for( int axis = 0; axis < 3; ++axis )
 		{
 			if( fabsf( center[axis] ) > kRoom && center[axis] * velocity[axis] > 0.0f )
@@ -75,7 +75,7 @@ void ContactWorldScene::KeepInside()
 				velocity[axis] = -velocity[axis];
 			}
 		}
-		body.SetLinearVelocity( velocity );
+		actor.SetLinearVelocity( velocity );
 	}
 }
 
@@ -83,10 +83,10 @@ void ContactWorldScene::Update()
 {
 	KeepInside();
 
-	std::vector<const Collider*> touching;
+	std::vector<const RigidBody*> touching;
 	for( const Contact& contact : GetWorld().GetContacts() )
 	{
-		DrawLabContacts( contact.manifold );
+		DrawLabContacts( contact.manifold.Transformed( contact.first->GetActor()->GetInterpolatedBodyPose( contact.first->GetIndex() ) ) );
 		if( contact.manifold.IsTouching() )
 		{
 			touching.push_back( contact.first );
@@ -98,12 +98,12 @@ void ContactWorldScene::Update()
 	for( Entity* entity : m_Entities )
 	{
 		const Collider& collider = entity->GetActor()->GetCollider();
-		DrawLabEntity( *entity, IsWireframe(), collider.GetType() != ColliderType::Mesh && Contains( touching, &collider ) );
+		DrawLabEntity( *entity, IsWireframe(), collider.GetType() != ColliderType::Mesh && Contains( touching, &entity->GetActor()->GetBody() ) );
 	}
 
 	if( m_bShowPairs )
 	{
-		for( const ColliderPair& pair : GetWorld().GetPairs() )
+		for( const ActorPair& pair : GetWorld().GetPairs() )
 		{
 			debugDraw::DrawLine( pair.first->GetPose().position, pair.second->GetPose().position, Color::V_Green, false );
 		}

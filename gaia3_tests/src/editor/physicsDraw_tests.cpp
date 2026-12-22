@@ -45,14 +45,14 @@ protected:
 	Color GetColor()
 	{
 		m_Draw.Clear();
-		DrawCollider( m_Draw, m_Box.GetCollider() );
+		DrawCollider( m_Draw, m_Box );
 		return m_Draw.GetLines( false ).front().color;
 	}
 
 	PhysicsWorld    m_World;
 	PhysicsActor&   m_Floor = AddActor( m_World, new_unique<BoxCollider>(), RigidTransform( Vec3( 0.0f, -1.0f, 0.0f ), Quat::V_Identity ), BodyType::Static );
 	PhysicsActor&   m_Box   = AddActor( m_World, new_unique<BoxCollider>() );
-	RigidBody&      m_Body  = m_Box.GetBody();
+	PhysicsActor&   m_Body  = m_Box;
 	EditorDebugDraw m_Draw;
 };
 
@@ -96,7 +96,7 @@ TEST_F( PhysicsDrawTests, AColliderIsWhereItsEntityIsDrawn )
 	m_World.DestroyActor( &m_Floor );
 	m_Body.SetLinearVelocity( Vec3( 60.0f, 0.0f, 0.0f ) );
 	m_World.Update( m_World.GetStepTime() * 1.5f );
-	DrawCollider( m_Draw, m_Box.GetCollider() );
+	DrawCollider( m_Draw, m_Box );
 
 	const float drawn = m_Body.GetInterpolatedPose().position.x;
 	EXPECT_LT( drawn, m_Body.GetCentroid().x - 0.1f );
@@ -106,18 +106,15 @@ TEST_F( PhysicsDrawTests, AColliderIsWhereItsEntityIsDrawn )
 TEST_F( PhysicsDrawTests, TheColorSaysHowItMoves )
 {
 	const Color dynamic = GetColor();
-	m_Body.SetType( BodyType::Kinematic );
+	m_Body.SetBodyType( BodyType::Kinematic );
 	const Color kinematic = GetColor();
-	m_Body.SetType( BodyType::Static );
+	m_Body.SetBodyType( BodyType::Static );
 	const Color isStatic = GetColor();
 	EXPECT_TRUE( dynamic != kinematic && dynamic != isStatic && kinematic != isStatic );
 
-	m_Draw.Clear();
-	DrawCollider( m_Draw, BoxCollider() );
-	EXPECT_TRUE( m_Draw.GetLines( false ).front().color == isStatic );
 	CollisionFlags flags;
 	flags.SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
-	m_Box.GetCollider().SetCollisionFlags( flags );
+	m_Box.SetCollisionFlags( flags );
 	const Color detector = GetColor();
 	EXPECT_TRUE( detector != dynamic && detector != kinematic && detector != isStatic );
 }
@@ -158,8 +155,7 @@ TEST_F( PhysicsDrawTests, AHullIsItsEdgesOnce )
 	DrawCollider( m_Draw, collider, pose, Color::V_White );
 	EXPECT_EQ( m_Draw.GetLines( true ).size(), kBoxLines );
 
-	collider.SetPose( pose );
-	const BoundingBox bounds = collider.GetBounds();
+	const BoundingBox bounds = collider.GetBounds().Transformed( pose );
 	for( const EditorDebugDraw::Line& line : m_Draw.GetLines( true ) )
 	{
 		EXPECT_LT( bounds.GetCenter().Distance( line.from ), 3.75f );
@@ -169,16 +165,17 @@ TEST_F( PhysicsDrawTests, AHullIsItsEdgesOnce )
 
 TEST_F( PhysicsDrawTests, ACompoundIsItsShapesWithAColorEach )
 {
-	CompoundCollider compound;
-	compound.AddShape( new_unique<BoxCollider>(), RigidTransform( Vec3( 3.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
-	compound.AddShape( new_unique<BoxCollider>(), RigidTransform( Vec3( -3.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
+	unique<CompoundCollider> shapes = new_unique<CompoundCollider>();
+	shapes->AddShape( new_unique<BoxCollider>(), RigidTransform( Vec3( 3.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
+	shapes->AddShape( new_unique<BoxCollider>(), RigidTransform( Vec3( -3.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
 	CollisionFlags flags;
 	flags.SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
-	compound.SetShapeFlags( 1, flags );
+	shapes->SetShapeFlags( 1, flags );
+	PhysicsActor&   actor    = AddActor( m_World, std::move( shapes ) );
+	const Collider& compound = actor.GetCollider();
 
-	compound.SetPose( RigidTransform( Vec3( 0.0f, 0.0f, 5.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) );
-	compound.UpdateShapePosesFromCollider();
-	DrawCollider( m_Draw, compound );
+	actor.SetInterpolatedPose( RigidTransform( Vec3( 0.0f, 0.0f, 5.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) ) );
+	DrawCollider( m_Draw, actor );
 	const std::vector<EditorDebugDraw::Line>& lines = m_Draw.GetLines( false );
 	ASSERT_EQ( lines.size(), 2 * kBoxLines );
 	for( u32 i = 0; i < 2; ++i )
@@ -191,8 +188,9 @@ TEST_F( PhysicsDrawTests, ACompoundIsItsShapesWithAColorEach )
 			drawn.Add( line.from );
 			drawn.Add( line.to );
 		}
-		EXPECT_LT( drawn.min.Distance( compound.GetShape( i ).GetBounds().min ), 1e-4f );
-		EXPECT_LT( drawn.max.Distance( compound.GetShape( i ).GetBounds().max ), 1e-4f );
+		const BoundingBox bounds = compound.GetShape( i ).GetBounds().Transformed( compound.FindShapePose( actor.GetPose(), i ) );
+		EXPECT_LT( drawn.min.Distance( bounds.min ), 1e-4f );
+		EXPECT_LT( drawn.max.Distance( bounds.max ), 1e-4f );
 	}
 	EXPECT_TRUE( lines[0].color != lines[kBoxLines].color );
 
@@ -244,7 +242,7 @@ TEST_F( PhysicsDrawTests, ATreeIsTheBoxOfEachNodeWithParentsFainter )
 
 TEST_F( PhysicsDrawTests, DrawsJointsOnlyWhenAsked )
 {
-	BallJoint&          joint = m_Box.AddJoint( new_unique<BallJoint>( nullptr, &m_Body, RigidTransform( Vec3( 0.0f, 2.0f, 0.0f ), Quat::V_Identity ) ) );
+	BallJoint&          joint = m_Box.AddJoint( MakeJointAt<BallJoint>( nullptr, &m_Body, RigidTransform( Vec3( 0.0f, 2.0f, 0.0f ), Quat::V_Identity ) ) );
 	PhysicsDrawSettings settings;
 	DrawPhysicsWorld( m_Draw, m_World, settings );
 	EXPECT_TRUE( m_Draw.GetLines( false ).empty() );
@@ -267,16 +265,16 @@ TEST_F( PhysicsDrawTests, AJointGoesToTheCenterOfMass )
 	const Vec3       center( 0.0f, 10.0f, 0.0f );
 	CompoundCollider compound;
 	compound.AddShape( new_unique<BoxCollider>( Vec3::V_One ), RigidTransform( center, Quat::V_Identity ) );
-	m_Body.SetMassProperties( 1.0f, compound.GetMassProperties() );
+	SetMassProperties( m_Body, 1.0f, compound.GetMassProperties() );
 
-	const BallJoint joint( nullptr, &m_Body, RigidTransform( center, Quat::V_Identity ) );
+	const BallJoint joint( nullptr, 0, &m_Box, 0, RigidTransform( center, Quat::V_Identity ) );
 	DrawJoint( m_Draw, joint );
 	EXPECT_GT( GetOverlayBounds().min.y, 9.0f );
 }
 
 TEST_F( PhysicsDrawTests, DrawsTheRangeOfAHinge )
 {
-	HingeJoint joint( nullptr, &m_Body, RigidTransform::V_Identity );
+	HingeJoint joint( nullptr, 0, &m_Box, 0, RigidTransform::V_Identity );
 	DrawJoint( m_Draw, joint );
 	const u64 plainLines = m_Draw.GetLines( false ).size();
 
@@ -288,7 +286,7 @@ TEST_F( PhysicsDrawTests, DrawsTheRangeOfAHinge )
 
 TEST_F( PhysicsDrawTests, DrawsASpringFromEndToEnd )
 {
-	const SpringJoint joint( nullptr, &m_Body, Vec3( 0.0f, 5.0f, 0.0f ), Vec3( 0.0f, -5.0f, 0.0f ) );
+	const SpringJoint joint( nullptr, 0, &m_Box, 0, Vec3( 0.0f, 5.0f, 0.0f ), Vec3( 0.0f, -5.0f, 0.0f ) );
 	DrawJoint( m_Draw, joint );
 	EXPECT_NEAR( GetOverlayBounds().max.y, 5.0f, 0.1f );
 	EXPECT_NEAR( GetOverlayBounds().min.y, -5.0f, 0.1f );

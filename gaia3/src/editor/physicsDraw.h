@@ -7,6 +7,7 @@ class Bvh;
 class Collider;
 class EditorDebugDraw;
 class Joint;
+class PhysicsActor;
 class PhysicsWorld;
 struct ContactManifold;
 
@@ -22,11 +23,14 @@ struct PhysicsDrawSettings
 
 void DrawPhysicsWorld( EditorDebugDraw& draw, const PhysicsWorld& world, const PhysicsDrawSettings& settings );
 
-// Note: Over everything, where its entity is drawn, as its body can be a step ahead. Static in blue, kinematic in pink,
-// dynamic in green, darker while asleep, and orange when it resolves nothing. Each shape of a compound by its own flags
-void DrawCollider( EditorDebugDraw& draw, const Collider& collider );
+// Note: The one of an actor, over everything and where its entity is drawn, as the body can be a step ahead. Static in blue, kinematic
+// in pink, dynamic in green, darker while asleep, and orange when it resolves nothing. Each shape of a compound by its own flags
+void DrawCollider( EditorDebugDraw& draw, const PhysicsActor& actor );
 
-// Note: With its center at another pose. A mesh with too many triangles to draw every frame is only its box
+// Note: The same, all of it in one color
+void DrawCollider( EditorDebugDraw& draw, const PhysicsActor& actor, const Color& color, bool bDepthTest = true );
+
+// Note: One at a pose. A mesh with too many triangles to draw every frame is only its box
 void DrawCollider( EditorDebugDraw& draw, const Collider& collider, const RigidTransform& pose, const Color& color, bool bDepthTest = true );
 
 // Note: At each point, the overlap in red from one surface to the other, and an arrow along the normal. Fainter where they are

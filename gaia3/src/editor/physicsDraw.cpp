@@ -15,29 +15,29 @@
 #include <physics/joints/ballJoint.h>
 #include <physics/joints/hingeJoint.h>
 #include <physics/joints/springJoint.h>
+#include <physics/physicsActor.h>
 #include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
 #include <physics/shapes/collisionHull.h>
 #include <physics/shapes/collisionMesh.h>
 
-#include <map>
 #include <math.h>
 #include <vector>
 
 namespace
 {
-const Color& GetColliderColor( const CollisionFlags& flags, const RigidBody* body )
+const Color& GetColliderColor( const CollisionFlags& flags, const RigidBody& body )
 {
 	if( flags.resolve == 0 )
 		return Color::V_Orange;
 
-	if( body == nullptr || body->GetType() == BodyType::Static )
+	if( body.GetType() == BodyType::Static )
 		return Color::V_SkyBlue;
 
-	if( body->GetType() == BodyType::Kinematic )
+	if( body.GetType() == BodyType::Kinematic )
 		return Color::V_Pink;
 
-	return body->IsAsleep() ? Color::V_Teal : Color::V_LightGreen;
+	return body.IsAsleep() ? Color::V_Teal : Color::V_LightGreen;
 }
 
 void DrawMesh( EditorDebugDraw& draw, const CollisionMesh& mesh, const RigidTransform& pose, const Color& color, bool bDepthTest )
@@ -77,13 +77,14 @@ void DrawHull( EditorDebugDraw& draw, const ConvexHull& hull, const RigidTransfo
 
 Vec3 GetDrawnCentroid( const RigidBody& body )
 {
-	return TransformPoint( body.GetInterpolatedPose() * Inverse( body.GetPose() ), body.GetCentroid() );
+	const PhysicsActor& actor = *body.GetActor();
+	return TransformPoint( actor.GetInterpolatedBodyPose( body.GetIndex() ) * Inverse( body.GetLocalPose() ), body.GetLocalCentroid() );
 }
 
 // Note: Where the center of a body and its end of a joint are drawn
 RigidTransform GetDrawnPlace( const RigidBody* body, const RigidTransform& frame )
 {
-	return body != nullptr ? body->GetInterpolatedPose() * frame : frame;
+	return body != nullptr ? body->GetActor()->GetInterpolatedBodyPose( body->GetIndex() ) * frame : frame;
 }
 
 void DrawCone( EditorDebugDraw& draw, const RigidTransform& place, float angle, float length, const Color& color )
@@ -170,13 +171,13 @@ void DrawShape( EditorDebugDraw& draw, const Collider& collider, const RigidTran
 	switch( collider.GetType() )
 	{
 	case ColliderType::Sphere:
-		draw.AddSphere( static_cast<const SphereCollider&>( collider ).GetSphere( pose ), pose.rotation, color, bDepthTest );
+		draw.AddSphere( static_cast<const SphereCollider&>( collider ).GetSphere().Transformed( pose ), pose.rotation, color, bDepthTest );
 		break;
 	case ColliderType::Box:
-		draw.AddOrientedBox( static_cast<const BoxCollider&>( collider ).GetBox( pose ), color, bDepthTest );
+		draw.AddOrientedBox( static_cast<const BoxCollider&>( collider ).GetBox().Transformed( pose ), color, bDepthTest );
 		break;
 	case ColliderType::Capsule:
-		draw.AddCapsule( static_cast<const CapsuleCollider&>( collider ).GetCapsule( pose ), pose.rotation, color, bDepthTest );
+		draw.AddCapsule( static_cast<const CapsuleCollider&>( collider ).GetCapsule().Transformed( pose ), pose.rotation, color, bDepthTest );
 		break;
 	case ColliderType::Mesh:
 		if( const CollisionMesh* mesh = static_cast<const MeshCollider&>( collider ).GetMesh() )
@@ -191,7 +192,7 @@ void DrawShape( EditorDebugDraw& draw, const Collider& collider, const RigidTran
 		}
 		break;
 	case ColliderType::Cylinder:
-		draw.AddCylinder( static_cast<const CylinderCollider&>( collider ).GetCylinder( pose ), pose.rotation, color, bDepthTest );
+		draw.AddCylinder( static_cast<const CylinderCollider&>( collider ).GetCylinder().Transformed( pose ), pose.rotation, color, bDepthTest );
 		break;
 	case ColliderType::Compound:
 	case ColliderType::Triangle:
@@ -209,16 +210,16 @@ void DrawPhysicsWorld( EditorDebugDraw& draw, const PhysicsWorld& world, const P
 	}
 	if( settings.bColliders )
 	{
-		for( const Collider* collider : world.GetColliders() )
+		for( const unique<PhysicsActor>& actor : world.GetActors() )
 		{
-			DrawCollider( draw, *collider );
+			DrawCollider( draw, *actor );
 		}
 	}
 	if( settings.bContacts )
 	{
 		for( const Contact& contact : world.GetContacts() )
 		{
-			DrawContacts( draw, contact.manifold );
+			DrawContacts( draw, contact.manifold.Transformed( contact.first->GetActor()->GetInterpolatedBodyPose( contact.first->GetIndex() ) ) );
 		}
 	}
 	if( settings.bIslands )
@@ -234,13 +235,21 @@ void DrawPhysicsWorld( EditorDebugDraw& draw, const PhysicsWorld& world, const P
 	}
 }
 
-void DrawCollider( EditorDebugDraw& draw, const Collider& collider )
+void DrawCollider( EditorDebugDraw& draw, const PhysicsActor& actor )
 {
-	const RigidTransform pose = collider.GetBody() != nullptr ? collider.GetBody()->GetInterpolatedPose() : collider.GetPose();
-	for( u32 i = 0; i < collider.GetShapeCount(); ++i )
+	for( u32 i = 0; i < actor.GetShapeCount(); ++i )
 	{
-		const Collider& shape = collider.GetShape( i );
-		DrawShape( draw, shape, pose * collider.GetShapePose( i ), GetColliderColor( shape.GetCollisionFlags(), collider.GetBody() ), false );
+		const Collider&  shape = actor.GetCollider().GetShape( i );
+		const RigidBody& body  = actor.GetBodyOfShape( i );
+		DrawShape( draw, shape, actor.GetInterpolatedBodyPose( body.GetIndex() ) * actor.GetShapePose( i ), GetColliderColor( shape.GetCollisionFlags(), body ), false );
+	}
+}
+
+void DrawCollider( EditorDebugDraw& draw, const PhysicsActor& actor, const Color& color, bool bDepthTest )
+{
+	for( u32 i = 0; i < actor.GetShapeCount(); ++i )
+	{
+		DrawShape( draw, actor.GetCollider().GetShape( i ), actor.GetInterpolatedBodyPose( actor.GetBodyOfShape( i ).GetIndex() ) * actor.GetShapePose( i ), color, bDepthTest );
 	}
 }
 
@@ -254,24 +263,15 @@ void DrawCollider( EditorDebugDraw& draw, const Collider& collider, const RigidT
 
 void DrawIslands( EditorDebugDraw& draw, const PhysicsWorld& world )
 {
-	std::map<const RigidBody*, BoundingBox> bodyBounds;
-	for( const Collider* collider : world.GetColliders() )
-	{
-		if( collider->GetBody() != nullptr )
-		{
-			bodyBounds[collider->GetBody()].Add( collider->GetBounds() );
-		}
-	}
-
 	for( const Island& island : world.GetIslands() )
 	{
 		BoundingBox bounds;
 		for( const RigidBody* body : island.bodies )
 		{
-			const auto found = bodyBounds.find( body );
-			if( found != bodyBounds.end() )
+			const PhysicsActor& actor = *body->GetActor();
+			if( body->GetIndex() == 0 && actor.HasCollider() )
 			{
-				bounds.Add( found->second );
+				bounds.Add( actor.GetCollider().GetBounds().Transformed( actor.GetBodyPose( 0 ) ) );
 			}
 		}
 		if( !bounds.IsEmpty() )

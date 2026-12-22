@@ -18,5 +18,5 @@ MassProperties SphereCollider::GetMassProperties() const
 
 bool SphereCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const
 {
-	return ::Raycast( ray, GetSphere( GetPose() ), outHit ) && outHit.distance <= maxDistance;
+	return ::Raycast( ray, GetSphere(), outHit ) && outHit.distance <= maxDistance;
 }

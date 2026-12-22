@@ -1,7 +1,9 @@
 #include "boundingBox.h"
 
+#include <math/conversions.h>
 #include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
+#include <math/scaledTransform.h>
 #include <math/topology/box.h>
 
 #include <cmath>
@@ -58,6 +60,11 @@ BoundingBox BoundingBox::Transformed( const Matrix44& matrix ) const
 		transformed.Add( TransformPoint( matrix, vertex ) );
 	}
 	return transformed;
+}
+
+BoundingBox BoundingBox::Transformed( const RigidTransform& transform ) const
+{
+	return Transformed( GetMatrix44FromScaledTransform( ScaledTransform( transform ) ) );
 }
 
 void BoundingBox2D::Add( const Vec2& point )

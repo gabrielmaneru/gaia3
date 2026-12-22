@@ -29,15 +29,15 @@ class HingeJointTests : public JointTests
 {
 protected:
 	// Note: The door goes to the right from the origin, and turns around axis
-	HingeJoint& AddDoor( const Vec3& axis, RigidBody* first = nullptr )
+	HingeJoint& AddDoor( const Vec3& axis, PhysicsActor* first = nullptr )
 	{
 		// Note: The ones that take X to each axis
 		const Quat turn = axis == Vec3::V_Up ? GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) : GetQuatFromEuler( Vec3( 0.0f, -90.0f, 0.0f ) );
 		m_Door          = &AddObject( new_unique<BoxCollider>( kDoorHalfSize ), RigidTransform( Vec3( kDoorHalfSize.x, 0.0f, 0.0f ), Quat::V_Identity ), kDoorMass );
-		return AddJoint( new_unique<HingeJoint>( first, m_Door, RigidTransform( Vec3::V_Zero, turn ) ) );
+		return AddJoint( MakeJointAt<HingeJoint>( first, m_Door, RigidTransform( Vec3::V_Zero, turn ) ) );
 	}
 
-	RigidBody* m_Door = nullptr;
+	PhysicsActor* m_Door = nullptr;
 };
 } // namespace
 
@@ -178,7 +178,7 @@ TEST_F( HingeJointTests, ItsFrictionHoldsUpToItsTorque )
 TEST_F( HingeJointTests, AMotorBetweenTwoBodiesKeepsTheirMomentum )
 {
 	m_World.SetGravity( Vec3::V_Zero );
-	RigidBody& frame = AddObject( new_unique<BoxCollider>( kDoorHalfSize ), RigidTransform( Vec3( -kDoorHalfSize.x, 0.0f, 0.0f ), Quat::V_Identity ), kDoorMass );
+	PhysicsActor& frame = AddObject( new_unique<BoxCollider>( kDoorHalfSize ), RigidTransform( Vec3( -kDoorHalfSize.x, 0.0f, 0.0f ), Quat::V_Identity ), kDoorMass );
 	AddDoor( Vec3::V_Up, &frame ).SetMotor( 2.0f, 5.0f );
 	RunSeconds( 2.0f );
 	EXPECT_NEAR( m_Door->GetAngularVelocity().y, 1.0f, 0.02f );

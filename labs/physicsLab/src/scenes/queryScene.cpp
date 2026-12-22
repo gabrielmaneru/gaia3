@@ -19,13 +19,13 @@
 
 namespace
 {
-// Note: How many of the colliders the others don't have
-int CountMissing( const std::vector<const Collider*>& colliders, const std::vector<const Collider*>& others )
+// Note: How many of the actors the others don't have
+int CountMissing( const std::vector<const PhysicsActor*>& actors, const std::vector<const PhysicsActor*>& others )
 {
 	int count = 0;
-	for( const Collider* collider : colliders )
+	for( const PhysicsActor* actor : actors )
 	{
-		if( !Contains( others, collider ) )
+		if( !Contains( others, actor ) )
 		{
 			++count;
 		}
@@ -94,14 +94,12 @@ RigidTransform QueryScene::GetStart() const
 
 unique<Collider> QueryScene::MakeCollider() const
 {
-	unique<Collider> collider = MakeLabCollider( m_Type, GetHandles()[m_Start].transform.scale );
-	collider->SetPose( GetStart() );
-	return collider;
+	return MakeLabCollider( m_Type, GetHandles()[m_Start].transform.scale );
 }
 
 bool QueryScene::IsTouched( const Entity& entity ) const
 {
-	return Contains( m_Touched, &entity.GetActor()->GetCollider() );
+	return Contains( m_Touched, entity.GetActor() );
 }
 
 void QueryScene::UpdateZone()
@@ -141,8 +139,8 @@ void QueryScene::RunQuery()
 	const Vec3           move      = GetHandlePosition( m_End ) - start.position;
 	const Vec3           direction = NormalizeSafe( move, Vec3::V_Right );
 
-	m_bHit                                    = false;
-	const std::vector<const Collider*> before = std::move( m_Touched );
+	m_bHit                                        = false;
+	const std::vector<const PhysicsActor*> before = std::move( m_Touched );
 	m_Touched.clear();
 	const auto startTime = std::chrono::steady_clock::now();
 	switch( m_Query )
@@ -151,15 +149,15 @@ void QueryScene::RunQuery()
 		m_bHit = GetWorld().Raycast( Ray( start.position, direction ), move.Length(), m_Hit );
 		break;
 	case Query::Overlap:
-		for( const Collider* collider : GetWorld().Overlap( *MakeCollider() ) )
+		for( const PhysicsActor* actor : GetWorld().Overlap( *MakeCollider(), GetStart() ) )
 		{
-			m_Touched.push_back( collider );
+			m_Touched.push_back( actor );
 		}
 		break;
 	case Query::Detect:
-		for( const ColliderPair& pair : GetWorld().GetDetectedPairs() )
+		for( const ActorPair& pair : GetWorld().GetDetectedPairs() )
 		{
-			m_Touched.push_back( pair.first == &m_Zone->GetCollider() ? pair.second : pair.first );
+			m_Touched.push_back( pair.first == m_Zone ? pair.second : pair.first );
 		}
 		break;
 	case Query::Count:
@@ -174,7 +172,7 @@ void QueryScene::RunQuery()
 	}
 	if( m_bHit )
 	{
-		m_Touched.push_back( m_Hit.collider );
+		m_Touched.push_back( m_Hit.actor );
 	}
 }
 
@@ -187,7 +185,7 @@ void QueryScene::Update()
 	for( Entity* entity : m_Entities )
 	{
 		PhysicsActor& actor = *entity->GetActor();
-		if( actor.GetBody().GetType() != BodyType::Static )
+		if( actor.GetBodyType() != BodyType::Static )
 		{
 			actor.SetVelocity( Cross( turn, actor.GetCentroid() ), turn );
 		}
@@ -202,7 +200,7 @@ void QueryScene::Update()
 	const RigidTransform start = GetStart();
 	if( m_Query != Query::Raycast )
 	{
-		DrawLabCollider( *MakeCollider(), Color::V_White );
+		DrawLabCollider( *MakeCollider(), GetStart(), Color::V_White );
 		return;
 	}
 
@@ -221,7 +219,7 @@ void QueryScene::Update()
 
 bool QueryScene::RaycastHandle( u32 handle, const Ray& ray, RayHit& outHit ) const
 {
-	return handle == m_Start && m_Query != Query::Raycast && RaycastLabCollider( *MakeCollider(), ray, outHit );
+	return handle == m_Start && m_Query != Query::Raycast && RaycastLabCollider( *MakeCollider(), GetStart(), ray, outHit );
 }
 
 void QueryScene::DrawWindow()

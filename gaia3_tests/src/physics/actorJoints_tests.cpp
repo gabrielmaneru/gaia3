@@ -5,6 +5,7 @@
 #include <math/mathHelpers.h>
 #include <math/vectorTransforms.h>
 #include <physics/collider/boxCollider.h>
+#include <physics/collider/compoundCollider.h>
 #include <physics/joints/ballJoint.h>
 #include <physics/joints/hingeJoint.h>
 #include <physics/joints/springJoint.h>
@@ -35,7 +36,7 @@ protected:
 
 	static unique<BallJoint> MakeBall( PhysicsActor* first, PhysicsActor& second, const Vec3& position )
 	{
-		return new_unique<BallJoint>( first != nullptr ? &first->GetBody() : nullptr, &second.GetBody(), MakePlace( position ) );
+		return MakeJointAt<BallJoint>( first, &second, MakePlace( position ) );
 	}
 
 	// Note: Halfway between both
@@ -208,18 +209,18 @@ TEST_F( ActorJointsTests, ADoorSwingsTheSameAsAChild )
 	for( const bool bChild : { false, true } )
 	{
 		PhysicsActor&     door  = AddBox( Vec3::V_Zero, halfSize, 10.0f );
-		const HingeJoint& joint = door.AddJoint( new_unique<HingeJoint>( nullptr, &door.GetBody(), hinge ) );
+		const HingeJoint& joint = door.AddJoint( MakeJointAt<HingeJoint>( nullptr, &door, hinge ) );
 		if( bChild )
 		{
 			// Note: With a rope that is never tight
 			PhysicsActor&       wall = AddActor( m_World, new_unique<BoxCollider>( halfSize ), MakePlace( wallPlace ), BodyType::Static );
-			unique<SpringJoint> rope = new_unique<SpringJoint>( &wall.GetBody(), &door.GetBody(), wallPlace, Vec3::V_Zero );
+			unique<SpringJoint> rope = MakeJointAt<SpringJoint>( &wall, &door, wallPlace, Vec3::V_Zero );
 			rope->SetSpring( 0.0f, 0.0f );
 			rope->SetRange( 0.0f, 50.0f );
 			wall.AddChild( door, std::move( rope ) );
 			EXPECT_EQ( door.GetParent(), &wall );
 		}
-		door.GetBody().ApplyImpulseAt( Vec3( 0.0f, 0.0f, 5.0f ), Vec3( halfSize.x, 0.0f, 0.0f ) );
+		door.ApplyBodyImpulseAt( 0, Vec3( 0.0f, 0.0f, 5.0f ), Vec3( halfSize.x, 0.0f, 0.0f ) );
 		RunSeconds( 1.0f );
 		angles.push_back( joint.GetAngle() );
 		DestroyActors( m_World );
@@ -313,34 +314,33 @@ TEST_F( ActorJointsTests, AParentAndItsChildrenGoInAnyOrder )
 
 TEST_F( ActorJointsTests, JointsOfOthersFollowABodyThatStartsAgain )
 {
-	const Vec3                    halfSize( 0.2f, 0.2f, 0.2f );
-	std::vector<unique<Collider>> colliders;
-	for( int i = 0; i < 3; ++i )
-	{
-		colliders.push_back( new_unique<BoxCollider>( halfSize ) );
-	}
+	auto makeBoxes = []( int count ) {
+		unique<CompoundCollider> boxes = new_unique<CompoundCollider>();
+		for( int i = 0; i < count; ++i )
+		{
+			boxes->AddShape( new_unique<BoxCollider>( Vec3( 0.2f, 0.2f, 0.2f ) ) );
+		}
+		return boxes;
+	};
 	PhysicsActor& actor = *m_World.CreateActor();
-	actor.SetColliders( std::move( colliders ) );
-	actor.AddJoint( new_unique<BallJoint>( &actor.GetBody( 0 ), &actor.GetBody( 1 ), RigidTransform() ) );
-	actor.AddJoint( new_unique<BallJoint>( nullptr, &actor.GetBody( 2 ), RigidTransform() ) );
+	actor.SetCollider( makeBoxes( 3 ), { 0, 1, 2 } );
+	actor.AddJoint( new_unique<BallJoint>( &actor, 0, &actor, 1, RigidTransform() ) );
+	actor.AddJoint( new_unique<BallJoint>( nullptr, 0, &actor, 2, RigidTransform() ) );
 	PhysicsActor& child = AddBox( Vec3( 0.0f, -1.0f, 0.0f ) );
 	PhysicsActor& other = AddBox( Vec3( 0.0f, 1.0f, 0.0f ) );
-	actor.AddChild( child, new_unique<BallJoint>( &actor.GetBody( 2 ), &child.GetBody(), RigidTransform() ) );
-	other.AddJoint( new_unique<BallJoint>( &actor.GetBody( 1 ), &other.GetBody(), RigidTransform() ) );
+	actor.AddChild( child, new_unique<BallJoint>( &actor, 2, &child, 0, RigidTransform() ) );
+	other.AddJoint( new_unique<BallJoint>( &actor, 1, &other, 0, RigidTransform() ) );
 
 	// Note: Only the one between its own bodies goes
 	const RigidBody* third = &actor.GetBody( 2 );
-	actor.UpdateShape();
+	actor.SetCollider( makeBoxes( 3 ), { 0, 1, 2 } );
 	EXPECT_EQ( &actor.GetBody( 2 ), third );
 	EXPECT_EQ( m_World.GetJoints().size(), 3u );
 	EXPECT_EQ( child.GetParent(), &actor );
 	RunSeconds( 1.0f );
 
 	// Note: Without a third body, what it held goes
-	std::vector<unique<Collider>> fewer;
-	fewer.push_back( new_unique<BoxCollider>( halfSize ) );
-	fewer.push_back( new_unique<BoxCollider>( halfSize ) );
-	actor.SetColliders( std::move( fewer ) );
+	actor.SetCollider( makeBoxes( 2 ), { 0, 1 } );
 	EXPECT_EQ( child.GetParent(), nullptr );
 	EXPECT_TRUE( actor.GetChildren().empty() );
 	EXPECT_EQ( m_World.GetJoints(), std::vector<Joint*>{ &other.GetJoint( 0 ) } );

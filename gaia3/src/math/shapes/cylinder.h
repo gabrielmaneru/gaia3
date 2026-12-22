@@ -14,4 +14,6 @@ struct Cylinder
 
 	Segment segment;
 	float   radius = 0.0f;
+
+	Cylinder Transformed( const RigidTransform& transform ) const { return Cylinder( segment.Transformed( transform ), radius ); }
 };

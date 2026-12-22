@@ -39,7 +39,7 @@ private:
 	// Note: Only there while it is the chosen query, and another one when its type or size changes
 	void UpdateZone();
 
-	// Note: The shape that asks, where Start is
+	// Note: The shape that asks, and where
 	unique<Collider> MakeCollider() const;
 	RigidTransform   GetStart() const;
 	bool             IsTouched( const Entity& entity ) const;
@@ -58,9 +58,9 @@ private:
 	int m_EndedCount   = 0;
 
 	// Note: The last update's results. The hit is the nearest one, and only of a ray
-	bool                         m_bHit = false;
-	QueryHit                     m_Hit;
-	std::vector<const Collider*> m_Touched;
+	bool                             m_bHit = false;
+	QueryHit                         m_Hit;
+	std::vector<const PhysicsActor*> m_Touched;
 
 	// Note: Of the last query, in milliseconds
 	float m_QueryTime = 0.0f;

@@ -16,8 +16,8 @@ unique<Collider> MakeLabCollider( ColliderType type, const Vec3& scale = Vec3::V
 unique<HullCollider> MakeLabHull( LabModel model, const Vec3& scale = Vec3::V_One );
 
 // Note: A mesh draws nothing, its scene draws the model
-void DrawLabCollider( const Collider& collider, const Color& color );
-bool RaycastLabCollider( const Collider& collider, const Ray& ray, RayHit& outHit );
+void DrawLabCollider( const Collider& collider, const RigidTransform& pose, const Color& color );
+bool RaycastLabCollider( const Collider& collider, const RigidTransform& pose, const Ray& ray, RayHit& outHit );
 
 // Note: See DrawContacts in editor/physicsDraw.h
 void DrawLabContacts( const ContactManifold& manifold );

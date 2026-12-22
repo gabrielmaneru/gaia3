@@ -41,8 +41,10 @@ public:
 
 	Entity* CreateEntity( std::string_view entityName );
 	Entity* CloneEntity( u64 id );
-	bool    RemoveEntity( u64 id );
-	void    ClearEntities();
+
+	// Note: At once for whoever looks for it. In the middle of an update it is destroyed a bit later, as it can be the one updating
+	bool RemoveEntity( u64 id );
+	void ClearEntities();
 
 	Entity*       FindEntity( u64 id );
 	const Entity* FindEntity( u64 id ) const;
@@ -80,6 +82,10 @@ private:
 	// time, and those of a removed entity are dropped
 	void SendQueuedEvents();
 
+	// Note: Those that exist now, as an update can add and remove others
+	std::vector<Entity*> GetEntitiesToUpdate() const;
+	bool                 IsRemoved( const Entity* entity ) const;
+
 	std::string MakeCloneName( std::string_view sourceName ) const;
 
 	// Note: Not saved, the components add their bodies
@@ -89,4 +95,8 @@ private:
 	u64                         m_NextEntityId = 1;
 	std::vector<unique<Entity>> m_Entities;
 	std::vector<QueuedEvent>    m_QueuedEvents;
+
+	// Note: They wait here for the update to end
+	std::vector<unique<Entity>> m_RemovedEntities;
+	bool                        m_bUpdating = false;
 };

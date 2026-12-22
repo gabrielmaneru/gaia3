@@ -24,8 +24,7 @@ public:
 
 	float GetHalfHeight() const { return m_HalfHeight; }
 
-	// Note: With its center at the pose
-	Cylinder GetCylinder( const RigidTransform& pose ) const;
+	Cylinder GetCylinder() const;
 
 	MassProperties GetMassProperties() const override;
 

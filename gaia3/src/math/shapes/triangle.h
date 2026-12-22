@@ -3,6 +3,8 @@
 #include <math/matrix.h>
 #include <math/vector.h>
 
+struct RigidTransform;
+
 struct Triangle
 {
 	Triangle() = default;
@@ -21,4 +23,5 @@ struct Triangle
 	float GetArea() const;
 
 	Triangle Transformed( const Matrix44& matrix ) const;
+	Triangle Transformed( const RigidTransform& transform ) const;
 };

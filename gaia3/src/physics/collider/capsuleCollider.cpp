@@ -5,22 +5,14 @@
 
 void CapsuleCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const
 {
-	const Segment middle = GetCapsule( GetPose() ).segment;
-	if( direction.Dot( middle.b - middle.a ) < 0.0f )
-	{
-		outSupport = { middle.a, 0 };
-	}
-	else
-	{
-		outSupport = { middle.b, 1 };
-	}
+	const bool bUp = direction.y >= 0.0f;
+	outSupport     = { Vec3( 0.0f, bUp ? m_HalfHeight : -m_HalfHeight, 0.0f ), bUp ? 1u : 0u };
 }
 
 BoundingBox CapsuleCollider::GetBounds() const
 {
-	const Segment middle = GetCapsule( GetPose() ).segment;
-	const Vec3    reach( m_Radius, m_Radius, m_Radius );
-	return BoundingBox{ Min( middle.a, middle.b ) - reach, Max( middle.a, middle.b ) + reach };
+	const Vec3 reach( m_Radius, m_HalfHeight + m_Radius, m_Radius );
+	return BoundingBox{ -reach, reach };
 }
 
 // Note: A cylinder and the two halves of a sphere, sharing the mass by their volumes. The halves are moved out to the
@@ -47,7 +39,7 @@ MassProperties CapsuleCollider::GetMassProperties() const
 
 bool CapsuleCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const
 {
-	return ::Raycast( ray, GetCapsule( GetPose() ), outHit ) && outHit.distance <= maxDistance;
+	return ::Raycast( ray, GetCapsule(), outHit ) && outHit.distance <= maxDistance;
 }
 
 void CapsuleCollider::SetShapeSize( const ShapeSize& size, const Vec3& scale )
@@ -56,10 +48,10 @@ void CapsuleCollider::SetShapeSize( const ShapeSize& size, const Vec3& scale )
 	m_HalfHeight = Max( size.height * scale.y * 0.5f - m_Radius, 0.0f );
 }
 
-Capsule CapsuleCollider::GetCapsule( const RigidTransform& pose ) const
+Capsule CapsuleCollider::GetCapsule() const
 {
-	const Vec3 end = pose.rotation.Rotate( Vec3( 0.0f, m_HalfHeight, 0.0f ) );
-	return Capsule( Segment( pose.position - end, pose.position + end ), m_Radius );
+	const Vec3 end( 0.0f, m_HalfHeight, 0.0f );
+	return Capsule( Segment( -end, end ), m_Radius );
 }
 
 bool IsRound( const Collider& collider )
@@ -69,9 +61,8 @@ bool IsRound( const Collider& collider )
 
 Capsule MakeRoundCapsule( const Collider& round )
 {
-	const RigidTransform pose = round.GetPose();
 	if( round.GetType() == ColliderType::Capsule )
-		return static_cast<const CapsuleCollider&>( round ).GetCapsule( pose );
+		return static_cast<const CapsuleCollider&>( round ).GetCapsule();
 
-	return Capsule( Segment( pose.position, pose.position ), round.GetRadius() );
+	return Capsule( Segment(), round.GetRadius() );
 }

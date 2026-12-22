@@ -22,15 +22,15 @@ protected:
 	{
 		const Vec3 place( 0.0f, -kLength, 0.0f );
 		m_Weight = &AddObject( new_unique<SphereCollider>( 0.2f ), RigidTransform( place, Quat::V_Identity ), mass );
-		m_Spring = &AddJoint( new_unique<SpringJoint>( nullptr, m_Weight, Vec3::V_Zero, place ) );
+		m_Spring = &AddJoint( MakeJointAt<SpringJoint>( nullptr, m_Weight, Vec3::V_Zero, place ) );
 		return *m_Spring;
 	}
 
 	// Note: How far under its resting length it is
 	float GetSink() const { return m_Spring->GetDistance() - kLength; }
 
-	RigidBody*   m_Weight = nullptr;
-	SpringJoint* m_Spring = nullptr;
+	PhysicsActor* m_Weight = nullptr;
+	SpringJoint*  m_Spring = nullptr;
 };
 
 // Note: How far a weight sinks a spring of that frequency, whatever the weight is
@@ -160,10 +160,10 @@ TEST_F( SpringJointTests, WithoutAFrequencyItIsARope )
 TEST_F( SpringJointTests, TwoBodiesPullEachOtherAndKeepTheirMomentum )
 {
 	m_World.SetGravity( Vec3::V_Zero );
-	const Vec3   halfSize( 0.2f, 0.2f, 0.2f );
-	RigidBody&   light  = AddObject( new_unique<BoxCollider>( halfSize ), RigidTransform( Vec3( -1.0f, 0.0f, 0.0f ), Quat::V_Identity ), 1.0f );
-	RigidBody&   heavy  = AddObject( new_unique<BoxCollider>( halfSize ), RigidTransform( Vec3( 1.0f, 0.0f, 0.0f ), Quat::V_Identity ), 3.0f );
-	SpringJoint& spring = AddJoint( new_unique<SpringJoint>( &light, &heavy, light.GetCentroid(), heavy.GetCentroid() ) );
+	const Vec3    halfSize( 0.2f, 0.2f, 0.2f );
+	PhysicsActor& light  = AddObject( new_unique<BoxCollider>( halfSize ), RigidTransform( Vec3( -1.0f, 0.0f, 0.0f ), Quat::V_Identity ), 1.0f );
+	PhysicsActor& heavy  = AddObject( new_unique<BoxCollider>( halfSize ), RigidTransform( Vec3( 1.0f, 0.0f, 0.0f ), Quat::V_Identity ), 3.0f );
+	SpringJoint&  spring = AddJoint( MakeJointAt<SpringJoint>( &light, &heavy, light.GetCentroid(), heavy.GetCentroid() ) );
 	spring.SetLength( 1.0f );
 	spring.SetSpring( 1.0f, 0.3f );
 	RunSeconds( 10.0f );
@@ -176,12 +176,12 @@ TEST_F( SpringJointTests, APlatformRestsLevelOnFourOfThem )
 {
 	constexpr float kFrequency = 3.0f;
 
-	RigidBody& platform = AddObject( new_unique<BoxCollider>( Vec3( 1.0f, 0.1f, 0.6f ) ), RigidTransform( Vec3( 0.0f, 1.0f, 0.0f ), Quat::V_Identity ), 100.0f );
+	PhysicsActor& platform = AddObject( new_unique<BoxCollider>( Vec3( 1.0f, 0.1f, 0.6f ) ), RigidTransform( Vec3( 0.0f, 1.0f, 0.0f ), Quat::V_Identity ), 100.0f );
 	for( const float x : { -0.8f, 0.8f } )
 	{
 		for( const float z : { -0.5f, 0.5f } )
 		{
-			AddJoint( new_unique<SpringJoint>( nullptr, &platform, Vec3( x, 0.0f, z ), Vec3( x, 0.9f, z ) ) ).SetSpring( kFrequency, 0.5f );
+			AddJoint( MakeJointAt<SpringJoint>( nullptr, &platform, Vec3( x, 0.0f, z ), Vec3( x, 0.9f, z ) ) ).SetSpring( kFrequency, 0.5f );
 		}
 	}
 

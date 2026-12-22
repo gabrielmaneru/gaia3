@@ -1,38 +1,18 @@
 #include "compoundCollider.h"
 
 #include <core/log.h>
-#include <math/mathHelpers.h>
 #include <math/matrixTransforms.h>
 #include <math/vectorTransforms.h>
 
 #include <cfloat>
 #include <utility>
 
-namespace
-{
-// Note: The last one is for all of the shape
-constexpr u32 kFeatureBits  = 16;
-constexpr u32 kWholeFeature = ( 1u << kFeatureBits ) - 1;
-} // namespace
-
-u32 CompoundCollider::MakeShapeFeature( u32 shape, u32 feature ) const
-{
-	return shape << kFeatureBits | Min( feature, kWholeFeature );
-}
-
-u32 CompoundCollider::GetFeatureShape( u32 shapeFeature )
-{
-	return shapeFeature >> kFeatureBits;
-}
-
 const Collider& CompoundCollider::AddShape( unique<Collider> shape, const RigidTransform& pose, float density )
 {
 	GAIA_ASSERT( shape != nullptr && !shape->IsSurface() && shape->GetType() != ColliderType::Compound );
-	GAIA_ASSERT( shape->m_Body == nullptr && shape->m_Handle == kNoHandle );
 	GAIA_ASSERT( density >= 0.0f );
-	m_Shapes.push_back( Shape{ std::move( shape ), pose, density, {} } );
+	m_Shapes.push_back( Shape{ std::move( shape ), pose, density } );
 	UpdateFlags();
-	UpdateShapePosesFromCollider();
 	return *m_Shapes.back().collider;
 }
 
@@ -49,7 +29,6 @@ void CompoundCollider::SetShapePose( u32 index, const RigidTransform& pose )
 {
 	GAIA_ASSERT( index < GetShapeCount() );
 	m_Shapes[index].pose = pose;
-	UpdateShapePosesFromCollider();
 }
 
 void CompoundCollider::SetShapeFlags( u32 index, const CollisionFlags& flags )
@@ -87,19 +66,9 @@ void CompoundCollider::UpdateFlags()
 	Collider::SetCollisionFlags( all );
 }
 
-void CompoundCollider::UpdateShapePosesFromCollider()
-{
-	const RigidTransform pose = GetPose();
-	for( Shape& shape : m_Shapes )
-	{
-		shape.collider->SetPose( pose * shape.pose );
-		shape.bounds = shape.collider->GetBounds();
-	}
-}
-
 void CompoundCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const
 {
-	outSupport           = { GetPose().position };
+	outSupport           = SupportPointInfo();
 	const Vec3 outward   = NormalizeSafe( direction );
 	float      bestReach = -FLT_MAX;
 	for( const Shape& shape : m_Shapes )
@@ -108,7 +77,7 @@ void CompoundCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo&
 			continue;
 
 		SupportPointInfo support;
-		shape.collider->GetSupportPoint( direction, support );
+		GetTransformedSupportPoint( *shape.collider, shape.pose, direction, support );
 		const Vec3  point = support.point + outward * Scalar( shape.collider->GetRadius() );
 		const float reach = point.Dot( outward );
 		if( reach > bestReach )
@@ -136,19 +105,19 @@ BoundingBox CompoundCollider::GetBounds() const
 	{
 		if( !shape.collider->IsEmpty() )
 		{
-			bounds.Add( shape.bounds );
+			bounds.Add( shape.collider->GetBounds().Transformed( shape.pose ) );
 		}
 	}
 	if( bounds.IsEmpty() )
 	{
-		bounds.Add( GetPose().position );
+		bounds.Add( Vec3::V_Zero );
 	}
 	return bounds;
 }
 
 Vec3 CompoundCollider::GetCentroid() const
 {
-	return TransformPoint( GetPose(), GetMassProperties().centroid );
+	return GetMassProperties().centroid;
 }
 
 bool CompoundCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const
@@ -158,7 +127,7 @@ bool CompoundCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHi
 	for( const Shape& shape : m_Shapes )
 	{
 		RayHit hit;
-		if( shape.collider->Raycast( ray, distance, hit ) )
+		if( RaycastTransformed( *shape.collider, shape.pose, ray, distance, hit ) )
 		{
 			bHit     = true;
 			distance = hit.distance;
@@ -170,9 +139,20 @@ bool CompoundCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHi
 
 MassProperties CompoundCollider::GetMassProperties() const
 {
-	std::vector<MassProperties> solids;
-	for( const Shape& shape : m_Shapes )
+	std::vector<u32> all;
+	for( u32 i = 0; i < GetShapeCount(); ++i )
 	{
+		all.push_back( i );
+	}
+	return GetMassProperties( all );
+}
+
+MassProperties CompoundCollider::GetMassProperties( const std::vector<u32>& shapes ) const
+{
+	std::vector<MassProperties> solids;
+	for( const u32 index : shapes )
+	{
+		const Shape& shape = m_Shapes[index];
 		if( shape.collider->IsEmpty() || shape.density == 0.0f )
 			continue;
 

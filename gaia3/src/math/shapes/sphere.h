@@ -3,6 +3,8 @@
 #include <math/matrix.h>
 #include <math/vector.h>
 
+struct RigidTransform;
+
 struct Sphere
 {
 	Sphere() = default;
@@ -17,4 +19,5 @@ struct Sphere
 
 	// Note: The radius grows by the matrix's largest stretch, so it holds the transformed sphere
 	Sphere Transformed( const Matrix44& matrix ) const;
+	Sphere Transformed( const RigidTransform& transform ) const;
 };

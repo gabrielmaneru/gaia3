@@ -5,6 +5,8 @@
 #include <math/matrix.h>
 #include <math/vector.h>
 
+struct RigidTransform;
+
 // Note: A box turned to its own axes, the columns of a rotation, sized by its half size along each
 struct OrientedBox
 {
@@ -34,12 +36,13 @@ struct OrientedBox
 	Matrix44 GetMatrix() const
 	{
 		return Matrix44( axes[0] * Scalar( halfSize.x ),
-						 axes[1] * Scalar( halfSize.y ),
+		                 axes[1] * Scalar( halfSize.y ),
 		                 axes[2] * Scalar( halfSize.z ),
-						 center );
+		                 center );
 	}
 
 	// Note: Holds the transformed box. A stretch that skews it grows it instead, so the axes stay at right angles.
 	// Asserts the matrix doesn't flatten space
 	OrientedBox Transformed( const Matrix44& matrix ) const;
+	OrientedBox Transformed( const RigidTransform& transform ) const;
 };

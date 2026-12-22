@@ -9,7 +9,7 @@
 class HingeJoint : public Joint
 {
 public:
-	HingeJoint( RigidBody* first, RigidBody* second, const RigidTransform& place );
+	HingeJoint( PhysicsActor* first, u32 firstBody, PhysicsActor* second, u32 secondBody, const RigidTransform& place );
 
 	JointType GetType() const override { return JointType::Hinge; }
 
@@ -29,7 +29,7 @@ public:
 protected:
 	// Note: Only around its axis, so holding the axes together doesn't use any of it
 	float GetTurnFriction() const override { return 0.0f; }
-	void  UpdateLimits( const RigidBody& first, const RigidBody& second ) override;
+	void  UpdateLimits( const SolverBody& first, const SolverBody& second ) override;
 
 private:
 	// Note: The place of each in the limits. The last ones hold best, and the axes are the worst to lose
@@ -41,8 +41,11 @@ private:
 	static constexpr u32 kAlignZ     = 5;
 	static constexpr u32 kLimitCount = 6;
 
-	void UpdateMotor( const RigidBody& first, const RigidBody& second );
-	void UpdateAlign( const RigidBody& first, const RigidBody& second );
+	// Note: As the frames are turned
+	float GetAngle( const Quat& firstTurn, const Quat& secondTurn ) const;
+
+	void UpdateMotor( const SolverBody& first, const SolverBody& second );
+	void UpdateAlign( const SolverBody& first, const SolverBody& second );
 
 	float m_LowestAngle  = -kPi;
 	float m_HighestAngle = kPi;

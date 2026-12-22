@@ -49,13 +49,42 @@ Level::~Level()
 
 void Level::Update( float deltaTime )
 {
-	for( auto& pEntity : m_Entities )
+	m_bUpdating = true;
+	for( Entity* entity : GetEntitiesToUpdate() )
 	{
-		pEntity->Update( deltaTime );
+		if( !IsRemoved( entity ) )
+		{
+			entity->Update( deltaTime );
+		}
 	}
+	m_RemovedEntities.clear();
 
 	m_PhysicsWorld.Update( deltaTime );
+	m_RemovedEntities.clear();
+
 	SendQueuedEvents();
+	m_RemovedEntities.clear();
+	m_bUpdating = false;
+}
+
+std::vector<Entity*> Level::GetEntitiesToUpdate() const
+{
+	std::vector<Entity*> entities;
+	for( const unique<Entity>& entity : m_Entities )
+	{
+		entities.push_back( entity.get() );
+	}
+	return entities;
+}
+
+bool Level::IsRemoved( const Entity* entity ) const
+{
+	for( const unique<Entity>& removed : m_RemovedEntities )
+	{
+		if( removed.get() == entity )
+			return true;
+	}
+	return false;
 }
 
 void Level::QueueEvent( u64 entityId, std::function<void( Entity& )> sendFn )
@@ -162,10 +191,16 @@ bool Level::UnloadInternal()
 
 void Level::Editor_Update( float deltaTime )
 {
-	for( auto& pEntity : m_Entities )
+	m_bUpdating = true;
+	for( Entity* entity : GetEntitiesToUpdate() )
 	{
-		pEntity->Editor_Update( deltaTime );
+		if( !IsRemoved( entity ) )
+		{
+			entity->Editor_Update( deltaTime );
+		}
 	}
+	m_RemovedEntities.clear();
+	m_bUpdating = false;
 }
 
 bool Level::Editor_SaveAsInternal( std::string_view path )
@@ -323,7 +358,13 @@ bool Level::RemoveEntity( u64 id )
 	{
 		if( *it != nullptr && ( *it )->GetId() == id )
 		{
+			// Note: Out of the list first of all, so what its components do when removed doesn't find it
+			unique<Entity> removed = std::move( *it );
 			m_Entities.erase( it );
+			if( m_bUpdating )
+			{
+				m_RemovedEntities.push_back( std::move( removed ) );
+			}
 			return true;
 		}
 	}
@@ -333,6 +374,7 @@ bool Level::RemoveEntity( u64 id )
 
 void Level::ClearEntities()
 {
+	GAIA_ASSERT( !m_bUpdating );
 	m_Entities.clear();
 	m_ComponentFactory.Clear();
 	m_PhysicsWorld.Reset();

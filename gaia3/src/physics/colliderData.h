@@ -138,8 +138,11 @@ struct ColliderData
 // Note: Without a size, mesh or shapes yet
 unique<Collider> MakeCollider( ColliderType type );
 
-// Note: The pose is where to put it in its body's compound
+// Note: The pose is where to put it in a compound
 unique<Collider> MakeCollider( const ColliderShape& shape, const Vec3& scale, RigidTransform& outPose );
 
-// Note: Model is where the model is in the world, with both bodies in their place for it
-unique<Joint> MakeJoint( const ColliderJoint& joint, RigidBody* first, RigidBody* second, const RigidTransform& model );
+// Note: A compound with the shapes of every body, in order, and the number of the body that each one is on
+unique<Collider> MakeCollider( const ColliderData& data, const Vec3& scale, std::vector<u32>& outBodies );
+
+// Note: Model is where the model is in the space of the first body's actor, with both bodies in their place for it
+unique<Joint> MakeJoint( const ColliderJoint& joint, PhysicsActor* first, u32 firstBody, PhysicsActor* second, u32 secondBody, const RigidTransform& model );

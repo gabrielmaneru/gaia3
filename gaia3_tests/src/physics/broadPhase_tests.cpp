@@ -17,7 +17,7 @@
 
 namespace
 {
-using PairList = std::vector<std::pair<const Collider*, const Collider*>>;
+using PairList = std::vector<std::pair<const PhysicsActor*, const PhysicsActor*>>;
 
 class BroadPhaseTests : public testing::Test
 {
@@ -35,9 +35,9 @@ protected:
 	PairList GetPairs() const
 	{
 		PairList pairs;
-		for( const ColliderPair& pair : m_World.GetPairs() )
+		for( const ActorPair& pair : m_World.GetPairs() )
 		{
-			pairs.push_back( std::minmax<const Collider*>( pair.first, pair.second ) );
+			pairs.push_back( std::minmax<const PhysicsActor*>( pair.first, pair.second ) );
 		}
 		std::sort( pairs.begin(), pairs.end() );
 		return pairs;
@@ -49,25 +49,25 @@ protected:
 	{
 		for( const unique<PhysicsActor>& actor : m_World.GetActors() )
 		{
-			actor->UpdateShape();
+			actor->SetBodyType( actor->GetBodyType() );
 		}
 
-		auto isDynamic = []( const Collider& collider ) { return collider.GetBody()->GetType() == BodyType::Dynamic; };
+		auto isDynamic = []( const PhysicsActor& actor ) { return actor.GetBodyType() == BodyType::Dynamic; };
 
-		const std::vector<Collider*> colliders = m_World.GetColliders();
-		PairList                     pairs;
-		for( u64 i = 0; i < colliders.size(); ++i )
+		const std::vector<unique<PhysicsActor>>& actors = m_World.GetActors();
+		PairList                                 pairs;
+		for( u64 i = 0; i < actors.size(); ++i )
 		{
-			for( u64 j = i + 1; j < colliders.size(); ++j )
+			for( u64 j = i + 1; j < actors.size(); ++j )
 			{
-				const Collider&   first        = *colliders[i];
-				const Collider&   second       = *colliders[j];
-				const BoundingBox firstBounds  = first.GetBounds();
-				const BoundingBox secondBounds = second.GetBounds();
-				const float       margin       = ContactManifold::kMargin + first.GetReach() + second.GetReach();
-				const Vec3        low          = Max( firstBounds.min, secondBounds.min );
-				const Vec3        gap          = Max( low - firstBounds.max, low - secondBounds.max ) - Vec3( Scalar( margin ) );
-				if( first.GetCollisionFlags().GetResponse( second.GetCollisionFlags() ) == CollisionResponse::Resolve && ( isDynamic( first ) || isDynamic( second ) )
+				const PhysicsActor& first        = *actors[i];
+				const PhysicsActor& second       = *actors[j];
+				const BoundingBox   firstBounds  = first.GetCollider().GetBounds().Transformed( first.GetPose() );
+				const BoundingBox   secondBounds = second.GetCollider().GetBounds().Transformed( second.GetPose() );
+				const float         margin       = ContactManifold::kMargin + first.GetBody().GetReach() + second.GetBody().GetReach();
+				const Vec3          low          = Max( firstBounds.min, secondBounds.min );
+				const Vec3          gap          = Max( low - firstBounds.max, low - secondBounds.max ) - Vec3( Scalar( margin ) );
+				if( first.GetCollider().GetCollisionFlags().GetResponse( second.GetCollider().GetCollisionFlags() ) == CollisionResponse::Resolve && ( isDynamic( first ) || isDynamic( second ) )
 				    && gap.x <= 0.0f && gap.y <= 0.0f && gap.z <= 0.0f )
 				{
 					pairs.push_back( std::minmax( &first, &second ) );
@@ -108,7 +108,7 @@ TEST_F( BroadPhaseTests, MatchesTestingEveryPairWhileEverythingChanges )
 		CollisionFlags flags;
 		flags.types = 1u << ( i % 5 );
 		flags.SetResponse( i % 7 == 0 ? 0b10010 : 0, i % 2 == 0 ? CollisionResponse::Ignore : CollisionResponse::Detect );
-		actor.GetCollider().SetCollisionFlags( flags );
+		actor.SetCollisionFlags( flags );
 		actor.SetVelocity( makeVector(), makeVector() );
 		return &actor;
 	};
@@ -150,12 +150,12 @@ TEST_F( BroadPhaseTests, MatchesTestingEveryPairWhileEverythingChanges )
 		}
 
 		// Note: Back inside, or they would soon be too far apart to meet
-		for( RigidBody* body : m_World.GetBodies() )
+		for( const unique<PhysicsActor>& actor : m_World.GetActors() )
 		{
-			const Vec3 center = body->GetCentroid();
+			const Vec3 center = actor->GetCentroid();
 			if( center.Length() > 10.0f )
 			{
-				body->SetLinearVelocity( -center );
+				actor->SetLinearVelocity( -center );
 			}
 		}
 	}
@@ -195,7 +195,7 @@ TEST_F( BroadPhaseTests, ContactsAreThePairsThatReallyTouch )
 	ASSERT_EQ( m_World.GetContacts().size(), 1u );
 
 	const Contact& contact = m_World.GetContacts()[0];
-	EXPECT_EQ( contact.first, &first.GetCollider() );
+	EXPECT_EQ( contact.first, &first.GetBody() );
 	EXPECT_NEAR( contact.manifold.normal.x, 1.0f, 1e-5f );
 	EXPECT_NEAR( contact.manifold.GetDepth(), 0.2f, 1e-5f );
 

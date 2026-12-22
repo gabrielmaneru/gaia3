@@ -38,6 +38,7 @@ private:
 		u32              handle = 0;
 		int              choice = 0;
 		unique<Collider> collider;
+		RigidTransform   pose;
 
 		// Note: Along the contact's normal, out to its surface. None when they are apart
 		ShapeFace restingPoints;
@@ -48,8 +49,8 @@ private:
 
 	void FindRestingPoints( Side& side, const Vec3& normal ) const;
 
-	void Run( const Collider& first, const Collider& second );
-	void DrawDifference( const Collider& first, const Collider& second ) const;
+	void Run( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose );
+	void DrawDifference( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose ) const;
 
 	Side m_First;
 	Side m_Second;

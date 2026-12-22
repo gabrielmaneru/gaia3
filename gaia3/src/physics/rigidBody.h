@@ -2,134 +2,88 @@
 
 #include <core/types.h>
 #include <math/rigidTransform.h>
+#include <physics/bodyMass.h>
 #include <physics/massProperties.h>
 
-enum class BodyType : u8
-{
-	Static,    // Never moves
-	Kinematic, // Moves at its velocity, and nothing pushes it
-	Dynamic    // Moved by gravity, forces and impulses
-};
-
-class RigidBody;
-
-// Note: Whether the solver moves it. Those asleep are only with others asleep
-bool CanPush( const RigidBody* body );
+class PhysicsActor;
+class SolverBody;
 
 // A solid that moves and turns around its center of mass, which can be anywhere in it
 class RigidBody
 {
 public:
-	BodyType GetType() const { return m_Type; }
-	void     SetType( BodyType type );
+	RigidBody( PhysicsActor& actor, u32 index );
+	RigidBody( const RigidBody& ) = delete;
 
-	const RigidTransform& GetPose() const { return m_Pose; }
-	Quat                  GetOrientation() const { return m_Pose.rotation; }
+	// Note: The one that has it, and its number there. What it does in the world and what changes it are functions of its actor, with
+	// that number
+	PhysicsActor* GetActor() const { return m_Actor; }
+	u32           GetIndex() const { return m_Index; }
 
-	// Note: Its center of mass, in the world
-	Vec3 GetCentroid() const { return m_CentroidPose.position; }
+	BodyType GetType() const { return m_Mass.type; }
+
+	// Note: In its actor's space, which has the only pose in the world, as its center of mass
+	const RigidTransform& GetLocalPose() const { return m_LocalPose; }
+	Vec3                  GetLocalCentroid() const;
+
+	// Note: How far its shapes can move in the step the PhysicsWorld takes, so a contact is found before they get there
+	float GetReach() const { return m_Reach; }
 
 	// Note: Once it has taken a step while not Static
 	bool HasSimulated() const { return m_bSimulated; }
 
-	// Note: The PhysicsWorld doesn't move it until something wakes it, together with those that touch it. It has no velocity
+	// Note: The PhysicsWorld doesn't move it until something wakes it, together with those that touch it and the others of its actor. It
+	// has no velocity
 	bool IsAsleep() const { return m_bAsleep; }
 
-	// Note: What changes it here already does
-	void WakeUp();
+	// Note: Which one of PhysicsWorld::GetIslands it is in, for a Dynamic one
+	u32 GetIslandIndex() const { return m_IslandIndex; }
 
 	// Note: For one that can be slower than what counts as still, under 5 cm/s. Those that touch it don't sleep either
 	bool CanSleep() const { return m_bCanSleep; }
-	void SetCanSleep( bool bCanSleep );
 
-	// Note: Where to draw it, between its last two steps, see PhysicsWorld::Update
-	const RigidTransform& GetInterpolatedPose() const { return m_InterpolatedPose; }
+	float GetMass() const { return m_Mass.mass; }
 
-	// Note: The body stays ahead of it by as much as it was
-	void SetInterpolatedPose( const RigidTransform& pose );
+	// Note: 0 unless Dynamic, as if the others had endless mass
+	float GetInverseMass() const { return m_Mass.GetInverseMass(); }
 
-	// Note: In the place of another, with its type and its mass, and each point as fast as the other's there. Without its forces
-	void StartAs( const RigidBody& other );
+	// Note: For its whole mass, around axes that turn with the body, in its space
+	Vec3        GetInertia() const { return m_Mass.inertia; }
+	const Quat& GetInertiaAxes() const { return m_Mass.inertiaAxes; }
 
-	// Note: From where it is now. Its points go on at the same velocity, as if it had always been there
-	void MovePose( const RigidTransform& offset );
-
-	// Note: The linear one is the centroid's, and the angular one is in radians per second around its direction
-	Vec3 GetLinearVelocity() const { return m_LinearVelocity; }
-	Vec3 GetAngularVelocity() const { return m_AngularVelocity; }
-	void SetLinearVelocity( const Vec3& velocity );
-	void SetAngularVelocity( const Vec3& velocity );
-
-	// Note: Around those axes of the world nothing turns it while it is Dynamic, and it stops turning around them. Placing
-	// it still does
-	void SetLockedRotation( bool bX, bool bY, bool bZ );
-	bool HasLockedRotation() const { return m_bLockedX || m_bLockedY || m_bLockedZ; }
-
-	// Note: How fast the point of the body at a place in the world moves
-	Vec3 GetVelocityAt( const Vec3& point ) const;
-
-	// Note: The ones of its collider, which its PhysicsActor gives it. Asserts the mass and the inertia are above 0. The body stays in its place, and its
-	// points go on at the same velocity
-	void  SetMassProperties( float mass, const MassProperties& properties );
-	float GetMass() const { return m_Mass; }
-
-	// Note: For its whole mass, around axes that turn with the body
-	Vec3 GetInertia() const { return m_Inertia; }
-	Quat GetInertiaAxes() const { return m_CentroidPose.rotation; }
-
-	// Note: 0 unless Dynamic, as if the others had endless mass. The same around a locked axis
-	float GetInverseMass() const;
-	Vec3  ApplyInverseInertia( const Vec3& angularMomentum ) const;
-
-	// Note: Call them every frame they push. They act for that frame's time, whatever steps it takes
-	void AddForce( const Vec3& force );
-	void AddForceAt( const Vec3& force, const Vec3& point );
-	void AddTorque( const Vec3& torque );
-
-	// Note: Changes the velocity at once, like a hit
-	void ApplyImpulse( const Vec3& impulse );
-	void ApplyImpulseAt( const Vec3& impulse, const Vec3& point );
+	// Note: Around those axes of the world nothing turns it while it is Dynamic, and it stops turning around them
+	bool HasLockedRotation() const { return m_Mass.HasLockedRotation(); }
 
 private:
 	friend class IslandFinder;
 	friend class PhysicsActor;
 	friend class PhysicsWorld;
 	friend class Solver;
-	friend struct ConstraintAxis;
 
-	BodyType m_Type = BodyType::Dynamic;
-	float    m_Mass = 1.0f;
-	Vec3     m_LinearVelocity;
-	Vec3     m_AngularVelocity;
-	bool     m_bLockedX = false;
-	bool     m_bLockedY = false;
-	bool     m_bLockedZ = false;
+	RigidBody& operator=( const RigidBody& ) = default;
 
-	Vec3 RemoveLocked( const Vec3& vector ) const;
-	Vec3 ApplyLockedInverseInertia( const Vec3& angularMomentum ) const;
+	// Note: In the place of another, with its type and its mass, and as fast. Without its forces
+	void StartAs( const RigidBody& other );
 
-	void SetOrientation( const Quat& orientation );
-	void UpdateCentroidPoseFromBody();
-	Vec3 GetCentroidAt( const RigidTransform& pose ) const;
+	// Note: The ones of its collider. Asserts the mass and the inertia are above 0. The body stays in its place, and its points go on at the
+	// same velocity
+	void SetMassProperties( float mass, const MassProperties& properties );
 
-	// Note: With the centroid at a place
-	RigidTransform GetPoseAround( const Vec3& centroid, const Quat& orientation ) const;
+	// Note: From where it is now. Its points go on at the same velocity, as if it had always been there
+	void MoveLocalPose( const RigidTransform& pose );
 
-	// Note: The solver's, which doesn't wake it
-	void AddVelocity( const Vec3& linear, const Vec3& angular )
-	{
-		m_LinearVelocity += linear;
-		m_AngularVelocity = HasLockedRotation() ? RemoveLocked( m_AngularVelocity + angular ) : m_AngularVelocity + angular;
-	}
+	// Note: When its axes in the world become others, for its velocity there to stay the same
+	void TurnVelocity( const Quat& previous, const Quat& orientation );
 
 	void GatherForces( float deltaTime );
 	void AverageForces( float gatheredTime );
 	void ClearForces();
 
-	void StartStep() { m_PrevPose = m_Pose; }
-	void UpdateVelocity( const Vec3& gravity, float stepTime );
-	void UpdatePose( float stepTime );
-	void UpdateOrientation( float stepTime );
+	void UpdateReach( const Vec3& gravity, float stepTime );
+
+	// Note: What the solver needs of it and what it leaves, which doesn't wake it. In the island's space, that has the world's axes
+	SolverBody MakeSolverBody( const RigidTransform& pose ) const;
+	void       TakeVelocityFromSolver( const SolverBody& solved, const Quat& previousOrientation );
 
 	// Note: Still for long enough to sleep
 	bool  IsAtRest() const;
@@ -137,21 +91,19 @@ private:
 	void  UpdateStillTime( float stepTime );
 	float GetOverallSpeed() const;
 
-	// Note: stepFraction is 0 at the step before the last and 1 at the last one. False when it is still at the same place
-	bool InterpolatePose( float stepFraction );
+	PhysicsActor* m_Actor = nullptr;
+	u32           m_Index = 0;
 
-	// Note: After the last step, after the one before, and between both
-	RigidTransform m_Pose;
-	RigidTransform m_PrevPose;
-	RigidTransform m_InterpolatedPose;
+	BodyMass m_Mass;
 
-	// Note: Its centroid and the axes of its inertia in the world, as the solver asks for them all the time
-	RigidTransform m_CentroidPose;
+	// Note: Measured in the world but written in the body's own axes
+	Vec3 m_LinearVelocity;
+	Vec3 m_AngularVelocity;
 
-	// Note: The centroid and the axes are in the body's space
-	Vec3 m_Centroid = Vec3::V_Zero;
-	Vec3 m_Inertia  = Vec3::V_One;
-	Quat m_InertiaAxes;
+	// Note: In its actor's space, after the last step, after the one before, and between both. Those of the first one are always the same
+	RigidTransform m_LocalPose;
+	RigidTransform m_PrevLocalPose;
+	RigidTransform m_InterpolatedLocalPose;
 
 	bool m_bSimulated = false;
 
@@ -160,7 +112,13 @@ private:
 	bool  m_bAsleep   = false;
 	bool  m_bCanSleep = true;
 
-	// Note: Its place in the world's list, for the IslandFinder
+	// Note: Half as long as the box of its shapes
+	float m_Radius = 0.0f;
+	float m_Reach  = 0.0f;
+
+	// Note: Its place in the list that the IslandFinder or the Solver works with, to find it there
+	u32 m_ListIndex = 0;
+
 	u32 m_IslandIndex = 0;
 
 	Vec3 m_Force;

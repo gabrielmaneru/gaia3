@@ -8,7 +8,7 @@ IslandFinder::IslandFinder( const std::vector<RigidBody*>& bodies )
 {
 	for( u32 i = 0; i < m_Bodies.size(); ++i )
 	{
-		m_Bodies[i]->m_IslandIndex = i;
+		m_Bodies[i]->m_ListIndex = i;
 		m_Links.push_back( i );
 		m_StillTimes.push_back( m_Bodies[i]->m_StillTime );
 	}
@@ -21,8 +21,8 @@ void IslandFinder::Join( const RigidBody* first, const RigidBody* second )
 	if( bFirst && bSecond )
 	{
 		// Note: To the earliest, so the islands come out in the order of the bodies
-		const u32 firstOfFirst                      = FindFirst( first->m_IslandIndex );
-		const u32 firstOfSecond                     = FindFirst( second->m_IslandIndex );
+		const u32 firstOfFirst                      = FindFirst( first->m_ListIndex );
+		const u32 firstOfSecond                     = FindFirst( second->m_ListIndex );
 		m_Links[Max( firstOfFirst, firstOfSecond )] = Min( firstOfFirst, firstOfSecond );
 		return;
 	}
@@ -41,7 +41,7 @@ void IslandFinder::LimitStillTime( const RigidBody& body, const RigidBody* other
 {
 	if( other != nullptr && other->GetType() == BodyType::Kinematic )
 	{
-		m_StillTimes[body.m_IslandIndex] = Min( m_StillTimes[body.m_IslandIndex], other->m_StillTime );
+		m_StillTimes[body.m_ListIndex] = Min( m_StillTimes[body.m_ListIndex], other->m_StillTime );
 	}
 }
 
@@ -74,7 +74,7 @@ bool IslandFinder::IsDynamic( const RigidBody* body ) const
 	if( body == nullptr || body->GetType() != BodyType::Dynamic )
 		return false;
 
-	return body->m_IslandIndex < m_Bodies.size() && m_Bodies[body->m_IslandIndex] == body;
+	return body->m_ListIndex < m_Bodies.size() && m_Bodies[body->m_ListIndex] == body;
 }
 
 u32 IslandFinder::FindFirst( u32 index )

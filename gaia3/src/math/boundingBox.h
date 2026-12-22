@@ -3,6 +3,8 @@
 #include <math/matrix.h>
 #include <math/vector.h>
 
+struct RigidTransform;
+
 #include <cfloat>
 
 // Note: Axis aligned. Starts empty, inside out, so the first point sets both corners
@@ -31,6 +33,7 @@ struct BoundingBox
 
 	// Note: The box around its eight corners once transformed, empty stays empty
 	BoundingBox Transformed( const Matrix44& matrix ) const;
+	BoundingBox Transformed( const RigidTransform& transform ) const;
 };
 
 // Note: The same in two dimensions, like a rectangle on screen

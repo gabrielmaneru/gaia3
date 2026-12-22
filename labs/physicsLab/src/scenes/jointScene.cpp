@@ -8,6 +8,7 @@
 #include <editor/physicsDraw.h>
 #include <math/conversions.h>
 #include <math/mathHelpers.h>
+#include <math/matrixTransforms.h>
 #include <math/vectorTransforms.h>
 #include <physics/physicsWorld.h>
 #include <scene/entity.h>
@@ -52,16 +53,16 @@ void JointScene::Build()
 	case Setup::Chain: {
 		const Vec3                       top( 0.0f, kTop, 0.0f );
 		const std::vector<PhysicsActor*> links = AddChain( top, Vec3::V_Right, m_LinkCount );
-		AddBall( nullptr, *links.front(), RigidTransform( top, links.front()->GetBody().GetOrientation() ) );
+		AddBall( nullptr, *links.front(), RigidTransform( top, links.front()->GetPose().rotation ) );
 
-		const Vec3    end  = links.back()->GetBody().GetPose().position + Vec3( 0.2f, 0.0f, 0.0f );
+		const Vec3    end  = links.back()->GetPose().position + Vec3( 0.2f, 0.0f, 0.0f );
 		PhysicsActor& ball = AddMoving( AddLabSphere( kBallRadius, RigidTransform( end + Vec3( kBallRadius, 0.0f, 0.0f ), Quat::V_Identity ) ), m_Weight );
 		AddBall( links.back(), ball, RigidTransform( end, Quat::V_Identity ) );
 		break;
 	}
 	case Setup::FallingChain:
 		// Note: With a push at its top, or it would stay standing
-		AddChain( Vec3( 0.0f, kFloorHeight + 0.5f, 0.0f ), Vec3::V_Up, m_LinkCount ).back()->GetBody().SetLinearVelocity( Vec3( 1.0f, 0.0f, 0.5f ) );
+		AddChain( Vec3( 0.0f, kFloorHeight + 0.5f, 0.0f ), Vec3::V_Up, m_LinkCount ).back()->SetLinearVelocity( Vec3( 1.0f, 0.0f, 0.5f ) );
 		break;
 	case Setup::Arm:
 		BuildArm();
@@ -149,7 +150,7 @@ void JointScene::BuildDoor()
 	// Note: Standing over the floor, with its hinges at its left
 	const Vec3    side( -halfSize.x, kFloorHeight + halfSize.y + 0.1f, 0.0f );
 	PhysicsActor& door = AddMoving( AddLabBox( halfSize * Scalar( 2.0f ), RigidTransform( side + Vec3( halfSize.x, 0.0f, 0.0f ), Quat::V_Identity ) ), kMass );
-	m_Door             = &door.AddJoint( new_unique<HingeJoint>( nullptr, &door.GetBody(), RigidTransform( side, GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) ) ) );
+	m_Door             = &door.AddJoint( new_unique<HingeJoint>( nullptr, 0, &door, 0, RigidTransform( Vec3( -halfSize.x, 0.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) ) ) );
 	UpdateDoor();
 }
 
@@ -162,7 +163,8 @@ void JointScene::UpdateDoor()
 
 SpringJoint& JointScene::AddSpring( PhysicsActor& actor, const Vec3& onWorld, const Vec3& onBody )
 {
-	m_Springs.push_back( &actor.AddJoint( new_unique<SpringJoint>( nullptr, &actor.GetBody(), onWorld, onBody ) ) );
+	const RigidTransform toActor = Inverse( actor.GetPose() );
+	m_Springs.push_back( &actor.AddJoint( new_unique<SpringJoint>( nullptr, 0, &actor, 0, TransformPoint( toActor, onWorld ), TransformPoint( toActor, onBody ) ) ) );
 	return *m_Springs.back();
 }
 
@@ -243,7 +245,7 @@ void JointScene::BuildTable()
 			AddBall( m_Crane, *links.front(), RigidTransform( top, Quat::V_Identity ) );
 
 			const RigidTransform end( center + Vec3( x, corner.y, z ), Quat::V_Identity );
-			m_Table->AddJoint( new_unique<BallJoint>( &links.back()->GetBody(), &m_Table->GetBody(), end ) );
+			m_Table->AddJoint( new_unique<BallJoint>( links.back(), 0, m_Table, 0, UnTransform( links.back()->GetPose(), end ) ) );
 		}
 	}
 }
@@ -252,8 +254,8 @@ void JointScene::UpdateCrane()
 {
 	constexpr float kReach = 1.5f;
 
-	const float x         = m_Crane->GetBody().GetPose().position.x;
-	float       direction = m_Crane->GetBody().GetLinearVelocity().x < 0.0f ? -1.0f : 1.0f;
+	const float x         = m_Crane->GetPose().position.x;
+	float       direction = m_Crane->GetLinearVelocity().x < 0.0f ? -1.0f : 1.0f;
 	if( x > kReach )
 	{
 		direction = -1.0f;
@@ -262,7 +264,7 @@ void JointScene::UpdateCrane()
 	{
 		direction = 1.0f;
 	}
-	m_Crane->GetBody().SetLinearVelocity( Vec3( direction * m_CraneSpeed, 0.0f, 0.0f ) );
+	m_Crane->SetLinearVelocity( Vec3( direction * m_CraneSpeed, 0.0f, 0.0f ) );
 }
 
 void JointScene::BuildStairs()
@@ -310,7 +312,7 @@ float JointScene::GetFastestPart() const
 	float speed = 0.0f;
 	for( u32 i = 0; i < m_Ragdoll->GetActor()->GetBodyCount(); ++i )
 	{
-		speed = Max( speed, m_Ragdoll->GetActor()->GetBody( i ).GetLinearVelocity().Length() );
+		speed = Max( speed, m_Ragdoll->GetActor()->GetBodyLinearVelocity( i ).Length() );
 	}
 	return speed;
 }
@@ -337,11 +339,11 @@ BallJoint& JointScene::AddBall( PhysicsActor* first, PhysicsActor& second, const
 {
 	if( first != nullptr )
 	{
-		m_Balls.push_back( &first->AddChild( second, new_unique<BallJoint>( &first->GetBody(), &second.GetBody(), place ) ) );
+		m_Balls.push_back( &first->AddChild( second, new_unique<BallJoint>( first, 0, &second, 0, UnTransform( first->GetPose(), place ) ) ) );
 	}
 	else
 	{
-		m_Balls.push_back( &second.AddJoint( new_unique<BallJoint>( nullptr, &second.GetBody(), place ) ) );
+		m_Balls.push_back( &second.AddJoint( new_unique<BallJoint>( nullptr, 0, &second, 0, UnTransform( second.GetPose(), place ) ) ) );
 	}
 	return *m_Balls.back();
 }
@@ -355,7 +357,7 @@ float JointScene::GetMostStretched() const
 		if( joint->GetType() == JointType::Spring )
 			continue;
 
-		stretch = Max( stretch, ( joint->GetSecondWorldFrame().position - joint->GetFirstWorldFrame().position ).Length() );
+		stretch = Max( stretch, joint->GetStretch().Length() );
 	}
 	return stretch;
 }

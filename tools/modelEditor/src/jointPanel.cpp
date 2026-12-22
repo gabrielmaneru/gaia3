@@ -14,7 +14,8 @@
 #include <math/matrixTransforms.h>
 #include <math/quaternionTransforms.h>
 #include <physics/joints/joint.h>
-#include <physics/rigidBody.h>
+#include <physics/physicsActor.h>
+#include <physics/physicsWorld.h>
 
 #include <imgui.h>
 
@@ -471,12 +472,13 @@ void JointPanel::DrawInViewport( const Matrix44& toWorld ) const
 		}
 		joint.Editor_Transform( toWorld );
 
-		// Note: Two bodies only to draw it with, each in the middle of its shapes
-		RigidBody first;
-		RigidBody second;
+		// Note: Two actors only to draw it with, each in the middle of the shapes of its body
+		PhysicsWorld  world;
+		PhysicsActor& first  = *world.CreateActor();
+		PhysicsActor& second = *world.CreateActor();
 		first.SetInterpolatedPose( RigidTransform( TransformPoint( toWorld, BodyOperations::GetMiddle( GetData().bodies[joint.first] ) ), Quat::V_Identity ) );
 		second.SetInterpolatedPose( RigidTransform( TransformPoint( toWorld, BodyOperations::GetMiddle( GetData().bodies[joint.second] ) ), Quat::V_Identity ) );
-		const unique<Joint> made = MakeJoint( joint, &first, &second, RigidTransform::V_Identity );
+		const unique<Joint> made = MakeJoint( joint, &first, 0, &second, 0, Inverse( first.GetPose() ) );
 		second.SetInterpolatedPose( joint.place * RigidTransform( Vec3::V_Zero, GetTurn( joint ) ) * Inverse( joint.place ) * second.GetPose() );
 		if( EditorShell* editor = App::GetEditor() )
 		{

@@ -113,11 +113,11 @@ void DrawRestingPointsText( const char* name, const ShapeFace& points, const Col
 }
 
 // Note: In the world, a round one's are its middle's and a cylinder's are around its caps
-std::vector<Vec3> GetCorners( const Collider& collider )
+std::vector<Vec3> GetCorners( const Collider& collider, const RigidTransform& pose )
 {
 	if( collider.GetType() == ColliderType::Box )
 	{
-		const Polytope box( static_cast<const BoxCollider&>( collider ).GetBox( collider.GetPose() ) );
+		const Polytope box( static_cast<const BoxCollider&>( collider ).GetBox().Transformed( pose ) );
 		return std::vector<Vec3>( box.vertices, box.vertices + box.vertexCount );
 	}
 	if( collider.GetType() == ColliderType::Hull )
@@ -125,7 +125,7 @@ std::vector<Vec3> GetCorners( const Collider& collider )
 		std::vector<Vec3> corners = static_cast<const HullCollider&>( collider ).GetHull()->GetHull().GetCorners();
 		for( Vec3& corner : corners )
 		{
-			corner = TransformPoint( collider.GetPose(), corner );
+			corner = TransformPoint( pose, corner );
 		}
 		return corners;
 	}
@@ -133,8 +133,8 @@ std::vector<Vec3> GetCorners( const Collider& collider )
 	{
 		constexpr int kSides = 16;
 
-		const Cylinder cylinder = static_cast<const CylinderCollider&>( collider ).GetCylinder( collider.GetPose() );
-		const Quat&    rotation = collider.GetPose().rotation;
+		const Cylinder cylinder = static_cast<const CylinderCollider&>( collider ).GetCylinder().Transformed( pose );
+		const Quat&    rotation = pose.rotation;
 
 		std::vector<Vec3> corners;
 		for( int i = 0; i < kSides; ++i )
@@ -145,7 +145,7 @@ std::vector<Vec3> GetCorners( const Collider& collider )
 		}
 		return corners;
 	}
-	const Segment middle = MakeRoundCapsule( collider ).segment;
+	const Segment middle = MakeRoundCapsule( collider ).Transformed( pose ).segment;
 	return { middle.a, middle.b };
 }
 } // namespace
@@ -187,7 +187,7 @@ void GjkScene::UpdateCollider( Side& side )
 		constexpr LabModel kModels[] = { LabModel::Teapot, LabModel::Suzanne, LabModel::Bunny, LabModel::Dragon };
 		side.collider                = MakeLabHull( kModels[side.choice - kFirstModelChoice], transform.scale );
 	}
-	side.collider->SetPose( RigidTransform( transform ) );
+	side.pose = RigidTransform( transform );
 }
 
 void GjkScene::FindRestingPoints( Side& side, const Vec3& normal ) const
@@ -196,19 +196,19 @@ void GjkScene::FindRestingPoints( Side& side, const Vec3& normal ) const
 	if( m_Manifolds.empty() )
 		return;
 
-	GetRestingPoints( *side.collider, normal, side.restingPoints );
+	GetRestingPoints( *side.collider, side.pose, normal, side.restingPoints );
 	for( SupportPointInfo& corner : side.restingPoints.corners )
 	{
 		corner.point += normal * Scalar( side.collider->GetRadius() );
 	}
 }
 
-void GjkScene::DrawDifference( const Collider& first, const Collider& second ) const
+void GjkScene::DrawDifference( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose ) const
 {
 	std::vector<Vec3> points;
-	for( const Vec3& onFirst : GetCorners( first ) )
+	for( const Vec3& onFirst : GetCorners( first, firstPose ) )
 	{
-		for( const Vec3& onSecond : GetCorners( second ) )
+		for( const Vec3& onSecond : GetCorners( second, secondPose ) )
 		{
 			points.push_back( onFirst - onSecond );
 		}
@@ -232,12 +232,12 @@ void GjkScene::DrawDifference( const Collider& first, const Collider& second ) c
 	}
 }
 
-void GjkScene::Run( const Collider& first, const Collider& second )
+void GjkScene::Run( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose )
 {
 	m_Steps.clear();
 	m_Radius = first.GetRadius() + second.GetRadius();
 
-	Gjk gjk( first, second );
+	Gjk gjk( first, firstPose, second, secondPose );
 	do
 	{
 		m_Steps.push_back( { gjk.GetSimplex().count, gjk.GetSimplex().GetNearest().Length(), false } );
@@ -249,7 +249,7 @@ void GjkScene::Run( const Collider& first, const Collider& second )
 	m_bPenetrate       = gjk.IsOverlapping() && ( first.GetRadius() == 0.0f || second.GetRadius() == 0.0f );
 	if( m_bPenetrate )
 	{
-		Epa epa( first, second, gjk.GetSimplex() );
+		Epa epa( first, firstPose, second, secondPose, gjk.GetSimplex() );
 		do
 		{
 			m_Steps.push_back( { static_cast<u32>( epa.GetFaces().size() ), epa.GetNearestFace().distance, true } );
@@ -261,8 +261,8 @@ void GjkScene::Run( const Collider& first, const Collider& second )
 	m_Selected         = m_bFollowEnd || m_Selected > lastStep ? lastStep : m_Selected;
 
 	// Note: Again up to the selected one
-	DrawDifference( first, second );
-	Gjk shown( first, second );
+	DrawDifference( first, firstPose, second, secondPose );
+	Gjk shown( first, firstPose, second, secondPose );
 	for( u32 i = 0; i < m_Selected && shown.Step(); ++i )
 	{
 	}
@@ -272,7 +272,7 @@ void GjkScene::Run( const Collider& first, const Collider& second )
 		return;
 	}
 
-	Epa epa( first, second, gjk.GetSimplex() );
+	Epa epa( first, firstPose, second, secondPose, gjk.GetSimplex() );
 	for( u32 i = gjkSteps; i < m_Selected; ++i )
 	{
 		epa.Step();
@@ -284,18 +284,20 @@ void GjkScene::Update()
 {
 	UpdateCollider( m_First );
 	UpdateCollider( m_Second );
-	const Collider& first  = *m_First.collider;
-	const Collider& second = *m_Second.collider;
-	DrawLabCollider( first, kFirstColor );
-	DrawLabCollider( second, kSecondColor );
+	DrawLabCollider( *m_First.collider, m_First.pose, kFirstColor );
+	DrawLabCollider( *m_Second.collider, m_Second.pose, kSecondColor );
 
-	if( !first.IsEmpty() && !second.IsEmpty() )
+	if( !m_First.collider->IsEmpty() && !m_Second.collider->IsEmpty() )
 	{
-		Run( first, second );
+		Run( *m_First.collider, m_First.pose, *m_Second.collider, m_Second.pose );
 	}
 
 	m_Manifolds.clear();
-	AddContacts( first, second, m_Manifolds );
+	AddContacts( *m_First.collider, m_First.pose, *m_Second.collider, m_Second.pose, m_Manifolds );
+	for( ContactManifold& manifold : m_Manifolds )
+	{
+		manifold = manifold.Transformed( m_First.pose );
+	}
 	const Vec3 normal = m_Manifolds.empty() ? Vec3::V_Zero : m_Manifolds[0].normal;
 	FindRestingPoints( m_First, normal );
 	FindRestingPoints( m_Second, -normal );
@@ -318,7 +320,7 @@ void GjkScene::Update()
 bool GjkScene::RaycastHandle( u32 handle, const Ray& ray, RayHit& outHit ) const
 {
 	const Side& side = handle == m_First.handle ? m_First : m_Second;
-	return RaycastLabCollider( *side.collider, ray, outHit );
+	return RaycastLabCollider( *side.collider, side.pose, ray, outHit );
 }
 
 void GjkScene::DrawWindow()
@@ -377,7 +379,7 @@ void GjkScene::DrawWindow()
 		const BoxCollider& first  = static_cast<const BoxCollider&>( *m_First.collider );
 		const BoxCollider& second = static_cast<const BoxCollider&>( *m_Second.collider );
 		LeastOverlap       overlap;
-		const bool         bTouching = GetLeastOverlapSAT( Polytope( first.GetBox( first.GetPose() ) ), Polytope( second.GetBox( second.GetPose() ) ), overlap );
+		const bool         bTouching = GetLeastOverlapSAT( Polytope( first.GetBox().Transformed( m_First.pose ) ), Polytope( second.GetBox().Transformed( m_Second.pose ) ), overlap );
 		bTouching ? ImGui::Text( "SAT normal %.3f %.3f %.3f, %.3f deep", overlap.normal.x, overlap.normal.y, overlap.normal.z, overlap.depth ) : ImGui::TextUnformatted( "SAT says apart" );
 	}
 	if( !m_Manifolds.empty() )

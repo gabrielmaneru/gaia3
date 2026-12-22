@@ -21,29 +21,29 @@ RigidTransform MakePlace( const Vec3& position, const Vec3& euler = Vec3::V_Zero
 	return RigidTransform( position, GetQuatFromEuler( euler ) );
 }
 
-Vec3 GetMomentum( const RigidBody& body )
+Vec3 GetMomentum( const PhysicsActor& body )
 {
 	return body.GetLinearVelocity() * Scalar( body.GetMass() );
 }
 
 // Note: Around the world's origin
-Vec3 GetAngularMomentum( const RigidBody& body )
+Vec3 GetAngularMomentum( const PhysicsActor& body )
 {
-	const Quat axes = body.GetInertiaAxes();
-	return axes.Rotate( axes.Inverse().Rotate( body.GetAngularVelocity() ) * body.GetInertia() ) + Cross( body.GetCentroid(), GetMomentum( body ) );
+	const Quat axes = body.GetPose().rotation * body.GetBody().GetInertiaAxes();
+	return axes.Rotate( axes.Inverse().Rotate( body.GetAngularVelocity() ) * body.GetBody().GetInertia() ) + Cross( body.GetCentroid(), GetMomentum( body ) );
 }
 
 class BallJointTests : public JointTests
 {
 protected:
-	RigidBody& AddBox( const Vec3& position, BodyType type = BodyType::Dynamic )
+	PhysicsActor& AddBox( const Vec3& position, BodyType type = BodyType::Dynamic )
 	{
 		return AddObject( new_unique<BoxCollider>( Vec3( 0.2f, 0.5f, 0.1f ) ), MakePlace( position ), 1.0f, type );
 	}
 
-	BallJoint& AddBall( RigidBody* first, RigidBody* second, const RigidTransform& place )
+	BallJoint& AddBall( PhysicsActor* first, PhysicsActor* second, const RigidTransform& place )
 	{
-		m_Joints.push_back( &AddJoint( new_unique<BallJoint>( first, second, place ) ) );
+		m_Joints.push_back( &AddJoint( MakeJointAt<BallJoint>( first, second, place ) ) );
 		return *m_Joints.back();
 	}
 
@@ -59,11 +59,11 @@ protected:
 	{
 		constexpr float kHalfLink = 0.15f;
 		const Quat      turn      = GetQuatFromRotationVector( Cross( Vec3::V_Up, direction ) * Scalar( kPi * 0.5f ) );
-		RigidBody*      last      = nullptr;
+		PhysicsActor*   last      = nullptr;
 		for( int i = 0; i < count; ++i )
 		{
-			const Vec3 top  = start + direction * Scalar( static_cast<float>( i ) * 2.0f * kHalfLink );
-			RigidBody& link = AddObject( new_unique<CapsuleCollider>( 0.05f, kHalfLink - 0.05f ), RigidTransform( top + direction * Scalar( kHalfLink ), turn ) );
+			const Vec3    top  = start + direction * Scalar( static_cast<float>( i ) * 2.0f * kHalfLink );
+			PhysicsActor& link = AddObject( new_unique<CapsuleCollider>( 0.05f, kHalfLink - 0.05f ), RigidTransform( top + direction * Scalar( kHalfLink ), turn ) );
 			AddBall( last, &link, RigidTransform( top, turn ) );
 			last = &link;
 		}
@@ -72,7 +72,7 @@ protected:
 		{
 			constexpr float kRadius = 0.3f;
 			const Vec3      end     = start + direction * Scalar( static_cast<float>( count ) * 2.0f * kHalfLink );
-			RigidBody&      ball    = AddObject( new_unique<SphereCollider>( kRadius ), MakePlace( end + direction * Scalar( kRadius ) ), weight );
+			PhysicsActor&   ball    = AddObject( new_unique<SphereCollider>( kRadius ), MakePlace( end + direction * Scalar( kRadius ) ), weight );
 			AddBall( last, &ball, MakePlace( end ) );
 		}
 	}
@@ -92,7 +92,7 @@ protected:
 		float speed = 0.0f;
 		for( const PhysicsActor* object : m_Objects )
 		{
-			speed = Max( speed, object->GetBody().GetLinearVelocity().Length() );
+			speed = Max( speed, object->GetLinearVelocity().Length() );
 		}
 		return speed;
 	}
@@ -108,8 +108,8 @@ TEST_F( BallJointTests, APendulumSwingsWithItsPeriod )
 	constexpr float kAngle   = 0.2f;
 	constexpr int   kPeriods = 10;
 
-	const Vec3 start = Vec3( sinf( kAngle ), -cosf( kAngle ), 0.0f ) * Scalar( kLength );
-	RigidBody& ball  = AddObject( new_unique<SphereCollider>( kRadius ), MakePlace( start ) );
+	const Vec3    start = Vec3( sinf( kAngle ), -cosf( kAngle ), 0.0f ) * Scalar( kLength );
+	PhysicsActor& ball  = AddObject( new_unique<SphereCollider>( kRadius ), MakePlace( start ) );
 	AddBall( nullptr, &ball, RigidTransform::V_Identity );
 
 	// Note: With the ball's own turn, and what a wide swing takes longer
@@ -137,9 +137,9 @@ TEST_F( BallJointTests, APendulumSwingsWithItsPeriod )
 TEST_F( BallJointTests, JoinedBodiesKeepTheirMomentum )
 {
 	m_World.SetGravity( Vec3::V_Zero );
-	RigidBody& first  = AddBox( Vec3( 0.0f, 0.5f, 0.0f ) );
-	RigidBody& second = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
-	BallJoint& joint  = AddBall( &first, &second, RigidTransform::V_Identity );
+	PhysicsActor& first  = AddBox( Vec3( 0.0f, 0.5f, 0.0f ) );
+	PhysicsActor& second = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
+	BallJoint&    joint  = AddBall( &first, &second, RigidTransform::V_Identity );
 	joint.SetCone( ToRadians( 40.0f ) );
 	joint.SetTwist( ToRadians( -20.0f ), ToRadians( 30.0f ) );
 	joint.SetFriction( 0.05f );
@@ -158,7 +158,7 @@ TEST_F( BallJointTests, JoinedBodiesKeepTheirMomentum )
 TEST_F( BallJointTests, AChainHoldsItsWeight )
 {
 	AddChain( 10, Vec3::V_Zero, Vec3::V_Down, 10.0f );
-	m_Objects.back()->GetBody().SetLinearVelocity( Vec3( 1.0f, 0.0f, 0.0f ) );
+	m_Objects.back()->SetLinearVelocity( Vec3( 1.0f, 0.0f, 0.0f ) );
 	RunSeconds( 5.0f );
 	EXPECT_LT( GetMostStretched(), 0.005f );
 }
@@ -203,10 +203,10 @@ TEST_F( BallJointTests, StaysInsideItsConeWhenHit )
 	for( int i = 0; i < 8; ++i )
 	{
 		SCOPED_TRACE( i );
-		const Vec3 place( static_cast<float>( i ) * 5.0f, 0.0f, 0.0f );
-		const Vec3 push  = GetQuatFromEuler( Vec3( 0.0f, static_cast<float>( i ) * 45.0f, 0.0f ) ).Rotate( Vec3( 2.0f, 0.0f, 0.0f ) );
-		RigidBody& arm   = AddBox( place + Vec3( 0.0f, -0.5f, 0.0f ) );
-		BallJoint& joint = AddBall( nullptr, &arm, MakePlace( place ) );
+		const Vec3    place( static_cast<float>( i ) * 5.0f, 0.0f, 0.0f );
+		const Vec3    push  = GetQuatFromEuler( Vec3( 0.0f, static_cast<float>( i ) * 45.0f, 0.0f ) ).Rotate( Vec3( 2.0f, 0.0f, 0.0f ) );
+		PhysicsActor& arm   = AddBox( place + Vec3( 0.0f, -0.5f, 0.0f ) );
+		BallJoint&    joint = AddBall( nullptr, &arm, MakePlace( place ) );
 		joint.SetCone( kCone );
 		arm.ApplyImpulseAt( push, place + Vec3( 0.0f, -1.0f, 0.0f ) );
 
@@ -225,8 +225,8 @@ TEST_F( BallJointTests, StaysInsideItsConeWhenHit )
 // Note: The cone's middle is the first frame's axis, 40 degrees away from how it hangs
 TEST_F( BallJointTests, AConeCanLeanToOneSide )
 {
-	RigidBody& arm   = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
-	BallJoint& joint = AddBall( nullptr, &arm, RigidTransform::V_Identity );
+	PhysicsActor& arm   = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
+	BallJoint&    joint = AddBall( nullptr, &arm, RigidTransform::V_Identity );
 	joint.SetFirstFrame( MakePlace( Vec3::V_Zero, Vec3( 0.0f, 0.0f, 40.0f ) ) );
 	joint.SetCone( ToRadians( 10.0f ) );
 	joint.SetFriction( 0.5f );
@@ -248,8 +248,8 @@ TEST_F( BallJointTests, StaysInsideItsTwistAlsoWhileItLeans )
 		for( const float spin : { -8.0f, 8.0f } )
 		{
 			SCOPED_TRACE( testing::Message() << lean << " " << spin );
-			RigidBody& arm   = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
-			BallJoint& joint = AddBall( nullptr, &arm, RigidTransform::V_Identity );
+			PhysicsActor& arm   = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
+			BallJoint&    joint = AddBall( nullptr, &arm, RigidTransform::V_Identity );
 			joint.SetTwist( kLowest, kHighest );
 			const Quat turn = GetQuatFromEuler( Vec3( lean, 0.0f, 0.0f ) );
 			arm.SetInterpolatedPose( RigidTransform( turn.Rotate( Vec3( 0.0f, -0.5f, 0.0f ) ), turn ) );
@@ -281,8 +281,8 @@ TEST_F( BallJointTests, ItsFrictionHoldsUpToItsTorque )
 		for( const float share : { 0.95f, 1.1f } )
 		{
 			SCOPED_TRACE( testing::Message() << direction.x << " " << direction.y << " " << share );
-			RigidBody& ball  = AddObject( new_unique<SphereCollider>( 0.5f ), RigidTransform::V_Identity );
-			BallJoint& joint = AddBall( nullptr, &ball, RigidTransform::V_Identity );
+			PhysicsActor& ball  = AddObject( new_unique<SphereCollider>( 0.5f ), RigidTransform::V_Identity );
+			BallJoint&    joint = AddBall( nullptr, &ball, RigidTransform::V_Identity );
 			joint.SetFriction( kFriction );
 			for( int step = 0; step < 60; ++step )
 			{
@@ -290,7 +290,7 @@ TEST_F( BallJointTests, ItsFrictionHoldsUpToItsTorque )
 				RunSeconds( m_World.GetStepTime() );
 			}
 
-			const float inertia = ball.GetInertia().x;
+			const float inertia = ball.GetBody().GetInertia().x;
 			EXPECT_NEAR( ball.GetAngularVelocity().Length(), Max( share - 1.0f, 0.0f ) * kFriction / inertia, 0.02f );
 			Clear();
 		}
@@ -300,9 +300,9 @@ TEST_F( BallJointTests, ItsFrictionHoldsUpToItsTorque )
 TEST_F( BallJointTests, JoinedBodiesOnlyCollideWhenItSaysSo )
 {
 	m_World.SetGravity( Vec3::V_Zero );
-	RigidBody& first  = AddObject( new_unique<SphereCollider>( 0.5f ), MakePlace( Vec3( -0.2f, 0.0f, 0.0f ) ) );
-	RigidBody& second = AddObject( new_unique<SphereCollider>( 0.5f ), MakePlace( Vec3( 0.2f, 0.0f, 0.0f ) ) );
-	BallJoint& joint  = AddBall( &first, &second, RigidTransform::V_Identity );
+	PhysicsActor& first  = AddObject( new_unique<SphereCollider>( 0.5f ), MakePlace( Vec3( -0.2f, 0.0f, 0.0f ) ) );
+	PhysicsActor& second = AddObject( new_unique<SphereCollider>( 0.5f ), MakePlace( Vec3( 0.2f, 0.0f, 0.0f ) ) );
+	BallJoint&    joint  = AddBall( &first, &second, RigidTransform::V_Identity );
 	RunSeconds( 1.0f );
 	EXPECT_TRUE( m_World.GetPairs().empty() );
 	EXPECT_NEAR( second.GetCentroid().x, 0.2f, 1e-4f );
@@ -324,18 +324,18 @@ TEST_F( BallJointTests, RemovingABodyRemovesItsJoints )
 	m_World.DestroyActor( m_Objects[1] );
 	EXPECT_EQ( m_World.GetJoints(), std::vector<Joint*>{ m_Joints[0] } );
 	RunSeconds( 1.0f );
-	EXPECT_NEAR( m_Objects[0]->GetBody().GetCentroid().y, -0.15f, 0.01f );
-	EXPECT_LT( m_Objects[2]->GetBody().GetCentroid().y, -4.0f );
+	EXPECT_NEAR( m_Objects[0]->GetCentroid().y, -0.15f, 0.01f );
+	EXPECT_LT( m_Objects[2]->GetCentroid().y, -4.0f );
 }
 
 TEST_F( BallJointTests, FollowsAKinematicBodyAndStaysOnAStaticOne )
 {
-	RigidBody& post   = AddBox( Vec3( 0.0f, 0.5f, 5.0f ), BodyType::Static );
-	RigidBody& still  = AddBox( Vec3( 0.0f, -0.5f, 5.0f ) );
-	RigidBody& hand   = AddBox( Vec3( 0.0f, 0.5f, 0.0f ), BodyType::Kinematic );
-	RigidBody& hangs  = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
-	BallJoint& onPost = AddBall( &post, &still, MakePlace( Vec3( 0.0f, 0.0f, 5.0f ) ) );
-	BallJoint& onHand = AddBall( &hand, &hangs, RigidTransform::V_Identity );
+	PhysicsActor& post   = AddBox( Vec3( 0.0f, 0.5f, 5.0f ), BodyType::Static );
+	PhysicsActor& still  = AddBox( Vec3( 0.0f, -0.5f, 5.0f ) );
+	PhysicsActor& hand   = AddBox( Vec3( 0.0f, 0.5f, 0.0f ), BodyType::Kinematic );
+	PhysicsActor& hangs  = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
+	BallJoint&    onPost = AddBall( &post, &still, MakePlace( Vec3( 0.0f, 0.0f, 5.0f ) ) );
+	BallJoint&    onHand = AddBall( &hand, &hangs, RigidTransform::V_Identity );
 	post.SetLinearVelocity( Vec3( 5.0f, 0.0f, 0.0f ) );
 	hand.SetLinearVelocity( Vec3( 2.0f, 0.0f, 0.0f ) );
 	hangs.SetLinearVelocity( Vec3( 2.0f, 0.0f, 0.0f ) );
@@ -349,9 +349,9 @@ TEST_F( BallJointTests, FollowsAKinematicBodyAndStaysOnAStaticOne )
 
 TEST_F( BallJointTests, NothingBreaksWithoutAnythingToPush )
 {
-	RigidBody& post   = AddBox( Vec3( 0.0f, 0.5f, 5.0f ), BodyType::Static );
-	RigidBody& hand   = AddBox( Vec3( 0.0f, -0.5f, 5.0f ), BodyType::Kinematic );
-	RigidBody& locked = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
+	PhysicsActor& post   = AddBox( Vec3( 0.0f, 0.5f, 5.0f ), BodyType::Static );
+	PhysicsActor& hand   = AddBox( Vec3( 0.0f, -0.5f, 5.0f ), BodyType::Kinematic );
+	PhysicsActor& locked = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
 	locked.SetLockedRotation( true, true, true );
 	AddBall( &post, &hand, MakePlace( Vec3( 0.0f, 0.0f, 5.0f ) ) );
 	BallJoint& joint = AddBall( nullptr, &locked, RigidTransform::V_Identity );
@@ -371,8 +371,8 @@ TEST_F( BallJointTests, NothingBreaksWithoutAnythingToPush )
 
 TEST_F( BallJointTests, ABodyPutFarAwayComesBackWithoutFlyingOff )
 {
-	RigidBody& arm   = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
-	BallJoint& joint = AddBall( nullptr, &arm, RigidTransform::V_Identity );
+	PhysicsActor& arm   = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
+	BallJoint&    joint = AddBall( nullptr, &arm, RigidTransform::V_Identity );
 	arm.SetInterpolatedPose( MakePlace( Vec3( 2.0f, 1.0f, 0.0f ) ) );
 	float fastest = 0.0f;
 	for( int step = 0; step < 300; ++step )
@@ -382,4 +382,42 @@ TEST_F( BallJointTests, ABodyPutFarAwayComesBackWithoutFlyingOff )
 	}
 	EXPECT_LT( GetStretch( joint ), 0.003f );
 	EXPECT_LT( fastest, 15.0f );
+}
+
+TEST_F( BallJointTests, AJointFarFromTheOriginHoldsAsWell )
+{
+	// Note: To the world on either side
+	for( const bool bWorldIsFirst : { true, false } )
+	{
+		float stretch[2] = {};
+		for( const bool bFar : { false, true } )
+		{
+			RemoveObjects();
+			const RigidTransform hook( bFar ? Vec3( 8192.0f, 4.0f, -8192.0f ) : Vec3( 0.0f, 4.0f, 0.0f ), Quat::V_Identity );
+			PhysicsActor&        ball  = AddObject( new_unique<SphereCollider>( 0.25f ), RigidTransform( hook.position + Vec3( 1.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
+			Joint&               joint = m_Objects[0]->AddJoint( MakeJointAt<BallJoint>( bWorldIsFirst ? nullptr : &ball, bWorldIsFirst ? &ball : nullptr, hook ) );
+			for( int i = 0; i < 120; ++i )
+			{
+				m_World.Update( m_World.GetStepTime() );
+				stretch[bFar] = Max( stretch[bFar], joint.GetStretch().Length() );
+			}
+		}
+		EXPECT_LT( stretch[true], stretch[false] + 2e-3f );
+	}
+}
+
+TEST_F( BallJointTests, AJointIsTheSameWhereverItsActorIs )
+{
+	const RigidTransform place( Vec3( 0.0f, 0.5f, 0.0f ), GetQuatFromEuler( Vec3( 30.0f, 0.0f, 10.0f ) ) );
+	RigidTransform       frame;
+	for( const bool bFar : { false, true } )
+	{
+		RemoveObjects();
+		const RigidTransform pose( bFar ? Vec3( 8192.3f, 4.1f, -8192.7f ) : Vec3::V_Zero, bFar ? GetQuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) ) : Quat::V_Identity );
+		PhysicsActor&        actor = AddObject( new_unique<SphereCollider>( 0.25f ), pose );
+		const BallJoint&     joint = actor.AddJoint( new_unique<BallJoint>( nullptr, 0, &actor, 0, place ) );
+		EXPECT_LT( joint.GetStretch().Length(), 1e-3f );
+		EXPECT_TRUE( !bFar || joint.GetSecondFrame() == frame );
+		frame = joint.GetSecondFrame();
+	}
 }

@@ -108,6 +108,23 @@ RigidTransform Inverse( const RigidTransform& transform )
 	return RigidTransform( inverseRotation.Rotate( -transform.position ), inverseRotation );
 }
 
+ScaledTransform UnTransform( const ScaledTransform& transform, const ScaledTransform& transformed )
+{
+	GAIA_ASSERT( transform.IsInvertible() );
+
+	const Quat inverseRotation = Normalize( transform.rotation ).Inverse();
+	const Vec3 inverseScale( 1.0f / transform.scale.x, 1.0f / transform.scale.y, 1.0f / transform.scale.z );
+	const Vec3 position = inverseScale * inverseRotation.Rotate( transformed.position - transform.position );
+
+	return ScaledTransform( position, Normalize( inverseRotation * transformed.rotation ), inverseScale * transformed.scale );
+}
+
+RigidTransform UnTransform( const RigidTransform& transform, const RigidTransform& transformed )
+{
+	const Quat inverse = transform.rotation.Inverse();
+	return RigidTransform( inverse.Rotate( transformed.position - transform.position ), inverse * transformed.rotation );
+}
+
 Matrix33 MakeLookAtMatrix33( const Vec3& forwardDir, const Vec3& upAxis )
 {
 	// Build a right-handed orthonormal basis from the input direction and

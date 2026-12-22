@@ -201,7 +201,7 @@ void LevelEditor::DrawPhysicsMenu()
 		{
 			const PhysicsWorld& world = level->GetPhysicsWorld();
 			ImGui::SeparatorText( "Last step" );
-			ImGui::TextDisabled( "Bodies %llu, %llu asleep, colliders %llu", world.GetBodies().size(), world.Editor_GetAsleepCount(), world.GetColliders().size() );
+			ImGui::TextDisabled( "Actors %llu, bodies %llu, %llu asleep", world.GetActors().size(), world.GetBodies().size(), world.Editor_GetAsleepCount() );
 			ImGui::TextDisabled( "Pairs %llu, contacts %llu, detected %llu", world.GetPairs().size(), world.GetContacts().size(), world.GetDetectedPairs().size() );
 		}
 
@@ -221,10 +221,7 @@ void LevelEditor::DrawPhysics()
 	const PhysicsActor* actor  = entity != nullptr ? entity->GetActor() : nullptr;
 	if( actor != nullptr && !m_PhysicsDraw.bColliders && App::GetSession().GetPlayState() != PlayState::Playing )
 	{
-		for( u32 i = 0; i < actor->GetBodyCount(); ++i )
-		{
-			DrawCollider( GetDebugDraw(), actor->GetCollider( i ) );
-		}
+		DrawCollider( GetDebugDraw(), *actor );
 	}
 }
 

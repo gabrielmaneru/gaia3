@@ -2,6 +2,7 @@
 
 #include <core/log.h>
 #include <math/mathHelpers.h>
+#include <math/matrixTransforms.h>
 #include <math/vectorTransforms.h>
 
 #include <algorithm>
@@ -21,6 +22,18 @@ bool HasPoint( const std::vector<ContactPoint>& points, const Vec3& position )
 	return false;
 }
 } // namespace
+
+bool ContactFeature::operator<( const ContactFeature& rhs ) const
+{
+	if( firstShape != rhs.firstShape )
+		return firstShape < rhs.firstShape;
+	if( first != rhs.first )
+		return first < rhs.first;
+	if( secondShape != rhs.secondShape )
+		return secondShape < rhs.secondShape;
+
+	return second < rhs.second;
+}
 
 void ContactManifold::AddPoint( const Vec3& onFirst, const Vec3& onSecond, const ContactFeature& feature )
 {
@@ -143,7 +156,19 @@ void ContactManifold::Flip()
 	for( u32 i = 0; i < pointCount; ++i )
 	{
 		std::swap( points[i].feature.first, points[i].feature.second );
+		std::swap( points[i].feature.firstShape, points[i].feature.secondShape );
 	}
+}
+
+ContactManifold ContactManifold::Transformed( const RigidTransform& transform ) const
+{
+	ContactManifold transformed = *this;
+	transformed.normal          = TransformDirection( transform, normal );
+	for( u32 i = 0; i < pointCount; ++i )
+	{
+		transformed.points[i].position = TransformPoint( transform, points[i].position );
+	}
+	return transformed;
 }
 
 float ContactManifold::GetDepth() const

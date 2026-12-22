@@ -24,8 +24,7 @@ public:
 
 	float GetHalfHeight() const { return m_HalfHeight; }
 
-	// Note: With its center at the pose
-	Capsule GetCapsule( const RigidTransform& pose ) const;
+	Capsule GetCapsule() const;
 
 	MassProperties GetMassProperties() const override;
 
@@ -37,5 +36,5 @@ private:
 // Note: A sphere or a capsule
 bool IsRound( const Collider& collider );
 
-// Note: A round collider where it is. A sphere is a capsule whose ends meet
+// Note: In its own space. A sphere is a capsule whose ends meet
 Capsule MakeRoundCapsule( const Collider& round );

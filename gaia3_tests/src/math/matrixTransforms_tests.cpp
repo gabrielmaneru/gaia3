@@ -134,8 +134,7 @@ TEST( MatrixTransformsTests, SortingAxesMovesEachWithItsSize )
 TEST( MatrixTransformsTests, SortingAxesNeverMirrorsThem )
 {
 	// Note: Every order of three sizes, one swap or two, must still give a turn and never a mirror
-	const Vec3 orders[] = { Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 1.0f, 3.0f, 2.0f ), Vec3( 2.0f, 1.0f, 3.0f ),
-	                        Vec3( 2.0f, 3.0f, 1.0f ), Vec3( 3.0f, 1.0f, 2.0f ), Vec3( 3.0f, 2.0f, 1.0f ) };
+	const Vec3 orders[] = { Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 1.0f, 3.0f, 2.0f ), Vec3( 2.0f, 1.0f, 3.0f ), Vec3( 2.0f, 3.0f, 1.0f ), Vec3( 3.0f, 1.0f, 2.0f ), Vec3( 3.0f, 2.0f, 1.0f ) };
 	for( const Vec3& order : orders )
 	{
 		Matrix33 axes  = GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 20.0f, 40.0f, 60.0f ) ) );

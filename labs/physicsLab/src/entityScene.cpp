@@ -1,7 +1,7 @@
 #include "entityScene.h"
 
 #include <core/app.h>
-#include <physics/collider/collider.h>
+#include <physics/physicsActor.h>
 #include <physics/physicsWorld.h>
 #include <physics/rigidBody.h>
 #include <scene/level.h>
@@ -44,7 +44,7 @@ void EntityScene::PushAt( const Ray& ray, float impulse )
 	QueryHit hit;
 	if( GetWorld().Raycast( ray, kReach, hit ) )
 	{
-		hit.collider->GetBody()->ApplyImpulseAt( ray.direction * Scalar( impulse ), hit.point );
+		hit.actor->ApplyBodyImpulseAt( hit.actor->GetBodyOfShape( hit.shape ).GetIndex(), ray.direction * Scalar( impulse ), hit.point );
 	}
 }
 

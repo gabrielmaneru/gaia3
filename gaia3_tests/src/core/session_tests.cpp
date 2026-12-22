@@ -427,16 +427,16 @@ TEST_F( PlayTests, StepAdvancesTheSameTimeAtAnyPhysicsRate )
 {
 	shared<PhysicsComponent> body = GetPlayer().AddComponent<PhysicsComponent>();
 	body->SetBodyType( BodyType::Kinematic );
-	body->GetOwner()->GetActor()->GetBody().SetLinearVelocity( Vec3::V_Right );
+	body->GetOwner()->GetActor()->SetLinearVelocity( Vec3::V_Right );
 	ASSERT_TRUE( m_Session.Play() );
 	m_Session.Pause();
 	for( const u32 rate : { 60u, 240u } )
 	{
 		m_Session.SetPhysicsRate( rate );
-		const float start = body->GetOwner()->GetActor()->GetBody().GetCentroid().x;
+		const float start = body->GetOwner()->GetActor()->GetCentroid().x;
 		m_Session.Editor_Step();
 		RunFrame( 0.05f );
-		EXPECT_FLOAT_EQ( body->GetOwner()->GetActor()->GetBody().GetCentroid().x - start, Session::kStepTime ) << rate;
+		EXPECT_FLOAT_EQ( body->GetOwner()->GetActor()->GetCentroid().x - start, Session::kStepTime ) << rate;
 	}
 }
 
@@ -452,7 +452,6 @@ TEST_F( PlayTests, StoppingLeavesOnlyTheActorsOfTheLevel )
 	m_Session.Editor_Stop();
 	const PhysicsWorld& world = GetLevel().GetPhysicsWorld();
 	ASSERT_EQ( world.GetActors().size(), 1u );
-	EXPECT_EQ( world.GetColliders().size(), 1u );
 	EXPECT_TRUE( world.GetPairs().empty() );
 	EXPECT_TRUE( world.GetContacts().empty() );
 	EXPECT_EQ( world.GetActors()[0].get(), GetPlayer().GetActor() );

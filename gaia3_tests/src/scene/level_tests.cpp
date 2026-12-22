@@ -5,6 +5,7 @@
 #include <scene/level.h>
 
 #include <filesystem>
+#include <functional>
 #include <vector>
 
 namespace
@@ -53,6 +54,36 @@ private:
 	Entity*           m_Entity = nullptr;
 	std::vector<int>& m_Numbers;
 };
+
+// Does something in its update, or when its entity is called
+class ActingComponent : public Component
+{
+	RTTI_DECLARE_COMP( ActingComponent, Component )
+public:
+	~ActingComponent() override { ++destroyedCount; }
+
+	void OnAddComponent() override { Subscribe( GetOwner(), &ActingComponent::OnCalled ); }
+	void OnCalled( const Called& event ) { Act(); }
+	void Update( float deltaTime ) override { Act(); }
+	void Editor_Update( float deltaTime ) override { Act(); }
+
+	void Act()
+	{
+		++actCount;
+		if( actFn )
+		{
+			actFn();
+		}
+
+		// Note: It is still there, whatever it did
+		++actCount;
+	}
+
+	static inline int     destroyedCount = 0;
+	int                   actCount       = 0;
+	std::function<void()> actFn;
+};
+RTTI_DEFINE_COMP( ActingComponent )
 } // namespace
 
 TEST( LevelTests, DefaultLevelIsNew )
@@ -392,4 +423,94 @@ TEST( LevelTests, QueuedEventsAreSentByEntityAndThenInOrder )
 	CalledListener onNew( level.CreateEntity( "New" ), numbers );
 	level.Update( 0.1f );
 	EXPECT_EQ( numbers.size(), 5u );
+}
+
+// Note: Like a gun and its bullets
+TEST( LevelTests, AnUpdateCanCreateEntities )
+{
+	Level                   level;
+	shared<ActingComponent> gun = level.CreateEntity( "Gun" )->AddComponent<ActingComponent>();
+	gun->actFn                  = [&level]() {
+		for( int i = 0; i < 100; ++i )
+		{
+			level.CreateEntity( "Bullet" )->AddComponent<HealthComponent>();
+		}
+	};
+	shared<HealthComponent> last = level.CreateEntity( "Last" )->AddComponent<HealthComponent>();
+	level.Update( 0.1f );
+	EXPECT_EQ( level.GetEntities().size(), 102u );
+	EXPECT_EQ( last->updateCount, 1 );
+
+	// Note: They start with the next frame
+	EXPECT_EQ( level.GetEntities().back()->GetComponent<HealthComponent>()->updateCount, 0 );
+	gun->actFn = nullptr;
+	level.Update( 0.1f );
+	EXPECT_EQ( level.GetEntities().back()->GetComponent<HealthComponent>()->updateCount, 1 );
+}
+
+TEST( LevelTests, AnUpdateOrAnEventCanRemoveAnyEntity )
+{
+	for( const int phase : { 0, 1, 2 } )
+	{
+		SCOPED_TRACE( phase );
+		Level                                level;
+		std::vector<shared<HealthComponent>> healths;
+		for( int i = 0; i < 4; ++i )
+		{
+			healths.push_back( level.CreateEntity( "Entity" )->AddComponent<HealthComponent>() );
+		}
+
+		// Note: Itself, the one before and the one after, seen as gone at once and destroyed when nothing is in them
+		const std::vector<u64> ids   = { level.GetEntities()[0]->GetId(), level.GetEntities()[1]->GetId(), level.GetEntities()[2]->GetId() };
+		Entity*                actor = level.GetEntities()[1].get();
+		ActingComponent*       acts  = actor->AddComponent<ActingComponent>().get();
+		const int              start = ActingComponent::destroyedCount;
+		acts->actFn                  = [&level, ids, start]() {
+			for( const u64 id : ids )
+			{
+				EXPECT_TRUE( level.RemoveEntity( id ) );
+				EXPECT_FALSE( level.RemoveEntity( id ) );
+				EXPECT_EQ( level.FindEntity( id ), nullptr );
+			}
+			EXPECT_EQ( ActingComponent::destroyedCount, start );
+		};
+		if( phase == 0 )
+		{
+			level.Update( 0.1f );
+		}
+		else if( phase == 1 )
+		{
+			level.Editor_Update( 0.1f );
+		}
+		else
+		{
+			const std::function<void()> actFn = std::move( acts->actFn );
+			acts->actFn                       = [acts, actFn]() {
+				acts->actFn = actFn;
+			};
+			actor->QueueEvent( Called{} );
+			level.Update( 0.1f );
+		}
+		EXPECT_EQ( ActingComponent::destroyedCount, start + 1 );
+		EXPECT_EQ( level.GetEntities().size(), 1u );
+		EXPECT_EQ( healths[2]->updateCount, phase == 2 ? 1 : 0 );
+		EXPECT_EQ( healths[3]->updateCount, phase == 1 ? 0 : 1 );
+		EXPECT_EQ( healths[0]->removeCount, 1 );
+	}
+}
+
+TEST( LevelTests, AComponentCanRemoveItselfOrAddOthersInItsUpdate )
+{
+	Level            level;
+	Entity*          entity = level.CreateEntity( "Entity" );
+	ActingComponent* acts   = entity->AddComponent<ActingComponent>().get();
+	acts->actFn             = [entity]() {
+		entity->AddComponent<HealthComponent>();
+		entity->AddComponent<ArmorComponent>();
+		entity->AddComponent<PotionComponent>();
+		EXPECT_TRUE( entity->RemoveComponent<ActingComponent>() );
+	};
+	level.Update( 0.1f );
+	EXPECT_EQ( entity->GetComponents().size(), 3u );
+	EXPECT_FALSE( entity->HasComponent( "ActingComponent" ) );
 }

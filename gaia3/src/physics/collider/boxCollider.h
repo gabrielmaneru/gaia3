@@ -21,8 +21,7 @@ public:
 
 	const Vec3& GetHalfSize() const { return m_HalfSize; }
 
-	// Note: With its center at the pose
-	OrientedBox GetBox( const RigidTransform& pose ) const;
+	OrientedBox GetBox() const;
 
 	MassProperties GetMassProperties() const override;
 

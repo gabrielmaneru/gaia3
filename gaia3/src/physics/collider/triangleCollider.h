@@ -7,7 +7,6 @@
 class TriangleCollider : public Collider
 {
 public:
-	// Note: Its corners are in the world, and its pose only says where its center is
 	explicit TriangleCollider( const Triangle& triangle );
 
 	// Note: A feature of the whole surface, from the triangle's number in it and one of the triangle's own features
@@ -19,6 +18,7 @@ public:
 
 	// Note: The feature is which corner, from 0 to 2
 	void GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const override;
+	Vec3 GetCentroid() const override;
 	bool Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override;
 
 	// Note: None, as it never moves

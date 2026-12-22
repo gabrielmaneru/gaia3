@@ -67,17 +67,17 @@ unique<HullCollider> MakeLabHull( LabModel model, const Vec3& scale )
 	return new_unique<HullCollider>( new_shared<CollisionHull>( centered, scale * Scalar( kModelSize / Max( size.x, Max( size.y, size.z ) ) ) ) );
 }
 
-void DrawLabCollider( const Collider& collider, const Color& color )
+void DrawLabCollider( const Collider& collider, const RigidTransform& pose, const Color& color )
 {
 	if( collider.GetType() != ColliderType::Mesh )
 	{
-		DrawCollider( App::GetEditor()->GetDebugDraw(), collider, collider.GetPose(), color );
+		DrawCollider( App::GetEditor()->GetDebugDraw(), collider, pose, color );
 	}
 }
 
-bool RaycastLabCollider( const Collider& collider, const Ray& ray, RayHit& outHit )
+bool RaycastLabCollider( const Collider& collider, const RigidTransform& pose, const Ray& ray, RayHit& outHit )
 {
-	return collider.GetType() != ColliderType::Mesh && collider.Raycast( ray, FLT_MAX, outHit );
+	return collider.GetType() != ColliderType::Mesh && RaycastTransformed( collider, pose, ray, FLT_MAX, outHit );
 }
 
 void DrawLabContacts( const ContactManifold& manifold )

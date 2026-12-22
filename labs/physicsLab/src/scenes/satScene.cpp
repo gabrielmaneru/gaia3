@@ -82,7 +82,7 @@ OrientedBox SatScene::MakeBox( u32 handle ) const
 {
 	const ScaledTransform& transform = GetHandles()[handle].transform;
 	const unique<Collider> collider  = MakeLabCollider( ColliderType::Box, transform.scale );
-	return static_cast<const BoxCollider&>( *collider ).GetBox( RigidTransform( transform ) );
+	return static_cast<const BoxCollider&>( *collider ).GetBox().Transformed( RigidTransform( transform ) );
 }
 
 void SatScene::AddAxis( const Polytope& first, const Polytope& second, const Axis& axis, const Axis& opposite )

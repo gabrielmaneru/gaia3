@@ -73,8 +73,9 @@ TEST( ScaledTransformTests, AZeroScaleIsNotInvertibleAndAssertsWhenInverted )
 	EXPECT_FALSE( zeroScale.IsInvertible() );
 	EXPECT_TRUE( ScaledTransform().IsInvertible() );
 
-	ExpectAsserts expected( 1 );
+	ExpectAsserts expected( 2 );
 	Inverse( zeroScale );
+	UnTransform( zeroScale, ScaledTransform() );
 }
 
 TEST( ScaledTransformTests, InverseComposedWithOriginalProducesIdentityForIdentityRotation )
@@ -161,6 +162,36 @@ TEST( ScaledTransformTests, InverseCancelsRotationAndTranslationForUniformScale 
 	EXPECT_TRUE( IsClose( identity.position, Vec3::V_Zero, 1e-4f ) );
 	EXPECT_NEAR( fabsf( identity.rotation.w ), 1.0f, 1e-5f );
 	EXPECT_TRUE( IsClose( identity.scale, Vec3::V_One, 1e-5f ) );
+}
+
+TEST( ScaledTransformTests, UnTransformGivesBackWhatWasTransformed )
+{
+	// Note: Also with a different scale on each axis or mirrored, where multiplying by the inverse doesn't
+	const Quat            rotation = GetQuatFromEuler( Vec3( 20.0f, 60.0f, -35.0f ) );
+	const ScaledTransform other( Vec3( -4.0f, 0.5f, 2.0f ), GetQuatFromEuler( Vec3( -70.0f, 10.0f, 5.0f ) ), Vec3( 0.5f, 3.0f, 1.5f ) );
+	for( const Vec3& scale : { Vec3( 2.0f, 2.0f, 2.0f ), Vec3( 2.0f, 0.5f, 3.0f ), Vec3( -1.0f, 2.0f, 0.25f ) } )
+	{
+		const ScaledTransform transform( Vec3( 1.0f, 2.0f, 3.0f ), rotation, scale );
+		const ScaledTransform back = UnTransform( transform, transform * other );
+		EXPECT_TRUE( IsClose( back.position, other.position, 1e-5f ) );
+		EXPECT_NEAR( fabsf( back.rotation.Dot( other.rotation ) ), 1.0f, 1e-5f );
+		EXPECT_TRUE( IsClose( back.scale, other.scale, 1e-5f ) );
+	}
+
+	const ScaledTransform stretched( Vec3( 1.0f, 2.0f, 3.0f ), rotation, Vec3( 2.0f, 0.5f, 3.0f ) );
+	EXPECT_FALSE( IsClose( ( Inverse( stretched ) * ( stretched * other ) ).position, other.position, 0.1f ) );
+}
+
+TEST( ScaledTransformTests, UnTransformIsAsExactFarAway )
+{
+	const Vec3            far( 8192.0f, 0.0f, -8192.0f );
+	const ScaledTransform a( Vec3( 0.25f, 1.5f, -0.75f ), GetQuatFromEuler( Vec3( 10.0f, 50.0f, -30.0f ) ), Vec3( 2.0f, 0.5f, 3.0f ) );
+	const ScaledTransform b( Vec3( -0.5f, 2.0f, 0.125f ), GetQuatFromEuler( Vec3( -20.0f, 5.0f, 70.0f ) ), Vec3( 1.0f, 3.0f, 2.0f ) );
+	const ScaledTransform seen    = UnTransform( a, b );
+	const ScaledTransform farSeen = UnTransform( ScaledTransform( a.position + far, a.rotation, a.scale ), ScaledTransform( b.position + far, b.rotation, b.scale ) );
+	EXPECT_TRUE( farSeen.position == seen.position );
+	EXPECT_TRUE( farSeen.rotation == seen.rotation );
+	EXPECT_TRUE( farSeen.scale == seen.scale );
 }
 
 TEST( ScaledTransformTests, ComposingTransformsMatchesMultiplyingTheirMatrices )

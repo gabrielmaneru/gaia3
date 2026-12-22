@@ -3,6 +3,8 @@
 #include <math/matrix.h>
 #include <math/vector.h>
 
+struct RigidTransform;
+
 // Note: The straight piece from a to b
 struct Segment
 {
@@ -22,4 +24,5 @@ struct Segment
 	float GetLengthSq() const { return a.DistanceSq( b ); }
 
 	Segment Transformed( const Matrix44& matrix ) const;
+	Segment Transformed( const RigidTransform& transform ) const;
 };

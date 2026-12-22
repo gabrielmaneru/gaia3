@@ -5,8 +5,8 @@
 
 #include <math.h>
 
-HingeJoint::HingeJoint( RigidBody* first, RigidBody* second, const RigidTransform& place )
-    : Joint( first, second, place )
+HingeJoint::HingeJoint( PhysicsActor* first, u32 firstBody, PhysicsActor* second, u32 secondBody, const RigidTransform& place )
+    : Joint( first, firstBody, second, secondBody, place )
 {
 	m_Limits.resize( kLimitCount );
 	m_Limits[kMotor].bMotor          = true;
@@ -31,20 +31,25 @@ void HingeJoint::SetMotor( float speed, float torque )
 
 float HingeJoint::GetAngle() const
 {
-	return GetTurnAround( Vec3::V_Right, m_LowestAngle, m_HighestAngle );
+	return GetAngle( GetFirstWorldFrame().rotation, GetSecondWorldFrame().rotation );
 }
 
-void HingeJoint::UpdateLimits( const RigidBody& first, const RigidBody& second )
+void HingeJoint::UpdateLimits( const SolverBody& first, const SolverBody& second )
 {
-	const Vec3 axis = GetFirstWorldFrame().rotation.Rotate( Vec3::V_Right );
+	const Vec3 axis = GetFirstTurn( first ).Rotate( Vec3::V_Right );
 	UpdateMotor( first, second );
-	UpdateRange( m_Limits[kLowAngle], m_Limits[kHighAngle], first, second, axis, GetAngle(), m_LowestAngle, m_HighestAngle );
+	UpdateRange( m_Limits[kLowAngle], m_Limits[kHighAngle], first, second, axis, GetAngle( GetFirstTurn( first ), GetSecondTurn( second ) ), m_LowestAngle, m_HighestAngle );
 	UpdateAlign( first, second );
 }
 
-void HingeJoint::UpdateMotor( const RigidBody& first, const RigidBody& second )
+float HingeJoint::GetAngle( const Quat& firstTurn, const Quat& secondTurn ) const
 {
-	const Vec3 axis = GetFirstWorldFrame().rotation.Rotate( Vec3::V_Right );
+	return GetTurnAround( firstTurn, secondTurn, Vec3::V_Right, m_LowestAngle, m_HighestAngle );
+}
+
+void HingeJoint::UpdateMotor( const SolverBody& first, const SolverBody& second )
+{
+	const Vec3 axis = GetFirstTurn( first ).Rotate( Vec3::V_Right );
 
 	JointLimit& motor = m_Limits[kMotor];
 	motor.axis        = ConstraintAxis::MakeTurn( first, second, axis );
@@ -57,11 +62,11 @@ void HingeJoint::UpdateMotor( const RigidBody& first, const RigidBody& second )
 	friction.maxForce    = GetFriction();
 }
 
-void HingeJoint::UpdateAlign( const RigidBody& first, const RigidBody& second )
+void HingeJoint::UpdateAlign( const SolverBody& first, const SolverBody& second )
 {
-	const Quat rotation   = GetFirstWorldFrame().rotation;
+	const Quat rotation   = GetFirstTurn( first );
 	const Vec3 firstAxis  = rotation.Rotate( Vec3::V_Right );
-	const Vec3 secondAxis = GetSecondWorldFrame().rotation.Rotate( Vec3::V_Right );
+	const Vec3 secondAxis = GetSecondTurn( second ).Rotate( Vec3::V_Right );
 	const Vec3 acrossY    = rotation.Rotate( Vec3::V_Up );
 	const Vec3 acrossZ    = rotation.Rotate( Vec3::V_Back );
 
