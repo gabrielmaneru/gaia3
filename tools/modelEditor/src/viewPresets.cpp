@@ -1,6 +1,6 @@
 #include "viewPresets.h"
 
-#include <math/mathHelpers.h>
+#include <core/math/mathHelpers.h>
 
 #include <cmath>
 

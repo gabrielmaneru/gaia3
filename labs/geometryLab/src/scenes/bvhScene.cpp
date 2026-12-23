@@ -1,11 +1,11 @@
 #include "bvhScene.h"
 
-#include <editor/debugDraw.h>
-#include <gfx/color.h>
-#include <math/geometry/intersection.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/shapes/frustum.h>
+#include <core/editor/debugDraw.h>
+#include <core/math/geometry/intersection.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/shapes/frustum.h>
+#include <core/utils/color.h>
 
 #include <imgui.h>
 
@@ -15,7 +15,7 @@
 
 namespace
 {
-Triangle GetModelTriangle( const ModelData& model, u32 triangle )
+Triangle GetModelTriangle( const ModelDrawData& model, u32 triangle )
 {
 	return Triangle( model.positions[model.indices[triangle * 3]], model.positions[model.indices[triangle * 3 + 1]], model.positions[model.indices[triangle * 3 + 2]] );
 }
@@ -93,7 +93,7 @@ void BvhScene::Build()
 	}
 	else
 	{
-		const ModelData& model = GetLabModel( GetItemsModel( m_Items ) );
+		const ModelDrawData& model = GetLabModel( GetItemsModel( m_Items ) );
 		for( u32 i = 0; i < model.GetTriangleCount(); ++i )
 		{
 			const Triangle triangle = GetModelTriangle( model, i );
@@ -133,7 +133,7 @@ void BvhScene::RunQuery( const Bvh& tree )
 	m_bHit  = false;
 	m_Found.clear();
 
-	const ModelData* model = m_Items == Items::Spheres ? nullptr : &GetLabModel( GetItemsModel( m_Items ) );
+	const ModelDrawData* model = m_Items == Items::Spheres ? nullptr : &GetLabModel( GetItemsModel( m_Items ) );
 	if( m_Query == Query::Ray )
 	{
 		const Ray ray = MakeLabRay( GetHandleMatrix( m_Ray ) );
@@ -229,7 +229,7 @@ void BvhScene::Update()
 	}
 	else
 	{
-		const ModelData& model = GetLabModel( GetItemsModel( m_Items ) );
+		const ModelDrawData& model = GetLabModel( GetItemsModel( m_Items ) );
 		DrawLabModel( model, model.positions, Color::V_LightGray, m_bHit ? m_HitItem : kNoTriangle );
 	}
 

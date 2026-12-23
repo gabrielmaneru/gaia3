@@ -2,8 +2,8 @@
 
 #include "labColliders.h"
 
-#include <math/conversions.h>
-#include <physics/contacts/contacts.h>
+#include <core/math/conversions.h>
+#include <core/physics/contacts/contacts.h>
 
 #include <imgui.h>
 
@@ -42,7 +42,7 @@ void ContactPairScene::Update()
 	for( ContactManifold& manifold : m_Manifolds )
 	{
 		manifold = manifold.Transformed( firstPose );
-		DrawLabContacts( manifold );
+		manifold.Editor_DebugDraw();
 		if( m_bShowApart )
 		{
 			RigidTransform apart = secondPose;

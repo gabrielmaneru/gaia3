@@ -6,8 +6,9 @@ add_executable(modelEditor
     src/bodyOperations.cpp
     src/colliderOperations.cpp
     src/colliderPanel.cpp
+    src/curveOperations.cpp
     src/editableModel.cpp
-    src/editableModelAsset.cpp
+    src/editableModelSource.cpp
     src/gmodelFile.cpp
     src/jointPanel.cpp
     src/materialPanel.cpp
@@ -15,6 +16,7 @@ add_executable(modelEditor
     src/modelOperations.cpp
     src/modelSelection.cpp
     src/panelWidgets.cpp
+    src/polygonPrimitives.cpp
     src/viewPresets.cpp
     src/components/previewModelComponent.cpp
 )
@@ -24,7 +26,6 @@ target_compile_features(modelEditor PRIVATE cxx_std_20)
 
 # Include directories from the core engine (gaia3) and the editor's own sources
 target_include_directories(modelEditor PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../gaia3/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
@@ -51,18 +52,22 @@ if(GAIA3_BUILD_TESTS)
         tests/assetFolders_tests.cpp
         tests/bodyOperations_tests.cpp
         tests/colliderOperations_tests.cpp
-        tests/editableModelAsset_tests.cpp
+        tests/curveOperations_tests.cpp
+        tests/editableModelSource_tests.cpp
         tests/gmodelFile_tests.cpp
         tests/modelOperations_tests.cpp
         tests/modelSelection_tests.cpp
+        tests/polygonPrimitives_tests.cpp
         tests/viewPresets_tests.cpp
         src/assetFolders.cpp
         src/bodyOperations.cpp
         src/colliderOperations.cpp
-        src/editableModelAsset.cpp
+        src/curveOperations.cpp
+        src/editableModelSource.cpp
         src/gmodelFile.cpp
         src/modelOperations.cpp
         src/modelSelection.cpp
+        src/polygonPrimitives.cpp
         src/viewPresets.cpp
     )
 
@@ -70,7 +75,6 @@ if(GAIA3_BUILD_TESTS)
 
     # Note: The engine tests' folder gives testAsserts.h, so these tests handle asserts the same way
     target_include_directories(modelEditor_tests PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../gaia3/src
         ${CMAKE_CURRENT_SOURCE_DIR}/../../gaia3_tests/src
         ${CMAKE_CURRENT_SOURCE_DIR}/src
     )

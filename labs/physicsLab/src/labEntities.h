@@ -2,9 +2,9 @@
 
 #include "labScene.h"
 
-#include <math/rigidTransform.h>
-#include <physics/collider/collider.h>
-#include <physics/rigidBody.h>
+#include <core/math/rigidTransform.h>
+#include <core/physics/collider/collider.h>
+#include <core/physics/rigidBody.h>
 
 class Entity;
 

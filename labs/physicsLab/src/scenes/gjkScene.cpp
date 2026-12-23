@@ -2,17 +2,17 @@
 
 #include "labColliders.h"
 
-#include <editor/debugDraw.h>
-#include <math/conversions.h>
-#include <math/matrixTransforms.h>
-#include <math/shapes/convexHull.h>
-#include <physics/collider/boxCollider.h>
-#include <physics/collider/capsuleCollider.h>
-#include <physics/collider/cylinderCollider.h>
-#include <physics/contacts/contacts.h>
-#include <physics/contacts/restingPoints.h>
-#include <physics/contacts/satContacts.h>
-#include <physics/shapes/collisionHull.h>
+#include <core/editor/debugDraw.h>
+#include <core/math/conversions.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/shapes/convexHull.h>
+#include <core/physics/collider/boxCollider.h>
+#include <core/physics/collider/capsuleCollider.h>
+#include <core/physics/collider/cylinderCollider.h>
+#include <core/physics/contacts/contacts.h>
+#include <core/physics/contacts/restingPoints.h>
+#include <core/physics/contacts/satContacts.h>
+#include <core/physics/shapes/collisionHull.h>
 
 #include <imgui.h>
 
@@ -312,7 +312,7 @@ void GjkScene::Update()
 	{
 		for( const ContactManifold& manifold : m_Manifolds )
 		{
-			DrawLabContacts( manifold );
+			manifold.Editor_DebugDraw();
 		}
 	}
 }

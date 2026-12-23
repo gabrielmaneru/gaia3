@@ -1,14 +1,13 @@
 #include "labEntities.h"
 
-#include <components/modelComponent.h>
-#include <components/physicsComponent.h>
-#include <core/app.h>
-#include <editor/editorShell.h>
-#include <editor/physicsDraw.h>
-#include <gfx/color.h>
-#include <gfx/model.h>
-#include <math/mathHelpers.h>
-#include <scene/level.h>
+#include <app/app.h>
+#include <app/components/modelComponent.h>
+#include <app/components/physicsComponent.h>
+#include <app/scene/level.h>
+#include <core/gfx/model.h>
+#include <core/math/mathHelpers.h>
+#include <core/physics/physicsActor.h>
+#include <core/utils/color.h>
 
 namespace
 {
@@ -126,7 +125,7 @@ Entity& AddLabMesh( const char* modelName, float size, const RigidTransform& pos
 {
 	Entity& entity = AddEntity( modelName, pose, BodyType::Static );
 	SetModelSize( entity, size );
-	entity.GetComponent<PhysicsComponent>()->Editor_SetMesh( modelName );
+	entity.GetComponent<PhysicsComponent>()->Editor_SetMesh();
 	return entity;
 }
 
@@ -160,5 +159,5 @@ void DrawLabEntity( Entity& entity, bool bWireframe, bool bTouched )
 	const Color& color   = bStatic ? Color::V_Gray : moving;
 
 	// Note: Where the model is drawn, as the bodies can be a step ahead
-	DrawCollider( App::GetEditor()->GetDebugDraw(), *entity.GetActor(), bTouched ? Color::V_Orange : color );
+	entity.GetActor()->Editor_DebugDraw( bTouched ? Color::V_Orange : color );
 }

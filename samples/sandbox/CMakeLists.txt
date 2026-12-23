@@ -9,7 +9,6 @@ target_compile_features(sandbox PRIVATE cxx_std_20)
 
 # Include directories from the core engine (gaia3)
 target_include_directories(sandbox PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/../../gaia3/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 

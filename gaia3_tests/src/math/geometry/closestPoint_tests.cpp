@@ -1,9 +1,9 @@
 #include <gtest/gtest.h>
 
-#include <math/conversions.h>
-#include <math/geometry/closestPoint.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
+#include <core/math/conversions.h>
+#include <core/math/geometry/closestPoint.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
 
 #include <cfloat>
 #include <math.h>

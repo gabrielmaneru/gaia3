@@ -1,8 +1,8 @@
 #include <gtest/gtest.h>
 
-#include <math/geometry/polygon.h>
-#include <math/mathHelpers.h>
-#include <math/vectorTransforms.h>
+#include <core/math/geometry/polygon.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/vectorTransforms.h>
 
 #include <cmath>
 
@@ -70,7 +70,7 @@ TEST( PolygonTests, TheCentroidIsTheAverage )
 
 TEST( PolygonTests, AConvexPolygonTurnsOneWayRound )
 {
-	const Vec3              up = Vec3( 0.0f, 0.0f, 1.0f );
+	const Vec3              up     = Vec3( 0.0f, 0.0f, 1.0f );
 	const std::vector<Vec3> square = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) };
 	EXPECT_TRUE( IsConvexPolygon( square, up ) );
 

@@ -1,10 +1,10 @@
 #include "entityScene.h"
 
-#include <core/app.h>
-#include <physics/physicsActor.h>
-#include <physics/physicsWorld.h>
-#include <physics/rigidBody.h>
-#include <scene/level.h>
+#include <app/app.h>
+#include <app/scene/level.h>
+#include <core/physics/physicsActor.h>
+#include <core/physics/physicsWorld.h>
+#include <core/physics/rigidBody.h>
 
 #include <imgui.h>
 

@@ -1,12 +1,12 @@
 #include "gmodelFile.h"
 #include "modelOperations.h"
+#include "polygonPrimitives.h"
 #include "testAsserts.h"
 
-#include <gfx/model/polygonPrimitives.h>
-#include <gfx/model/utils/fbxFile.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <system/resourceManager.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/model/formats/fbxFile.h>
+#include <core/system/resourceManager.h>
 
 #include <gtest/gtest.h>
 
@@ -23,7 +23,7 @@ std::string GetTestPath( const char* name )
 
 TEST( GModelFileTests, ASavedModelLoadsBackWithWhatOnlyTheEditorKeeps )
 {
-	EditableModelAsset saved;
+	EditableModelSource saved;
 	for( const PrimitiveShape shape : { PrimitiveShape::Cube, PrimitiveShape::Cylinder } )
 	{
 		PrimitiveParameters parameters = PrimitiveParameters::Make( shape );
@@ -62,7 +62,7 @@ TEST( GModelFileTests, ASavedModelLoadsBackWithWhatOnlyTheEditorKeeps )
 	const std::string path = GetTestPath( "gmodelFile_tests.gmodel" );
 	ASSERT_TRUE( GModelFile::Save( path, saved ) );
 
-	EditableModelAsset loaded;
+	EditableModelSource loaded;
 	ASSERT_TRUE( GModelFile::Load( path, loaded ) );
 	std::filesystem::remove( path );
 
@@ -109,12 +109,12 @@ TEST( GModelFileTests, ASavedModelLoadsBackWithWhatOnlyTheEditorKeeps )
 
 TEST( GModelFileTests, AnFbxWithoutTheEditorsNodeIsntAGModel )
 {
-	EditableModelAsset asset;
-	asset.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ), Matrix44() );
+	EditableModelSource source;
+	source.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ), Matrix44() );
 	const std::string path = GetTestPath( "gmodelFile_tests.fbx" );
-	ASSERT_TRUE( FbxFile::Export( path, asset ) );
+	ASSERT_TRUE( FbxFile::Export( path, source ) );
 
-	EditableModelAsset loaded;
+	EditableModelSource loaded;
 	EXPECT_FALSE( GModelFile::Load( path, loaded ) );
 	EXPECT_TRUE( loaded.meshes.empty() );
 	std::filesystem::remove( path );
@@ -126,10 +126,10 @@ TEST( GModelFileTests, TheProjectsGModelsAreResourcesBesideItsModels )
 	std::filesystem::remove_all( project );
 	std::filesystem::create_directories( project / "models" );
 
-	EditableModelAsset asset;
-	asset.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ), Matrix44() );
-	ASSERT_TRUE( GModelFile::Save( ( project / "models" / "robot.gmodel" ).string(), asset ) );
-	ASSERT_TRUE( FbxFile::Export( ( project / "models" / "robot.fbx" ).string(), asset ) );
+	EditableModelSource source;
+	source.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ), Matrix44() );
+	ASSERT_TRUE( GModelFile::Save( ( project / "models" / "robot.gmodel" ).string(), source ) );
+	ASSERT_TRUE( FbxFile::Export( ( project / "models" / "robot.fbx" ).string(), source ) );
 
 	ResourceManager resources;
 	ASSERT_TRUE( resources.Init( "", project.string() ) );
@@ -139,7 +139,7 @@ TEST( GModelFileTests, TheProjectsGModelsAreResourcesBesideItsModels )
 	EXPECT_EQ( std::filesystem::path( found->GetPath() ).extension(), ".gmodel" );
 
 	// Note: One saved later is added by name
-	ASSERT_TRUE( GModelFile::Save( ( project / "models" / "arm.gmodel" ).string(), asset ) );
+	ASSERT_TRUE( GModelFile::Save( ( project / "models" / "arm.gmodel" ).string(), source ) );
 	EXPECT_EQ( resources.Editor_AddFile( ( project / "models" / "arm.gmodel" ).string() ), "arm" );
 	EXPECT_EQ( resources.GetResourceNames<GModel>().size(), 2u );
 

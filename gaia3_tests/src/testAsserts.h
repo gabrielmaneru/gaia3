@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-#include <core/log.h>
+#include <core/system/log.h>
 
 // Tests never stop on a failed GAIA_ASSERT: one a test expects is skipped, any other fails the test and the code
 // carries on. Including this header installs that handler before any test runs

@@ -3,12 +3,12 @@
 #include "labModels.h"
 #include "labScene.h"
 
-#include <gfx/color.h>
-#include <math/matrix.h>
-#include <math/shapes/axisAlignedBox.h>
-#include <math/shapes/orientedBox.h>
-#include <math/shapes/sphere.h>
-#include <math/vector.h>
+#include <core/math/matrix.h>
+#include <core/math/shapes/axisAlignedBox.h>
+#include <core/math/shapes/orientedBox.h>
+#include <core/math/shapes/sphere.h>
+#include <core/math/vector.h>
+#include <core/utils/color.h>
 
 #include <vector>
 

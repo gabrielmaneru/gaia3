@@ -1,7 +1,8 @@
 #include "testHelpers.h"
 
-#include <gfx/renderer/rendererTypes.h>
-#include <gfx/shader.h>
+#include <core/gfx/renderer/rendererTypes.h>
+#include <core/gfx/shader.h>
+#include <core/system/resourceManager.h>
 
 #include <algorithm>
 #include <fstream>
@@ -253,4 +254,38 @@ TEST( ShaderTests, ThePickShaderWritesTheObjectAndTriangle )
 	EXPECT_NE( fragment.find( "gl_PrimitiveID" ), std::string::npos );
 	EXPECT_NE( fragment.find( "out uvec2" ), std::string::npos );
 	EXPECT_NE( fragment.find( "discard" ), std::string::npos );
+}
+
+TEST( ShaderTests, IncludesThatIncludeEachOtherAreFound )
+{
+	ScopedTempDir directory;
+	directory.Write( "a.glsli", "#include \"b.glsli\"\nA\n" );
+	directory.Write( "b.glsli", "B\n#include \"a.glsli\"\n" );
+
+	ResourceManager manager;
+	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
+
+	const shared<ShaderInclude> a = manager.FindResource<ShaderInclude>( "a.glsli", true );
+	ASSERT_NE( a, nullptr );
+	ASSERT_EQ( a->GetIncludes().size(), 1u );
+
+	const shared<ShaderInclude> b = a->GetIncludes()[0].Get();
+	ASSERT_NE( b, nullptr );
+	EXPECT_TRUE( b->IsLoaded() );
+	EXPECT_EQ( b->GetIncludes()[0].Get(), a );
+}
+
+TEST( ShaderTests, AMissingIncludeOfAnIncludeIsReportedWhereItIs )
+{
+	ScopedTempDir directory;
+	directory.Write( "water.glsl", "#type vertex\nA\n#type fragment\n#include \"waves.glsli\"\nB\n" );
+	directory.Write( "waves.glsli", "C\n#include \"missing.glsli\"\n" );
+
+	ResourceManager manager;
+	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
+
+	LogCapture log;
+	EXPECT_EQ( manager.FindResource<Shader>( "water", true ), nullptr );
+	EXPECT_TRUE( log.Contains( "error: Shader: waves.glsli line 2: include missing.glsli is not available" ) );
+	EXPECT_TRUE( log.Contains( "error: Shader water: an include could not be pasted" ) );
 }

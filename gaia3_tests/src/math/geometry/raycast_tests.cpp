@@ -1,14 +1,13 @@
 #include <gtest/gtest.h>
 
-#include <gfx/model/modelData.h>
-#include <gfx/model/polygonPrimitives.h>
-#include <math/conversions.h>
-#include <math/geometry/closestPoint.h>
-#include <math/geometry/raycast.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
-#include <math/vectorTransforms.h>
+#include <core/math/conversions.h>
+#include <core/math/geometry/closestPoint.h>
+#include <core/math/geometry/raycast.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/math/vectorTransforms.h>
+#include <core/model/formats/objFile.h>
 
 #include <cfloat>
 #include <math.h>
@@ -243,20 +242,21 @@ TEST( RaycastTests, ATriangleIsHitFromEitherSideWithinItsEdges )
 
 TEST( RaycastTests, AMeshGivesItsNearestTriangle )
 {
-	ModelData data;
-	PolygonPrimitives::MakeCube( 2.0f ).BuildModelData( data );
+	ModelDefinition definition;
+	ModelDrawData   data;
+	ASSERT_TRUE( ObjFile::Import( GAIA3_ASSETS_PATH "models/cube.obj", definition, data ) );
 
 	RayHit hit;
 	u32    triangle = 0;
 	ASSERT_TRUE( Raycast( Ray( Vec3( 0.3f, 0.2f, 5.0f ), Vec3::V_Front ), data.positions, data.indices, hit, triangle ) );
-	EXPECT_NEAR( hit.distance, 4.0f, 1e-5f );
+	EXPECT_NEAR( hit.distance, 4.5f, 1e-5f );
 	EXPECT_TRUE( IsClose( hit.normal, Vec3::V_Back, 1e-5f ) );
 
-	// Note: The hit triangle is on the front face, as its corners are all at z 1
+	// Note: The hit triangle is on the front face, as its corners are all at z 0.5
 	ASSERT_LT( triangle * 3 + 2, data.indices.size() );
 	for( u32 corner = 0; corner < 3; ++corner )
 	{
-		EXPECT_NEAR( data.positions[data.indices[triangle * 3 + corner]].z, 1.0f, 1e-6f );
+		EXPECT_NEAR( data.positions[data.indices[triangle * 3 + corner]].z, 0.5f, 1e-6f );
 	}
 
 	EXPECT_FALSE( Raycast( Ray( Vec3( 3.0f, 0.0f, 5.0f ), Vec3::V_Front ), data.positions, data.indices, hit, triangle ) );

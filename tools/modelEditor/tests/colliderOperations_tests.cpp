@@ -1,13 +1,13 @@
 #include "colliderOperations.h"
+#include "polygonPrimitives.h"
 #include "testAsserts.h"
 
-#include <gfx/model/polygonPrimitives.h>
-#include <gfx/model/utils/objFile.h>
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/vectorTransforms.h>
-#include <physics/colliderAsset.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/vectorTransforms.h>
+#include <core/model/formats/objFile.h>
+#include <core/physics/colliderAsset.h>
 
 #include <gtest/gtest.h>
 
@@ -217,16 +217,16 @@ TEST( ColliderOperationsTests, MovingTheModelMovesWhatMakesIt )
 
 TEST( ColliderOperationsTests, ItIsMadeFromTheWholeModelOrSomeMeshes )
 {
-	ModelAsset asset;
-	asset.AddMesh( "Left", PolygonPrimitives::MakeCube( 2.0f ) );
-	asset.AddMesh( "Right", PolygonPrimitives::MakeCube( 2.0f ) );
-	asset.skeleton.bones[asset.meshes[1].bone].defaultTransform.position = Vec3( 10.0f, 0.0f, 0.0f );
+	ModelSource source;
+	source.AddMesh( "Left", PolygonPrimitives::MakeCube( 2.0f ) );
+	source.AddMesh( "Right", PolygonPrimitives::MakeCube( 2.0f ) );
+	source.skeleton.bones[source.meshes[1].bone].defaultTransform.position = Vec3( 10.0f, 0.0f, 0.0f );
 
-	const ConvexHull whole( ColliderOperations::GetModelPoints( asset, {} ) );
-	const ConvexHull right( ColliderOperations::GetModelPoints( asset, { "Right" } ) );
+	const ConvexHull whole( ColliderOperations::GetModelPoints( source, {} ) );
+	const ConvexHull right( ColliderOperations::GetModelPoints( source, { "Right" } ) );
 	EXPECT_TRUE( IsClose( whole.GetBounds().GetSize(), Vec3( 12.0f, 2.0f, 2.0f ), 1e-4f ) );
 	EXPECT_TRUE( IsClose( right.GetBounds().min, Vec3( 9.0f, -1.0f, -1.0f ), 1e-4f ) );
-	EXPECT_TRUE( ColliderOperations::GetModelPoints( asset, { "Gone" } ).empty() );
+	EXPECT_TRUE( ColliderOperations::GetModelPoints( source, { "Gone" } ).empty() );
 	EXPECT_TRUE( ColliderOperations::Generate( {}, ColliderSettings() ).IsEmpty() );
 
 	// Note: A cube keeps its six faces at any fit
@@ -243,22 +243,22 @@ TEST( ColliderOperationsTests, ItIsMadeFromTheWholeModelOrSomeMeshes )
 TEST( ColliderOperationsTests, CuttingInTwoKeepsTheModelBetweenBothHalves )
 {
 	// Note: An L of two boxes, whose hull has a lot that isn't in it
-	ModelAsset asset;
-	asset.AddMesh( "Foot", PolygonPrimitives::MakeCube( 2.0f ) );
-	asset.AddMesh( "Leg", PolygonPrimitives::MakeCube( 2.0f ) );
-	asset.skeleton.bones[asset.meshes[0].bone].defaultTransform = ScaledTransform( Vec3::V_Zero, Quat::V_Identity, Vec3( 4.0f, 1.0f, 1.0f ) );
-	asset.skeleton.bones[asset.meshes[1].bone].defaultTransform = ScaledTransform( Vec3( -3.0f, 4.0f, 0.0f ), Quat::V_Identity, Vec3( 1.0f, 3.0f, 1.0f ) );
+	ModelSource source;
+	source.AddMesh( "Foot", PolygonPrimitives::MakeCube( 2.0f ) );
+	source.AddMesh( "Leg", PolygonPrimitives::MakeCube( 2.0f ) );
+	source.skeleton.bones[source.meshes[0].bone].defaultTransform = ScaledTransform( Vec3::V_Zero, Quat::V_Identity, Vec3( 4.0f, 1.0f, 1.0f ) );
+	source.skeleton.bones[source.meshes[1].bone].defaultTransform = ScaledTransform( Vec3( -3.0f, 4.0f, 0.0f ), Quat::V_Identity, Vec3( 1.0f, 3.0f, 1.0f ) );
 
 	ColliderShape shape;
 	shape.Editor_settings.cuts = { ColliderCut{ 3, 0.0f }, ColliderCut{ 0, 0.0f } };
 	shape.density              = 2.0f;
-	shape.hull                 = ColliderOperations::Generate( ColliderOperations::GetModelPoints( asset, {} ), shape.Editor_settings );
+	shape.hull                 = ColliderOperations::Generate( ColliderOperations::GetModelPoints( source, {} ), shape.Editor_settings );
 	EXPECT_GT( shape.hull.GetVolume(), 50.0f );
 
 	const Plane   plane( Vec3::V_Up, 1.0f );
 	ColliderShape behind;
 	ColliderShape front;
-	ASSERT_TRUE( ColliderOperations::CutInTwo( shape, asset, plane, behind, front ) );
+	ASSERT_TRUE( ColliderOperations::CutInTwo( shape, source, plane, behind, front ) );
 	EXPECT_NEAR( behind.hull.GetVolume(), 32.0f, 1e-2f );
 	EXPECT_NEAR( front.hull.GetVolume(), 24.0f, 1e-2f );
 	EXPECT_EQ( front.density, 2.0f );
@@ -269,14 +269,14 @@ TEST( ColliderOperationsTests, CuttingInTwoKeepsTheModelBetweenBothHalves )
 	EXPECT_EQ( front.Editor_settings.cuts[0].side, 0u );
 
 	// Note: Nothing on one side of it
-	EXPECT_FALSE( ColliderOperations::CutInTwo( shape, asset, Plane( Vec3::V_Up, 50.0f ), behind, front ) );
+	EXPECT_FALSE( ColliderOperations::CutInTwo( shape, source, Plane( Vec3::V_Up, 50.0f ), behind, front ) );
 }
 
 TEST( ColliderOperationsTests, CuttingInsideTheModelLeavesNoHole )
 {
 	// Note: The corner where the three cuts meet is on none of the cube's faces
-	ModelAsset asset;
-	asset.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ) );
+	ModelSource source;
+	source.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ) );
 	const Vec3 axes[3] = { Vec3::V_Right, Vec3::V_Up, Cross( Vec3::V_Right, Vec3::V_Up ) };
 	for( u32 octant = 0; octant < 8; ++octant )
 	{
@@ -290,22 +290,22 @@ TEST( ColliderOperationsTests, CuttingInsideTheModelLeavesNoHole )
 			size[axis] = bFront ? 0.75f : 1.25f;
 		}
 
-		const ConvexHull hull( ColliderOperations::GetModelPoints( asset, {}, planes ) );
+		const ConvexHull hull( ColliderOperations::GetModelPoints( source, {}, planes ) );
 		EXPECT_EQ( hull.GetMesh().GetCornerCount(), 8u );
 		EXPECT_NEAR( hull.GetVolume(), size.x * size.y * size.z, 1e-3f );
 	}
 
 	// Note: Planes that meet out of it add nothing
-	const ConvexHull whole( ColliderOperations::GetModelPoints( asset, {}, { Plane( Vec3::V_Right, 5.0f ), Plane( Vec3::V_Up, 5.0f ), Plane( Cross( Vec3::V_Right, Vec3::V_Up ), 5.0f ) } ) );
+	const ConvexHull whole( ColliderOperations::GetModelPoints( source, {}, { Plane( Vec3::V_Right, 5.0f ), Plane( Vec3::V_Up, 5.0f ), Plane( Cross( Vec3::V_Right, Vec3::V_Up ), 5.0f ) } ) );
 	EXPECT_NEAR( whole.GetVolume(), 8.0f, 1e-3f );
 }
 
 TEST( ColliderOperationsTests, AShapeStaysOnItsSideWhenItIsMadeAgain )
 {
-	ModelAsset asset;
-	ASSERT_TRUE( ObjFile::Import( LABS_ASSETS_PATH "models/teapot.obj", asset ) );
+	ModelSource source;
+	ASSERT_TRUE( ObjFile::Import( LABS_ASSETS_PATH "models/teapot.obj", source ) );
 	ColliderShape shape;
-	shape.hull = ColliderOperations::Generate( ColliderOperations::GetModelPoints( asset, {} ), shape.Editor_settings );
+	shape.hull = ColliderOperations::Generate( ColliderOperations::GetModelPoints( source, {} ), shape.Editor_settings );
 
 	std::mt19937                          generator( 3 );
 	std::uniform_real_distribution<float> random( -1.0f, 1.0f );
@@ -316,12 +316,12 @@ TEST( ColliderOperationsTests, AShapeStaysOnItsSideWhenItIsMadeAgain )
 		const Vec3    normal = NormalizeSafe( Vec3( x, y, random( generator ) ) );
 		const Plane   plane  = Plane::FromPointAndNormal( shape.hull.GetBounds().GetCenter() + normal * Scalar( 0.3f * random( generator ) ), normal );
 		ColliderShape halves[2];
-		ASSERT_TRUE( ColliderOperations::CutInTwo( shape, asset, plane, halves[0], halves[1] ) );
+		ASSERT_TRUE( ColliderOperations::CutInTwo( shape, source, plane, halves[0], halves[1] ) );
 
 		float volume = 0.0f;
 		for( ColliderShape& half : halves )
 		{
-			const std::vector<Vec3> points = ColliderOperations::GetModelPoints( asset, {}, half.Editor_settings.planes );
+			const std::vector<Vec3> points = ColliderOperations::GetModelPoints( source, {}, half.Editor_settings.planes );
 			for( const float fit : { 0.0f, 0.5f, 1.0f } )
 			{
 				half.Editor_settings.fit = fit;
@@ -335,12 +335,12 @@ TEST( ColliderOperationsTests, AShapeStaysOnItsSideWhenItIsMadeAgain )
 			EXPECT_LT( ColliderOperations::FindFarthestPoint( half.hull, points ).distance, 0.01f );
 			volume += ConvexHull( points ).GetVolume();
 		}
-		EXPECT_LT( volume, ConvexHull( ColliderOperations::GetModelPoints( asset, {} ) ).GetVolume() * 1.001f );
+		EXPECT_LT( volume, ConvexHull( ColliderOperations::GetModelPoints( source, {} ) ).GetVolume() * 1.001f );
 
 		// Note: A second cut keeps the first
 		ColliderShape quarters[2];
 		const Plane   second = Plane::FromPointAndNormal( halves[0].hull.GetBounds().GetCenter(), NormalizeSafe( Cross( normal, Vec3( 0.3f, 0.5f, 0.8f ) ) ) );
-		ASSERT_TRUE( ColliderOperations::CutInTwo( halves[0], asset, second, quarters[0], quarters[1] ) );
+		ASSERT_TRUE( ColliderOperations::CutInTwo( halves[0], source, second, quarters[0], quarters[1] ) );
 		EXPECT_EQ( quarters[1].Editor_settings.planes.size(), 2u );
 		for( const Vec3& corner : quarters[1].hull.GetCorners() )
 		{
@@ -356,9 +356,9 @@ TEST( ColliderOperationsTests, WhatIsInAnotherShapeDoesNotStickOut )
 	data.bodies.resize( 2 );
 	ColliderShape& first  = data.bodies[0].shapes.emplace_back();
 	ColliderShape& second = data.bodies[1].shapes.emplace_back();
-	ModelAsset     asset;
-	asset.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ) );
-	const std::vector<Vec3> cube = ColliderOperations::GetModelPoints( asset, {} );
+	ModelSource    source;
+	source.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ) );
+	const std::vector<Vec3> cube = ColliderOperations::GetModelPoints( source, {} );
 	first.hull                   = ConvexHull( cube );
 	second.hull                  = first.hull.Transformed( MakeTranslation( Vec3( 5.0f, 0.0f, 0.0f ) ) );
 
@@ -371,9 +371,9 @@ TEST( ColliderOperationsTests, WhatIsInAnotherShapeDoesNotStickOut )
 	// Note: The same with each other solid in place of the cube
 	for( const ColliderType type : { ColliderType::Box, ColliderType::Cylinder, ColliderType::Capsule, ColliderType::Sphere } )
 	{
-		ASSERT_TRUE( ColliderOperations::SetType( first, type, asset ) );
+		ASSERT_TRUE( ColliderOperations::SetType( first, type, source ) );
 		EXPECT_NEAR( ColliderOperations::FindFarthestPoint( data, points ).distance, 0.5f, 1e-4f );
-		ASSERT_TRUE( ColliderOperations::SetType( first, ColliderType::Hull, asset ) );
+		ASSERT_TRUE( ColliderOperations::SetType( first, ColliderType::Hull, source ) );
 	}
 }
 
@@ -382,9 +382,9 @@ TEST( ColliderOperationsTests, TheLabsModelsWork )
 	for( const std::string name : { "teapot", "suzanne", "bunny", "dragon" } )
 	{
 		SCOPED_TRACE( name );
-		ModelAsset asset;
-		ASSERT_TRUE( ObjFile::Import( LABS_ASSETS_PATH "models/" + name + ".obj", asset ) );
-		const std::vector<Vec3> points = ColliderOperations::GetModelPoints( asset, {} );
+		ModelSource source;
+		ASSERT_TRUE( ObjFile::Import( LABS_ASSETS_PATH "models/" + name + ".obj", source ) );
+		const std::vector<Vec3> points = ColliderOperations::GetModelPoints( source, {} );
 		const ConvexHull        full( points );
 		ASSERT_FALSE( full.IsEmpty() );
 		const Vec3  size    = full.GetBounds().GetSize();

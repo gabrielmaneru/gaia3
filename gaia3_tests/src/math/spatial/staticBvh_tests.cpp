@@ -2,14 +2,13 @@
 
 #include "math/spatial/testBvh.h"
 
-#include <gfx/model/modelData.h>
-#include <gfx/model/polygonPrimitives.h>
-#include <math/conversions.h>
-#include <math/geometry/intersection.h>
-#include <math/geometry/raycast.h>
-#include <math/spatial/staticBvh.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
+#include <core/model/formats/objFile.h>
+#include <core/math/conversions.h>
+#include <core/math/geometry/intersection.h>
+#include <core/math/geometry/raycast.h>
+#include <core/math/spatial/staticBvh.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
 
 #include <algorithm>
 #include <cfloat>
@@ -277,8 +276,14 @@ TEST( StaticBvhTests, PairsAreTheOverlappingBoxesEachOnce )
 
 TEST( StaticBvhTests, AMeshsTreeFindsTheSameTriangleAsTestingEveryOne )
 {
-	ModelData mesh;
-	PolygonPrimitives::MakeUVSphere( 1.0f, 24, 16 ).BuildModelData( mesh );
+	// Note: A sphere of radius 1
+	ModelDefinition definition;
+	ModelDrawData   mesh;
+	EXPECT_TRUE( ObjFile::Import( GAIA3_ASSETS_PATH "models/sphere.obj", definition, mesh ) );
+	for( Vec3& position : mesh.positions )
+	{
+		position = position * Scalar( 2.0f );
+	}
 
 	std::vector<BoundingBox> triangles;
 	for( u64 i = 0; i + 2 < mesh.indices.size(); i += 3 )

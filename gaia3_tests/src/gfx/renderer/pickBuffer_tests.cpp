@@ -1,4 +1,4 @@
-#include <gfx/renderer/pickBuffer.h>
+#include <core/gfx/renderer/pickBuffer.h>
 
 #include <gtest/gtest.h>
 

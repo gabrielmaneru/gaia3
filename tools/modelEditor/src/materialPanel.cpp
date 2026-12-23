@@ -5,16 +5,17 @@
 #include "modelOperations.h"
 #include "panelWidgets.h"
 
-#include <core/app.h>
-#include <core/containers.h>
-#include <core/log.h>
-#include <editor/editorShell.h>
-#include <editor/inspector.h>
-#include <gfx/color.h>
-#include <gfx/material.h>
-#include <gfx/shader.h>
-#include <gfx/texture.h>
-#include <system/resourceManager.h>
+#include <app/app.h>
+#include <app/editor/editorShell.h>
+#include <app/editor/inspector.h>
+#include <core/gfx/material.h>
+#include <core/gfx/shader.h>
+#include <core/gfx/texture.h>
+#include <core/model/formats/mtlFile.h>
+#include <core/system/log.h>
+#include <core/system/resourceManager.h>
+#include <core/utils/color.h>
+#include <core/utils/containers.h>
 
 #include <imgui.h>
 
@@ -150,7 +151,7 @@ const char* MaterialPanel::GetSlotLabel( const std::string& slot )
 
 std::vector<std::string> MaterialPanel::GetChoices() const
 {
-	const ModelData&         data    = m_Model.GetDrawData();
+	const ModelDrawData&     data    = m_Model.GetDrawData();
 	std::vector<std::string> choices = { "" };
 	for( const MaterialData& material : data.materials )
 	{
@@ -181,7 +182,7 @@ std::vector<std::string> MaterialPanel::GetChoices() const
 void MaterialPanel::RequestEdit( const std::string& materialName )
 {
 	// Note: The model's own materials first, as drawing looks them up first
-	if( const MaterialData* material = m_Model.GetAsset().FindMaterial( materialName ) )
+	if( const MaterialData* material = m_Model.GetSource().FindMaterial( materialName ) )
 	{
 		m_Edited                = *material;
 		m_bEditingModelMaterial = true;
@@ -267,8 +268,14 @@ bool MaterialPanel::ApplyEdit()
 		return ApplyEditToModel();
 
 	// Note: Updated where it is loaded, so every model drawing with it changes at once
-	const shared<Material> library = App::GetSession().GetResourceManager().FindResource<Material>( m_EditedLibrary, true );
-	if( library == nullptr || !library->Editor_UpdateEntry( m_Edited ) )
+	ResourceManager&       manager = App::GetSession().GetResourceManager();
+	const shared<Material> library = manager.FindResource<Material>( m_EditedLibrary, true );
+
+	MaterialEntry                 updated( m_Edited );
+	std::vector<ResourceRefBase*> references;
+	updated.GetReferences( references );
+	manager.Resolve( references );
+	if( library == nullptr || !library->Editor_UpdateEntry( std::move( updated ) ) )
 	{
 		GAIA_ERROR( "Model Editor: material {} of {} couldn't be changed", m_Edited.name, m_EditedLibrary );
 		return false;
@@ -282,8 +289,8 @@ bool MaterialPanel::ApplyEdit()
 
 bool MaterialPanel::ApplyEditToModel()
 {
-	return m_Model.Apply( "Edit Material", [this]( ModelAsset& asset ) {
-		for( MaterialData& material : asset.materials )
+	return m_Model.Apply( "Edit Material", [this]( ModelSource& source ) {
+		for( MaterialData& material : source.materials )
 		{
 			if( material.name == m_Edited.name )
 			{
@@ -352,19 +359,19 @@ bool MaterialPanel::Create()
 
 	MaterialData material;
 	material.name = name;
-	if( !Material::Editor_WriteMtl( path.string(), { material } ) || App::GetSession().GetResourceManager().Editor_AddFile( path.string() ).empty() )
+	if( !MtlFile::Write( path.string(), { material } ) || App::GetSession().GetResourceManager().Editor_AddFile( path.string() ).empty() )
 		return false;
 
 	const std::string libraryFile = name + ".mtl";
 	const int         meshIndex   = m_Model.GetBoneMesh( m_NewBone );
-	const bool        bApplied    = m_Model.Apply( "New Material", [&]( ModelAsset& asset ) {
-		if( !Contains( asset.materialLibraries, libraryFile ) )
+	const bool        bApplied    = m_Model.Apply( "New Material", [&]( ModelSource& source ) {
+		if( !Contains( source.materialLibraries, libraryFile ) )
 		{
-			asset.materialLibraries.push_back( libraryFile );
+			source.materialLibraries.push_back( libraryFile );
 		}
 		if( meshIndex >= 0 && m_NewSubMesh >= 0 )
 		{
-			ModelOperations::SetMaterialSlot( asset.meshes[meshIndex].geometry, static_cast<u64>( m_NewSubMesh ), name );
+			ModelOperations::SetMaterialSlot( source.meshes[meshIndex].geometry, static_cast<u64>( m_NewSubMesh ), name );
 		}
 		return true;
 	} );

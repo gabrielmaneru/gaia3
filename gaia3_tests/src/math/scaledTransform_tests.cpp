@@ -2,12 +2,12 @@
 
 #include <gtest/gtest.h>
 
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
-#include <math/rigidTransform.h>
-#include <math/scaledTransform.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/math/rigidTransform.h>
+#include <core/math/scaledTransform.h>
 
 #include <math.h>
 

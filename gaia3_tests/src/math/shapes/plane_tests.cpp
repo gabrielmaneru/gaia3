@@ -2,10 +2,12 @@
 
 #include <gtest/gtest.h>
 
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/shapes/plane.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/shapes/plane.h>
+
+#include <math.h>
 
 TEST( PlaneTests, TheNormalIsMadeUnitLengthWithItsDistance )
 {
@@ -48,7 +50,7 @@ TEST( PlaneTests, ThreePointsFaceTheSideTheyTurnCounterclockwiseFrom )
 TEST( PlaneTests, NoDirectionAsserts )
 {
 	ExpectAsserts expected( 3 );
-	[[maybe_unused]] const Plane zero( Vec3::V_Zero, 1.0f );
+	Plane( Vec3::V_Zero, 1.0f );
 	Plane::FromPointAndNormal( Vec3::V_One, Vec3::V_Zero );
 	Plane::FromPoints( Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 1.0f, 1.0f ), Vec3( 2.0f, 2.0f, 2.0f ) );
 }

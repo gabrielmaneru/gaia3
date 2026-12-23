@@ -1,20 +1,21 @@
 #include "previewModelComponent.h"
 
-#include <core/containers.h>
-#include <gfx/model.h>
-#include <math/conversions.h>
-#include <scene/entity.h>
+#include <app/app.h>
+#include <app/scene/entity.h>
+#include <core/gfx/model.h>
+#include <core/math/conversions.h>
+#include <core/utils/containers.h>
 
 RTTI_DEFINE_COMP( PreviewModelComponent )
 
 void PreviewModelComponent::OnAddComponent()
 {
-	Renderable::Register();
+	App::GetRenderer().RegisterRenderable( *this );
 }
 
 void PreviewModelComponent::OnRemoveComponent()
 {
-	Renderable::Unregister();
+	App::GetRenderer().UnregisterRenderable( *this );
 	m_Model.reset();
 	m_Skeleton = nullptr;
 	m_Palette.Clear();
@@ -30,7 +31,7 @@ void PreviewModelComponent::PrepareDraw()
 		return;
 	}
 
-	m_Model->GetMatrixPaletteData().GetPalette( *m_Skeleton, m_Palette );
+	m_Model->GetPaletteData().GetPalette( *m_Skeleton, m_Palette );
 
 	// Note: Once a frame, every pass and sub-mesh then only binds it
 	m_PoseBuffer.Upload( m_Palette );
@@ -62,12 +63,12 @@ BoundingBox PreviewModelComponent::GetWorldBoundingBox() const
 	if( m_Model == nullptr )
 		return BoundingBox();
 
-	return m_Model->GetPosedBounds( &m_Palette ).Transformed( GetModelMatrix() );
+	return m_Model->GetPosedBounds( m_Palette ).Transformed( GetModelMatrix() );
 }
 
 bool PreviewModelComponent::RaycastWorld( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle ) const
 {
-	return m_Model != nullptr && m_Model->RaycastWorld( ray, GetModelMatrix(), maxDistance, outHit, outTriangle );
+	return m_Model != nullptr && m_Model->GetTriangles().RaycastWorld( ray, GetModelMatrix(), maxDistance, outHit, outTriangle );
 }
 
 void PreviewModelComponent::GatherDrawables( DrawableWriter& writer ) const

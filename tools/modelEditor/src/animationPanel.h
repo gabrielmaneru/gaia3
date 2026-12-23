@@ -1,11 +1,11 @@
 #pragma once
 
-#include <animation/animation.h>
-#include <animation/skeleton.h>
-#include <core/types.h>
-#include <math/matrix.h>
-#include <math/rigidTransform.h>
-#include <math/scaledTransform.h>
+#include <core/math/matrix.h>
+#include <core/math/rigidTransform.h>
+#include <core/math/scaledTransform.h>
+#include <core/model/animationClip.h>
+#include <core/model/skeleton.h>
+#include <core/system/types.h>
 
 #include <functional>
 #include <utility>

@@ -1,8 +1,8 @@
 #pragma once
 
-#include "editableModelAsset.h"
+#include "editableModelSource.h"
 
-#include <system/resource.h>
+#include <core/system/resource.h>
 
 #include <string_view>
 
@@ -33,6 +33,6 @@ public:
 class GModelFile
 {
 public:
-	static bool Save( std::string_view path, const EditableModelAsset& asset );
-	static bool Load( std::string_view path, EditableModelAsset& outAsset );
+	static bool Save( std::string_view path, const EditableModelSource& source );
+	static bool Load( std::string_view path, EditableModelSource& outSource );
 };

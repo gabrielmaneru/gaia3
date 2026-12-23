@@ -1,19 +1,19 @@
 #include "labEditor.h"
 
-#include <gaia3.h>
-
-#include <components/cameraComponent.h>
-#include <components/lightComponent.h>
-#include <editor/debugDraw.h>
-#include <gfx/color.h>
-#include <gfx/framebuffer.h>
-#include <gfx/renderer/renderer.h>
-#include <math/geometry/raycast.h>
-#include <math/mathHelpers.h>
-#include <math/quaternionTransforms.h>
-#include <math/vectorTransforms.h>
-#include <platform/window.h>
-#include <scene/level.h>
+#include <app/app.h>
+#include <app/components/cameraComponent.h>
+#include <app/components/lightComponent.h>
+#include <app/scene/level.h>
+#include <core/editor/debugDraw.h>
+#include <core/gfx/framebuffer.h>
+#include <core/gfx/renderer/renderer.h>
+#include <core/math/geometry/raycast.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/math/vectorTransforms.h>
+#include <core/platform/window.h>
+#include <core/system/log.h>
+#include <core/utils/color.h>
 
 #include <imgui.h>
 

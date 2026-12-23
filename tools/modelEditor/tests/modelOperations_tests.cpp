@@ -1,19 +1,20 @@
 #include "modelOperations.h"
+#include "polygonPrimitives.h"
 #include "testAsserts.h"
 #include "testSkinning.h"
 
-#include <animation/skeleton.h>
-#include <gfx/model/modelData.h>
-#include <gfx/model/polygonMesh.h>
-#include <gfx/model/polygonPrimitives.h>
-#include <math/conversions.h>
-#include <math/geometry/polygon.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
-#include <math/scaledTransform.h>
-#include <math/topology/box.h>
-#include <math/vectorTransforms.h>
+#include <core/animation/clipSampling.h>
+#include <core/math/conversions.h>
+#include <core/math/geometry/polygon.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/math/scaledTransform.h>
+#include <core/math/topology/box.h>
+#include <core/math/vectorTransforms.h>
+#include <core/model/modelDrawData.h>
+#include <core/model/polygonMesh.h>
+#include <core/model/skeleton.h>
 
 #include <gtest/gtest.h>
 
@@ -39,6 +40,14 @@ void AddPolygon( PolygonMesh& mesh, std::initializer_list<u32> positions, const 
 		mesh.vertices.push_back( PolygonVertex{ position, PolygonVertex::kNoIndex, normal } );
 	}
 	mesh.polygons.push_back( polygon );
+}
+
+u64 GetTriangleCount( const ModelSource& source )
+{
+	ModelDefinition definition;
+	ModelDrawData   data;
+	source.Build( definition, data );
+	return data.GetTriangleCount();
 }
 
 PolygonMesh MakeCube()
@@ -128,42 +137,42 @@ PolygonMesh MakeTriangleGeometry( float x, const std::string& slot )
 }
 
 // Note: Each mesh on a bone of its own, mesh and bone sharing their index
-ModelAsset MakeThreeMeshes()
+ModelSource MakeThreeMeshes()
 {
 	PolygonMesh first = MakeTriangleGeometry( 0.0f, "stone" );
 	first.positions.insert( first.positions.end(), { Vec3( 10.0f, 0.0f, 0.0f ), Vec3( 11.0f, 0.0f, 0.0f ), Vec3( 10.0f, 1.0f, 0.0f ) } );
 	AddPolygon( first, { 3, 4, 5 }, "wood" );
 
-	ModelAsset asset;
-	asset.AddMesh( "first", first );
-	asset.AddMesh( "second", MakeTriangleGeometry( 20.0f, "stone" ) );
-	asset.AddMesh( "third", MakeTriangleGeometry( 30.0f, "metal" ) );
-	return asset;
+	ModelSource source;
+	source.AddMesh( "first", first );
+	source.AddMesh( "second", MakeTriangleGeometry( 20.0f, "stone" ) );
+	source.AddMesh( "third", MakeTriangleGeometry( 30.0f, "metal" ) );
+	return source;
 }
 
-std::vector<std::string> GetBoneNames( const ModelAsset& asset )
+std::vector<std::string> GetBoneNames( const ModelSource& source )
 {
 	std::vector<std::string> names;
-	for( const BoneData& bone : asset.skeleton.bones )
+	for( const BoneData& bone : source.skeleton.bones )
 	{
 		names.push_back( bone.name );
 	}
 	return names;
 }
 
-std::vector<std::string> GetMeshNames( const ModelAsset& asset )
+std::vector<std::string> GetMeshNames( const ModelSource& source )
 {
 	std::vector<std::string> names;
-	for( const ModelAsset::Mesh& mesh : asset.meshes )
+	for( const ModelSource::Mesh& mesh : source.meshes )
 	{
 		names.push_back( mesh.name );
 	}
 	return names;
 }
 
-Vec3 GetModelPosition( const ModelAsset& asset, u32 meshIndex, u32 position )
+Vec3 GetModelPosition( const ModelSource& source, u32 meshIndex, u32 position )
 {
-	return Vec3( asset.GetMeshMatrix( meshIndex ) * Vec4( asset.meshes[meshIndex].geometry.positions[position], 1.0f ) );
+	return Vec3( source.GetMeshMatrix( meshIndex ) * Vec4( source.meshes[meshIndex].geometry.positions[position], 1.0f ) );
 }
 const Vec3& GetVertexNormal( const PolygonMesh& mesh, u64 polygonIndex, u32 vertex )
 {
@@ -183,10 +192,11 @@ Vec3 GetWindingNormal( const PolygonMesh& mesh, u64 polygonIndex )
 	return Normalize( Cross( b - a, c - a ) );
 }
 
-std::vector<std::string> GetBuiltMeshNames( const ModelAsset& asset )
+std::vector<std::string> GetBuiltMeshNames( const ModelSource& source )
 {
-	ModelData data;
-	asset.BuildModelData( data );
+	ModelDefinition definition;
+	ModelDrawData   data;
+	source.Build( definition, data );
 
 	std::vector<std::string> names;
 	for( const MeshData& meshData : data.meshes )
@@ -372,10 +382,10 @@ TEST( ModelOperationsTests, MergingFlatFacesTurnsATriangulatedCubeIntoQuads )
 		EXPECT_EQ( mesh.polygons[polygon].vertexCount, 4u ) << "polygon " << polygon;
 	}
 	EXPECT_EQ( mesh.positions.size(), 8u );
-	EXPECT_EQ( mesh.GetEdges().size(), 12u );
+	EXPECT_EQ( ModelOperations::GetEdges( mesh ).size(), 12u );
 
-	ModelData data;
-	mesh.BuildModelData( data );
+	ModelDrawData data;
+	mesh.BuildDrawData( data );
 	EXPECT_EQ( data.GetTriangleCount(), 12u );
 }
 
@@ -571,14 +581,14 @@ TEST( ModelOperationsTests, MergingFlatFacesNeverJoinsTwoMeshes )
 	PolygonMesh right   = squares;
 	left.polygons.resize( 2 );
 	right.polygons.erase( right.polygons.begin(), right.polygons.begin() + 2 );
-	ModelAsset asset;
-	asset.AddMesh( "left", left );
-	asset.AddMesh( "right", right );
+	ModelSource source;
+	source.AddMesh( "left", left );
+	source.AddMesh( "right", right );
 
-	EXPECT_EQ( ModelOperations::MergeFlatFaces( asset, 1.0f, 30.0f ), 2u );
-	EXPECT_EQ( asset.meshes[0].geometry.polygons.size(), 1u );
-	EXPECT_EQ( asset.meshes[1].geometry.polygons.size(), 1u );
-	EXPECT_EQ( asset.meshes[1].geometry.polygons[0].vertexCount, 4u );
+	EXPECT_EQ( ModelOperations::MergeFlatFaces( source, 1.0f, 30.0f ), 2u );
+	EXPECT_EQ( source.meshes[0].geometry.polygons.size(), 1u );
+	EXPECT_EQ( source.meshes[1].geometry.polygons.size(), 1u );
+	EXPECT_EQ( source.meshes[1].geometry.polygons[0].vertexCount, 4u );
 }
 TEST( ModelOperationsTests, MergingFlatFacesDoesNotCreepAlongAGentleCurve )
 {
@@ -622,9 +632,9 @@ TEST( ModelOperationsTests, MergingFlatFacesCanJoinJustOneGroup )
 
 TEST( ModelOperationsTests, TriangulatingACubeCutsEachQuadInTwo )
 {
-	PolygonMesh mesh = MakeCube();
-	ModelData   before;
-	mesh.BuildModelData( before );
+	PolygonMesh   mesh = MakeCube();
+	ModelDrawData before;
+	mesh.BuildDrawData( before );
 
 	std::vector<u32> firstTriangles;
 	EXPECT_EQ( ModelOperations::Triangulate( mesh, {}, &firstTriangles ), 6u );
@@ -637,8 +647,8 @@ TEST( ModelOperationsTests, TriangulatingACubeCutsEachQuadInTwo )
 	}
 	EXPECT_EQ( mesh.positions.size(), 8u );
 
-	ModelData after;
-	mesh.BuildModelData( after );
+	ModelDrawData after;
+	mesh.BuildDrawData( after );
 	EXPECT_EQ( after.indices, before.indices );
 	EXPECT_EQ( after.positions.size(), before.positions.size() );
 
@@ -666,10 +676,10 @@ TEST( ModelOperationsTests, TriangulatingOneFaceLeavesTheRest )
 
 TEST( ModelOperationsTests, TriangulatingTrianglesChangesNothing )
 {
-	ModelAsset asset = MakeThreeMeshes();
+	ModelSource source = MakeThreeMeshes();
 
-	EXPECT_EQ( ModelOperations::Triangulate( asset ), 0u );
-	EXPECT_EQ( asset.GetTriangleCount(), 4u );
+	EXPECT_EQ( ModelOperations::Triangulate( source ), 0u );
+	EXPECT_EQ( GetTriangleCount( source ), 4u );
 }
 
 TEST( ModelOperationsTests, MergingFlatFacesUndoesTriangulating )
@@ -689,30 +699,30 @@ TEST( ModelOperationsTests, MergeByDistanceJoinsASeam )
 	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 2.0f, 1.0f, 0.0f ), Vec3( 1.0f, 1.00001f, 0.0f ) };
 	AddPolygon( mesh, { 0, 1, 2, 3 } );
 	AddPolygon( mesh, { 4, 5, 6, 7 } );
-	ASSERT_EQ( mesh.GetEdges().size(), 8u );
+	ASSERT_EQ( ModelOperations::GetEdges( mesh ).size(), 8u );
 
 	EXPECT_EQ( ModelOperations::MergeByDistance( mesh, 0.001f, 30.0f ), 2u );
 
 	EXPECT_EQ( mesh.positions.size(), 6u );
 	EXPECT_EQ( mesh.polygons.size(), 2u );
-	EXPECT_EQ( mesh.GetEdges().size(), 7u );
+	EXPECT_EQ( ModelOperations::GetEdges( mesh ).size(), 7u );
 
 	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 1, 0 ), Vec3( 0.0f, 0.0f, 1.0f ), 1e-5f ) );
 }
 
 TEST( ModelOperationsTests, MergeByDistanceDropsFacesThatCollapse )
 {
-	ModelAsset   asset = MakeThreeMeshes();
-	PolygonMesh& third = asset.meshes[2].geometry;
-	third.positions[2] = third.positions[1];
+	ModelSource  source = MakeThreeMeshes();
+	PolygonMesh& third  = source.meshes[2].geometry;
+	third.positions[2]  = third.positions[1];
 
-	EXPECT_EQ( ModelOperations::MergeByDistance( asset, 0.001f, 30.0f ), 1u );
+	EXPECT_EQ( ModelOperations::MergeByDistance( source, 0.001f, 30.0f ), 1u );
 
 	// Note: The third mesh's only face is a line now
-	EXPECT_EQ( asset.GetTriangleCount(), 3u );
+	EXPECT_EQ( GetTriangleCount( source ), 3u );
 	EXPECT_TRUE( third.polygons.empty() );
 	EXPECT_TRUE( third.positions.empty() );
-	EXPECT_EQ( GetMeshNames( asset ), ( std::vector<std::string>{ "first", "second", "third" } ) );
+	EXPECT_EQ( GetMeshNames( source ), ( std::vector<std::string>{ "first", "second", "third" } ) );
 }
 
 TEST( ModelOperationsTests, MergeByDistanceLeavesFarPointsAlone )
@@ -748,119 +758,119 @@ TEST( ModelOperationsTests, RemoveUnusedDropsEveryUnusedStream )
 
 TEST( ModelOperationsTests, SubMeshesFollowTheOrderMaterialsFirstAppear )
 {
-	const ModelAsset asset = MakeThreeMeshes();
+	const ModelSource source = MakeThreeMeshes();
 
-	EXPECT_EQ( asset.meshes[0].geometry.GetMaterialSlots(), ( std::vector<std::string>{ "stone", "wood" } ) );
-	EXPECT_EQ( asset.meshes[2].geometry.GetMaterialSlots(), ( std::vector<std::string>{ "metal" } ) );
+	EXPECT_EQ( source.meshes[0].geometry.GetMaterialSlots(), ( std::vector<std::string>{ "stone", "wood" } ) );
+	EXPECT_EQ( source.meshes[2].geometry.GetMaterialSlots(), ( std::vector<std::string>{ "metal" } ) );
 }
 
 TEST( ModelOperationsTests, RenamingABoneRenamesTheMeshItCarries )
 {
-	ModelAsset asset = MakeThreeMeshes();
+	ModelSource source = MakeThreeMeshes();
 
-	EXPECT_TRUE( ModelOperations::RenameBone( asset, 1, "middle" ) );
-	EXPECT_EQ( GetBoneNames( asset ), ( std::vector<std::string>{ "first", "middle", "third" } ) );
-	EXPECT_EQ( GetMeshNames( asset ), ( std::vector<std::string>{ "first", "middle", "third" } ) );
+	EXPECT_TRUE( ModelOperations::RenameBone( source, 1, "middle" ) );
+	EXPECT_EQ( GetBoneNames( source ), ( std::vector<std::string>{ "first", "middle", "third" } ) );
+	EXPECT_EQ( GetMeshNames( source ), ( std::vector<std::string>{ "first", "middle", "third" } ) );
 
-	EXPECT_FALSE( ModelOperations::RenameBone( asset, 1, "middle" ) );
-	EXPECT_FALSE( ModelOperations::RenameBone( asset, 5, "missing" ) );
+	EXPECT_FALSE( ModelOperations::RenameBone( source, 1, "middle" ) );
+	EXPECT_FALSE( ModelOperations::RenameBone( source, 5, "missing" ) );
 }
 
 TEST( ModelOperationsTests, DeletingABoneDropsTheMeshItCarries )
 {
-	ModelAsset asset = MakeThreeMeshes();
+	ModelSource source = MakeThreeMeshes();
 
-	ASSERT_TRUE( ModelOperations::DeleteBone( asset, 0 ) );
+	ASSERT_TRUE( ModelOperations::DeleteBone( source, 0 ) );
 
-	EXPECT_EQ( GetBoneNames( asset ), ( std::vector<std::string>{ "second", "third" } ) );
-	EXPECT_EQ( asset.bones.size(), 2u );
-	ASSERT_EQ( asset.meshes.size(), 2u );
-	EXPECT_EQ( asset.meshes[0].bone, 0u );
-	EXPECT_EQ( asset.meshes[1].bone, 1u );
-	EXPECT_EQ( asset.GetTriangleCount(), 2u );
-	EXPECT_TRUE( asset.meshes[0].geometry.positions[0] == Vec3( 20.0f, 0.0f, 0.0f ) );
+	EXPECT_EQ( GetBoneNames( source ), ( std::vector<std::string>{ "second", "third" } ) );
+	EXPECT_EQ( source.bones.size(), 2u );
+	ASSERT_EQ( source.meshes.size(), 2u );
+	EXPECT_EQ( source.meshes[0].bone, 0u );
+	EXPECT_EQ( source.meshes[1].bone, 1u );
+	EXPECT_EQ( GetTriangleCount( source ), 2u );
+	EXPECT_TRUE( source.meshes[0].geometry.positions[0] == Vec3( 20.0f, 0.0f, 0.0f ) );
 
-	EXPECT_EQ( GetBuiltMeshNames( asset ), GetMeshNames( asset ) );
-	EXPECT_FALSE( ModelOperations::DeleteBone( asset, 5 ) );
+	EXPECT_EQ( GetBuiltMeshNames( source ), GetMeshNames( source ) );
+	EXPECT_FALSE( ModelOperations::DeleteBone( source, 5 ) );
 }
 
 TEST( ModelOperationsTests, DeletingABoneKeepsItsChildrenInPlace )
 {
-	ModelAsset asset                                  = MakeThreeMeshes();
-	const u32  group                                  = asset.AddBone( "group", ModelAsset::kNoIndex, ScaledTransform( Vec3( 5.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
-	asset.skeleton.bones[2].parent                    = group;
-	asset.skeleton.bones[2].defaultTransform.position = Vec3( 0.0f, 1.0f, 0.0f );
-	const Vec3 before                                 = GetModelPosition( asset, 2, 0 );
+	ModelSource source                                 = MakeThreeMeshes();
+	const u32   group                                  = source.AddBone( "group", ModelSource::kNoIndex, ScaledTransform( Vec3( 5.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
+	source.skeleton.bones[2].parent                    = group;
+	source.skeleton.bones[2].defaultTransform.position = Vec3( 0.0f, 1.0f, 0.0f );
+	const Vec3 before                                  = GetModelPosition( source, 2, 0 );
 	ASSERT_TRUE( IsClose( before, Vec3( 35.0f, 1.0f, 0.0f ), 1e-5f ) );
 
-	ASSERT_TRUE( ModelOperations::DeleteBone( asset, group ) );
+	ASSERT_TRUE( ModelOperations::DeleteBone( source, group ) );
 
-	EXPECT_EQ( asset.skeleton.bones[2].parent, SkeletonData::kNoParent );
-	EXPECT_TRUE( IsClose( GetModelPosition( asset, 2, 0 ), before, 1e-5f ) );
+	EXPECT_EQ( source.skeleton.bones[2].parent, SkeletonData::kNoParent );
+	EXPECT_TRUE( IsClose( GetModelPosition( source, 2, 0 ), before, 1e-5f ) );
 }
 
 TEST( ModelOperationsTests, SplittingMovesASubMeshOntoABoneBesideItsMeshes )
 {
-	ModelAsset asset                                  = MakeThreeMeshes();
-	asset.skeleton.bones[0].defaultTransform.position = Vec3( 0.0f, 0.0f, 3.0f );
+	ModelSource source                                 = MakeThreeMeshes();
+	source.skeleton.bones[0].defaultTransform.position = Vec3( 0.0f, 0.0f, 3.0f );
 
-	const u32 added = ModelOperations::SplitSubMesh( asset, 0, 1 );
+	const u32 added = ModelOperations::SplitSubMesh( source, 0, 1 );
 	ASSERT_EQ( added, 3u );
 
-	EXPECT_EQ( GetBoneNames( asset ), ( std::vector<std::string>{ "first", "second", "third", "first_wood" } ) );
-	ASSERT_EQ( asset.meshes.size(), 4u );
-	EXPECT_EQ( asset.meshes[3].name, "first_wood" );
-	EXPECT_EQ( asset.meshes[3].bone, added );
-	EXPECT_EQ( asset.meshes[3].geometry.GetMaterialSlots(), ( std::vector<std::string>{ "wood" } ) );
-	EXPECT_EQ( asset.meshes[0].geometry.GetMaterialSlots(), ( std::vector<std::string>{ "stone" } ) );
+	EXPECT_EQ( GetBoneNames( source ), ( std::vector<std::string>{ "first", "second", "third", "first_wood" } ) );
+	ASSERT_EQ( source.meshes.size(), 4u );
+	EXPECT_EQ( source.meshes[3].name, "first_wood" );
+	EXPECT_EQ( source.meshes[3].bone, added );
+	EXPECT_EQ( source.meshes[3].geometry.GetMaterialSlots(), ( std::vector<std::string>{ "wood" } ) );
+	EXPECT_EQ( source.meshes[0].geometry.GetMaterialSlots(), ( std::vector<std::string>{ "stone" } ) );
 
-	EXPECT_EQ( asset.meshes[0].geometry.positions.size(), 3u );
-	EXPECT_EQ( asset.meshes[3].geometry.positions.size(), 3u );
-	EXPECT_TRUE( IsClose( GetModelPosition( asset, 3, 0 ), Vec3( 10.0f, 0.0f, 3.0f ), 1e-5f ) );
-	EXPECT_EQ( GetBuiltMeshNames( asset ), GetMeshNames( asset ) );
+	EXPECT_EQ( source.meshes[0].geometry.positions.size(), 3u );
+	EXPECT_EQ( source.meshes[3].geometry.positions.size(), 3u );
+	EXPECT_TRUE( IsClose( GetModelPosition( source, 3, 0 ), Vec3( 10.0f, 0.0f, 3.0f ), 1e-5f ) );
+	EXPECT_EQ( GetBuiltMeshNames( source ), GetMeshNames( source ) );
 
-	EXPECT_EQ( ModelOperations::SplitSubMesh( asset, 3, 0 ), ModelAsset::kNoIndex );
-	EXPECT_EQ( ModelOperations::SplitSubMesh( asset, 9, 0 ), ModelAsset::kNoIndex );
+	EXPECT_EQ( ModelOperations::SplitSubMesh( source, 3, 0 ), ModelSource::kNoIndex );
+	EXPECT_EQ( ModelOperations::SplitSubMesh( source, 9, 0 ), ModelSource::kNoIndex );
 }
 
 TEST( ModelOperationsTests, ASplitBoneSitsUnderTheSameParentAsItsMeshesBone )
 {
-	ModelAsset asset               = MakeThreeMeshes();
-	const u32  group               = asset.AddBone( "group", ModelAsset::kNoIndex, ScaledTransform() );
-	asset.skeleton.bones[0].parent = group;
-	asset.bones[0].bBound          = true;
+	ModelSource source              = MakeThreeMeshes();
+	const u32   group               = source.AddBone( "group", ModelSource::kNoIndex, ScaledTransform() );
+	source.skeleton.bones[0].parent = group;
+	source.bones[0].bBound          = true;
 
-	const u32 added = ModelOperations::SplitSubMesh( asset, 0, 1 );
-	ASSERT_NE( added, ModelAsset::kNoIndex );
-	EXPECT_EQ( asset.skeleton.bones[added].parent, group );
-	EXPECT_TRUE( asset.bones[added].bBound );
-	EXPECT_EQ( asset.skeleton.bones[2].name, "third" );
+	const u32 added = ModelOperations::SplitSubMesh( source, 0, 1 );
+	ASSERT_NE( added, ModelSource::kNoIndex );
+	EXPECT_EQ( source.skeleton.bones[added].parent, group );
+	EXPECT_TRUE( source.bones[added].bBound );
+	EXPECT_EQ( source.skeleton.bones[2].name, "third" );
 }
 
 TEST( ModelOperationsTests, ChangingTheMaterialJoinsAnotherSubMeshUsingIt )
 {
-	ModelAsset asset = MakeThreeMeshes();
+	ModelSource source = MakeThreeMeshes();
 
-	ASSERT_TRUE( ModelOperations::SetMaterialSlot( asset.meshes[0].geometry, 1, "stone" ) );
-	EXPECT_EQ( asset.meshes[0].geometry.GetMaterialSlots(), ( std::vector<std::string>{ "stone" } ) );
+	ASSERT_TRUE( ModelOperations::SetMaterialSlot( source.meshes[0].geometry, 1, "stone" ) );
+	EXPECT_EQ( source.meshes[0].geometry.GetMaterialSlots(), ( std::vector<std::string>{ "stone" } ) );
 
-	ASSERT_TRUE( ModelOperations::SetMaterialSlot( asset.meshes[2].geometry, 0, "" ) );
-	EXPECT_EQ( asset.meshes[2].geometry.GetMaterialSlots(), ( std::vector<std::string>{ "" } ) );
+	ASSERT_TRUE( ModelOperations::SetMaterialSlot( source.meshes[2].geometry, 0, "" ) );
+	EXPECT_EQ( source.meshes[2].geometry.GetMaterialSlots(), ( std::vector<std::string>{ "" } ) );
 
-	EXPECT_FALSE( ModelOperations::SetMaterialSlot( asset.meshes[2].geometry, 0, "" ) );
-	EXPECT_FALSE( ModelOperations::SetMaterialSlot( asset.meshes[0].geometry, 4, "wood" ) );
+	EXPECT_FALSE( ModelOperations::SetMaterialSlot( source.meshes[2].geometry, 0, "" ) );
+	EXPECT_FALSE( ModelOperations::SetMaterialSlot( source.meshes[0].geometry, 4, "wood" ) );
 }
 
 TEST( ModelOperationsTests, TransformingTheModelMovesEveryMeshWhereverItsBoneIs )
 {
-	ModelAsset asset                                  = MakeThreeMeshes();
-	asset.skeleton.bones[1].defaultTransform.position = Vec3( 0.0f, 5.0f, 0.0f );
+	ModelSource source                                 = MakeThreeMeshes();
+	source.skeleton.bones[1].defaultTransform.position = Vec3( 0.0f, 5.0f, 0.0f );
 
-	ModelOperations::Transform( asset, GetMatrix44FromScaledTransform( ScaledTransform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ) ) );
+	ModelOperations::Transform( source, GetMatrix44FromScaledTransform( ScaledTransform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ) ) );
 
-	EXPECT_TRUE( IsClose( GetModelPosition( asset, 0, 1 ), Vec3( 2.0f, 0.0f, 0.0f ), 1e-5f ) );
-	EXPECT_TRUE( IsClose( GetModelPosition( asset, 1, 1 ), Vec3( 42.0f, 10.0f, 0.0f ), 1e-5f ) );
-	EXPECT_TRUE( asset.skeleton.bones[1].defaultTransform.position == Vec3( 0.0f, 5.0f, 0.0f ) );
+	EXPECT_TRUE( IsClose( GetModelPosition( source, 0, 1 ), Vec3( 2.0f, 0.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( GetModelPosition( source, 1, 1 ), Vec3( 42.0f, 10.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( source.skeleton.bones[1].defaultTransform.position == Vec3( 0.0f, 5.0f, 0.0f ) );
 }
 
 namespace
@@ -875,20 +885,20 @@ AnimationClip::Channel MakeChannel( u32 bone, AnimationClip::Target target )
 
 // Note: The first mesh skinned to its own bone and a joint under it, bone 3, which the clip turns, and the third
 // mesh's bone moved by the clip
-ModelAsset MakeSkinnedMeshes()
+ModelSource MakeSkinnedMeshes()
 {
-	ModelAsset asset = MakeThreeMeshes();
-	const u32  bone  = asset.AddBone( "bone", 0, ScaledTransform(), true );
+	ModelSource source = MakeThreeMeshes();
+	const u32   bone   = source.AddBone( "bone", 0, ScaledTransform(), true );
 
-	PolygonMesh& first   = asset.meshes[0].geometry;
-	asset.meshes[0].skin = { { ModelAsset::SkinBone{ 0 }, ModelAsset::SkinBone{ bone } } };
+	PolygonMesh& first    = source.meshes[0].geometry;
+	source.meshes[0].skin = { { ModelSource::SkinBone{ 0 }, ModelSource::SkinBone{ bone } } };
 	first.weights.assign( first.positions.size(), { VertexWeight{ 0, 0.5f }, VertexWeight{ 1, 0.5f } } );
 	first.weights[5] = { VertexWeight{ 1, 1.0f } };
 
 	AnimationClip clip;
-	clip.layers              = { AnimationClip::Layer{ "BaseLayer", { MakeChannel( bone, AnimationClip::Target::Rotation ), MakeChannel( 2, AnimationClip::Target::Position ) } } };
-	asset.animationLib.clips = { clip };
-	return asset;
+	clip.layers               = { AnimationClip::Layer{ "BaseLayer", { MakeChannel( bone, AnimationClip::Target::Rotation ), MakeChannel( 2, AnimationClip::Target::Position ) } } };
+	source.animationLib.clips = { clip };
+	return source;
 }
 } // namespace
 
@@ -910,52 +920,52 @@ TEST( ModelOperationsTests, RemovingUnusedPositionsKeepsTheirWeights )
 
 TEST( ModelOperationsTests, DeletingAJointLeavesItsSkinAndAnimation )
 {
-	ModelAsset asset = MakeSkinnedMeshes();
-	ASSERT_TRUE( ModelOperations::DeleteBone( asset, 3 ) );
+	ModelSource source = MakeSkinnedMeshes();
+	ASSERT_TRUE( ModelOperations::DeleteBone( source, 3 ) );
 
-	const ModelAsset::Mesh& first = asset.meshes[0];
+	const ModelSource::Mesh& first = source.meshes[0];
 	ASSERT_EQ( first.skin.bones.size(), 1u );
 	EXPECT_EQ( first.skin.bones[0].bone, 0u );
 	ASSERT_EQ( first.geometry.weights[0].size(), 1u );
 	EXPECT_FLOAT_EQ( first.geometry.weights[0][0].weight, 1.0f );
 	EXPECT_TRUE( first.geometry.weights[5].empty() );
 
-	const std::vector<AnimationClip::Channel>& channels = asset.animationLib.clips[0].layers[0].channels;
+	const std::vector<AnimationClip::Channel>& channels = source.animationLib.clips[0].layers[0].channels;
 	ASSERT_EQ( channels.size(), 1u );
 	EXPECT_EQ( channels[0].bone, 2u );
 }
 
 TEST( ModelOperationsTests, DeletingBonesMovesTheIndicesAfterThem )
 {
-	ModelAsset asset = MakeSkinnedMeshes();
-	ASSERT_TRUE( ModelOperations::DeleteBone( asset, 1 ) );
-	EXPECT_EQ( asset.meshes[0].skin.bones[1].bone, 2u );
-	EXPECT_EQ( asset.skeleton.bones[2].parent, 0u );
-	EXPECT_EQ( asset.animationLib.clips[0].layers[0].channels[0].bone, 2u );
-	EXPECT_EQ( asset.animationLib.clips[0].layers[0].channels[1].bone, 1u );
+	ModelSource source = MakeSkinnedMeshes();
+	ASSERT_TRUE( ModelOperations::DeleteBone( source, 1 ) );
+	EXPECT_EQ( source.meshes[0].skin.bones[1].bone, 2u );
+	EXPECT_EQ( source.skeleton.bones[2].parent, 0u );
+	EXPECT_EQ( source.animationLib.clips[0].layers[0].channels[0].bone, 2u );
+	EXPECT_EQ( source.animationLib.clips[0].layers[0].channels[1].bone, 1u );
 
 	// Note: The skinned mesh goes with its bone, the joint under it moves up to the root
-	ASSERT_TRUE( ModelOperations::DeleteBone( asset, 0 ) );
-	EXPECT_EQ( GetMeshNames( asset ), ( std::vector<std::string>{ "third" } ) );
-	EXPECT_EQ( asset.skeleton.bones[1].parent, SkeletonData::kNoParent );
+	ASSERT_TRUE( ModelOperations::DeleteBone( source, 0 ) );
+	EXPECT_EQ( GetMeshNames( source ), ( std::vector<std::string>{ "third" } ) );
+	EXPECT_EQ( source.skeleton.bones[1].parent, SkeletonData::kNoParent );
 }
 
 TEST( ModelOperationsTests, SplittingASkinnedMeshSkinsBothPartsAndCopiesItsBonesKeys )
 {
-	ModelAsset asset = MakeSkinnedMeshes();
-	asset.animationLib.clips[0].layers[0].channels.push_back( MakeChannel( 0, AnimationClip::Target::Scale ) );
+	ModelSource source = MakeSkinnedMeshes();
+	source.animationLib.clips[0].layers[0].channels.push_back( MakeChannel( 0, AnimationClip::Target::Scale ) );
 
-	const u32 added = ModelOperations::SplitSubMesh( asset, 0, 1 );
+	const u32 added = ModelOperations::SplitSubMesh( source, 0, 1 );
 	ASSERT_EQ( added, 4u );
 
-	const ModelAsset::Mesh& split = asset.meshes.back();
+	const ModelSource::Mesh& split = source.meshes.back();
 	ASSERT_EQ( split.skin.bones.size(), 2u );
 	EXPECT_EQ( split.skin.bones[1].bone, 3u );
 	ASSERT_EQ( split.geometry.weights.size(), 3u );
 	EXPECT_EQ( split.geometry.weights[2].size(), 1u );
-	EXPECT_EQ( asset.meshes[0].geometry.weights.size(), 3u );
+	EXPECT_EQ( source.meshes[0].geometry.weights.size(), 3u );
 
-	const std::vector<AnimationClip::Channel>& channels = asset.animationLib.clips[0].layers[0].channels;
+	const std::vector<AnimationClip::Channel>& channels = source.animationLib.clips[0].layers[0].channels;
 	ASSERT_EQ( channels.size(), 4u );
 	EXPECT_EQ( channels[3].bone, added );
 	EXPECT_EQ( channels[3].target, AnimationClip::Target::Scale );
@@ -964,29 +974,29 @@ TEST( ModelOperationsTests, SplittingASkinnedMeshSkinsBothPartsAndCopiesItsBones
 namespace
 {
 // Note: The joint up at 1, 2 with a tip 1 above it, every bone bound where it is
-ModelAsset MakeBoundMeshes()
+ModelSource MakeBoundMeshes()
 {
-	ModelAsset asset                                  = MakeSkinnedMeshes();
-	asset.skeleton.bones[3].defaultTransform.position = Vec3( 1.0f, 2.0f, 0.0f );
-	asset.AddBone( "tip", 3, ScaledTransform( Vec3( 0.0f, 1.0f, 0.0f ), Quat(), Vec3::V_One ), true );
+	ModelSource source                                 = MakeSkinnedMeshes();
+	source.skeleton.bones[3].defaultTransform.position = Vec3( 1.0f, 2.0f, 0.0f );
+	source.AddBone( "tip", 3, ScaledTransform( Vec3( 0.0f, 1.0f, 0.0f ), Quat(), Vec3::V_One ), true );
 
-	for( u32 bone = 0; bone < asset.GetBoneCount(); ++bone )
+	for( u32 bone = 0; bone < source.GetBoneCount(); ++bone )
 	{
-		asset.bones[bone].bBound     = true;
-		asset.bones[bone].bindMatrix = asset.GetBoneMatrix( bone );
+		source.bones[bone].bBound     = true;
+		source.bones[bone].bindMatrix = source.GetBoneMatrix( bone );
 	}
-	for( ModelAsset::SkinBone& bone : asset.meshes[0].skin.bones )
+	for( ModelSource::SkinBone& bone : source.meshes[0].skin.bones )
 	{
-		bone.boneBindMatrix = asset.bones[bone.bone].bindMatrix;
-		bone.meshBindMatrix = Inverse( bone.boneBindMatrix ) * asset.GetMeshMatrix( 0 );
+		bone.boneBindMatrix = source.bones[bone.bone].bindMatrix;
+		bone.meshBindMatrix = Inverse( bone.boneBindMatrix ) * source.GetMeshMatrix( 0 );
 	}
-	return asset;
+	return source;
 }
 
-std::vector<Vec3> GetRestPositions( const ModelData& data )
+std::vector<Vec3> GetRestPositions( const ModelDefinition& definition, const ModelDrawData& data )
 {
-	const Skeleton      skeleton = PoseTestSkeleton( data.animationLib, nullptr, 0.0, data.skeletonData );
-	const MatrixPalette pose     = BuildTestPalette( skeleton, data.palette );
+	const Skeleton      skeleton = PoseTestSkeleton( nullptr, 0.0, definition.skeletonData );
+	const MatrixPalette pose     = BuildTestPalette( skeleton, definition.palette );
 
 	std::vector<Vec3> positions;
 	for( u64 vertex = 0; vertex < data.positions.size(); ++vertex )
@@ -1005,43 +1015,45 @@ std::vector<Vec3> GetRestPositions( const ModelData& data )
 
 TEST( ModelOperationsTests, MovingAGroupMovesItsChildrenAlong )
 {
-	ModelAsset asset                                  = MakeThreeMeshes();
-	asset.skeleton.rootMatrix                         = GetMatrix44FromScaledTransform( ScaledTransform( Vec3::V_Zero, Quat(), Vec3( 0.5f, 0.5f, 0.5f ) ) );
-	const u32 group                                   = asset.AddBone( "group", ModelAsset::kNoIndex, ScaledTransform() );
-	asset.skeleton.bones[2].parent                    = group;
-	asset.skeleton.bones[2].defaultTransform.position = Vec3( 0.0f, 1.0f, 0.0f );
+	ModelSource source                                 = MakeThreeMeshes();
+	source.skeleton.rootMatrix                         = GetMatrix44FromScaledTransform( ScaledTransform( Vec3::V_Zero, Quat(), Vec3( 0.5f, 0.5f, 0.5f ) ) );
+	const u32 group                                    = source.AddBone( "group", ModelSource::kNoIndex, ScaledTransform() );
+	source.skeleton.bones[2].parent                    = group;
+	source.skeleton.bones[2].defaultTransform.position = Vec3( 0.0f, 1.0f, 0.0f );
 
-	ASSERT_TRUE( ModelOperations::SetBoneModelMatrix( asset, group, asset.skeleton.rootMatrix * MakeTranslation( Vec3( 5.0f, 3.0f, 0.0f ) ) ) );
-	EXPECT_TRUE( IsClose( asset.skeleton.bones[group].defaultTransform.position, Vec3( 5.0f, 3.0f, 0.0f ), 1e-5f ) );
-	EXPECT_TRUE( IsClose( Vec3( asset.GetBoneMatrix( 2 ).col[3] ), Vec3( 2.5f, 2.0f, 0.0f ), 1e-5f ) );
-	EXPECT_FALSE( ModelOperations::SetBoneModelMatrix( asset, 9, Matrix44() ) );
+	ASSERT_TRUE( ModelOperations::SetBoneModelMatrix( source, group, source.skeleton.rootMatrix * MakeTranslation( Vec3( 5.0f, 3.0f, 0.0f ) ) ) );
+	EXPECT_TRUE( IsClose( source.skeleton.bones[group].defaultTransform.position, Vec3( 5.0f, 3.0f, 0.0f ), 1e-5f ) );
+	EXPECT_TRUE( IsClose( Vec3( source.GetBoneMatrix( 2 ).col[3] ), Vec3( 2.5f, 2.0f, 0.0f ), 1e-5f ) );
+	EXPECT_FALSE( ModelOperations::SetBoneModelMatrix( source, 9, Matrix44() ) );
 }
 
 TEST( ModelOperationsTests, MovingABoundBoneMovesItsBindAndKeepsTheMesh )
 {
-	ModelAsset asset = MakeBoundMeshes();
-	ModelData  before;
-	asset.BuildModelData( before );
-	const ModelAsset::SkinBone oldBone = asset.meshes[0].skin.bones[1];
-	const Matrix44             oldMesh = asset.meshes[0].skin.bones[0].boneBindMatrix;
-	const Matrix44             oldTip  = asset.bones[4].bindMatrix;
-	const Matrix44             target  = MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ) * asset.GetBoneMatrix( 3 );
+	ModelSource     source = MakeBoundMeshes();
+	ModelDefinition beforeDefinition;
+	ModelDrawData   before;
+	source.Build( beforeDefinition, before );
+	const ModelSource::SkinBone oldBone = source.meshes[0].skin.bones[1];
+	const Matrix44              oldMesh = source.meshes[0].skin.bones[0].boneBindMatrix;
+	const Matrix44              oldTip  = source.bones[4].bindMatrix;
+	const Matrix44              target  = MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ) * source.GetBoneMatrix( 3 );
 
-	ASSERT_TRUE( ModelOperations::SetBoneModelMatrix( asset, 3, target ) );
-	EXPECT_TRUE( IsClose( asset.bones[3].bindMatrix, target, 1e-4f ) );
-	EXPECT_TRUE( IsClose( asset.bones[4].bindMatrix, MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ) * oldTip, 1e-4f ) );
-	EXPECT_TRUE( IsClose( asset.meshes[0].skin.bones[0].boneBindMatrix, oldMesh, 1e-4f ) );
+	ASSERT_TRUE( ModelOperations::SetBoneModelMatrix( source, 3, target ) );
+	EXPECT_TRUE( IsClose( source.bones[3].bindMatrix, target, 1e-4f ) );
+	EXPECT_TRUE( IsClose( source.bones[4].bindMatrix, MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ) * oldTip, 1e-4f ) );
+	EXPECT_TRUE( IsClose( source.meshes[0].skin.bones[0].boneBindMatrix, oldMesh, 1e-4f ) );
 
-	const ModelAsset::SkinBone& bone = asset.meshes[0].skin.bones[1];
+	const ModelSource::SkinBone& bone = source.meshes[0].skin.bones[1];
 	EXPECT_TRUE( IsClose( bone.boneBindMatrix, target, 1e-4f ) );
 	EXPECT_TRUE( IsClose( bone.boneBindMatrix * bone.meshBindMatrix, oldBone.boneBindMatrix * oldBone.meshBindMatrix, 1e-4f ) );
 
 	// Note: Its rest matched its bind, so it still does
-	EXPECT_TRUE( IsClose( asset.GetBoneMatrix( 3 ), target, 1e-4f ) );
-	ModelData after;
-	asset.BuildModelData( after );
+	EXPECT_TRUE( IsClose( source.GetBoneMatrix( 3 ), target, 1e-4f ) );
+	ModelDefinition afterDefinition;
+	ModelDrawData   after;
+	source.Build( afterDefinition, after );
 	ASSERT_EQ( after.positions.size(), before.positions.size() );
-	const std::vector<Vec3> posed = GetRestPositions( after );
+	const std::vector<Vec3> posed = GetRestPositions( afterDefinition, after );
 	for( u64 vertex = 0; vertex < after.positions.size(); ++vertex )
 	{
 		EXPECT_TRUE( IsClose( after.positions[vertex], before.positions[vertex], 1e-5f ) ) << vertex;
@@ -1052,73 +1064,73 @@ TEST( ModelOperationsTests, MovingABoundBoneMovesItsBindAndKeepsTheMesh )
 TEST( ModelOperationsTests, MovingABoneBoundElsewhereKeepsItsRest )
 {
 	// Note: The bone's rest is an animation's first frame, away from where it was bound
-	ModelAsset asset           = MakeBoundMeshes();
-	asset.bones[3].bindMatrix  = MakeTranslation( Vec3( 0.0f, 9.0f, 0.0f ) );
-	const ScaledTransform rest = asset.skeleton.bones[3].defaultTransform;
+	ModelSource source         = MakeBoundMeshes();
+	source.bones[3].bindMatrix = MakeTranslation( Vec3( 0.0f, 9.0f, 0.0f ) );
+	const ScaledTransform rest = source.skeleton.bones[3].defaultTransform;
 
-	ASSERT_TRUE( ModelOperations::SetBoneModelMatrix( asset, 3, MakeTranslation( Vec3( 0.0f, 10.0f, 0.0f ) ) ) );
-	EXPECT_TRUE( asset.skeleton.bones[3].defaultTransform.position == rest.position );
-	EXPECT_TRUE( IsClose( asset.bones[3].bindMatrix, MakeTranslation( Vec3( 0.0f, 10.0f, 0.0f ) ), 1e-4f ) );
+	ASSERT_TRUE( ModelOperations::SetBoneModelMatrix( source, 3, MakeTranslation( Vec3( 0.0f, 10.0f, 0.0f ) ) ) );
+	EXPECT_TRUE( source.skeleton.bones[3].defaultTransform.position == rest.position );
+	EXPECT_TRUE( IsClose( source.bones[3].bindMatrix, MakeTranslation( Vec3( 0.0f, 10.0f, 0.0f ) ), 1e-4f ) );
 }
 
 TEST( ModelOperationsTests, AddedBonesAreNamedLikeBlenderAndSitInTheirParent )
 {
-	ModelAsset asset = MakeBoundMeshes();
-	const u32  root  = ModelOperations::AddBone( asset, ModelAsset::kNoIndex, MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ) );
-	const u32  child = ModelOperations::AddBone( asset, root, MakeTranslation( Vec3( 1.0f, 2.0f, 0.0f ) ) );
+	ModelSource source = MakeBoundMeshes();
+	const u32   root   = ModelOperations::AddBone( source, ModelSource::kNoIndex, MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ) );
+	const u32   child  = ModelOperations::AddBone( source, root, MakeTranslation( Vec3( 1.0f, 2.0f, 0.0f ) ) );
 	ASSERT_EQ( child, root + 1 );
-	EXPECT_EQ( asset.skeleton.bones[root].name, "Bone" );
-	EXPECT_EQ( asset.skeleton.bones[child].name, "Bone.001" );
-	EXPECT_TRUE( asset.bones[child].bJoint );
-	EXPECT_EQ( asset.skeleton.bones[child].parent, root );
-	EXPECT_TRUE( IsClose( asset.skeleton.bones[child].defaultTransform.position, Vec3( 0.0f, 2.0f, 0.0f ), 1e-5f ) );
+	EXPECT_EQ( source.skeleton.bones[root].name, "Bone" );
+	EXPECT_EQ( source.skeleton.bones[child].name, "Bone.001" );
+	EXPECT_TRUE( source.bones[child].bJoint );
+	EXPECT_EQ( source.skeleton.bones[child].parent, root );
+	EXPECT_TRUE( IsClose( source.skeleton.bones[child].defaultTransform.position, Vec3( 0.0f, 2.0f, 0.0f ), 1e-5f ) );
 
-	EXPECT_TRUE( asset.bones[child].bBound );
-	EXPECT_TRUE( IsClose( asset.bones[child].bindMatrix, MakeTranslation( Vec3( 1.0f, 2.0f, 0.0f ) ), 1e-4f ) );
-	EXPECT_EQ( ModelOperations::AddBone( asset, 99, Matrix44() ), ModelAsset::kNoIndex );
+	EXPECT_TRUE( source.bones[child].bBound );
+	EXPECT_TRUE( IsClose( source.bones[child].bindMatrix, MakeTranslation( Vec3( 1.0f, 2.0f, 0.0f ) ), 1e-4f ) );
+	EXPECT_EQ( ModelOperations::AddBone( source, 99, Matrix44() ), ModelSource::kNoIndex );
 }
 
 TEST( ModelOperationsTests, ABoneAddedToAModelWithoutBoundBonesIsntBound )
 {
-	ModelAsset asset = MakeThreeMeshes();
-	const u32  bone  = ModelOperations::AddBone( asset, 0, MakeTranslation( Vec3( 3.0f, 0.0f, 0.0f ) ) );
-	EXPECT_FALSE( asset.bones[bone].bBound );
-	EXPECT_TRUE( IsClose( asset.GetBoneMatrix( bone ), MakeTranslation( Vec3( 3.0f, 0.0f, 0.0f ) ), 1e-4f ) );
+	ModelSource source = MakeThreeMeshes();
+	const u32   bone   = ModelOperations::AddBone( source, 0, MakeTranslation( Vec3( 3.0f, 0.0f, 0.0f ) ) );
+	EXPECT_FALSE( source.bones[bone].bBound );
+	EXPECT_TRUE( IsClose( source.GetBoneMatrix( bone ), MakeTranslation( Vec3( 3.0f, 0.0f, 0.0f ) ), 1e-4f ) );
 }
 
 TEST( ModelOperationsTests, SettingAWeightScalesTheOtherBonesToMakeUpTheRest )
 {
-	ModelAsset asset = MakeBoundMeshes();
-	ASSERT_TRUE( ModelOperations::SetBoneWeight( asset, 0, { 0, 1 }, 3, 0.8f ) );
-	const std::vector<VertexWeight>& weights = asset.meshes[0].geometry.weights[0];
+	ModelSource source = MakeBoundMeshes();
+	ASSERT_TRUE( ModelOperations::SetBoneWeight( source, 0, { 0, 1 }, 3, 0.8f ) );
+	const std::vector<VertexWeight>& weights = source.meshes[0].geometry.weights[0];
 	ASSERT_EQ( weights.size(), 2u );
 	EXPECT_FLOAT_EQ( weights[0].weight, 0.2f );
 	EXPECT_EQ( weights[1].bone, 1u );
 	EXPECT_FLOAT_EQ( weights[1].weight, 0.8f );
-	EXPECT_FALSE( ModelOperations::SetBoneWeight( asset, 0, { 0, 1 }, 3, 0.8f ) );
+	EXPECT_FALSE( ModelOperations::SetBoneWeight( source, 0, { 0, 1 }, 3, 0.8f ) );
 
-	ASSERT_TRUE( ModelOperations::SetBoneWeight( asset, 0, { 0 }, 3, 0.0f ) );
-	ASSERT_EQ( asset.meshes[0].geometry.weights[0].size(), 1u );
-	EXPECT_FLOAT_EQ( asset.meshes[0].geometry.weights[0][0].weight, 1.0f );
-	EXPECT_FALSE( ModelOperations::SetBoneWeight( asset, 0, { 0 }, 9, 1.0f ) );
-	EXPECT_FALSE( ModelOperations::SetBoneWeight( asset, 7, { 0 }, 3, 1.0f ) );
+	ASSERT_TRUE( ModelOperations::SetBoneWeight( source, 0, { 0 }, 3, 0.0f ) );
+	ASSERT_EQ( source.meshes[0].geometry.weights[0].size(), 1u );
+	EXPECT_FLOAT_EQ( source.meshes[0].geometry.weights[0][0].weight, 1.0f );
+	EXPECT_FALSE( ModelOperations::SetBoneWeight( source, 0, { 0 }, 9, 1.0f ) );
+	EXPECT_FALSE( ModelOperations::SetBoneWeight( source, 7, { 0 }, 3, 1.0f ) );
 }
 
 TEST( ModelOperationsTests, AssigningANewBoneAddsItToTheSkinBoundWhereItIs )
 {
-	ModelAsset                 asset    = MakeBoundMeshes();
-	const ModelAsset::SkinBone existing = asset.meshes[0].skin.bones[0];
-	ASSERT_TRUE( ModelOperations::SetBoneWeight( asset, 0, { 5 }, 4, 1.0f ) );
-	ASSERT_EQ( asset.meshes[0].skin.bones.size(), 3u );
-	const ModelAsset::SkinBone& tip = asset.meshes[0].skin.bones[2];
+	ModelSource                 source   = MakeBoundMeshes();
+	const ModelSource::SkinBone existing = source.meshes[0].skin.bones[0];
+	ASSERT_TRUE( ModelOperations::SetBoneWeight( source, 0, { 5 }, 4, 1.0f ) );
+	ASSERT_EQ( source.meshes[0].skin.bones.size(), 3u );
+	const ModelSource::SkinBone& tip = source.meshes[0].skin.bones[2];
 	EXPECT_EQ( tip.bone, 4u );
-	EXPECT_TRUE( IsClose( tip.boneBindMatrix, asset.bones[4].bindMatrix, 1e-4f ) );
+	EXPECT_TRUE( IsClose( tip.boneBindMatrix, source.bones[4].bindMatrix, 1e-4f ) );
 	EXPECT_TRUE( IsClose( tip.boneBindMatrix * tip.meshBindMatrix, existing.boneBindMatrix * existing.meshBindMatrix, 1e-4f ) );
-	ASSERT_EQ( asset.meshes[0].geometry.weights[5].size(), 1u );
-	EXPECT_EQ( asset.meshes[0].geometry.weights[5][0].bone, 2u );
+	ASSERT_EQ( source.meshes[0].geometry.weights[5].size(), 1u );
+	EXPECT_EQ( source.meshes[0].geometry.weights[5][0].bone, 2u );
 
-	EXPECT_FALSE( ModelOperations::SetBoneWeight( asset, 0, { 5 }, 2, 0.0f ) );
-	EXPECT_EQ( asset.meshes[0].skin.bones.size(), 3u );
+	EXPECT_FALSE( ModelOperations::SetBoneWeight( source, 0, { 5 }, 2, 0.0f ) );
+	EXPECT_EQ( source.meshes[0].skin.bones.size(), 3u );
 }
 
 // Note: Any of these inverting a squashed matrix would fail the test with an assert
@@ -1126,48 +1138,50 @@ TEST( ModelOperationsTests, SquashedBonesAreRefusedRatherThanInverted )
 {
 	const Matrix44 flat = GetMatrix44FromScaledTransform( ScaledTransform( Vec3::V_Zero, Quat(), Vec3( 1.0f, 0.0f, 1.0f ) ) );
 
-	ModelAsset asset = MakeBoundMeshes();
-	EXPECT_FALSE( ModelOperations::SetBoneModelMatrix( asset, 3, flat ) );
+	ModelSource source = MakeBoundMeshes();
+	EXPECT_FALSE( ModelOperations::SetBoneModelMatrix( source, 3, flat ) );
 
 	// Note: The tip's parent, then the tip itself, squashed where they are and where they were bound
-	asset.skeleton.bones[3].defaultTransform.scale = Vec3( 1.0f, 0.0f, 1.0f );
-	asset.bones[3].bindMatrix                      = asset.GetBoneMatrix( 3 );
-	EXPECT_FALSE( ModelOperations::SetBoneModelMatrix( asset, 4, MakeTranslation( Vec3( 0.0f, 5.0f, 0.0f ) ) ) );
-	EXPECT_EQ( ModelOperations::AddBone( asset, 3, MakeTranslation( Vec3( 0.0f, 5.0f, 0.0f ) ) ), ModelAsset::kNoIndex );
+	source.skeleton.bones[3].defaultTransform.scale = Vec3( 1.0f, 0.0f, 1.0f );
+	source.bones[3].bindMatrix                      = source.GetBoneMatrix( 3 );
+	EXPECT_FALSE( ModelOperations::SetBoneModelMatrix( source, 4, MakeTranslation( Vec3( 0.0f, 5.0f, 0.0f ) ) ) );
+	EXPECT_EQ( ModelOperations::AddBone( source, 3, MakeTranslation( Vec3( 0.0f, 5.0f, 0.0f ) ) ), ModelSource::kNoIndex );
 
-	asset.bones[4].bindMatrix = flat;
-	EXPECT_FALSE( ModelOperations::SetBoneWeight( asset, 0, { 5 }, 4, 1.0f ) );
-	EXPECT_EQ( asset.meshes[0].skin.bones.size(), 2u );
+	source.bones[4].bindMatrix = flat;
+	EXPECT_FALSE( ModelOperations::SetBoneWeight( source, 0, { 5 }, 4, 1.0f ) );
+	EXPECT_EQ( source.meshes[0].skin.bones.size(), 2u );
 
-	ModelData data;
-	asset.BuildModelData( data );
-	EXPECT_FALSE( data.skeletonData.IsEmpty() );
+	ModelDefinition definition;
+	ModelDrawData   data;
+	source.Build( definition, data );
+	EXPECT_FALSE( definition.skeletonData.IsEmpty() );
 }
 
 TEST( ModelOperationsTests, TransformingLeavesASquashedBoneAsItIs )
 {
-	ModelAsset asset                               = MakeThreeMeshes();
-	asset.skeleton.bones[1].defaultTransform.scale = Vec3( 1.0f, 0.0f, 1.0f );
-	const PolygonMesh squashed                     = asset.meshes[1].geometry;
+	ModelSource source                              = MakeThreeMeshes();
+	source.skeleton.bones[1].defaultTransform.scale = Vec3( 1.0f, 0.0f, 1.0f );
+	const PolygonMesh squashed                      = source.meshes[1].geometry;
 
-	ModelOperations::Transform( asset, MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ) );
-	EXPECT_TRUE( asset.meshes[1].geometry.positions == squashed.positions );
-	EXPECT_FALSE( asset.meshes[0].geometry.positions == MakeThreeMeshes().meshes[0].geometry.positions );
+	ModelOperations::Transform( source, MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ) );
+	EXPECT_TRUE( source.meshes[1].geometry.positions == squashed.positions );
+	EXPECT_FALSE( source.meshes[0].geometry.positions == MakeThreeMeshes().meshes[0].geometry.positions );
 }
 
 TEST( ModelOperationsTests, AssigningABoneToAnUnskinnedMeshGivesItASkin )
 {
-	ModelAsset asset = MakeBoundMeshes();
-	ASSERT_TRUE( ModelOperations::SetBoneWeight( asset, 1, { 0 }, 3, 1.0f ) );
-	const ModelAsset::Mesh& second = asset.meshes[1];
+	ModelSource source = MakeBoundMeshes();
+	ASSERT_TRUE( ModelOperations::SetBoneWeight( source, 1, { 0 }, 3, 1.0f ) );
+	const ModelSource::Mesh& second = source.meshes[1];
 	ASSERT_EQ( second.skin.bones.size(), 1u );
-	EXPECT_TRUE( IsClose( second.skin.bones[0].boneBindMatrix * second.skin.bones[0].meshBindMatrix, asset.GetMeshMatrix( 1 ), 1e-4f ) );
+	EXPECT_TRUE( IsClose( second.skin.bones[0].boneBindMatrix * second.skin.bones[0].meshBindMatrix, source.GetMeshMatrix( 1 ), 1e-4f ) );
 	EXPECT_EQ( second.geometry.weights.size(), second.geometry.positions.size() );
 
-	ModelData data;
-	asset.BuildModelData( data );
-	const Skeleton skeleton = PoseTestSkeleton( data.animationLib, nullptr, 0.0, data.skeletonData );
-	for( const Matrix44& matrix : BuildTestPalette( skeleton, data.palette ).matrices )
+	ModelDefinition definition;
+	ModelDrawData   data;
+	source.Build( definition, data );
+	const Skeleton skeleton = PoseTestSkeleton( nullptr, 0.0, definition.skeletonData );
+	for( const Matrix44& matrix : BuildTestPalette( skeleton, definition.palette ).matrices )
 	{
 		EXPECT_TRUE( IsClose( matrix, Matrix44(), 1e-4f ) );
 	}
@@ -1175,55 +1189,56 @@ TEST( ModelOperationsTests, AssigningABoneToAnUnskinnedMeshGivesItASkin )
 
 TEST( ModelOperationsTests, NormalizingMakesWeightsAddUpToOne )
 {
-	ModelAsset asset                    = MakeBoundMeshes();
-	asset.meshes[0].geometry.weights[0] = { VertexWeight{ 0, 0.2f }, VertexWeight{ 1, 0.2f }, VertexWeight{ 1, 0.0f } };
-	ASSERT_TRUE( ModelOperations::NormalizeWeights( asset, 0, { 0, 1 } ) );
-	ASSERT_EQ( asset.meshes[0].geometry.weights[0].size(), 2u );
-	EXPECT_FLOAT_EQ( asset.meshes[0].geometry.weights[0][0].weight, 0.5f );
-	EXPECT_FALSE( ModelOperations::NormalizeWeights( asset, 0, { 0, 1 } ) );
-	EXPECT_FALSE( ModelOperations::NormalizeWeights( asset, 7, { 0 } ) );
+	ModelSource source                   = MakeBoundMeshes();
+	source.meshes[0].geometry.weights[0] = { VertexWeight{ 0, 0.2f }, VertexWeight{ 1, 0.2f }, VertexWeight{ 1, 0.0f } };
+	ASSERT_TRUE( ModelOperations::NormalizeWeights( source, 0, { 0, 1 } ) );
+	ASSERT_EQ( source.meshes[0].geometry.weights[0].size(), 2u );
+	EXPECT_FLOAT_EQ( source.meshes[0].geometry.weights[0][0].weight, 0.5f );
+	EXPECT_FALSE( ModelOperations::NormalizeWeights( source, 0, { 0, 1 } ) );
+	EXPECT_FALSE( ModelOperations::NormalizeWeights( source, 7, { 0 } ) );
 }
 
 namespace
 {
 constexpr i64 kSecond = AnimationClip::kTicksPerSecond;
 
-ModelAsset MakeClipMeshes()
+ModelSource MakeClipMeshes()
 {
-	ModelAsset    asset = MakeThreeMeshes();
+	ModelSource   source = MakeThreeMeshes();
 	AnimationClip clip;
 	clip.name = "wave";
 	clip.stop = kSecond;
 	clip.layers.push_back( AnimationClip::Layer{ "BaseLayer" } );
-	asset.animationLib.clips.push_back( clip );
-	return asset;
+	source.animationLib.clips.push_back( clip );
+	return source;
 }
 
-ScaledTransform GetPosedLocal( const ModelAsset& asset, u32 bone, double seconds )
+ScaledTransform GetPosedLocal( const ModelSource& source, u32 bone, double seconds )
 {
 	SkeletonPose pose;
-	asset.animationLib.Sample( &asset.animationLib.clips[0], seconds, asset.skeleton, pose );
+	SampleClip( &source.animationLib.clips[0], seconds, source.skeleton, pose );
 	return pose.bones[bone];
 }
 
-Vec3 GetPosedPosition( const ModelAsset& asset, u32 bone, double seconds )
+Vec3 GetPosedPosition( const ModelSource& source, u32 bone, double seconds )
 {
-	ModelData data;
-	asset.BuildModelData( data );
-	const Skeleton skeleton = PoseTestSkeleton( data.animationLib, &data.animationLib.clips[0], seconds, data.skeletonData );
+	ModelDefinition definition;
+	ModelDrawData   data;
+	source.Build( definition, data );
+	const Skeleton skeleton = PoseTestSkeleton( &definition.animationLib.clips[0], seconds, definition.skeletonData );
 	return Vec3( skeleton.GetObjectMatrix( bone ).col[3] );
 }
 } // namespace
 
 TEST( ModelOperationsTests, AutoKeyKeysOnlyWhatChangedAndKeepsTheStart )
 {
-	ModelAsset      asset = MakeClipMeshes();
-	const Vec3      rest  = asset.skeleton.bones[1].defaultTransform.position;
-	ScaledTransform local = asset.skeleton.bones[1].defaultTransform;
-	local.position        = rest + Vec3( 0.0f, 3.0f, 0.0f );
-	ASSERT_TRUE( ModelOperations::KeyBoneTransform( asset, 0, 1, kSecond / 2, local ) );
+	ModelSource     source = MakeClipMeshes();
+	const Vec3      rest   = source.skeleton.bones[1].defaultTransform.position;
+	ScaledTransform local  = source.skeleton.bones[1].defaultTransform;
+	local.position         = rest + Vec3( 0.0f, 3.0f, 0.0f );
+	ASSERT_TRUE( ModelOperations::KeyBoneTransform( source, 0, 1, kSecond / 2, local ) );
 
-	const std::vector<AnimationClip::Channel>& channels = asset.animationLib.clips[0].layers[0].channels;
+	const std::vector<AnimationClip::Channel>& channels = source.animationLib.clips[0].layers[0].channels;
 	ASSERT_EQ( channels.size(), 1u );
 	EXPECT_EQ( channels[0].target, AnimationClip::Target::Position );
 	EXPECT_EQ( channels[0].bone, 1u );
@@ -1232,37 +1247,37 @@ TEST( ModelOperationsTests, AutoKeyKeysOnlyWhatChangedAndKeepsTheStart )
 	EXPECT_EQ( channels[0].curves[1]->keys[0].time, 0 );
 	EXPECT_EQ( channels[0].curves[1]->keys[1].time, kSecond / 2 );
 
-	EXPECT_TRUE( IsClose( GetPosedPosition( asset, 1, 0.0 ), Vec3( asset.GetBoneMatrix( 1 ).col[3] ), 1e-4f ) );
-	EXPECT_TRUE( IsClose( GetPosedPosition( asset, 1, 0.5 ), Vec3( asset.GetBoneMatrix( 1 ).col[3] ) + Vec3( 0.0f, 3.0f, 0.0f ), 1e-4f ) );
+	EXPECT_TRUE( IsClose( GetPosedPosition( source, 1, 0.0 ), Vec3( source.GetBoneMatrix( 1 ).col[3] ), 1e-4f ) );
+	EXPECT_TRUE( IsClose( GetPosedPosition( source, 1, 0.5 ), Vec3( source.GetBoneMatrix( 1 ).col[3] ) + Vec3( 0.0f, 3.0f, 0.0f ), 1e-4f ) );
 
 	local.position = rest + Vec3( 0.0f, 4.0f, 0.0f );
-	ASSERT_TRUE( ModelOperations::KeyBoneTransform( asset, 0, 1, kSecond / 2, local ) );
-	EXPECT_EQ( asset.animationLib.clips[0].layers[0].channels[0].curves[1]->keys.size(), 2u );
-	EXPECT_FALSE( ModelOperations::KeyBoneTransform( asset, 0, 1, kSecond / 2, local ) );
-	EXPECT_FALSE( ModelOperations::KeyBoneTransform( asset, 3, 1, 0, local ) );
-	EXPECT_FALSE( ModelOperations::KeyBoneTransform( asset, 0, 9, 0, local ) );
+	ASSERT_TRUE( ModelOperations::KeyBoneTransform( source, 0, 1, kSecond / 2, local ) );
+	EXPECT_EQ( source.animationLib.clips[0].layers[0].channels[0].curves[1]->keys.size(), 2u );
+	EXPECT_FALSE( ModelOperations::KeyBoneTransform( source, 0, 1, kSecond / 2, local ) );
+	EXPECT_FALSE( ModelOperations::KeyBoneTransform( source, 3, 1, 0, local ) );
+	EXPECT_FALSE( ModelOperations::KeyBoneTransform( source, 0, 9, 0, local ) );
 }
 
 TEST( ModelOperationsTests, SetKeyKeysEverythingAsItIs )
 {
-	ModelAsset asset = MakeClipMeshes();
-	ASSERT_TRUE( ModelOperations::KeyBoneTransform( asset, 0, 2, kSecond, asset.skeleton.bones[2].defaultTransform, true ) );
-	EXPECT_EQ( asset.animationLib.clips[0].layers[0].channels.size(), 3u );
-	EXPECT_EQ( ModelOperations::GetKeyTimes( asset.animationLib.clips[0], 2 ), ( std::vector<i64>{ 0, kSecond } ) );
-	EXPECT_TRUE( ModelOperations::GetKeyTimes( asset.animationLib.clips[0], 1 ).empty() );
+	ModelSource source = MakeClipMeshes();
+	ASSERT_TRUE( ModelOperations::KeyBoneTransform( source, 0, 2, kSecond, source.skeleton.bones[2].defaultTransform, true ) );
+	EXPECT_EQ( source.animationLib.clips[0].layers[0].channels.size(), 3u );
+	EXPECT_EQ( ModelOperations::GetKeyTimes( source.animationLib.clips[0], 2 ), ( std::vector<i64>{ 0, kSecond } ) );
+	EXPECT_TRUE( ModelOperations::GetKeyTimes( source.animationLib.clips[0], 1 ).empty() );
 }
 
 TEST( ModelOperationsTests, KeyedRotationsTakeTheNearestTurn )
 {
 	// Note: Keyed to -5 after -10, so it turns 5 rather than the long way
-	ModelAsset      asset = MakeClipMeshes();
-	ScaledTransform local = asset.skeleton.bones[1].defaultTransform;
-	local.rotation        = GetQuatFromEuler( Vec3( 0.0f, 350.0f, 0.0f ) );
-	ASSERT_TRUE( ModelOperations::KeyBoneTransform( asset, 0, 1, 0, local ) );
+	ModelSource     source = MakeClipMeshes();
+	ScaledTransform local  = source.skeleton.bones[1].defaultTransform;
+	local.rotation         = GetQuatFromEuler( Vec3( 0.0f, 350.0f, 0.0f ) );
+	ASSERT_TRUE( ModelOperations::KeyBoneTransform( source, 0, 1, 0, local ) );
 	local.rotation = GetQuatFromEuler( Vec3( 0.0f, -5.0f, 0.0f ) );
-	ASSERT_TRUE( ModelOperations::KeyBoneTransform( asset, 0, 1, kSecond, local ) );
+	ASSERT_TRUE( ModelOperations::KeyBoneTransform( source, 0, 1, kSecond, local ) );
 
-	const AnimationClip::Channel& rotation = asset.animationLib.clips[0].layers[0].channels[0];
+	const AnimationClip::Channel& rotation = source.animationLib.clips[0].layers[0].channels[0];
 	ASSERT_EQ( rotation.target, AnimationClip::Target::Rotation );
 	EXPECT_EQ( rotation.rotationOrder, EulerOrder::XYZ );
 	const AnimationClip::Curve& yCurve = *rotation.curves[1];
@@ -1272,19 +1287,19 @@ TEST( ModelOperationsTests, KeyedRotationsTakeTheNearestTurn )
 
 TEST( ModelOperationsTests, KeyingARotationKeepsTheOrderItIsAnimatedIn )
 {
-	ModelAsset             asset    = MakeClipMeshes();
+	ModelSource            source   = MakeClipMeshes();
 	AnimationClip::Channel rotation = MakeChannel( 1, AnimationClip::Target::Rotation );
 	rotation.rotationOrder          = EulerOrder::ZYX;
-	asset.animationLib.clips[0].layers[0].channels.push_back( rotation );
+	source.animationLib.clips[0].layers[0].channels.push_back( rotation );
 
-	ScaledTransform local = asset.skeleton.bones[1].defaultTransform;
+	ScaledTransform local = source.skeleton.bones[1].defaultTransform;
 	local.rotation        = GetQuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) );
-	ASSERT_TRUE( ModelOperations::KeyBoneTransform( asset, 0, 1, kSecond / 2, local ) );
+	ASSERT_TRUE( ModelOperations::KeyBoneTransform( source, 0, 1, kSecond / 2, local ) );
 
-	const std::vector<AnimationClip::Channel>& channels = asset.animationLib.clips[0].layers[0].channels;
+	const std::vector<AnimationClip::Channel>& channels = source.animationLib.clips[0].layers[0].channels;
 	ASSERT_EQ( channels.size(), 1u );
 	EXPECT_EQ( channels[0].rotationOrder, EulerOrder::ZYX );
-	const Quat posed = GetPosedLocal( asset, 1, 0.5 ).rotation;
+	const Quat posed = GetPosedLocal( source, 1, 0.5 ).rotation;
 	for( const Vec3& axis : { Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) } )
 	{
 		EXPECT_TRUE( IsClose( posed.Rotate( axis ), local.rotation.Rotate( axis ), 1e-4f ) );
@@ -1293,56 +1308,56 @@ TEST( ModelOperationsTests, KeyingARotationKeepsTheOrderItIsAnimatedIn )
 
 TEST( ModelOperationsTests, KeysCanBeDeletedAndMoved )
 {
-	ModelAsset asset = MakeClipMeshes();
-	ASSERT_TRUE( ModelOperations::KeyBoneTransform( asset, 0, 1, kSecond / 2, asset.skeleton.bones[1].defaultTransform, true ) );
-	ASSERT_TRUE( ModelOperations::KeyBoneTransform( asset, 0, 2, kSecond / 2, asset.skeleton.bones[2].defaultTransform, true ) );
+	ModelSource source = MakeClipMeshes();
+	ASSERT_TRUE( ModelOperations::KeyBoneTransform( source, 0, 1, kSecond / 2, source.skeleton.bones[1].defaultTransform, true ) );
+	ASSERT_TRUE( ModelOperations::KeyBoneTransform( source, 0, 2, kSecond / 2, source.skeleton.bones[2].defaultTransform, true ) );
 
-	const AnimationClip& clip = asset.animationLib.clips[0];
-	ASSERT_TRUE( ModelOperations::MoveKeys( asset, 0, 1, kSecond / 2, kSecond / 4 ) );
+	const AnimationClip& clip = source.animationLib.clips[0];
+	ASSERT_TRUE( ModelOperations::MoveKeys( source, 0, 1, kSecond / 2, kSecond / 4 ) );
 	EXPECT_EQ( ModelOperations::GetKeyTimes( clip, 1 ), ( std::vector<i64>{ 0, kSecond / 4 } ) );
 	EXPECT_EQ( ModelOperations::GetKeyTimes( clip, 2 ), ( std::vector<i64>{ 0, kSecond / 2 } ) );
-	EXPECT_EQ( ModelOperations::GetKeyTimes( clip, ModelAsset::kNoIndex ), ( std::vector<i64>{ 0, kSecond / 4, kSecond / 2 } ) );
+	EXPECT_EQ( ModelOperations::GetKeyTimes( clip, ModelSource::kNoIndex ), ( std::vector<i64>{ 0, kSecond / 4, kSecond / 2 } ) );
 
-	ASSERT_TRUE( ModelOperations::MoveKeys( asset, 0, 1, kSecond / 4, 0 ) );
+	ASSERT_TRUE( ModelOperations::MoveKeys( source, 0, 1, kSecond / 4, 0 ) );
 	EXPECT_EQ( ModelOperations::GetKeyTimes( clip, 1 ), ( std::vector<i64>{ 0 } ) );
-	EXPECT_FALSE( ModelOperations::MoveKeys( asset, 0, 1, kSecond / 4, 0 ) );
+	EXPECT_FALSE( ModelOperations::MoveKeys( source, 0, 1, kSecond / 4, 0 ) );
 
-	ASSERT_TRUE( ModelOperations::DeleteKeys( asset, 0, ModelAsset::kNoIndex, 0 ) );
-	EXPECT_EQ( ModelOperations::GetKeyTimes( clip, ModelAsset::kNoIndex ), ( std::vector<i64>{ kSecond / 2 } ) );
-	EXPECT_FALSE( ModelOperations::DeleteKeys( asset, 0, ModelAsset::kNoIndex, 0 ) );
-	EXPECT_FALSE( ModelOperations::DeleteKeys( asset, 4, ModelAsset::kNoIndex, 0 ) );
+	ASSERT_TRUE( ModelOperations::DeleteKeys( source, 0, ModelSource::kNoIndex, 0 ) );
+	EXPECT_EQ( ModelOperations::GetKeyTimes( clip, ModelSource::kNoIndex ), ( std::vector<i64>{ kSecond / 2 } ) );
+	EXPECT_FALSE( ModelOperations::DeleteKeys( source, 0, ModelSource::kNoIndex, 0 ) );
+	EXPECT_FALSE( ModelOperations::DeleteKeys( source, 4, ModelSource::kNoIndex, 0 ) );
 }
 
 TEST( ModelOperationsTests, AddedMeshesGetBlenderNamesAtTheOriginInMeters )
 {
-	ModelAsset asset;
-	asset.skeleton.rootMatrix = MakeScale( Vec3( 0.01f, 0.01f, 0.01f ) ) * GetMatrix44FromEuler( Vec3( -90.0f, 0.0f, 0.0f ), EulerOrder::XYZ );
+	ModelSource source;
+	source.skeleton.rootMatrix = MakeScale( Vec3( 0.01f, 0.01f, 0.01f ) ) * GetMatrix44FromEuler( Vec3( -90.0f, 0.0f, 0.0f ), EulerOrder::XYZ );
 
-	const u32 first  = ModelOperations::AddMesh( asset, "Cube", PolygonPrimitives::MakeCube( 2.0f ) );
-	const u32 second = ModelOperations::AddMesh( asset, "Cube", PolygonPrimitives::MakeCube( 2.0f ) );
-	ASSERT_NE( first, ModelAsset::kNoIndex );
-	ASSERT_NE( second, ModelAsset::kNoIndex );
-	EXPECT_EQ( asset.skeleton.bones[first].name, "Cube" );
-	EXPECT_EQ( asset.skeleton.bones[second].name, "Cube.001" );
-	EXPECT_EQ( asset.meshes[1].name, "Cube.001" );
+	const u32 first  = ModelOperations::AddMesh( source, "Cube", PolygonPrimitives::MakeCube( 2.0f ) );
+	const u32 second = ModelOperations::AddMesh( source, "Cube", PolygonPrimitives::MakeCube( 2.0f ) );
+	ASSERT_NE( first, ModelSource::kNoIndex );
+	ASSERT_NE( second, ModelSource::kNoIndex );
+	EXPECT_EQ( source.skeleton.bones[first].name, "Cube" );
+	EXPECT_EQ( source.skeleton.bones[second].name, "Cube.001" );
+	EXPECT_EQ( source.meshes[1].name, "Cube.001" );
 
 	// Note: Whatever the file's units and axes, the cube is two meters across with Y up
-	EXPECT_TRUE( IsClose( asset.GetMeshMatrix( 0 ), Matrix44(), 1e-5f ) );
-	EXPECT_TRUE( IsClose( asset.GetBoneMatrix( second ), Matrix44(), 1e-5f ) );
+	EXPECT_TRUE( IsClose( source.GetMeshMatrix( 0 ), Matrix44(), 1e-5f ) );
+	EXPECT_TRUE( IsClose( source.GetBoneMatrix( second ), Matrix44(), 1e-5f ) );
 
-	asset.skeleton.rootMatrix = MakeScale( Vec3( 1.0f, 0.0f, 1.0f ) );
-	EXPECT_EQ( ModelOperations::AddMesh( asset, "Cube", PolygonPrimitives::MakeCube( 2.0f ) ), ModelAsset::kNoIndex );
-	EXPECT_EQ( asset.meshes.size(), 2u );
+	source.skeleton.rootMatrix = MakeScale( Vec3( 1.0f, 0.0f, 1.0f ) );
+	EXPECT_EQ( ModelOperations::AddMesh( source, "Cube", PolygonPrimitives::MakeCube( 2.0f ) ), ModelSource::kNoIndex );
+	EXPECT_EQ( source.meshes.size(), 2u );
 }
 
 TEST( ModelOperationsTests, AddedMeshesGoWhereTheyAreAsked )
 {
-	ModelAsset asset;
-	asset.skeleton.rootMatrix = MakeScale( Vec3( 0.01f, 0.01f, 0.01f ) ) * GetMatrix44FromEuler( Vec3( -90.0f, 0.0f, 0.0f ), EulerOrder::XYZ );
+	ModelSource source;
+	source.skeleton.rootMatrix = MakeScale( Vec3( 0.01f, 0.01f, 0.01f ) ) * GetMatrix44FromEuler( Vec3( -90.0f, 0.0f, 0.0f ), EulerOrder::XYZ );
 
-	const u32 bone = ModelOperations::AddMesh( asset, "Cube", PolygonPrimitives::MakeCube( 2.0f ), MakeTranslation( Vec3( 1.0f, 2.0f, 3.0f ) ) );
-	ASSERT_NE( bone, ModelAsset::kNoIndex );
-	EXPECT_TRUE( IsClose( asset.GetBoneMatrix( bone ), MakeTranslation( Vec3( 1.0f, 2.0f, 3.0f ) ), 1e-5f ) );
+	const u32 bone = ModelOperations::AddMesh( source, "Cube", PolygonPrimitives::MakeCube( 2.0f ), MakeTranslation( Vec3( 1.0f, 2.0f, 3.0f ) ) );
+	ASSERT_NE( bone, ModelSource::kNoIndex );
+	EXPECT_TRUE( IsClose( source.GetBoneMatrix( bone ), MakeTranslation( Vec3( 1.0f, 2.0f, 3.0f ) ), 1e-5f ) );
 }
 
 namespace
@@ -1523,7 +1538,7 @@ TEST( ModelOperationsTests, SubdividingACylindersSidesCutsRingsAllRound )
 	EXPECT_EQ( bands.size(), 96u );
 	EXPECT_EQ( cylinder.polygons.size(), banded.polygons.size() );
 	EXPECT_EQ( cylinder.positions.size(), banded.positions.size() );
-	EXPECT_EQ( cylinder.GetEdges().size(), banded.GetEdges().size() );
+	EXPECT_EQ( ModelOperations::GetEdges( cylinder ).size(), ModelOperations::GetEdges( banded ).size() );
 	EXPECT_EQ( CountPolygonsOf( cylinder, 32 ), 2u );
 }
 
@@ -1540,49 +1555,49 @@ TEST( ModelOperationsTests, SubdividingNeedsACutAndAQuad )
 
 TEST( ModelOperationsTests, JoiningMovesTheOtherMeshesIntoTheTargetWhereTheyAre )
 {
-	ModelAsset asset;
-	ModelOperations::AddMesh( asset, "Cube", PolygonPrimitives::MakeCube( 2.0f ), MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ) );
-	ModelOperations::AddMesh( asset, "Cube", PolygonPrimitives::MakeCube( 2.0f ), MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ) );
-	ModelOperations::AddMesh( asset, "Other", PolygonPrimitives::MakeCube( 2.0f ) );
+	ModelSource source;
+	ModelOperations::AddMesh( source, "Cube", PolygonPrimitives::MakeCube( 2.0f ), MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ) );
+	ModelOperations::AddMesh( source, "Cube", PolygonPrimitives::MakeCube( 2.0f ), MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ) );
+	ModelOperations::AddMesh( source, "Other", PolygonPrimitives::MakeCube( 2.0f ) );
 
-	const u32 joined = ModelOperations::JoinMeshes( asset, 1, { 0 } );
+	const u32 joined = ModelOperations::JoinMeshes( source, 1, { 0 } );
 	ASSERT_EQ( joined, 0u );
-	ASSERT_EQ( asset.meshes.size(), 2u );
-	EXPECT_EQ( asset.GetBoneCount(), 2u );
-	EXPECT_EQ( asset.meshes[0].name, "Cube.001" );
-	EXPECT_EQ( asset.meshes[1].name, "Other" );
+	ASSERT_EQ( source.meshes.size(), 2u );
+	EXPECT_EQ( source.GetBoneCount(), 2u );
+	EXPECT_EQ( source.meshes[0].name, "Cube.001" );
+	EXPECT_EQ( source.meshes[1].name, "Other" );
 
 	// Note: The first cube is still at X 1, below the target's bone at Y 2
-	const PolygonMesh& geometry = asset.meshes[0].geometry;
+	const PolygonMesh& geometry = source.meshes[0].geometry;
 	EXPECT_EQ( geometry.positions.size(), 16u );
 	EXPECT_EQ( geometry.polygons.size(), 12u );
 	ExpectValidIndices( geometry );
 	for( u32 i = 8; i < 16; ++i )
 	{
-		const Vec3 placed = TransformPoint( asset.GetMeshMatrix( 0 ), geometry.positions[i] );
+		const Vec3 placed = TransformPoint( source.GetMeshMatrix( 0 ), geometry.positions[i] );
 		EXPECT_NEAR( fabsf( placed.x - 1.0f ), 1.0f, 1e-5f );
 		EXPECT_NEAR( fabsf( placed.y ), 1.0f, 1e-5f );
 	}
-	EXPECT_EQ( ModelOperations::JoinMeshes( asset, 0, { 0, 7 } ), ModelAsset::kNoIndex );
+	EXPECT_EQ( ModelOperations::JoinMeshes( source, 0, { 0, 7 } ), ModelSource::kNoIndex );
 }
 
 TEST( ModelOperationsTests, JoiningCarriesWeightsByTheirBone )
 {
-	ModelAsset asset;
-	ModelOperations::AddMesh( asset, "Body", PolygonPrimitives::MakeCube( 2.0f ) );
-	ModelOperations::AddMesh( asset, "Hand", PolygonPrimitives::MakeCube( 1.0f ) );
-	const u32 arm = asset.AddBone( "Arm", ModelAsset::kNoIndex, ScaledTransform(), true );
+	ModelSource source;
+	ModelOperations::AddMesh( source, "Body", PolygonPrimitives::MakeCube( 2.0f ) );
+	ModelOperations::AddMesh( source, "Hand", PolygonPrimitives::MakeCube( 1.0f ) );
+	const u32 arm = source.AddBone( "Arm", ModelSource::kNoIndex, ScaledTransform(), true );
 
-	ModelAsset::Mesh&    hand = asset.meshes[1];
-	ModelAsset::SkinBone skinBone;
+	ModelSource::Mesh&    hand = source.meshes[1];
+	ModelSource::SkinBone skinBone;
 	skinBone.bone = arm;
 	hand.skin.bones.push_back( skinBone );
 	hand.geometry.weights.assign( hand.geometry.positions.size(), { VertexWeight{ 0, 1.0f } } );
 
-	ASSERT_EQ( ModelOperations::JoinMeshes( asset, 0, { 1 } ), 0u );
-	const ModelAsset::Mesh& body = asset.meshes[0];
+	ASSERT_EQ( ModelOperations::JoinMeshes( source, 0, { 1 } ), 0u );
+	const ModelSource::Mesh& body = source.meshes[0];
 	ASSERT_EQ( body.skin.bones.size(), 1u );
-	EXPECT_EQ( asset.skeleton.bones[body.skin.bones[0].bone].name, "Arm" );
+	EXPECT_EQ( source.skeleton.bones[body.skin.bones[0].bone].name, "Arm" );
 	ASSERT_EQ( body.geometry.weights.size(), 16u );
 	EXPECT_TRUE( body.geometry.weights[0].empty() );
 	EXPECT_TRUE( ( body.geometry.weights[8] == std::vector<VertexWeight>{ VertexWeight{ 0, 1.0f } } ) );
@@ -1590,14 +1605,14 @@ TEST( ModelOperationsTests, JoiningCarriesWeightsByTheirBone )
 
 TEST( ModelOperationsTests, WeldingStackedCylindersLeavesOneClosedShape )
 {
-	ModelAsset asset;
-	ModelOperations::AddMesh( asset, "Cylinder", PolygonPrimitives::MakeCylinder( 1.0f, 2.0f, 32 ) );
-	ModelOperations::AddMesh( asset, "Cylinder", PolygonPrimitives::MakeCylinder( 1.0f, 2.0f, 32 ), MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ) );
-	const u32 joined = ModelOperations::JoinMeshes( asset, 0, { 1 } );
-	ASSERT_NE( joined, ModelAsset::kNoIndex );
+	ModelSource source;
+	ModelOperations::AddMesh( source, "Cylinder", PolygonPrimitives::MakeCylinder( 1.0f, 2.0f, 32 ) );
+	ModelOperations::AddMesh( source, "Cylinder", PolygonPrimitives::MakeCylinder( 1.0f, 2.0f, 32 ), MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ) );
+	const u32 joined = ModelOperations::JoinMeshes( source, 0, { 1 } );
+	ASSERT_NE( joined, ModelSource::kNoIndex );
 
 	// Note: The caps where they meet are on the same ring, both go
-	PolygonMesh& geometry = asset.meshes[joined].geometry;
+	PolygonMesh& geometry = source.meshes[joined].geometry;
 	EXPECT_EQ( ModelOperations::MergeByDistance( geometry, 1e-4f, 30.0f ), 32u );
 	EXPECT_EQ( ModelOperations::RemoveDoubledFaces( geometry ), 2u );
 	ModelOperations::RemoveUnused( geometry );
@@ -1612,14 +1627,14 @@ TEST( ModelOperationsTests, WeldingStackedCylindersLeavesOneClosedShape )
 TEST( ModelOperationsTests, MergingByDistanceCanTakeOnlyTheListedVertices )
 {
 	// Note: Three stacked cylinders in one mesh, only the lower meeting ring is listed
-	ModelAsset asset;
+	ModelSource source;
 	for( int i = 0; i < 3; ++i )
 	{
-		ModelOperations::AddMesh( asset, "Cylinder", PolygonPrimitives::MakeCylinder( 1.0f, 2.0f, 32 ), MakeTranslation( Vec3( 0.0f, 2.0f * static_cast<float>( i ), 0.0f ) ) );
+		ModelOperations::AddMesh( source, "Cylinder", PolygonPrimitives::MakeCylinder( 1.0f, 2.0f, 32 ), MakeTranslation( Vec3( 0.0f, 2.0f * static_cast<float>( i ), 0.0f ) ) );
 	}
-	const u32 joined = ModelOperations::JoinMeshes( asset, 0, { 1, 2 } );
-	ASSERT_NE( joined, ModelAsset::kNoIndex );
-	PolygonMesh&     geometry = asset.meshes[joined].geometry;
+	const u32 joined = ModelOperations::JoinMeshes( source, 0, { 1, 2 } );
+	ASSERT_NE( joined, ModelSource::kNoIndex );
+	PolygonMesh&     geometry = source.meshes[joined].geometry;
 	std::vector<u32> ring;
 	for( u32 position = 0; position < geometry.positions.size(); ++position )
 	{
@@ -1639,40 +1654,40 @@ TEST( ModelOperationsTests, MergingByDistanceCanTakeOnlyTheListedVertices )
 
 TEST( ModelOperationsTests, MovingAPivotLeavesTheMeshAndItsChildrenWhereTheyAre )
 {
-	ModelAsset asset;
-	const u32  bone                              = ModelOperations::AddMesh( asset, "Cylinder", PolygonPrimitives::MakeCylinder( 1.0f, 2.0f, 8 ), MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ) );
-	const u32  child                             = ModelOperations::AddMesh( asset, "Sphere", PolygonPrimitives::MakeUVSphere( 1.0f, 8, 4 ), MakeTranslation( Vec3( 1.0f, 3.0f, 0.0f ) ) );
-	asset.skeleton.bones[child].parent           = bone;
-	asset.skeleton.bones[child].defaultTransform = ScaledTransform( Vec3( 0.0f, 3.0f, 0.0f ), Quat(), Vec3::V_One );
+	ModelSource source;
+	const u32   bone                              = ModelOperations::AddMesh( source, "Cylinder", PolygonPrimitives::MakeCylinder( 1.0f, 2.0f, 8 ), MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) ) );
+	const u32   child                             = ModelOperations::AddMesh( source, "Sphere", PolygonPrimitives::MakeUVSphere( 1.0f, 8, 4 ), MakeTranslation( Vec3( 1.0f, 3.0f, 0.0f ) ) );
+	source.skeleton.bones[child].parent           = bone;
+	source.skeleton.bones[child].defaultTransform = ScaledTransform( Vec3( 0.0f, 3.0f, 0.0f ), Quat(), Vec3::V_One );
 
-	auto placedPositions = [&asset]( u32 meshIndex ) {
+	auto placedPositions = [&source]( u32 meshIndex ) {
 		std::vector<Vec3> placed;
-		for( const Vec3& position : asset.meshes[meshIndex].geometry.positions )
+		for( const Vec3& position : source.meshes[meshIndex].geometry.positions )
 		{
-			placed.push_back( TransformPoint( asset.GetMeshMatrix( meshIndex ), position ) );
+			placed.push_back( TransformPoint( source.GetMeshMatrix( meshIndex ), position ) );
 		}
 		return placed;
 	};
 	const std::vector<Vec3> before      = placedPositions( 0 );
-	const Matrix44          childBefore = asset.GetBoneMatrix( child );
+	const Matrix44          childBefore = source.GetBoneMatrix( child );
 
 	// Note: To the bottom, turned a quarter around Z
-	const Matrix44 pivot = ModelOperations::GetGeometryPivot( asset, 0, true );
+	const Matrix44 pivot = ModelOperations::GetGeometryPivot( source, 0, true );
 	EXPECT_TRUE( IsClose( Vec3( pivot.col[3] ), Vec3( 1.0f, -1.0f, 0.0f ), 1e-5f ) );
 	const Matrix44 turned = pivot * GetMatrix44FromScaledTransform( ScaledTransform( Vec3::V_Zero, GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ), Vec3::V_One ) );
-	ASSERT_TRUE( ModelOperations::SetMeshPivot( asset, 0, turned ) );
+	ASSERT_TRUE( ModelOperations::SetMeshPivot( source, 0, turned ) );
 
-	EXPECT_TRUE( IsClose( asset.GetMeshMatrix( 0 ), turned, 1e-5f ) );
+	EXPECT_TRUE( IsClose( source.GetMeshMatrix( 0 ), turned, 1e-5f ) );
 	const std::vector<Vec3> after = placedPositions( 0 );
 	for( u64 i = 0; i < before.size(); ++i )
 	{
 		EXPECT_TRUE( IsClose( after[i], before[i], 1e-4f ) );
 	}
-	EXPECT_TRUE( IsClose( asset.GetBoneMatrix( child ), childBefore, 1e-4f ) );
+	EXPECT_TRUE( IsClose( source.GetBoneMatrix( child ), childBefore, 1e-4f ) );
 
 	// Note: A skinned mesh's vertices follow its skin, not its bone
-	asset.meshes[1].skin.bones.push_back( ModelAsset::SkinBone{ bone } );
-	EXPECT_FALSE( ModelOperations::SetMeshPivot( asset, 1, Matrix44() ) );
+	source.meshes[1].skin.bones.push_back( ModelSource::SkinBone{ bone } );
+	EXPECT_FALSE( ModelOperations::SetMeshPivot( source, 1, Matrix44() ) );
 }
 
 TEST( ModelOperationsTests, DeletingAFaceKeepsTheVerticesOthersUse )
@@ -1682,7 +1697,7 @@ TEST( ModelOperationsTests, DeletingAFaceKeepsTheVerticesOthersUse )
 
 	EXPECT_EQ( cube.polygons.size(), 5u );
 	EXPECT_EQ( cube.positions.size(), 8u );
-	EXPECT_EQ( cube.GetEdges().size(), 12u );
+	EXPECT_EQ( ModelOperations::GetEdges( cube ).size(), 12u );
 	ExpectValidIndices( cube );
 	EXPECT_FALSE( ModelOperations::DeleteFaces( cube, {} ) );
 	EXPECT_FALSE( ModelOperations::DeleteFaces( cube, { 99 } ) );
@@ -1698,12 +1713,13 @@ TEST( ModelOperationsTests, DeletingTheLastFacesLeavesAnEmptyMesh )
 	EXPECT_TRUE( triangle.positions.empty() );
 
 	// Note: The mesh stays, like an empty object in Blender, and the model still draws
-	ModelAsset asset;
-	asset.AddMesh( "Empty", triangle );
-	asset.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ) );
-	ModelData           data;
-	ModelAsset::Lookups lookups;
-	asset.BuildModelData( data, &lookups );
+	ModelSource source;
+	source.AddMesh( "Empty", triangle );
+	source.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ) );
+	ModelDefinition      definition;
+	ModelDrawData        data;
+	ModelSource::Lookups lookups;
+	source.Build( definition, data, &lookups );
 	ASSERT_EQ( data.meshes.size(), 2u );
 	EXPECT_EQ( data.indices.size(), 36u );
 	EXPECT_EQ( lookups.triangleToMesh.size(), 12u );
@@ -1784,7 +1800,7 @@ TEST( ModelOperationsTests, MergeCollapseJoinsEachLinkedGroupOnItsOwn )
 	const std::vector<u32> top    = GetQuadPositions( 5 );
 	const std::vector<u32> bottom = GetQuadPositions( 4 );
 	const auto             linked = [&cube]( u32 a, u32 b ) {
-		const std::vector<PolygonEdge> edges = cube.GetEdges();
+		const std::vector<PolygonEdge> edges = ModelOperations::GetEdges( cube );
 		return std::any_of( edges.begin(), edges.end(), [a, b]( const PolygonEdge& edge ) { return ( edge.a == a && edge.b == b ) || ( edge.a == b && edge.b == a ); } );
 	};
 	std::vector<u32> across;
@@ -1881,88 +1897,88 @@ TEST( ModelOperationsTests, ExtrudingARegionLeavesNoSideBetweenItsFaces )
 namespace
 {
 // Note: A chain of joints up Y, Root at the origin, Elbow 2 up and Wrist 4 up, and a mesh beside it
-ModelAsset MakeArm()
+ModelSource MakeArm()
 {
-	ModelAsset asset;
-	const u32  root  = asset.AddBone( "Root", ModelAsset::kNoIndex, ScaledTransform(), true );
-	const u32  elbow = asset.AddBone( "Elbow", root, ScaledTransform( Vec3( 0.0f, 2.0f, 0.0f ), Quat(), Vec3::V_One ), true );
-	asset.AddBone( "Wrist", elbow, ScaledTransform( Vec3( 0.0f, 2.0f, 0.0f ), Quat(), Vec3::V_One ), true );
+	ModelSource source;
+	const u32   root  = source.AddBone( "Root", ModelSource::kNoIndex, ScaledTransform(), true );
+	const u32   elbow = source.AddBone( "Elbow", root, ScaledTransform( Vec3( 0.0f, 2.0f, 0.0f ), Quat(), Vec3::V_One ), true );
+	source.AddBone( "Wrist", elbow, ScaledTransform( Vec3( 0.0f, 2.0f, 0.0f ), Quat(), Vec3::V_One ), true );
 
 	PolygonMesh arm;
 	arm.positions = { Vec3( 0.1f, 0.1f, 0.0f ), Vec3( 0.1f, 1.0f, 0.0f ), Vec3( 0.1f, 3.0f, 0.0f ), Vec3( 0.1f, 4.5f, 0.0f ) };
 	AddPolygon( arm, { 0, 1, 2 } );
 	AddPolygon( arm, { 0, 2, 3 } );
-	asset.AddMesh( "Arm", arm );
-	return asset;
+	source.AddMesh( "Arm", arm );
+	return source;
 }
 
 // Note: The weight of the bone on the position, 0 without it
-float GetWeightOf( const ModelAsset& asset, u32 meshIndex, u32 position, u32 bone )
+float GetWeightOf( const ModelSource& source, u32 meshIndex, u32 position, u32 bone )
 {
 	float total = 0.0f;
-	for( const VertexWeight& weight : asset.meshes[meshIndex].geometry.weights[position] )
+	for( const VertexWeight& weight : source.meshes[meshIndex].geometry.weights[position] )
 	{
-		total += asset.meshes[meshIndex].skin.bones[weight.bone].bone == bone ? weight.weight : 0.0f;
+		total += source.meshes[meshIndex].skin.bones[weight.bone].bone == bone ? weight.weight : 0.0f;
 	}
 	return total;
 }
 
-u32 GetHeaviestBone( const ModelAsset& asset, u32 meshIndex, u32 position )
+u32 GetHeaviestBone( const ModelSource& source, u32 meshIndex, u32 position )
 {
-	const std::vector<VertexWeight>& weights = asset.meshes[meshIndex].geometry.weights[position];
+	const std::vector<VertexWeight>& weights = source.meshes[meshIndex].geometry.weights[position];
 	const VertexWeight*              best    = nullptr;
 	for( const VertexWeight& weight : weights )
 	{
 		best = best == nullptr || weight.weight > best->weight ? &weight : best;
 	}
-	return best != nullptr ? asset.meshes[meshIndex].skin.bones[best->bone].bone : ModelAsset::kNoIndex;
+	return best != nullptr ? source.meshes[meshIndex].skin.bones[best->bone].bone : ModelSource::kNoIndex;
 }
 } // namespace
 
 TEST( ModelOperationsTests, ParentingKeepsTheBoneWhereItIs )
 {
-	ModelAsset asset                                     = MakeArm();
-	const u32  mesh                                      = asset.meshes[0].bone;
-	asset.skeleton.bones[mesh].defaultTransform.position = Vec3( 5.0f, 1.0f, 0.0f );
-	asset.skeleton.bones[1].defaultTransform.rotation    = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 30.0f ) );
-	const Matrix44 before                                = asset.GetBoneMatrix( mesh );
+	ModelSource source                                    = MakeArm();
+	const u32   mesh                                      = source.meshes[0].bone;
+	source.skeleton.bones[mesh].defaultTransform.position = Vec3( 5.0f, 1.0f, 0.0f );
+	source.skeleton.bones[1].defaultTransform.rotation    = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 30.0f ) );
+	const Matrix44 before                                 = source.GetBoneMatrix( mesh );
 
-	ASSERT_TRUE( ModelOperations::SetBoneParent( asset, mesh, 1 ) );
-	EXPECT_EQ( asset.skeleton.bones[mesh].parent, 1u );
-	EXPECT_TRUE( IsClose( asset.GetBoneMatrix( mesh ), before, 1e-5f ) );
+	ASSERT_TRUE( ModelOperations::SetBoneParent( source, mesh, 1 ) );
+	EXPECT_EQ( source.skeleton.bones[mesh].parent, 1u );
+	EXPECT_TRUE( IsClose( source.GetBoneMatrix( mesh ), before, 1e-5f ) );
 
 	// Note: Already there, or under itself, nothing changes
-	EXPECT_FALSE( ModelOperations::SetBoneParent( asset, mesh, 1 ) );
-	EXPECT_FALSE( ModelOperations::SetBoneParent( asset, 0, 2 ) );
-	EXPECT_FALSE( ModelOperations::SetBoneParent( asset, 1, 1 ) );
-	EXPECT_FALSE( ModelOperations::SetBoneParent( asset, 9, 1 ) );
+	EXPECT_FALSE( ModelOperations::SetBoneParent( source, mesh, 1 ) );
+	EXPECT_FALSE( ModelOperations::SetBoneParent( source, 0, 2 ) );
+	EXPECT_FALSE( ModelOperations::SetBoneParent( source, 1, 1 ) );
+	EXPECT_FALSE( ModelOperations::SetBoneParent( source, 9, 1 ) );
 
-	ASSERT_TRUE( ModelOperations::SetBoneParent( asset, mesh, ModelAsset::kNoIndex ) );
-	EXPECT_EQ( asset.skeleton.bones[mesh].parent, SkeletonData::kNoParent );
-	EXPECT_TRUE( IsClose( asset.GetBoneMatrix( mesh ), before, 1e-5f ) );
+	ASSERT_TRUE( ModelOperations::SetBoneParent( source, mesh, ModelSource::kNoIndex ) );
+	EXPECT_EQ( source.skeleton.bones[mesh].parent, SkeletonData::kNoParent );
+	EXPECT_TRUE( IsClose( source.GetBoneMatrix( mesh ), before, 1e-5f ) );
 }
 
 TEST( ModelOperationsTests, AParentedMeshFollowsItsBone )
 {
-	ModelAsset asset = MakeArm();
-	const u32  mesh  = asset.meshes[0].bone;
-	ASSERT_TRUE( ModelOperations::SetBoneParent( asset, mesh, 1 ) );
+	ModelSource source = MakeArm();
+	const u32   mesh   = source.meshes[0].bone;
+	ASSERT_TRUE( ModelOperations::SetBoneParent( source, mesh, 1 ) );
 
-	asset.skeleton.bones[1].defaultTransform.position += Vec3( 0.0f, 0.0f, 3.0f );
-	EXPECT_TRUE( IsClose( Vec3( asset.GetMeshMatrix( 0 ).col[3] ), Vec3( 0.0f, 0.0f, 3.0f ), 1e-6f ) );
+	source.skeleton.bones[1].defaultTransform.position += Vec3( 0.0f, 0.0f, 3.0f );
+	EXPECT_TRUE( IsClose( Vec3( source.GetMeshMatrix( 0 ).col[3] ), Vec3( 0.0f, 0.0f, 3.0f ), 1e-6f ) );
 }
 
 TEST( ModelOperationsTests, AutomaticWeightsGoToTheNearestJoints )
 {
-	ModelAsset asset = MakeArm();
-	ASSERT_TRUE( ModelOperations::SetAutomaticWeights( asset, 0 ) );
+	ModelSource source = MakeArm();
+	ASSERT_TRUE( ModelOperations::SetAutomaticWeights( source, 0 ) );
 
 	// Note: Along a bone goes to the joint that swings it, past the last joint to that joint
-	EXPECT_EQ( GetHeaviestBone( asset, 0, 0 ), 0u );
-	EXPECT_EQ( GetHeaviestBone( asset, 0, 1 ), 0u );
-	EXPECT_EQ( GetHeaviestBone( asset, 0, 2 ), 1u );
-	EXPECT_EQ( GetHeaviestBone( asset, 0, 3 ), 2u );
-	for( const std::vector<VertexWeight>& weights : asset.meshes[0].geometry.weights )
+	EXPECT_EQ( GetHeaviestBone( source, 0, 0 ), 0u );
+	EXPECT_EQ( GetHeaviestBone( source, 0, 1 ), 0u );
+	EXPECT_EQ( GetHeaviestBone( source, 0, 2 ), 1u );
+	EXPECT_EQ( GetHeaviestBone( source, 0, 3 ), 2u );
+	for( const std::vector<VertexWeight>& weights : source.meshes[0].geometry.weights )
 	{
 		float total = 0.0f;
 		for( const VertexWeight& weight : weights )
@@ -1974,40 +1990,41 @@ TEST( ModelOperationsTests, AutomaticWeightsGoToTheNearestJoints )
 	}
 
 	// Note: At rest the skinned mesh stays where it was
-	ModelData data;
-	asset.BuildModelData( data );
-	const std::vector<Vec3> rest = GetRestPositions( data );
+	ModelDefinition definition;
+	ModelDrawData   data;
+	source.Build( definition, data );
+	const std::vector<Vec3> rest = GetRestPositions( definition, data );
 	ASSERT_EQ( rest.size(), data.positions.size() );
 	for( u64 vertex = 0; vertex < rest.size(); ++vertex )
 	{
 		EXPECT_TRUE( IsClose( rest[vertex], data.positions[vertex], 1e-4f ) );
 	}
 
-	ModelAsset noJoints = MakeThreeMeshes();
+	ModelSource noJoints = MakeThreeMeshes();
 	EXPECT_FALSE( ModelOperations::SetAutomaticWeights( noJoints, 0 ) );
-	EXPECT_FALSE( ModelOperations::SetAutomaticWeights( asset, 5 ) );
+	EXPECT_FALSE( ModelOperations::SetAutomaticWeights( source, 5 ) );
 }
 
 TEST( ModelOperationsTests, AutomaticWeightsShadeOnlyNearTheJointsOfAThickLimb )
 {
 	// Note: A forearm as wide as it is long, from the elbow at 2 to the wrist at 4, the wrist with no child
-	ModelAsset   asset = MakeArm();
-	PolygonMesh& arm   = asset.meshes[0].geometry;
-	arm.positions      = { Vec3( 1.5f, 2.0f, 0.0f ), Vec3( 1.5f, 3.0f, 0.0f ), Vec3( 1.5f, 4.0f, 0.0f ), Vec3( 1.5f, 4.5f, 0.0f ) };
-	ASSERT_TRUE( ModelOperations::SetAutomaticWeights( asset, 0, 0.25f ) );
+	ModelSource  source = MakeArm();
+	PolygonMesh& arm    = source.meshes[0].geometry;
+	arm.positions       = { Vec3( 1.5f, 2.0f, 0.0f ), Vec3( 1.5f, 3.0f, 0.0f ), Vec3( 1.5f, 4.0f, 0.0f ), Vec3( 1.5f, 4.5f, 0.0f ) };
+	ASSERT_TRUE( ModelOperations::SetAutomaticWeights( source, 0, 0.25f ) );
 
 	// Note: Half and half on each joint, all the forearm's in its middle, all the hand's past the wrist
-	EXPECT_NEAR( GetWeightOf( asset, 0, 0, 0 ), 0.5f, 1e-5f );
-	EXPECT_NEAR( GetWeightOf( asset, 0, 0, 1 ), 0.5f, 1e-5f );
-	EXPECT_NEAR( GetWeightOf( asset, 0, 1, 1 ), 1.0f, 1e-5f );
-	EXPECT_EQ( asset.meshes[0].geometry.weights[1].size(), 1u );
-	EXPECT_NEAR( GetWeightOf( asset, 0, 2, 1 ), 0.5f, 1e-5f );
-	EXPECT_NEAR( GetWeightOf( asset, 0, 2, 2 ), 0.5f, 1e-5f );
-	EXPECT_NEAR( GetWeightOf( asset, 0, 3, 2 ), 1.0f, 1e-5f );
+	EXPECT_NEAR( GetWeightOf( source, 0, 0, 0 ), 0.5f, 1e-5f );
+	EXPECT_NEAR( GetWeightOf( source, 0, 0, 1 ), 0.5f, 1e-5f );
+	EXPECT_NEAR( GetWeightOf( source, 0, 1, 1 ), 1.0f, 1e-5f );
+	EXPECT_EQ( source.meshes[0].geometry.weights[1].size(), 1u );
+	EXPECT_NEAR( GetWeightOf( source, 0, 2, 1 ), 0.5f, 1e-5f );
+	EXPECT_NEAR( GetWeightOf( source, 0, 2, 2 ), 0.5f, 1e-5f );
+	EXPECT_NEAR( GetWeightOf( source, 0, 3, 2 ), 1.0f, 1e-5f );
 
 	// Note: Without blend each vertex is one bone's
-	ASSERT_TRUE( ModelOperations::SetAutomaticWeights( asset, 0, 0.0f ) );
-	for( const std::vector<VertexWeight>& weights : asset.meshes[0].geometry.weights )
+	ASSERT_TRUE( ModelOperations::SetAutomaticWeights( source, 0, 0.0f ) );
+	for( const std::vector<VertexWeight>& weights : source.meshes[0].geometry.weights )
 	{
 		EXPECT_EQ( weights.size(), 1u );
 	}
@@ -2015,41 +2032,43 @@ TEST( ModelOperationsTests, AutomaticWeightsShadeOnlyNearTheJointsOfAThickLimb )
 
 TEST( ModelOperationsTests, AutomaticWeightsLeaveOutBonesThatDontDeform )
 {
-	ModelAsset asset              = MakeArm();
-	asset.bones[0].Editor_bDeform = false;
-	ASSERT_TRUE( ModelOperations::SetAutomaticWeights( asset, 0 ) );
+	ModelSource source             = MakeArm();
+	source.bones[0].Editor_bDeform = false;
+	ASSERT_TRUE( ModelOperations::SetAutomaticWeights( source, 0 ) );
 
 	// Note: Even beside the root, the elbow takes it all
-	EXPECT_NEAR( GetWeightOf( asset, 0, 0, 1 ), 1.0f, 1e-5f );
+	EXPECT_NEAR( GetWeightOf( source, 0, 0, 1 ), 1.0f, 1e-5f );
 	for( u32 position = 0; position < 4; ++position )
 	{
-		EXPECT_EQ( GetWeightOf( asset, 0, position, 0 ), 0.0f );
+		EXPECT_EQ( GetWeightOf( source, 0, position, 0 ), 0.0f );
 	}
-	for( const ModelAsset::SkinBone& bone : asset.meshes[0].skin.bones )
+	for( const ModelSource::SkinBone& bone : source.meshes[0].skin.bones )
 	{
 		EXPECT_NE( bone.bone, 0u );
 	}
 
-	for( ModelAsset::BoneDetails& details : asset.bones )
+	for( ModelSource::BoneDetails& details : source.bones )
 	{
 		details.Editor_bDeform = false;
 	}
-	EXPECT_FALSE( ModelOperations::SetAutomaticWeights( asset, 0 ) );
+	EXPECT_FALSE( ModelOperations::SetAutomaticWeights( source, 0 ) );
 }
 
 TEST( ModelOperationsTests, ARigidlySkinnedMeshFollowsItsBoneExactly )
 {
-	ModelAsset asset = MakeArm();
-	ASSERT_TRUE( ModelOperations::SetBoneWeight( asset, 0, { 0, 1, 2, 3 }, 1, 1.0f ) );
+	ModelSource source = MakeArm();
+	ASSERT_TRUE( ModelOperations::SetBoneWeight( source, 0, { 0, 1, 2, 3 }, 1, 1.0f ) );
 
-	ModelData before;
-	asset.BuildModelData( before );
-	asset.skeleton.bones[1].defaultTransform.position += Vec3( 0.0f, 0.0f, 3.0f );
-	ModelData after;
-	asset.BuildModelData( after );
+	ModelDefinition beforeDefinition;
+	ModelDrawData   before;
+	source.Build( beforeDefinition, before );
+	source.skeleton.bones[1].defaultTransform.position += Vec3( 0.0f, 0.0f, 3.0f );
+	ModelDefinition afterDefinition;
+	ModelDrawData   after;
+	source.Build( afterDefinition, after );
 
-	const std::vector<Vec3> rest  = GetRestPositions( before );
-	const std::vector<Vec3> moved = GetRestPositions( after );
+	const std::vector<Vec3> rest  = GetRestPositions( beforeDefinition, before );
+	const std::vector<Vec3> moved = GetRestPositions( afterDefinition, after );
 	ASSERT_EQ( rest.size(), moved.size() );
 	for( u64 vertex = 0; vertex < rest.size(); ++vertex )
 	{
@@ -2059,35 +2078,71 @@ TEST( ModelOperationsTests, ARigidlySkinnedMeshFollowsItsBoneExactly )
 
 TEST( ModelOperationsTests, SymmetrizingMirrorsSidedBonesAcrossX )
 {
-	ModelAsset asset = MakeArm();
-	const u32  arm   = asset.AddBone( "Arm.L", 1, ScaledTransform( Vec3( 1.0f, 0.5f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, -40.0f ) ), Vec3::V_One ), true );
-	asset.AddBone( "LeftHand", arm, ScaledTransform( Vec3( 0.0f, 1.0f, 0.5f ), Quat(), Vec3::V_One ), true );
+	ModelSource source = MakeArm();
+	const u32   arm    = source.AddBone( "Arm.L", 1, ScaledTransform( Vec3( 1.0f, 0.5f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, -40.0f ) ), Vec3::V_One ), true );
+	source.AddBone( "LeftHand", arm, ScaledTransform( Vec3( 0.0f, 1.0f, 0.5f ), Quat(), Vec3::V_One ), true );
 
-	std::vector<u32> all( asset.GetBoneCount() );
+	std::vector<u32> all( source.GetBoneCount() );
 	for( u32 i = 0; i < all.size(); ++i )
 	{
 		all[i] = i;
 	}
-	EXPECT_EQ( ModelOperations::SymmetrizeBones( asset, all ), 2u );
+	EXPECT_EQ( ModelOperations::SymmetrizeBones( source, all ), 2u );
 
 	// Note: The new arm hangs from the same spine bone, the new hand from the new arm
-	const u32 mirroredArm  = asset.FindBone( "Arm.R" );
-	const u32 mirroredHand = asset.FindBone( "RightHand" );
-	ASSERT_NE( mirroredArm, ModelAsset::kNoIndex );
-	ASSERT_NE( mirroredHand, ModelAsset::kNoIndex );
-	EXPECT_EQ( asset.skeleton.bones[mirroredArm].parent, 1u );
-	EXPECT_EQ( asset.skeleton.bones[mirroredHand].parent, mirroredArm );
-	EXPECT_TRUE( asset.bones[mirroredHand].bJoint );
+	const u32 mirroredArm  = source.FindBone( "Arm.R" );
+	const u32 mirroredHand = source.FindBone( "RightHand" );
+	ASSERT_NE( mirroredArm, ModelSource::kNoIndex );
+	ASSERT_NE( mirroredHand, ModelSource::kNoIndex );
+	EXPECT_EQ( source.skeleton.bones[mirroredArm].parent, 1u );
+	EXPECT_EQ( source.skeleton.bones[mirroredHand].parent, mirroredArm );
+	EXPECT_TRUE( source.bones[mirroredHand].bJoint );
 
 	const Matrix44 mirror = MakeScale( Vec3( -1.0f, 1.0f, 1.0f ) );
-	EXPECT_TRUE( IsClose( asset.GetBoneMatrix( mirroredArm ), mirror * asset.GetBoneMatrix( arm ) * mirror, 1e-5f ) );
-	EXPECT_TRUE( IsClose( asset.GetBoneMatrix( mirroredHand ), mirror * asset.GetBoneMatrix( asset.FindBone( "LeftHand" ) ) * mirror, 1e-5f ) );
+	EXPECT_TRUE( IsClose( source.GetBoneMatrix( mirroredArm ), mirror * source.GetBoneMatrix( arm ) * mirror, 1e-5f ) );
+	EXPECT_TRUE( IsClose( source.GetBoneMatrix( mirroredHand ), mirror * source.GetBoneMatrix( source.FindBone( "LeftHand" ) ) * mirror, 1e-5f ) );
 
 	// Note: Again, the other side is moved rather than added, and bones without a side stay
-	const u64 count                                       = asset.GetBoneCount();
-	asset.skeleton.bones[arm].defaultTransform.position.z = 2.0f;
-	EXPECT_EQ( ModelOperations::SymmetrizeBones( asset, { arm } ), 1u );
-	EXPECT_EQ( asset.GetBoneCount(), count );
-	EXPECT_NEAR( asset.GetBoneMatrix( mirroredArm ).col[3].z, 2.0f, 1e-5f );
-	EXPECT_EQ( ModelOperations::SymmetrizeBones( asset, { 0, 1 } ), 0u );
+	const u64 count                                        = source.GetBoneCount();
+	source.skeleton.bones[arm].defaultTransform.position.z = 2.0f;
+	EXPECT_EQ( ModelOperations::SymmetrizeBones( source, { arm } ), 1u );
+	EXPECT_EQ( source.GetBoneCount(), count );
+	EXPECT_NEAR( source.GetBoneMatrix( mirroredArm ).col[3].z, 2.0f, 1e-5f );
+	EXPECT_EQ( ModelOperations::SymmetrizeBones( source, { 0, 1 } ), 0u );
+}
+
+TEST( ModelOperationsTests, EdgesAreListedOnceAndNeverCrossAFace )
+{
+	const PolygonMesh              cube  = MakeCube();
+	const std::vector<PolygonEdge> edges = ModelOperations::GetEdges( cube );
+	ASSERT_EQ( edges.size(), 12u );
+
+	std::set<PolygonEdge> unique;
+	for( const PolygonEdge& edge : edges )
+	{
+		EXPECT_LT( edge.a, edge.b );
+		EXPECT_FLOAT_EQ( ( cube.positions[edge.a] - cube.positions[edge.b] ).Length(), 2.0f );
+		unique.insert( edge );
+	}
+	EXPECT_EQ( unique.size(), 12u );
+}
+
+TEST( ModelOperationsTests, SidesOfNoLengthAreNotEdges )
+{
+	PolygonMesh mesh;
+	mesh.positions = { Vec3::V_Zero, Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) };
+	AddPolygon( mesh, { 0, 1, 1, 2 } );
+	EXPECT_EQ( ModelOperations::GetEdges( mesh ).size(), 3u );
+}
+
+TEST( ModelOperationsTests, AModelHasTheEdgesOfItsMeshesAndTheJointsOfItsBones )
+{
+	ModelSource source;
+	source.AddMesh( "First", MakeCube() );
+	source.AddMesh( "Second", MakeCube() );
+	EXPECT_EQ( ModelOperations::GetEdgeCount( source ), 24u );
+	EXPECT_FALSE( ModelOperations::HasJoints( source ) );
+
+	source.AddBone( "Joint", ModelSource::kNoIndex, ScaledTransform(), true );
+	EXPECT_TRUE( ModelOperations::HasJoints( source ) );
 }

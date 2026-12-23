@@ -29,7 +29,7 @@ private:
 		NoTest
 	};
 
-	static const char* GetOutcomeText( Outcome outcome );
+	static const char*  GetOutcomeText( Outcome outcome );
 	static const Color& GetOutcomeColor( Outcome outcome );
 
 	// Note: A combo of the shapes the first, or the second, can be

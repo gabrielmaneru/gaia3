@@ -1,6 +1,6 @@
 #include "labScene.h"
 
-#include <math/conversions.h>
+#include <core/math/conversions.h>
 
 u32 LabScene::AddHandle( const std::string& name, const Vec3& position )
 {

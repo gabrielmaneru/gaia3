@@ -1,10 +1,12 @@
 #pragma once
 
-#include <core/types.h>
-#include <gfx/model/polygonMesh.h>
-#include <math/boundingBox.h>
-#include <math/rasterizer.h>
-#include <math/vector.h>
+#include "modelOperations.h"
+
+#include <core/math/boundingBox.h>
+#include <core/math/rasterizer.h>
+#include <core/math/vector.h>
+#include <core/model/polygonMesh.h>
+#include <core/system/types.h>
 
 #include <vector>
 

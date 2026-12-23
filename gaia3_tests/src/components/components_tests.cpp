@@ -1,17 +1,17 @@
 #include "testHelpers.h"
 
-#include <components/animationComponent.h>
-#include <components/cameraComponent.h>
-#include <components/lightComponent.h>
-#include <components/modelComponent.h>
-#include <core/app.h>
-#include <gfx/material.h>
-#include <gfx/model.h>
-#include <gfx/renderer/drawList.h>
-#include <math/mathHelpers.h>
-#include <math/quaternionTransforms.h>
-#include <math/vectorTransforms.h>
-#include <scene/level.h>
+#include <app/app.h>
+#include <app/components/animationComponent.h>
+#include <app/components/cameraComponent.h>
+#include <app/components/lightComponent.h>
+#include <app/components/modelComponent.h>
+#include <app/scene/level.h>
+#include <core/gfx/material.h>
+#include <core/gfx/model.h>
+#include <core/gfx/renderer/drawList.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/math/vectorTransforms.h>
 
 #include <algorithm>
 #include <math.h>
@@ -811,8 +811,7 @@ TEST( ModelComponentTests, AnUnloadedModelUsesNoMaterialLibrary )
 {
 	const Model model( "models/sponza.obj" );
 
-	EXPECT_FALSE( model.UsesMaterialLibrary( "sponza" ) );
-	EXPECT_FALSE( model.UsesMaterialLibrary( "" ) );
+	EXPECT_FALSE( model.UsesMaterialLibrary( Material( "models/sponza.mtl" ) ) );
 }
 
 TEST( ModelComponentTests, SetMaterialOverrideWithoutAnEntityLoadsNothing )

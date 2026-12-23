@@ -4,7 +4,7 @@
 #include "labModels.h"
 #include "labShapes.h"
 
-#include <math/geometry/raycast.h>
+#include <core/math/geometry/raycast.h>
 
 // A ray and a target shape or mesh, with the hit point and its normal
 class RaycastScene : public LabScene
@@ -40,7 +40,7 @@ private:
 	LabModel m_Model  = LabModel::Teapot;
 
 	// Note: The last update's results, for the window
-	bool   m_bHit     = false;
+	bool   m_bHit = false;
 	RayHit m_Hit;
 	u32    m_Triangle = 0;
 };

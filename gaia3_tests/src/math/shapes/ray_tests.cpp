@@ -2,10 +2,10 @@
 
 #include <gtest/gtest.h>
 
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/shapes/ray.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/shapes/ray.h>
 
 TEST( RayTests, TheDirectionIsMadeUnitLength )
 {
@@ -22,8 +22,8 @@ TEST( RayTests, TheDirectionIsMadeUnitLength )
 
 TEST( RayTests, AZeroDirectionAsserts )
 {
-	ExpectAsserts      expected( 1 );
-	[[maybe_unused]] const Ray ray( Vec3::V_One, Vec3::V_Zero );
+	ExpectAsserts expected( 1 );
+	Ray( Vec3::V_One, Vec3::V_Zero );
 }
 
 TEST( RayTests, ATransformedRayGoesThroughTheMovedPoints )

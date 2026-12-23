@@ -9,11 +9,11 @@
 #include "modelSelection.h"
 #include "viewPresets.h"
 
-#include <animation/skeleton.h>
-#include <editor/editorShell.h>
-#include <math/boundingBox.h>
-#include <math/quaternion.h>
-#include <math/scaledTransform.h>
+#include <app/editor/editorShell.h>
+#include <core/math/boundingBox.h>
+#include <core/math/quaternion.h>
+#include <core/math/scaledTransform.h>
+#include <core/model/skeleton.h>
 
 #include <functional>
 #include <map>
@@ -64,7 +64,7 @@ public:
 	bool IsOrthographic() const;
 
 	// Note: Selection that no longer exists is cleared
-	bool ApplyEdit( std::string_view label, const std::function<bool( EditableModelAsset& )>& edit );
+	bool ApplyEdit( std::string_view label, const std::function<bool( EditableModelSource& )>& edit );
 
 	// Note: edit runs on each mesh's geometry and returns whether it changed it, then false when it changed none
 	bool ApplyToEveryGeometry( std::string_view label, const std::function<bool( PolygonMesh& )>& edit );
@@ -396,7 +396,7 @@ private:
 
 	// Note: The active mesh's pivot, its bone, moved while the mesh stays. Only for a mesh that isn't skinned
 	bool CanMovePivot() const;
-	void SetPivot( const char* label, const std::function<Matrix44( const ModelAsset&, u32 )>& getPivot );
+	void SetPivot( const char* label, const std::function<Matrix44( const ModelSource&, u32 )>& getPivot );
 	void PivotToSelection();
 	void DrawPivotMenuItems();
 	void JoinSelection( bool bWeld );

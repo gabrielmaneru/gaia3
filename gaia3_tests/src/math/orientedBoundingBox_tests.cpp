@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
 
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/orientedBoundingBox.h>
-#include <math/quaternionTransforms.h>
-#include <math/vectorTransforms.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/orientedBoundingBox.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/math/vectorTransforms.h>
 
 #include <math.h>
 

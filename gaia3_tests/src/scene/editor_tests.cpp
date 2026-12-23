@@ -2,13 +2,13 @@
 
 #include "testComponents.h"
 
-#include <components/cameraComponent.h>
-#include <components/lightComponent.h>
-#include <components/modelComponent.h>
-#include <core/app.h>
-#include <editor/levelEditor.h>
-#include <gfx/renderer/renderer.h>
-#include <platform/input.h>
+#include <app/app.h>
+#include <app/components/cameraComponent.h>
+#include <app/components/lightComponent.h>
+#include <app/components/modelComponent.h>
+#include <app/editor/levelEditor.h>
+#include <core/gfx/renderer/renderer.h>
+#include <core/platform/input.h>
 
 #include <imgui.h>
 
@@ -177,6 +177,22 @@ TEST( RendererCameraTests, NoCameraWithoutARegisteredOne )
 	const Renderer renderer;
 
 	EXPECT_EQ( renderer.GetCamera(), nullptr );
+}
+
+TEST( RendererReferencesTests, OnlyAnEditorNeedsTheOneForPicking )
+{
+	Renderer                      renderer;
+	std::vector<ResourceRefBase*> references;
+	renderer.GetReferences( references );
+	ASSERT_EQ( references.size(), 1u );
+	EXPECT_EQ( references[0]->GetName(), "shadow" );
+	EXPECT_EQ( references[0]->GetResourceTypeId(), GetTypeId<Shader>() );
+
+	references.clear();
+	renderer.Editor_GetReferences( references );
+	ASSERT_EQ( references.size(), 1u );
+	EXPECT_EQ( references[0]->GetName(), "pick" );
+	EXPECT_EQ( references[0]->GetResourceTypeId(), GetTypeId<Shader>() );
 }
 
 TEST( RendererDrawModeTests, StartsLitAndCanChange )

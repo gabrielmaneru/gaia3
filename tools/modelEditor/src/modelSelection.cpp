@@ -1,10 +1,8 @@
 #include "modelSelection.h"
 
-#include "modelOperations.h"
-
-#include <core/containers.h>
-#include <math/geometry/polygon.h>
-#include <math/mathHelpers.h>
+#include <core/math/geometry/polygon.h>
+#include <core/math/mathHelpers.h>
+#include <core/utils/containers.h>
 
 #include <algorithm>
 #include <string>
@@ -251,7 +249,7 @@ std::vector<u32> ModelSelection::FindPositionsInRect( const PolygonMesh& mesh, c
 std::vector<PolygonEdge> ModelSelection::FindEdgesInRect( const PolygonMesh& mesh, const ScreenProjection& projection, const BoundingBox2D& area, const DepthMap* depthMap, float tolerance )
 {
 	std::vector<PolygonEdge> picked;
-	for( const PolygonEdge& edge : mesh.GetEdges() )
+	for( const PolygonEdge& edge : ModelOperations::GetEdges( mesh ) )
 	{
 		const Vec3& from = mesh.positions[edge.a];
 		const Vec3& to   = mesh.positions[edge.b];

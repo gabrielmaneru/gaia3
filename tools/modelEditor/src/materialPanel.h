@@ -1,6 +1,6 @@
 #pragma once
 
-#include <gfx/model/modelData.h>
+#include <core/model/modelDrawData.h>
 
 #include <string>
 #include <vector>

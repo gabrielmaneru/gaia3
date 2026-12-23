@@ -1,16 +1,16 @@
 #include "testActors.h"
 #include "testAsserts.h"
 
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/vectorTransforms.h>
-#include <physics/collider/boxCollider.h>
-#include <physics/collider/compoundCollider.h>
-#include <physics/collider/sphereCollider.h>
-#include <physics/colliderData.h>
-#include <physics/joints/ballJoint.h>
-#include <physics/joints/springJoint.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/vectorTransforms.h>
+#include <core/physics/collider/boxCollider.h>
+#include <core/physics/collider/compoundCollider.h>
+#include <core/physics/collider/sphereCollider.h>
+#include <core/physics/colliderData.h>
+#include <core/physics/joints/ballJoint.h>
+#include <core/physics/joints/springJoint.h>
 
 #include <gtest/gtest.h>
 
@@ -369,37 +369,11 @@ TEST_F( PhysicsActorTests, StartsAtItsInitialVelocityAsOneSolid )
 	EXPECT_EQ( actor.GetBodyLinearVelocity( 0 ), Vec3::V_Zero );
 }
 
-// Note: Both can be used without the rest of the engine
-TEST( PhysicsFolderTests, NeitherItNorAnimationIncludesTheGame )
-{
-	int fileCount = 0;
-	for( const char* root : { "physics", "animation" } )
-	{
-		for( const std::filesystem::directory_entry& entry : std::filesystem::recursive_directory_iterator( std::string( GAIA3_ASSETS_PATH "../src/" ) + root ) )
-		{
-			if( !entry.is_regular_file() )
-				continue;
-
-			++fileCount;
-			std::ifstream file( entry.path() );
-			std::string   line;
-			while( std::getline( file, line ) )
-			{
-				for( const char* folder : { "scene/", "components/", "gfx/", "editor/" } )
-				{
-					EXPECT_FALSE( line.starts_with( "#include" ) && line.find( folder ) != std::string::npos ) << entry.path() << ": " << line;
-				}
-			}
-		}
-	}
-	EXPECT_GT( fileCount, 20 );
-}
-
 // Note: A collider doesn't know that there are bodies, nor where it is
 TEST( PhysicsFolderTests, NoColliderIncludesTheBodies )
 {
 	int fileCount = 0;
-	for( const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator( GAIA3_ASSETS_PATH "../src/physics/collider" ) )
+	for( const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator( GAIA3_ASSETS_PATH "../src/core/physics/collider" ) )
 	{
 		++fileCount;
 		std::ifstream file( entry.path() );

@@ -4,13 +4,13 @@
 
 #include <math.h>
 
-#include <math/conversions.h>
-#include <math/mathDefines.h>
-#include <math/mathHelpers.h>
-#include <math/matrix.h>
-#include <math/matrixTransforms.h>
-#include <math/vector.h>
-#include <math/vectorTransforms.h>
+#include <core/math/conversions.h>
+#include <core/math/mathDefines.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrix.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/vector.h>
+#include <core/math/vectorTransforms.h>
 
 TEST( MatrixTests, Matrix33DefaultIsIdentity )
 {
@@ -576,7 +576,7 @@ TEST( Matrix33Tests, ElementsAreReachedByColumnThenRow )
 
 TEST( MatrixTests, AScalarScalesEveryElement )
 {
-	Matrix33 m33( Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 4.0f, 5.0f, 6.0f ), Vec3( 7.0f, 8.0f, 9.0f ) );
+	Matrix33       m33( Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 4.0f, 5.0f, 6.0f ), Vec3( 7.0f, 8.0f, 9.0f ) );
 	const Matrix33 scaled33 = m33 * Scalar( 2.0f );
 	for( int column = 0; column < 3; ++column )
 	{
@@ -586,7 +586,7 @@ TEST( MatrixTests, AScalarScalesEveryElement )
 	EXPECT_TRUE( IsClose( Matrix44( m33 ), Matrix44( scaled33 ), 0.0f ) );
 
 	// Note: The whole matrix, the last row and column too
-	Matrix44 m44( Vec4( 1.0f, 2.0f, 3.0f, 4.0f ), Vec4( 5.0f, 6.0f, 7.0f, 8.0f ), Vec4( 9.0f, 10.0f, 11.0f, 12.0f ), Vec4( 13.0f, 14.0f, 15.0f, 16.0f ) );
+	Matrix44       m44( Vec4( 1.0f, 2.0f, 3.0f, 4.0f ), Vec4( 5.0f, 6.0f, 7.0f, 8.0f ), Vec4( 9.0f, 10.0f, 11.0f, 12.0f ), Vec4( 13.0f, 14.0f, 15.0f, 16.0f ) );
 	const Matrix44 scaled44 = m44 * Scalar( -0.5f );
 	for( int column = 0; column < 4; ++column )
 	{
@@ -627,7 +627,7 @@ TEST( MatrixTests, DeterminantsOfKnownMatrices )
 
 TEST( MatrixTests, TransposeSwapsRowsAndColumns )
 {
-	Matrix33 m33( Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 4.0f, 5.0f, 6.0f ), Vec3( 7.0f, 8.0f, 9.0f ) );
+	Matrix33       m33( Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 4.0f, 5.0f, 6.0f ), Vec3( 7.0f, 8.0f, 9.0f ) );
 	const Matrix33 original33 = m33;
 	m33.Transpose();
 	for( int column = 0; column < 3; ++column )
@@ -638,7 +638,7 @@ TEST( MatrixTests, TransposeSwapsRowsAndColumns )
 	m33.Transpose();
 	EXPECT_TRUE( IsClose( Matrix44( m33 ), Matrix44( original33 ), 0.0f ) );
 
-	Matrix44 m44( Vec4( 1.0f, 2.0f, 3.0f, 4.0f ), Vec4( 5.0f, 6.0f, 7.0f, 8.0f ), Vec4( 9.0f, 10.0f, 11.0f, 12.0f ), Vec4( 13.0f, 14.0f, 15.0f, 16.0f ) );
+	Matrix44       m44( Vec4( 1.0f, 2.0f, 3.0f, 4.0f ), Vec4( 5.0f, 6.0f, 7.0f, 8.0f ), Vec4( 9.0f, 10.0f, 11.0f, 12.0f ), Vec4( 13.0f, 14.0f, 15.0f, 16.0f ) );
 	const Matrix44 original44 = m44;
 	m44.Transpose();
 	for( int column = 0; column < 4; ++column )

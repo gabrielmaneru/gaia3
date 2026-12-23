@@ -1,14 +1,14 @@
 #include "jointTests.h"
 
-#include <gfx/model/utils/fbxFile.h>
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/vectorTransforms.h>
-#include <physics/collider/boxCollider.h>
-#include <physics/collider/compoundCollider.h>
-#include <physics/colliderAsset.h>
-#include <physics/joints/ballJoint.h>
-#include <physics/joints/hingeJoint.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/vectorTransforms.h>
+#include <core/model/formats/fbxFile.h>
+#include <core/physics/collider/boxCollider.h>
+#include <core/physics/collider/compoundCollider.h>
+#include <core/physics/colliderAsset.h>
+#include <core/physics/joints/ballJoint.h>
+#include <core/physics/joints/hingeJoint.h>
 
 // The humanoid the labs share, the only asset with a skeleton and the bodies and joints of a ragdoll
 class HumanoidTests : public JointTests
@@ -16,7 +16,7 @@ class HumanoidTests : public JointTests
 protected:
 	void SetUp() override
 	{
-		ASSERT_TRUE( FbxFile::Import( LABS_ASSETS_PATH "models/humanoid.fbx", m_Asset ) );
+		ASSERT_TRUE( FbxFile::Import( LABS_ASSETS_PATH "models/humanoid.fbx", m_Source ) );
 		ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/humanoid.collider", m_Data ) );
 	}
 
@@ -57,7 +57,7 @@ protected:
 		return Max( 0.0f, Max( hinge.GetLowestAngle() - hinge.GetAngle(), hinge.GetAngle() - hinge.GetHighestAngle() ) );
 	}
 
-	ModelAsset   m_Asset;
+	ModelSource  m_Source;
 	ColliderData m_Data;
 };
 
@@ -67,17 +67,17 @@ TEST_F( HumanoidTests, EachBodyMovesTheBoneOfItsLabel )
 	EXPECT_EQ( m_Data.joints.size(), 14u );
 	for( const ColliderBody& body : m_Data.bodies )
 	{
-		ASSERT_LT( body.bone, m_Asset.GetBoneCount() );
-		EXPECT_EQ( m_Asset.skeleton.bones[body.bone].name, body.Editor_boneLabel );
-		EXPECT_TRUE( m_Asset.bones[body.bone].bJoint );
+		ASSERT_LT( body.bone, m_Source.GetBoneCount() );
+		EXPECT_EQ( m_Source.skeleton.bones[body.bone].name, body.Editor_boneLabel );
+		EXPECT_TRUE( m_Source.bones[body.bone].bJoint );
 	}
 
 	// Note: Each one turns around the bone of its second body, held to the bone above
 	for( const ColliderJoint& joint : m_Data.joints )
 	{
 		const u32 bone = m_Data.bodies[joint.second].bone;
-		EXPECT_EQ( m_Asset.skeleton.bones[bone].parent, m_Data.bodies[joint.first].bone );
-		EXPECT_TRUE( IsClose( joint.place.position, Vec3( m_Asset.GetBoneMatrix( bone ).col[3] ), 1e-4f ) );
+		EXPECT_EQ( m_Source.skeleton.bones[bone].parent, m_Data.bodies[joint.first].bone );
+		EXPECT_TRUE( IsClose( joint.place.position, Vec3( m_Source.GetBoneMatrix( bone ).col[3] ), 1e-4f ) );
 	}
 }
 
@@ -86,7 +86,7 @@ TEST_F( HumanoidTests, LooksToTheFront )
 	// Note: Its toes are ahead of its ankle, and its right hand is at the right
 	for( const ColliderBody& body : m_Data.bodies )
 	{
-		const Vec3 bone( m_Asset.GetBoneMatrix( body.bone ).col[3] );
+		const Vec3 bone( m_Source.GetBoneMatrix( body.bone ).col[3] );
 		if( body.Editor_label == "Foot.L" || body.Editor_label == "Foot.R" )
 		{
 			EXPECT_GT( ( body.shapes[0].pose.position - bone ).Dot( Vec3::V_Front ), 0.0f );
@@ -103,13 +103,14 @@ TEST_F( HumanoidTests, ItsShapesAreAroundTheModel )
 	// Note: Its neck goes a bit into its chest
 	constexpr float kReach = 0.05f;
 
-	ModelData model;
-	m_Asset.BuildModelData( model );
+	ModelDefinition definition;
+	ModelDrawData   model;
+	m_Source.Build( definition, model );
 	ASSERT_EQ( model.boneIndices.size(), model.positions.size() );
-	std::vector<BoundingBox> modelBounds( m_Asset.GetBoneCount() );
+	std::vector<BoundingBox> modelBounds( m_Source.GetBoneCount() );
 	for( u64 i = 0; i < model.positions.size(); ++i )
 	{
-		modelBounds[model.palette.entries[model.boneIndices[i][0]].bone].Add( model.positions[i] );
+		modelBounds[definition.palette.entries[model.boneIndices[i][0]].bone].Add( model.positions[i] );
 	}
 
 	for( const ColliderBody& body : m_Data.bodies )

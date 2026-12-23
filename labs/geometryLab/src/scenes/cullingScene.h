@@ -2,8 +2,8 @@
 
 #include "labScene.h"
 
-#include <math/shapes/orientedBox.h>
-#include <math/spatial/dynamicBvh.h>
+#include <core/math/shapes/orientedBox.h>
+#include <core/math/spatial/dynamicBvh.h>
 
 #include <vector>
 

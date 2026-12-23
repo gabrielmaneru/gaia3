@@ -2,9 +2,9 @@
 
 #include "labShapes.h"
 
-#include <editor/debugDraw.h>
-#include <gfx/color.h>
-#include <math/geometry/closestPoint.h>
+#include <core/editor/debugDraw.h>
+#include <core/math/geometry/closestPoint.h>
+#include <core/utils/color.h>
 
 #include <imgui.h>
 

@@ -1,5 +1,5 @@
-#include <editor/editorGizmo.h>
-#include <math/conversions.h>
+#include <app/editor/editorGizmo.h>
+#include <core/math/conversions.h>
 
 #include <gtest/gtest.h>
 

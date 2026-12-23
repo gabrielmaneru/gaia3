@@ -1,7 +1,8 @@
 #include "testHelpers.h"
 
-#include <system/resourceRef.h>
-#include <system/rtti.h>
+#include <core/system/resourceManager.h>
+#include <core/system/resourceRef.h>
+#include <core/system/rtti.h>
 
 namespace
 {
@@ -91,7 +92,7 @@ TEST( ResourceRefTests, ResolveLoadsTheResource )
 
 	ResourceRef<ReferencedResource> reference( "item" );
 
-	EXPECT_TRUE( reference.Resolve( manager ) );
+	EXPECT_TRUE( manager.Resolve( reference ) );
 	ASSERT_NE( reference.Get(), nullptr );
 	EXPECT_TRUE( reference.Get()->IsLoaded() );
 }
@@ -106,8 +107,8 @@ TEST( ResourceRefTests, ReferencesShareTheSameResource )
 
 	ResourceRef<ReferencedResource> first( "item" );
 	ResourceRef<ReferencedResource> second( "item" );
-	ASSERT_TRUE( first.Resolve( manager ) );
-	ASSERT_TRUE( second.Resolve( manager ) );
+	ASSERT_TRUE( manager.Resolve( first ) );
+	ASSERT_TRUE( manager.Resolve( second ) );
 
 	EXPECT_EQ( first.Get(), second.Get() );
 }
@@ -121,7 +122,7 @@ TEST( ResourceRefTests, EmptyNameResolvesToNoResource )
 
 	ResourceRef<ReferencedResource> reference;
 
-	EXPECT_TRUE( reference.Resolve( manager ) );
+	EXPECT_TRUE( manager.Resolve( reference ) );
 	EXPECT_EQ( reference.Get(), nullptr );
 }
 
@@ -134,7 +135,7 @@ TEST( ResourceRefTests, MissingResourceFailsToResolve )
 
 	ResourceRef<ReferencedResource> reference( "missing" );
 
-	EXPECT_FALSE( reference.Resolve( manager ) );
+	EXPECT_FALSE( manager.Resolve( reference ) );
 	EXPECT_EQ( reference.Get(), nullptr );
 }
 
@@ -147,7 +148,7 @@ TEST( ResourceRefTests, ChangingTheNameDropsTheOldResource )
 	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
 
 	ResourceRef<ReferencedResource> reference( "item" );
-	ASSERT_TRUE( reference.Resolve( manager ) );
+	ASSERT_TRUE( manager.Resolve( reference ) );
 
 	reference.SetName( "other" );
 
@@ -163,7 +164,7 @@ TEST( ResourceRefTests, ReleaseKeepsTheName )
 	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
 
 	ResourceRef<ReferencedResource> reference( "item" );
-	ASSERT_TRUE( reference.Resolve( manager ) );
+	ASSERT_TRUE( manager.Resolve( reference ) );
 
 	reference.Release();
 

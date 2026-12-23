@@ -2,11 +2,11 @@
 
 #include "entityScene.h"
 
-#include <core/types.h>
-#include <physics/joints/ballJoint.h>
-#include <physics/joints/hingeJoint.h>
-#include <physics/joints/springJoint.h>
-#include <physics/physicsActor.h>
+#include <core/physics/joints/ballJoint.h>
+#include <core/physics/joints/hingeJoint.h>
+#include <core/physics/joints/springJoint.h>
+#include <core/physics/physicsActor.h>
+#include <core/system/types.h>
 
 #include <vector>
 

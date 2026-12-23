@@ -2,7 +2,7 @@
 
 #include "testComponents.h"
 
-#include <scene/level.h>
+#include <app/scene/level.h>
 
 namespace
 {

@@ -2,10 +2,10 @@
 
 #include "entityScene.h"
 
-#include <core/types.h>
-#include <physics/collider/collider.h>
-#include <physics/physicsActor.h>
-#include <physics/physicsWorld.h>
+#include <core/physics/collider/collider.h>
+#include <core/physics/physicsActor.h>
+#include <core/physics/physicsWorld.h>
+#include <core/system/types.h>
 
 #include <vector>
 

@@ -1,17 +1,19 @@
 #include "animationPanel.h"
 
+#include "curveOperations.h"
 #include "editableModel.h"
 #include "modelOperations.h"
 #include "panelWidgets.h"
 
-#include <core/containers.h>
-#include <core/time.h>
-#include <editor/editorIcons.h>
-#include <editor/editorStyle.h>
-#include <editor/inspector.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
+#include <app/editor/editorIcons.h>
+#include <app/editor/editorStyle.h>
+#include <app/editor/inspector.h>
+#include <core/animation/clipSampling.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/system/time.h>
+#include <core/utils/containers.h>
 
 #include <imgui.h>
 
@@ -154,13 +156,13 @@ const AnimationClip::Curve* AnimationPanel::FindCurve( const AnimationClip& clip
 
 const AnimationClip* AnimationPanel::GetShownClip() const
 {
-	const std::vector<AnimationClip>& clips = m_Model.GetAsset().animationLib.clips;
+	const std::vector<AnimationClip>& clips = m_Model.GetSource().animationLib.clips;
 	return m_ClipIndex >= 0 && m_ClipIndex < static_cast<int>( clips.size() ) ? &clips[m_ClipIndex] : nullptr;
 }
 
 double AnimationPanel::GetTicksPerFrame() const
 {
-	return static_cast<double>( AnimationClip::kTicksPerSecond ) / m_Model.GetAsset().animationLib.frameRate;
+	return static_cast<double>( AnimationClip::kTicksPerSecond ) / m_Model.GetSource().animationLib.frameRate;
 }
 
 int AnimationPanel::GetEndFrame( const AnimationClip& clip ) const
@@ -175,7 +177,7 @@ i64 AnimationPanel::GetKeyTime( const AnimationClip& clip, int frame ) const
 
 int AnimationPanel::GetCurrentFrame() const
 {
-	return static_cast<int>( std::lround( m_Time * m_Model.GetAsset().animationLib.frameRate ) );
+	return static_cast<int>( std::lround( m_Time * m_Model.GetSource().animationLib.frameRate ) );
 }
 
 AnimationPanel::TimeAxis AnimationPanel::GetTimeAxis( const AnimationClip& clip, float left, float right ) const
@@ -191,7 +193,7 @@ AnimationPanel::TimeAxis AnimationPanel::GetTimeAxis( const AnimationClip& clip,
 
 void AnimationPanel::GoToFrame( int frame )
 {
-	m_Time     = static_cast<double>( frame ) / m_Model.GetAsset().animationLib.frameRate;
+	m_Time     = static_cast<double>( frame ) / m_Model.GetSource().animationLib.frameRate;
 	m_bPlaying = false;
 }
 
@@ -228,8 +230,8 @@ void AnimationPanel::Update( bool bAllowTestPose )
 		return;
 	}
 
-	const ModelData& data = m_Model.GetDrawData();
-	if( clip == nullptr || data.skeletonData.IsEmpty() || static_cast<u64>( m_ClipIndex ) >= data.animationLib.clips.size() )
+	const SkeletonData& skeletonData = m_Model.GetSkeletonData();
+	if( clip == nullptr || skeletonData.IsEmpty() )
 	{
 		m_Skeleton.Clear();
 		return;
@@ -242,10 +244,9 @@ void AnimationPanel::Update( bool bAllowTestPose )
 	}
 	m_Time = Clamp( m_Time, 0.0, length );
 
-	// Note: The draw data's clips are copies of the asset's
 	SkeletonPose pose;
-	data.animationLib.Sample( &data.animationLib.clips[m_ClipIndex], m_Time, data.skeletonData, pose );
-	m_Skeleton.SetData( data.skeletonData );
+	SampleClip( clip, m_Time, skeletonData, pose );
+	m_Skeleton.SetData( skeletonData );
 	m_Skeleton.SetPose( pose );
 }
 
@@ -255,18 +256,18 @@ Matrix44 AnimationPanel::GetPosedObjectMatrix( u32 bone ) const
 		return m_Skeleton.GetObjectMatrix( bone );
 
 	// Note: At rest a skinned model is drawn as bound, so its bones are shown where they were bound too
-	const ModelAsset& asset = m_Model.GetAsset();
-	if( bone < asset.GetBoneCount() && asset.bones[bone].bBound )
-		return asset.skeleton.rootMatrix * asset.bones[bone].bindMatrix;
+	const ModelSource& source = m_Model.GetSource();
+	if( bone < source.GetBoneCount() && source.bones[bone].bBound )
+		return source.skeleton.rootMatrix * source.bones[bone].bindMatrix;
 
-	return asset.GetBoneMatrix( bone );
+	return source.GetBoneMatrix( bone );
 }
 
 Matrix44 AnimationPanel::GetPosedParentMatrix( u32 bone ) const
 {
-	const ModelAsset& asset  = m_Model.GetAsset();
-	const u32         parent = bone < asset.GetBoneCount() ? asset.skeleton.bones[bone].parent : ModelAsset::kNoIndex;
-	return parent < asset.GetBoneCount() ? GetPosedObjectMatrix( parent ) : asset.skeleton.rootMatrix;
+	const ModelSource& source = m_Model.GetSource();
+	const u32          parent = bone < source.GetBoneCount() ? source.skeleton.bones[bone].parent : ModelSource::kNoIndex;
+	return parent < source.GetBoneCount() ? GetPosedObjectMatrix( parent ) : source.skeleton.rootMatrix;
 }
 
 ScaledTransform AnimationPanel::GetPosedLocal( u32 bone ) const
@@ -279,8 +280,8 @@ ScaledTransform AnimationPanel::GetPosedLocal( u32 bone ) const
 		return GetScaledTransformFromMatrix44( Inverse( parentMatrix ) * GetPosedObjectMatrix( bone ) );
 
 	// Note: Inside a parent squashed flat, the bone's own transform
-	const ModelAsset& asset = m_Model.GetAsset();
-	return bone < asset.GetBoneCount() ? asset.skeleton.bones[bone].defaultTransform : ScaledTransform();
+	const ModelSource& source = m_Model.GetSource();
+	return bone < source.GetBoneCount() ? source.skeleton.bones[bone].defaultTransform : ScaledTransform();
 }
 
 void AnimationPanel::KeyBones( const std::vector<u32>& bones, const std::vector<Matrix44>& modelMatrices )
@@ -305,23 +306,23 @@ void AnimationPanel::KeyBones( const std::vector<u32>& bones, const std::vector<
 	GoToFrame( GetCurrentFrame() );
 	const u64 clipIndex = static_cast<u64>( m_ClipIndex );
 	const i64 time      = GetCurrentKeyTime( *clip );
-	m_Model.UpdateLiveEdit( [clipIndex, time, &keyed, &locals]( ModelAsset& asset ) {
+	m_Model.UpdateLiveEdit( [clipIndex, time, &keyed, &locals]( ModelSource& source ) {
 		for( u64 i = 0; i < keyed.size(); ++i )
 		{
-			ModelOperations::KeyBoneTransform( asset, clipIndex, keyed[i], time, locals[i] );
+			ModelOperations::KeyBoneTransform( source, clipIndex, keyed[i], time, locals[i] );
 		}
 	} );
 }
 
 bool AnimationPanel::IsTestPosing() const
 {
-	return m_bTestPose && !IsClipShown() && !m_Model.GetDrawData().skeletonData.IsEmpty();
+	return m_bTestPose && !IsClipShown() && !m_Model.GetSkeletonData().IsEmpty();
 }
 
 void AnimationPanel::PoseTestSkeleton()
 {
 	// Note: Starts from the rest pose as drawn, a bound bone where it was bound, again whenever the bones change
-	const SkeletonData& data  = m_Model.GetDrawData().skeletonData;
+	const SkeletonData& data  = m_Model.GetSkeletonData();
 	const u32           count = static_cast<u32>( data.GetBoneCount() );
 	if( m_TestPose.bones.size() != count )
 	{
@@ -339,7 +340,7 @@ void AnimationPanel::ResetTestPose()
 {
 	m_Skeleton.Clear();
 	m_TestPose.bones.clear();
-	for( u32 bone = 0; bone < m_Model.GetDrawData().skeletonData.GetBoneCount(); ++bone )
+	for( u32 bone = 0; bone < m_Model.GetSkeletonData().GetBoneCount(); ++bone )
 	{
 		m_TestPose.bones.push_back( GetPosedLocal( bone ) );
 	}
@@ -366,7 +367,7 @@ void AnimationPanel::MoveTestBones( const std::vector<u32>& bones, const std::ve
 
 void AnimationPanel::BendBones( const std::vector<std::pair<u32, RigidTransform>>& bones )
 {
-	if( bones.empty() || m_Model.GetDrawData().skeletonData.IsEmpty() )
+	if( bones.empty() || m_Model.GetSkeletonData().IsEmpty() )
 		return;
 
 	// Note: Posed the same way as the test pose, which comes back afterwards
@@ -388,22 +389,22 @@ void AnimationPanel::BendBones( const std::vector<std::pair<u32, RigidTransform>
 
 void AnimationPanel::DrawSummary() const
 {
-	const ModelAsset& asset    = m_Model.GetAsset();
-	const bool        bSkinned = asset.HasSkins();
-	if( asset.animationLib.IsEmpty() && !bSkinned )
+	const ModelSource& source   = m_Model.GetSource();
+	const bool         bSkinned = source.HasSkins();
+	if( source.animationLib.IsEmpty() && !bSkinned )
 		return;
 
 	ImGui::SeparatorText( "Animation" );
 	ShowWrappedNote( "Clips are played and keyed in the Timeline along the bottom" );
 
-	for( const ModelAsset::Mesh& mesh : asset.meshes )
+	for( const ModelSource::Mesh& mesh : source.meshes )
 	{
 		if( !mesh.skin.IsEmpty() )
 		{
 			ImGui::Text( "Skin of %s, %llu bones", mesh.name.c_str(), static_cast<unsigned long long>( mesh.skin.bones.size() ) );
 		}
 	}
-	for( const AnimationClip& clip : asset.animationLib.clips )
+	for( const AnimationClip& clip : source.animationLib.clips )
 	{
 		u64 channels = 0;
 		u64 keys     = 0;
@@ -427,14 +428,14 @@ void AnimationPanel::Draw( int selectedBone )
 {
 	if( ImGui::Begin( kWindow ) )
 	{
-		DrawContents( selectedBone >= 0 ? static_cast<u32>( selectedBone ) : ModelAsset::kNoIndex );
+		DrawContents( selectedBone >= 0 ? static_cast<u32>( selectedBone ) : ModelSource::kNoIndex );
 	}
 	ImGui::End();
 }
 
 void AnimationPanel::DrawContents( u32 bone )
 {
-	if( m_Model.GetAsset().animationLib.clips.empty() )
+	if( m_Model.GetSource().animationLib.clips.empty() )
 	{
 		ImGui::TextDisabled( "The model has no animation clips" );
 		return;
@@ -484,7 +485,7 @@ void AnimationPanel::DrawClipPicker()
 			m_bPlaying  = false;
 		}
 
-		const std::vector<AnimationClip>& clips = m_Model.GetAsset().animationLib.clips;
+		const std::vector<AnimationClip>& clips = m_Model.GetSource().animationLib.clips;
 		for( int i = 0; i < static_cast<int>( clips.size() ); ++i )
 		{
 			ImGui::PushID( i );
@@ -543,8 +544,8 @@ void AnimationPanel::DrawEndField( const AnimationClip& clip )
 	{
 		const u64 clipIndex = static_cast<u64>( m_ClipIndex );
 		const i64 stop      = GetKeyTime( clip, m_EndFrameEdit );
-		m_Model.Apply( "Set Clip End", [clipIndex, stop]( ModelAsset& asset ) {
-			asset.animationLib.clips[clipIndex].stop = stop;
+		m_Model.Apply( "Set Clip End", [clipIndex, stop]( ModelSource& source ) {
+			source.animationLib.clips[clipIndex].stop = stop;
 			return true;
 		} );
 	}
@@ -552,7 +553,7 @@ void AnimationPanel::DrawEndField( const AnimationClip& clip )
 
 void AnimationPanel::DrawKeyButtons( const AnimationClip& clip, u32 bone )
 {
-	const bool             bEveryBone = bone == ModelAsset::kNoIndex;
+	const bool             bEveryBone = bone == ModelSource::kNoIndex;
 	const u64              clipIndex  = static_cast<u64>( m_ClipIndex );
 	const i64              now        = GetCurrentKeyTime( clip );
 	const std::vector<i64> times      = ModelOperations::GetKeyTimes( clip, bone );
@@ -567,7 +568,7 @@ void AnimationPanel::DrawKeyButtons( const AnimationClip& clip, u32 bone )
 	if( ImGui::Button( "Key" ) )
 	{
 		const ScaledTransform local = GetPosedLocal( bone );
-		m_Model.Apply( "Set Key", [clipIndex, bone, now, &local]( ModelAsset& asset ) { return ModelOperations::KeyBoneTransform( asset, clipIndex, bone, now, local, true ); } );
+		m_Model.Apply( "Set Key", [clipIndex, bone, now, &local]( ModelSource& source ) { return ModelOperations::KeyBoneTransform( source, clipIndex, bone, now, local, true ); } );
 	}
 	ImGui::EndDisabled();
 	ShowTooltip( "Keys the selected bone's position, rotation and scale at the current frame, as it is now" );
@@ -576,7 +577,7 @@ void AnimationPanel::DrawKeyButtons( const AnimationClip& clip, u32 bone )
 	ImGui::BeginDisabled( !bKeyNow );
 	if( ImGui::Button( "Delete Key" ) )
 	{
-		m_Model.Apply( "Delete Keys", [clipIndex, bone, now]( ModelAsset& asset ) { return ModelOperations::DeleteKeys( asset, clipIndex, bone, now ); } );
+		m_Model.Apply( "Delete Keys", [clipIndex, bone, now]( ModelSource& source ) { return ModelOperations::DeleteKeys( source, clipIndex, bone, now ); } );
 	}
 	ImGui::EndDisabled();
 	ShowTooltip( bEveryBone ? "Removes every bone's keys at the current frame" : "Removes the selected bone's keys at the current frame" );
@@ -588,8 +589,8 @@ void AnimationPanel::DrawKeyButtons( const AnimationClip& clip, u32 bone )
 	}
 	else
 	{
-		const ModelAsset& asset = m_Model.GetAsset();
-		ImGui::TextDisabled( "Keys of %s", bone < asset.GetBoneCount() ? asset.skeleton.bones[bone].name.c_str() : "" );
+		const ModelSource& source = m_Model.GetSource();
+		ImGui::TextDisabled( "Keys of %s", bone < source.GetBoneCount() ? source.skeleton.bones[bone].name.c_str() : "" );
 	}
 }
 
@@ -631,7 +632,7 @@ void AnimationPanel::DrawKeyTrack( const AnimationClip& clip, u32 bone )
 		DrawDiamond( axis.GetX( m_DragFrame ), keysY, kColorAccentBright );
 	}
 
-	DrawTimeHandle( origin.y, end.y, axis.GetX( m_Time * m_Model.GetAsset().animationLib.frameRate ) );
+	DrawTimeHandle( origin.y, end.y, axis.GetX( m_Time * m_Model.GetSource().animationLib.frameRate ) );
 }
 
 void AnimationPanel::DragOnTrack( const AnimationClip& clip, u32 bone, const TimeAxis& axis, float rulerBottom, float keysY )
@@ -668,7 +669,7 @@ void AnimationPanel::DragOnTrack( const AnimationClip& clip, u32 bone, const Tim
 		const u64 clipIndex = static_cast<u64>( m_ClipIndex );
 		const i64 from      = m_DraggedKeyTime;
 		const i64 to        = GetKeyTime( clip, m_DragFrame );
-		m_Model.Apply( "Move Keys", [clipIndex, bone, from, to]( ModelAsset& asset ) { return ModelOperations::MoveKeys( asset, clipIndex, bone, from, to ); } );
+		m_Model.Apply( "Move Keys", [clipIndex, bone, from, to]( ModelSource& source ) { return ModelOperations::MoveKeys( source, clipIndex, bone, from, to ); } );
 		GoToFrame( m_DragFrame );
 	}
 }
@@ -687,7 +688,7 @@ void AnimationPanel::DrawTimeHandle( float top, float bottom, float x ) const
 
 void AnimationPanel::DrawCurvesTab( const AnimationClip& clip, u32 bone )
 {
-	if( bone >= m_Model.GetAsset().GetBoneCount() )
+	if( bone >= m_Model.GetSource().GetBoneCount() )
 	{
 		ImGui::TextDisabled( "Select a bone or group to see its curves" );
 		return;
@@ -782,8 +783,8 @@ void AnimationPanel::EditSelectedCurve( const char* label, bool bLive, const std
 {
 	const CurveRef ref       = m_SelectedCurve;
 	const u64      clipIndex = static_cast<u64>( m_ClipIndex );
-	auto           applyFn   = [ref, clipIndex, &edit]( ModelAsset& asset ) {
-		AnimationClip::Curve* curve = clipIndex < asset.animationLib.clips.size() ? FindCurve( asset.animationLib.clips[clipIndex], ref ) : nullptr;
+	auto           applyFn   = [ref, clipIndex, &edit]( ModelSource& source ) {
+		AnimationClip::Curve* curve = clipIndex < source.animationLib.clips.size() ? FindCurve( source.animationLib.clips[clipIndex], ref ) : nullptr;
 		return curve != nullptr && edit( *curve );
 	};
 
@@ -796,7 +797,7 @@ void AnimationPanel::EditSelectedCurve( const char* label, bool bLive, const std
 	{
 		m_Model.BeginLiveEdit( label );
 	}
-	m_Model.UpdateLiveEdit( [&applyFn]( ModelAsset& asset ) { applyFn( asset ); } );
+	m_Model.UpdateLiveEdit( [&applyFn]( ModelSource& source ) { applyFn( source ); } );
 }
 
 void AnimationPanel::DrawSelectedKeyTools( const AnimationClip& clip )
@@ -827,7 +828,7 @@ void AnimationPanel::DrawInsertAndDelete( const AnimationClip& clip )
 		u64       added = 0;
 		EditSelectedCurve( "Insert Key", false, [time, &added]( AnimationClip::Curve& edited ) {
 			const u64 count = edited.keys.size();
-			added           = edited.Editor_InsertKey( time );
+			added           = CurveOperations::InsertKey( edited, time );
 			return edited.keys.size() != count;
 		} );
 		m_SelectedKey = static_cast<int>( added );
@@ -858,13 +859,13 @@ void AnimationPanel::DrawKeyPlace( const AnimationClip& clip, const AnimationCli
 	if( ImGui::InputInt( "##Frame", &frame ) )
 	{
 		const i64 time = GetKeyTime( clip, frame );
-		EditSelectedCurve( "Move Key", true, [index, time]( AnimationClip::Curve& edited ) { return edited.Editor_MoveKey( index, time, edited.keys[index].value ); } );
+		EditSelectedCurve( "Move Key", true, [index, time]( AnimationClip::Curve& edited ) { return CurveOperations::MoveKey( edited, index, time, edited.keys[index].value ); } );
 	}
 	ShowTooltip( "Moves the key to another frame, between the keys either side" );
 	Inspector::PropertyLabel( "Value" );
 	if( ImGui::DragFloat( "##Value", &value, 0.01f ) )
 	{
-		EditSelectedCurve( "Set Key Value", true, [index, value]( AnimationClip::Curve& edited ) { return edited.Editor_MoveKey( index, edited.keys[index].time, value ); } );
+		EditSelectedCurve( "Set Key Value", true, [index, value]( AnimationClip::Curve& edited ) { return CurveOperations::MoveKey( edited, index, edited.keys[index].time, value ); } );
 	}
 }
 
@@ -879,7 +880,7 @@ void AnimationPanel::DrawInterpolation( const AnimationClip::Curve& curve )
 	int       current = kCount - 1;
 	for( int i = 0; i < kCount; ++i )
 	{
-		if( curve.GetInterpolation( index ) == kFlags[i] )
+		if( CurveOperations::GetInterpolation( curve, index ) == kFlags[i] )
 		{
 			current = i;
 		}
@@ -894,7 +895,7 @@ void AnimationPanel::DrawInterpolation( const AnimationClip::Curve& curve )
 			{
 				const i32 flags = kFlags[i];
 				EditSelectedCurve( "Set Interpolation", false, [index, flags]( AnimationClip::Curve& edited ) {
-					edited.SetInterpolation( index, flags );
+					CurveOperations::SetInterpolation( edited, index, flags );
 					return true;
 				} );
 			}
@@ -934,7 +935,7 @@ void AnimationPanel::DrawSlopes( const AnimationClip::Curve& curve )
 	if( bArrivingChanged || bLeavingChanged )
 	{
 		EditSelectedCurve( "Set Slopes", true, [index, arriving, leaving]( AnimationClip::Curve& edited ) {
-			edited.SetSlopes( index, arriving, leaving );
+			CurveOperations::SetSlopes( edited, index, arriving, leaving );
 			return true;
 		} );
 	}
@@ -955,7 +956,7 @@ void AnimationPanel::DrawSlopes( const AnimationClip::Curve& curve )
 	if( ImGui::Button( "Auto" ) )
 	{
 		EditSelectedCurve( "Auto Slopes", false, [index]( AnimationClip::Curve& edited ) {
-			edited.Editor_SetAutoSlopes( index );
+			CurveOperations::SetAutoSlopes( edited, index );
 			return true;
 		} );
 	}
@@ -1025,7 +1026,7 @@ void AnimationPanel::FitCurveRange( const std::vector<ShownCurve>& shown, const 
 
 void AnimationPanel::DrawCurveGraph( const AnimationClip& clip, u32 bone )
 {
-	const double                  frameRate = m_Model.GetAsset().animationLib.frameRate;
+	const double                  frameRate = m_Model.GetSource().animationLib.frameRate;
 	const std::vector<ShownCurve> shown     = GetShownCurves( clip, bone );
 	const ImVec2                  origin    = ImGui::GetCursorScreenPos();
 	const ImVec2                  size( Max( ImGui::GetContentRegionAvail().x, 100.0f ), Max( ImGui::GetContentRegionAvail().y, 60.0f ) );
@@ -1099,11 +1100,11 @@ AnimationPanel::KeyHandles AnimationPanel::GetKeyHandles( const AnimationClip& c
 
 	const u64 index = static_cast<u64>( m_SelectedKey );
 	handles.key     = axes.GetPoint( curve->keys[index] );
-	if( index > 0 && curve->GetInterpolation( index - 1 ) == AnimationClip::Key::kCubic )
+	if( index > 0 && CurveOperations::GetInterpolation( *curve, index - 1 ) == AnimationClip::Key::kCubic )
 	{
 		handles.arriving = axes.GetHandle( handles.key, curve->GetArrivingSlope( index ), -1.0f );
 	}
-	if( index + 1 < curve->keys.size() && curve->GetInterpolation( index ) == AnimationClip::Key::kCubic )
+	if( index + 1 < curve->keys.size() && CurveOperations::GetInterpolation( *curve, index ) == AnimationClip::Key::kCubic )
 	{
 		handles.leaving = axes.GetHandle( handles.key, curve->GetLeavingSlope( index ), 1.0f );
 	}
@@ -1171,7 +1172,7 @@ void AnimationPanel::DragCurve( const AnimationClip& clip, const GraphAxes& axes
 	const u64   index = static_cast<u64>( m_SelectedKey );
 	const i64   time  = axes.time.GetTime( frame );
 	const float value = axes.GetValueAt( mouse.y );
-	EditSelectedCurve( "Move Key", true, [index, time, value]( AnimationClip::Curve& edited ) { return edited.Editor_MoveKey( index, time, value ); } );
+	EditSelectedCurve( "Move Key", true, [index, time, value]( AnimationClip::Curve& edited ) { return CurveOperations::MoveKey( edited, index, time, value ); } );
 	GoToFrame( frame );
 }
 
@@ -1197,7 +1198,7 @@ void AnimationPanel::DragHandle( const AnimationClip::Curve& curve, const GraphA
 		arriving = static_cast<float>( curve.GetArrivingSlope( index ) );
 	}
 	EditSelectedCurve( "Set Slopes", true, [index, arriving, leaving]( AnimationClip::Curve& edited ) {
-		edited.SetSlopes( index, arriving, leaving );
+		CurveOperations::SetSlopes( edited, index, arriving, leaving );
 		return true;
 	} );
 }

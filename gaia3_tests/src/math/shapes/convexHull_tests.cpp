@@ -1,11 +1,11 @@
 #include "testHelpers.h"
 
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
-#include <math/shapes/convexHull.h>
-#include <math/topology/box.h>
-#include <math/vectorTransforms.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/math/shapes/convexHull.h>
+#include <core/math/topology/box.h>
+#include <core/math/vectorTransforms.h>
 
 #include <algorithm>
 #include <math.h>

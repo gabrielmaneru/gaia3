@@ -1,19 +1,20 @@
 #include "testHelpers.h"
 
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/topology/box.h>
-#include <physics/collider/boxCollider.h>
-#include <physics/collider/compoundCollider.h>
-#include <physics/colliderData.h>
-#include <physics/joints/ballJoint.h>
-#include <physics/joints/hingeJoint.h>
-#include <physics/joints/springJoint.h>
-#include <physics/physicsActor.h>
-#include <physics/physicsWorld.h>
-#include <physics/rigidBody.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/topology/box.h>
+#include <core/physics/collider/boxCollider.h>
+#include <core/physics/collider/compoundCollider.h>
+#include <core/physics/colliderData.h>
+#include <core/physics/joints/ballJoint.h>
+#include <core/physics/joints/hingeJoint.h>
+#include <core/physics/joints/springJoint.h>
+#include <core/physics/physicsActor.h>
+#include <core/physics/physicsWorld.h>
+#include <core/physics/rigidBody.h>
 
+#include <cfloat>
 #include <math.h>
 #include <utility>
 

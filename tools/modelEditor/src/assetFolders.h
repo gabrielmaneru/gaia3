@@ -1,13 +1,13 @@
 #pragma once
 
-#include <core/types.h>
+#include <core/system/types.h>
 
 #include <string>
 #include <string_view>
 #include <vector>
 
 class ResourceManager;
-struct ModelAsset;
+struct ModelSource;
 
 // The assets folders the editor opens files from and writes them to
 namespace AssetFolders
@@ -25,7 +25,7 @@ std::string GetName( std::string_view folder );
 
 // Note: What a game with only that folder and the engine's wouldn't find of an exported model. An .obj needs its libraries,
 // and an .fbx has its materials inside
-std::vector<MissingFile> FindMissingFiles( ResourceManager& manager, const ModelAsset& asset, bool bObj, std::string_view folder );
+std::vector<MissingFile> FindMissingFiles( ResourceManager& manager, const ModelSource& source, bool bObj, std::string_view folder );
 
 // Note: A dropdown with every folder, the project's first
 bool DrawPicker( std::string& folder );

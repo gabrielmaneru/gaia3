@@ -1,10 +1,10 @@
-#include <gaia3.h>
-
-#include <components/cameraComponent.h>
-#include <components/lightComponent.h>
-#include <components/modelComponent.h>
+#include <app/app.h>
+#include <app/components/cameraComponent.h>
+#include <app/components/lightComponent.h>
+#include <app/components/modelComponent.h>
 #include <components/sunComponent.h>
-#include <math/quaternionTransforms.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/system/log.h>
 
 #include <charconv>
 

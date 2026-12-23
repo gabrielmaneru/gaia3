@@ -4,18 +4,15 @@
 #include "editableModel.h"
 #include "panelWidgets.h"
 
-#include <core/app.h>
-#include <core/containers.h>
-#include <editor/debugDraw.h>
-#include <editor/editorShell.h>
-#include <editor/physicsDraw.h>
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
-#include <physics/joints/joint.h>
-#include <physics/physicsActor.h>
-#include <physics/physicsWorld.h>
+#include <core/editor/debugDraw.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/physics/joints/joint.h>
+#include <core/physics/physicsActor.h>
+#include <core/physics/physicsWorld.h>
+#include <core/utils/containers.h>
 
 #include <imgui.h>
 
@@ -76,7 +73,7 @@ Vec3 GetBallAtRest( const ColliderJoint& joint )
 
 const ColliderData& JointPanel::GetData() const
 {
-	return m_Model.GetAsset().collider;
+	return m_Model.GetSource().collider;
 }
 
 std::string JointPanel::GetBodyName( u32 body ) const
@@ -128,7 +125,7 @@ void JointPanel::MoveSelected( const RigidTransform& place )
 void JointPanel::AddJoint( u32 body )
 {
 	const u32           second = body > 0 ? body : 1;
-	const ColliderJoint joint  = BodyOperations::MakeJointBetween( GetData(), m_Model.GetAsset(), 0, second );
+	const ColliderJoint joint  = BodyOperations::MakeJointBetween( GetData(), m_Model.GetSource(), 0, second );
 	Select( static_cast<u32>( GetData().joints.size() ) );
 	m_Model.ApplyToCollider( "Add Joint", [&joint]( ColliderData& data ) {
 		data.joints.push_back( joint );
@@ -164,7 +161,7 @@ void JointPanel::Draw( u32 body )
 	}
 	if( ToolButton( "Joints from bones", "A ball from each body with a bone to the one of the nearest bone above it, unless they are already joined. Only to start from, set the limits of each one afterwards" ) )
 	{
-		m_Model.ApplyToCollider( "Add Joints From Bones", [this]( ColliderData& data ) { return BodyOperations::AddJointsFromBones( data, m_Model.GetAsset() ) > 0; } );
+		m_Model.ApplyToCollider( "Add Joints From Bones", [this]( ColliderData& data ) { return BodyOperations::AddJointsFromBones( data, m_Model.GetSource() ) > 0; } );
 	}
 	if( GetSelected() != nullptr )
 	{
@@ -446,16 +443,16 @@ std::vector<std::pair<u32, RigidTransform>> JointPanel::GetBentBones() const
 		return bent;
 
 	// Note: Also those that stay, as they could hang from a bone that doesn't
-	const EditableModelAsset& asset = m_Model.GetAsset();
+	const EditableModelSource& source = m_Model.GetSource();
 	for( u32 i = 0; i < GetData().bodies.size(); ++i )
 	{
 		const u32 bone = GetData().bodies[i].bone;
-		if( bone < asset.GetBoneCount() )
+		if( bone < source.GetBoneCount() )
 		{
 			bent.emplace_back( bone, GetBend( i ) );
 		}
 	}
-	std::stable_sort( bent.begin(), bent.end(), [&asset]( const auto& a, const auto& b ) { return BodyOperations::GetDepth( asset, a.first ) < BodyOperations::GetDepth( asset, b.first ); } );
+	std::stable_sort( bent.begin(), bent.end(), [&source]( const auto& a, const auto& b ) { return BodyOperations::GetDepth( source, a.first ) < BodyOperations::GetDepth( source, b.first ); } );
 	return bent;
 }
 
@@ -480,10 +477,7 @@ void JointPanel::DrawInViewport( const Matrix44& toWorld ) const
 		second.SetInterpolatedPose( RigidTransform( TransformPoint( toWorld, BodyOperations::GetMiddle( GetData().bodies[joint.second] ) ), Quat::V_Identity ) );
 		const unique<Joint> made = MakeJoint( joint, &first, 0, &second, 0, Inverse( first.GetPose() ) );
 		second.SetInterpolatedPose( joint.place * RigidTransform( Vec3::V_Zero, GetTurn( joint ) ) * Inverse( joint.place ) * second.GetPose() );
-		if( EditorShell* editor = App::GetEditor() )
-		{
-			DrawJoint( editor->GetDebugDraw(), *made );
-		}
+		made->Editor_DebugDraw();
 	}
 }
 

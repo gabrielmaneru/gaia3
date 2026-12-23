@@ -1,12 +1,12 @@
 #include "colliderOperations.h"
 
-#include <core/containers.h>
-#include <math/conversions.h>
-#include <math/geometry/polygon.h>
-#include <math/mathDefines.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/vectorTransforms.h>
+#include <core/math/conversions.h>
+#include <core/math/geometry/polygon.h>
+#include <core/math/mathDefines.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/vectorTransforms.h>
+#include <core/utils/containers.h>
 
 #include <algorithm>
 #include <cfloat>
@@ -195,7 +195,7 @@ void AddInnerCorners( const std::vector<std::vector<Vec3>>& polygons, const std:
 	}
 }
 
-ColliderShape MakeHalf( const ColliderShape& shape, const ModelAsset& asset, const Plane& plane )
+ColliderShape MakeHalf( const ColliderShape& shape, const ModelSource& source, const Plane& plane )
 {
 	ColliderShape half = shape;
 	half.Editor_settings.planes.push_back( plane );
@@ -205,7 +205,7 @@ ColliderShape MakeHalf( const ColliderShape& shape, const ModelAsset& asset, con
 	constexpr float kSameWay = 0.7f;
 	std::erase_if( half.Editor_settings.cuts, [&plane]( const ColliderCut& cut ) { return GetSideNormal( cut.side ).Dot( plane.normal ) > kSameWay; } );
 
-	half.hull = Generate( GetModelPoints( asset, half.Editor_settings.meshes, half.Editor_settings.planes ), half.Editor_settings );
+	half.hull = Generate( GetModelPoints( source, half.Editor_settings.meshes, half.Editor_settings.planes ), half.Editor_settings );
 	return half;
 }
 
@@ -240,16 +240,16 @@ void Unpin( ColliderShape& shape, const Vec3& corner )
 }
 } // namespace
 
-std::vector<Vec3> GetModelPoints( const ModelAsset& asset, const std::vector<std::string>& meshes, const std::vector<Plane>& planes )
+std::vector<Vec3> GetModelPoints( const ModelSource& source, const std::vector<std::string>& meshes, const std::vector<Plane>& planes )
 {
 	std::vector<Vec3> points;
-	for( u32 i = 0; i < asset.meshes.size(); ++i )
+	for( u32 i = 0; i < source.meshes.size(); ++i )
 	{
-		const ModelAsset::Mesh& mesh = asset.meshes[i];
+		const ModelSource::Mesh& mesh = source.meshes[i];
 		if( !meshes.empty() && !Contains( meshes, mesh.name ) )
 			continue;
 
-		const Matrix44 matrix = asset.GetMeshMatrix( i );
+		const Matrix44 matrix = source.GetMeshMatrix( i );
 		if( planes.empty() )
 		{
 			for( const Vec3& position : mesh.geometry.positions )
@@ -372,10 +372,10 @@ ConvexHull Cut( const ConvexHull& hull, const Plane& plane )
 	return ConvexHull( points );
 }
 
-bool CutInTwo( const ColliderShape& shape, const ModelAsset& asset, const Plane& plane, ColliderShape& outBehind, ColliderShape& outFront )
+bool CutInTwo( const ColliderShape& shape, const ModelSource& source, const Plane& plane, ColliderShape& outBehind, ColliderShape& outFront )
 {
-	outBehind = MakeHalf( shape, asset, plane );
-	outFront  = MakeHalf( shape, asset, Plane( -plane.normal, -plane.distance ) );
+	outBehind = MakeHalf( shape, source, plane );
+	outFront  = MakeHalf( shape, source, Plane( -plane.normal, -plane.distance ) );
 	return !outBehind.hull.IsEmpty() && !outFront.hull.IsEmpty();
 }
 
@@ -449,11 +449,11 @@ void SetPinned( ColliderShape& shape, const Vec3& corner, bool bPinned )
 	}
 }
 
-bool SetType( ColliderShape& shape, ColliderType type, const ModelAsset& asset )
+bool SetType( ColliderShape& shape, ColliderType type, const ModelSource& source )
 {
 	if( type == ColliderType::Hull )
 	{
-		const ConvexHull hull = Generate( GetModelPoints( asset, shape.Editor_settings.meshes, shape.Editor_settings.planes ), shape.Editor_settings );
+		const ConvexHull hull = Generate( GetModelPoints( source, shape.Editor_settings.meshes, shape.Editor_settings.planes ), shape.Editor_settings );
 		if( hull.IsEmpty() )
 			return false;
 

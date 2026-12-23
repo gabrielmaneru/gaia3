@@ -1,12 +1,12 @@
 #include "boundingVolumeScene.h"
 
-#include <editor/debugDraw.h>
-#include <gfx/color.h>
-#include <math/boundingBox.h>
-#include <math/geometry/boundingVolume.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/vectorTransforms.h>
+#include <core/editor/debugDraw.h>
+#include <core/math/boundingBox.h>
+#include <core/math/geometry/boundingVolume.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/vectorTransforms.h>
+#include <core/utils/color.h>
 
 #include <imgui.h>
 

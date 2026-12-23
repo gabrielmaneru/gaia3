@@ -2,10 +2,10 @@
 
 #include "labScene.h"
 
-#include <physics/collider/collider.h>
-#include <physics/contacts/contactManifold.h>
-#include <physics/contacts/gjkEpaContacts.h>
-#include <physics/shapes/shapeFace.h>
+#include <core/physics/collider/collider.h>
+#include <core/physics/contacts/contactManifold.h>
+#include <core/physics/contacts/gjkEpaContacts.h>
+#include <core/physics/shapes/shapeFace.h>
 
 #include <vector>
 

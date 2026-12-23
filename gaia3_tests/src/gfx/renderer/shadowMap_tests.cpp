@@ -1,9 +1,9 @@
 #include "testHelpers.h"
 
-#include <gfx/renderer/renderer.h>
-#include <gfx/renderer/shadowMap.h>
-#include <math/quaternionTransforms.h>
-#include <math/vectorTransforms.h>
+#include <core/gfx/renderer/renderer.h>
+#include <core/gfx/renderer/shadowMap.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/math/vectorTransforms.h>
 
 #include <math.h>
 

@@ -1,10 +1,10 @@
 #pragma once
 
-#include <math/matrixTransforms.h>
-#include <physics/collider/collider.h>
-#include <physics/physicsActor.h>
-#include <physics/physicsEntity.h>
-#include <physics/physicsWorld.h>
+#include <core/math/matrixTransforms.h>
+#include <core/physics/collider/collider.h>
+#include <core/physics/physicsActor.h>
+#include <core/physics/physicsEntity.h>
+#include <core/physics/physicsWorld.h>
 
 #include <utility>
 

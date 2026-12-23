@@ -1,6 +1,7 @@
 #include "testHelpers.h"
 
-#include <system/resourceManager.h>
+#include <core/system/resourceManager.h>
+#include <core/system/resourceRef.h>
 
 #include <fstream>
 
@@ -37,6 +38,77 @@ public:
 RTTI_DEFINE_RESOURCE( OtherManagedResource,
                       RTTI_RESOURCE_FOLDER( "othermanaged" ),
                       RTTI_RESOURCE_EXTENSIONS( ".othermanaged" ) )
+
+// Note: Each word of its file names another one it needs, with a ? before it when it can do without. "fallback" is used for
+// those that can't be found
+class LinkedResource : public Resource
+{
+	RTTI_DECLARE_RESOURCE( LinkedResource )
+public:
+	explicit LinkedResource( std::string_view path, ResourceState state = ResourceState::NotLoaded )
+	    : Resource( path, state )
+	{
+	}
+
+	struct Need
+	{
+		ResourceRef<LinkedResource> resource;
+		bool                        bOptional = false;
+	};
+
+	std::vector<Need> needs;
+	int               readCount = 0;
+
+	// Note: The names of those that were linked before it
+	std::vector<std::string> linkedBefore;
+
+protected:
+	bool LoadInternal() override
+	{
+		++readCount;
+		std::ifstream file{ std::string( GetPath() ) };
+		std::string   word;
+		while( file >> word )
+		{
+			const bool bOptional = word.starts_with( "?" );
+			needs.push_back( { ResourceRef<LinkedResource>( bOptional ? word.substr( 1 ) : word, "fallback" ), bOptional } );
+		}
+		return true;
+	}
+
+	void GetReferences( std::vector<ResourceRefBase*>& outReferences ) override
+	{
+		for( Need& need : needs )
+		{
+			outReferences.push_back( &need.resource );
+		}
+	}
+
+	bool LinkInternal() override
+	{
+		for( const Need& need : needs )
+		{
+			if( need.resource.Get() == nullptr && !need.bOptional )
+				return false;
+
+			if( need.resource.Get() != nullptr && need.resource.Get()->IsLoaded() )
+			{
+				linkedBefore.emplace_back( need.resource.Get()->GetName() );
+			}
+		}
+		return true;
+	}
+
+	bool UnloadInternal() override
+	{
+		needs.clear();
+		return true;
+	}
+};
+
+RTTI_DEFINE_RESOURCE( LinkedResource,
+                      RTTI_RESOURCE_FOLDER( "linked" ),
+                      RTTI_RESOURCE_EXTENSIONS( ".linked" ) )
 } // namespace
 
 TEST( ResourceManagerTests, FindsResourcesWithOrWithoutExtension )
@@ -561,4 +633,147 @@ TEST( ResourceManagerTests, SavedResourcesAppearInTheNames )
 
 	const std::vector<std::string> expected = { "saved" };
 	EXPECT_EQ( manager.GetResourceNames<ManagedResource>(), expected );
+}
+
+TEST( ResourceManagerTests, ABrokenFileIsReadOnce )
+{
+	ScopedTempDir directory;
+	directory.Write( "managed/broken.managed", "" );
+
+	ResourceManager manager;
+	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
+
+	LogCapture log;
+	EXPECT_EQ( manager.FindResource<ManagedResource>( "managed/broken.managed", true ), nullptr );
+
+	const std::string output = log.GetOutput();
+	const std::string error  = "Failed to load resource";
+	EXPECT_NE( output.find( error ), std::string::npos );
+	EXPECT_EQ( output.find( error ), output.rfind( error ) );
+}
+
+TEST( ResourceLinkTests, WhatAResourceNeedsIsLinkedBeforeIt )
+{
+	ScopedTempDir directory;
+	directory.Write( "house.linked", "wall roof" );
+	directory.Write( "wall.linked", "brick" );
+	directory.Write( "roof.linked", "brick" );
+	directory.Write( "brick.linked", "" );
+
+	ResourceManager manager;
+	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
+
+	const shared<LinkedResource> house = manager.FindResource<LinkedResource>( "house", true );
+	ASSERT_NE( house, nullptr );
+	EXPECT_TRUE( house->IsLoaded() );
+	EXPECT_EQ( house->linkedBefore, std::vector<std::string>( { "wall", "roof" } ) );
+
+	const shared<LinkedResource> brick = manager.FindResource<LinkedResource>( "brick" );
+	EXPECT_EQ( manager.FindResource<LinkedResource>( "wall" )->needs[0].resource.Get(), brick );
+	EXPECT_EQ( manager.FindResource<LinkedResource>( "roof" )->needs[0].resource.Get(), brick );
+	EXPECT_EQ( brick->readCount, 1 );
+}
+
+TEST( ResourceLinkTests, FindingWithoutLoadingReadsNothing )
+{
+	ScopedTempDir directory;
+	directory.Write( "house.linked", "wall" );
+	directory.Write( "wall.linked", "" );
+
+	ResourceManager manager;
+	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
+
+	EXPECT_EQ( manager.FindResource<LinkedResource>( "house" )->readCount, 0 );
+	EXPECT_EQ( manager.FindResource<LinkedResource>( "wall" )->readCount, 0 );
+}
+
+TEST( ResourceLinkTests, TwoThatNeedEachOtherBothLoadAndAreDeleted )
+{
+	ScopedTempDir directory;
+	directory.Write( "egg.linked", "chicken" );
+	directory.Write( "chicken.linked", "egg" );
+	directory.Write( "self.linked", "self" );
+
+	ResourceManager manager;
+	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
+
+	std::weak_ptr<LinkedResource> egg     = manager.FindResource<LinkedResource>( "egg", true );
+	std::weak_ptr<LinkedResource> chicken = manager.FindResource<LinkedResource>( "chicken" );
+	std::weak_ptr<LinkedResource> self    = manager.FindResource<LinkedResource>( "self", true );
+	ASSERT_FALSE( egg.expired() || chicken.expired() || self.expired() );
+	EXPECT_TRUE( egg.lock()->IsLoaded() );
+	EXPECT_TRUE( chicken.lock()->IsLoaded() );
+	EXPECT_TRUE( self.lock()->IsLoaded() );
+	EXPECT_EQ( chicken.lock()->needs[0].resource.Get(), egg.lock() );
+
+	manager.Shutdown();
+	EXPECT_TRUE( egg.expired() );
+	EXPECT_TRUE( chicken.expired() );
+	EXPECT_TRUE( self.expired() );
+}
+
+TEST( ResourceLinkTests, TheFallbackIsUsedForOneThatCannotBeFound )
+{
+	ScopedTempDir directory;
+	directory.Write( "house.linked", "missing wall" );
+	directory.Write( "wall.linked", "" );
+	directory.Write( "fallback.linked", "" );
+
+	ResourceManager manager;
+	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
+
+	const shared<LinkedResource> house = manager.FindResource<LinkedResource>( "house", true );
+	ASSERT_NE( house, nullptr );
+	EXPECT_TRUE( house->needs[0].resource.UsesFallback() );
+	EXPECT_EQ( house->needs[0].resource.GetName(), "missing" );
+	EXPECT_EQ( house->needs[0].resource.Get()->GetName(), "fallback" );
+	EXPECT_FALSE( house->needs[1].resource.UsesFallback() );
+}
+
+TEST( ResourceLinkTests, EachResourceDecidesWhetherItCanDoWithoutOne )
+{
+	ScopedTempDir directory;
+	directory.Write( "tent.linked", "?missing" );
+	directory.Write( "house.linked", "missing" );
+	directory.Write( "street.linked", "tent house" );
+
+	ResourceManager manager;
+	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
+
+	const shared<LinkedResource> tent = manager.FindResource<LinkedResource>( "tent", true );
+	ASSERT_NE( tent, nullptr );
+	EXPECT_EQ( tent->needs[0].resource.Get(), nullptr );
+
+	// Note: One that needs one that fails is missing it too
+	EXPECT_EQ( manager.FindResource<LinkedResource>( "house", true ), nullptr );
+	EXPECT_EQ( manager.FindResource<LinkedResource>( "street", true ), nullptr );
+}
+
+TEST( ResourceLinkTests, OneThatCouldNotBeLinkedCanLoadAgain )
+{
+	ScopedTempDir directory;
+	directory.Write( "house.linked", "wall" );
+
+	ResourceManager manager;
+	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
+	ASSERT_EQ( manager.FindResource<LinkedResource>( "house", true ), nullptr );
+
+	const shared<LinkedResource> house = manager.FindResource<LinkedResource>( "house" );
+	EXPECT_EQ( house->GetState(), ResourceState::NotLoaded );
+	EXPECT_TRUE( house->needs.empty() );
+
+	manager.Editor_AddFile( directory.Write( "wall.linked", "" ) );
+	EXPECT_EQ( manager.FindResource<LinkedResource>( "house", true ), house );
+	EXPECT_TRUE( house->IsLoaded() );
+	EXPECT_EQ( house->needs.size(), 1u );
+}
+
+TEST( ResourceLinkTests, LoadedWithoutTheManagerItsReferencesAreMissing )
+{
+	ScopedTempDir  directory;
+	LinkedResource house( directory.Write( "house.linked", "wall" ) );
+	LinkedResource tent( directory.Write( "tent.linked", "?wall" ) );
+
+	EXPECT_FALSE( house.Load() );
+	EXPECT_TRUE( tent.Load() );
 }

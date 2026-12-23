@@ -1,4 +1,4 @@
-#include <physics/collisionFlags.h>
+#include <core/physics/collisionFlags.h>
 
 #include <gtest/gtest.h>
 

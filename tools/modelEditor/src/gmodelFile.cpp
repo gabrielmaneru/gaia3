@@ -1,9 +1,9 @@
 #include "gmodelFile.h"
 
-#include <core/log.h>
-#include <gfx/material.h>
-#include <gfx/model/utils/fbxFile.h>
-#include <physics/colliderAsset.h>
+#include <core/model/formats/fbxFile.h>
+#include <core/model/formats/mtlFile.h>
+#include <core/physics/colliderAsset.h>
+#include <core/system/log.h>
 
 #include <algorithm>
 #include <string>
@@ -40,45 +40,45 @@ double GetNumber( const FbxNode& node, u64 index )
 }
 } // namespace
 
-bool GModelFile::Save( std::string_view path, const EditableModelAsset& asset )
+bool GModelFile::Save( std::string_view path, const EditableModelSource& source )
 {
-	std::vector<FbxNode> children = { MakeNode( "Materials", { FbxProperty::MakeString( Material::Editor_ToMtl( asset.materials ) ) } ) };
+	std::vector<FbxNode> children = { MakeNode( "Materials", { FbxProperty::MakeString( MtlFile::WriteText( source.materials ) ) } ) };
 
 	std::vector<FbxProperty> libraries;
-	for( const std::string& library : asset.materialLibraries )
+	for( const std::string& library : source.materialLibraries )
 	{
 		libraries.push_back( FbxProperty::MakeString( library ) );
 	}
 	children.push_back( MakeNode( "MaterialLibraries", std::move( libraries ) ) );
 
 	std::vector<FbxProperty> stillBones;
-	for( u64 bone = 0; bone < asset.bones.size(); ++bone )
+	for( u64 bone = 0; bone < source.bones.size(); ++bone )
 	{
-		if( !asset.bones[bone].Editor_bDeform )
+		if( !source.bones[bone].Editor_bDeform )
 		{
 			stillBones.push_back( FbxProperty::MakeInt32( static_cast<i32>( bone ) ) );
 		}
 	}
 	children.push_back( MakeNode( "NoDeform", std::move( stillBones ) ) );
 
-	for( u64 meshIndex = 0; meshIndex < asset.meshes.size(); ++meshIndex )
+	for( u64 meshIndex = 0; meshIndex < source.meshes.size(); ++meshIndex )
 	{
-		const EditableModelAsset::MeshState& state = asset.meshStates[meshIndex];
-		const PrimitiveParameters&           p     = state.primitive;
-		children.push_back( MakeNode( "Mesh", { FbxProperty::MakeInt32( static_cast<i32>( asset.meshes[meshIndex].bone ) ), FbxProperty::MakeInt32( state.bHidden ? 1 : 0 ), FbxProperty::MakeInt32( static_cast<i32>( p.shape ) ), FbxProperty::MakeDouble( p.size.x ), FbxProperty::MakeDouble( p.size.y ), FbxProperty::MakeDouble( p.size.z ), FbxProperty::MakeDouble( p.radius ), FbxProperty::MakeDouble( p.depth ), FbxProperty::MakeInt32( static_cast<i32>( p.segments ) ), FbxProperty::MakeInt32( static_cast<i32>( p.rings ) ) } ) );
+		const EditableModelSource::MeshState& state = source.meshStates[meshIndex];
+		const PrimitiveParameters&            p     = state.primitive;
+		children.push_back( MakeNode( "Mesh", { FbxProperty::MakeInt32( static_cast<i32>( source.meshes[meshIndex].bone ) ), FbxProperty::MakeInt32( state.bHidden ? 1 : 0 ), FbxProperty::MakeInt32( static_cast<i32>( p.shape ) ), FbxProperty::MakeDouble( p.size.x ), FbxProperty::MakeDouble( p.size.y ), FbxProperty::MakeDouble( p.size.z ), FbxProperty::MakeDouble( p.radius ), FbxProperty::MakeDouble( p.depth ), FbxProperty::MakeInt32( static_cast<i32>( p.segments ) ), FbxProperty::MakeInt32( static_cast<i32>( p.rings ) ) } ) );
 	}
 
-	if( !asset.collider.IsEmpty() )
+	if( !source.collider.IsEmpty() )
 	{
-		children.push_back( MakeNode( "Collider", { FbxProperty::MakeString( ColliderAsset::Editor_WriteText( asset.collider ) ) } ) );
+		children.push_back( MakeNode( "Collider", { FbxProperty::MakeString( ColliderAsset::Editor_WriteText( source.collider ) ) } ) );
 	}
 
-	FbxDocument document = FbxFile::ToDocument( asset );
+	FbxDocument document = FbxFile::ToDocument( source );
 	document.nodes.push_back( MakeNode( kNodeName, { FbxProperty::MakeInt32( kVersion ) }, std::move( children ) ) );
 	return document.Write( path );
 }
 
-bool GModelFile::Load( std::string_view path, EditableModelAsset& outAsset )
+bool GModelFile::Load( std::string_view path, EditableModelSource& outSource )
 {
 	FbxDocument document;
 	if( !FbxDocument::Read( path, document ) )
@@ -94,23 +94,23 @@ bool GModelFile::Load( std::string_view path, EditableModelAsset& outAsset )
 	const FbxNode editor = *editorIt;
 	document.nodes.erase( editorIt );
 
-	ModelAsset loaded;
+	ModelSource loaded;
 	if( !FbxFile::FromDocument( document, loaded, path ) )
 		return false;
 
-	EditableModelAsset asset( std::move( loaded ) );
-	asset.materials.clear();
-	asset.materialLibraries.clear();
+	EditableModelSource source( std::move( loaded ) );
+	source.materials.clear();
+	source.materialLibraries.clear();
 	for( const FbxNode& child : editor.children )
 	{
-		if( child.name == "Materials" && !child.properties.empty() && !Material::ParseMtl( child.properties[0].bytes, asset.materials, path ) )
+		if( child.name == "Materials" && !child.properties.empty() && !MtlFile::ReadText( child.properties[0].bytes, source.materials, path ) )
 			return false;
 
 		if( child.name == "MaterialLibraries" )
 		{
 			for( const FbxProperty& library : child.properties )
 			{
-				asset.materialLibraries.push_back( library.bytes );
+				source.materialLibraries.push_back( library.bytes );
 			}
 		}
 
@@ -118,14 +118,14 @@ bool GModelFile::Load( std::string_view path, EditableModelAsset& outAsset )
 		{
 			for( const FbxProperty& bone : child.properties )
 			{
-				if( static_cast<u64>( bone.integer ) < asset.bones.size() )
+				if( static_cast<u64>( bone.integer ) < source.bones.size() )
 				{
-					asset.bones[static_cast<u64>( bone.integer )].Editor_bDeform = false;
+					source.bones[static_cast<u64>( bone.integer )].Editor_bDeform = false;
 				}
 			}
 		}
 
-		if( child.name == "Collider" && ( child.properties.empty() || !ColliderAsset::ReadText( child.properties[0].bytes, asset.collider ) ) )
+		if( child.name == "Collider" && ( child.properties.empty() || !ColliderAsset::ReadText( child.properties[0].bytes, source.collider ) ) )
 		{
 			GAIA_WARN( "Model Editor: the collider in {} isn't valid, so it is left out", path );
 		}
@@ -134,23 +134,23 @@ bool GModelFile::Load( std::string_view path, EditableModelAsset& outAsset )
 			continue;
 
 		const u32 bone = static_cast<u32>( GetInteger( child, 0 ) );
-		for( u64 meshIndex = 0; meshIndex < asset.meshes.size(); ++meshIndex )
+		for( u64 meshIndex = 0; meshIndex < source.meshes.size(); ++meshIndex )
 		{
-			if( asset.meshes[meshIndex].bone != bone )
+			if( source.meshes[meshIndex].bone != bone )
 				continue;
 
-			EditableModelAsset::MeshState& state = asset.meshStates[meshIndex];
-			PrimitiveParameters&           p     = state.primitive;
-			state.bHidden                        = GetInteger( child, 1 ) != 0;
-			p.shape                              = static_cast<PrimitiveShape>( GetInteger( child, 2 ) );
-			p.size                               = Vec3( static_cast<float>( GetNumber( child, 3 ) ), static_cast<float>( GetNumber( child, 4 ) ), static_cast<float>( GetNumber( child, 5 ) ) );
-			p.radius                             = static_cast<float>( GetNumber( child, 6 ) );
-			p.depth                              = static_cast<float>( GetNumber( child, 7 ) );
-			p.segments                           = static_cast<u32>( GetInteger( child, 8 ) );
-			p.rings                              = static_cast<u32>( GetInteger( child, 9 ) );
+			EditableModelSource::MeshState& state = source.meshStates[meshIndex];
+			PrimitiveParameters&            p     = state.primitive;
+			state.bHidden                         = GetInteger( child, 1 ) != 0;
+			p.shape                               = static_cast<PrimitiveShape>( GetInteger( child, 2 ) );
+			p.size                                = Vec3( static_cast<float>( GetNumber( child, 3 ) ), static_cast<float>( GetNumber( child, 4 ) ), static_cast<float>( GetNumber( child, 5 ) ) );
+			p.radius                              = static_cast<float>( GetNumber( child, 6 ) );
+			p.depth                               = static_cast<float>( GetNumber( child, 7 ) );
+			p.segments                            = static_cast<u32>( GetInteger( child, 8 ) );
+			p.rings                               = static_cast<u32>( GetInteger( child, 9 ) );
 		}
 	}
 
-	outAsset = std::move( asset );
+	outSource = std::move( source );
 	return true;
 }

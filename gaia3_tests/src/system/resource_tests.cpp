@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 
-#include <system/resource.h>
+#include <core/system/resource.h>
 
 namespace
 {

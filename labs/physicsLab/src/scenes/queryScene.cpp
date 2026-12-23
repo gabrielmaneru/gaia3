@@ -3,13 +3,13 @@
 #include "labColliders.h"
 #include "labEntities.h"
 
-#include <components/physicsComponent.h>
-#include <core/containers.h>
-#include <editor/debugDraw.h>
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/vectorTransforms.h>
-#include <scene/entity.h>
+#include <app/components/physicsComponent.h>
+#include <app/scene/entity.h>
+#include <core/editor/debugDraw.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/vectorTransforms.h>
+#include <core/utils/containers.h>
 
 #include <imgui.h>
 

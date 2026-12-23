@@ -1,9 +1,10 @@
 #pragma once
 
-#include "editableModelAsset.h"
+#include "editableModelSource.h"
 
-#include <gfx/model/modelData.h>
-#include <gfx/model/modelAsset.h>
+#include <core/model/modelDefinition.h>
+#include <core/model/modelDrawData.h>
+#include <core/model/modelSource.h>
 
 #include <functional>
 #include <string>
@@ -12,11 +13,11 @@
 
 class Model;
 
-// The asset being edited, its draw data and GPU model rebuilt after every change, with undo
+// The model being edited, its definition, draw data and GPU model rebuilt after every change, with undo
 class EditableModel
 {
 public:
-	// Note: Each keeps a whole copy of the asset, a few MB for Sponza
+	// Note: Each keeps a whole copy of the source, a few MB for Sponza
 	static constexpr u64 kMaxUndoSteps = 16;
 
 	EditableModel() = default;
@@ -43,7 +44,7 @@ public:
 	bool IsModified() const { return m_bModified; }
 
 	// Note: edit returns false when it changed nothing, then no undo step is kept
-	bool Apply( std::string_view label, const std::function<bool( EditableModelAsset& )>& edit );
+	bool Apply( std::string_view label, const std::function<bool( EditableModelSource& )>& edit );
 
 	// Note: Not an edit, so it isn't undone and doesn't need saving. The undo steps' same mesh changes too
 	void SetMeshHidden( u32 meshIndex, bool bHidden );
@@ -58,7 +59,7 @@ public:
 
 	// Note: Many frames of an edit, like a gizmo drag, kept as one undo step
 	void BeginLiveEdit( std::string_view label );
-	bool UpdateLiveEdit( const std::function<void( EditableModelAsset& )>& edit );
+	bool UpdateLiveEdit( const std::function<void( EditableModelSource& )>& edit );
 	void EndLiveEdit();
 	bool IsLiveEditing() const { return m_bLiveEditing; }
 
@@ -69,12 +70,16 @@ public:
 	bool               Undo();
 	bool               Redo();
 
-	bool IsEmpty() const { return m_Asset.IsEmpty(); }
+	bool IsEmpty() const { return m_Source.IsEmpty(); }
 
-	const EditableModelAsset&  GetAsset() const { return m_Asset; }
-	const ModelData&           GetDrawData() const { return m_DrawData; }
-	const ModelAsset::Lookups& GetLookups() const { return m_Lookups; }
-	u64                        GetEdgeCount() const { return m_EdgeCount; }
+	const EditableModelSource& GetSource() const { return m_Source; }
+	const ModelDrawData&       GetDrawData() const { return m_DrawData; }
+
+	// Note: As it is drawn, empty for a model nothing moves
+	const SkeletonData& GetSkeletonData() const { return m_Definition.skeletonData; }
+
+	const ModelSource::Lookups& GetLookups() const { return m_Lookups; }
+	u64                         GetEdgeCount() const { return m_EdgeCount; }
 
 	// Note: Another one each time the model changes, for what is worked out from it
 	u64 GetRevision() const { return m_Revision; }
@@ -95,8 +100,8 @@ public:
 private:
 	struct Step
 	{
-		std::string        label;
-		EditableModelAsset asset;
+		std::string         label;
+		EditableModelSource source;
 	};
 
 	// Note: Needs the OpenGL context
@@ -106,14 +111,15 @@ private:
 	void WarnAboutObjLosses() const;
 
 	// Note: A new model, without undo history or a GPU model yet
-	void Replace( EditableModelAsset asset, const std::string& path );
+	void Replace( EditableModelSource source, const std::string& path );
 	void PushUndoStep( Step step );
 
-	EditableModelAsset  m_Asset;
-	ModelData           m_DrawData;
-	ModelAsset::Lookups m_Lookups;
-	u64                 m_EdgeCount = 0;
-	u64                 m_Revision  = 0;
+	EditableModelSource  m_Source;
+	ModelDefinition      m_Definition;
+	ModelDrawData        m_DrawData;
+	ModelSource::Lookups m_Lookups;
+	u64                  m_EdgeCount = 0;
+	u64                  m_Revision  = 0;
 
 	std::string   m_Name;
 	std::string   m_SourcePath;

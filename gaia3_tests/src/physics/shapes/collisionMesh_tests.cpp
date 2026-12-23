@@ -1,4 +1,4 @@
-#include <physics/shapes/collisionMesh.h>
+#include <core/physics/shapes/collisionMesh.h>
 
 #include <gtest/gtest.h>
 

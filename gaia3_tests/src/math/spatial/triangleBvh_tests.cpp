@@ -1,13 +1,12 @@
 #include <gtest/gtest.h>
 
-#include <gfx/model/modelData.h>
-#include <gfx/model/polygonPrimitives.h>
-#include <math/conversions.h>
-#include <math/geometry/intersection.h>
-#include <math/geometry/raycast.h>
-#include <math/matrixTransforms.h>
-#include <math/spatial/triangleBvh.h>
-#include <math/vectorTransforms.h>
+#include <core/math/conversions.h>
+#include <core/math/geometry/intersection.h>
+#include <core/math/geometry/raycast.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/spatial/triangleBvh.h>
+#include <core/math/vectorTransforms.h>
+#include <core/model/formats/objFile.h>
 
 #include <algorithm>
 #include <cfloat>
@@ -15,10 +14,16 @@
 
 namespace
 {
-ModelData MakeSphereMesh()
+ModelDrawData MakeSphereMesh()
 {
-	ModelData mesh;
-	PolygonPrimitives::MakeUVSphere( 1.0f, 24, 16 ).BuildModelData( mesh );
+	// Note: Of radius 1
+	ModelDefinition definition;
+	ModelDrawData   mesh;
+	EXPECT_TRUE( ObjFile::Import( GAIA3_ASSETS_PATH "models/sphere.obj", definition, mesh ) );
+	for( Vec3& position : mesh.positions )
+	{
+		position = position * Scalar( 2.0f );
+	}
 	return mesh;
 }
 
@@ -50,8 +55,8 @@ TEST( TriangleBvhTests, AnEmptyMeshIsNeverHit )
 
 TEST( TriangleBvhTests, FindsTheTrianglesInABoxBeforeAnyRaycast )
 {
-	const ModelData data = MakeSphereMesh();
-	TriangleBvh     mesh;
+	const ModelDrawData data = MakeSphereMesh();
+	TriangleBvh         mesh;
 	mesh.SetMesh( data.positions, data.indices );
 
 	const BoundingBox query{ Vec3( 0.2f, 0.1f, -1.5f ), Vec3( 1.5f, 0.6f, 0.3f ) };
@@ -77,8 +82,8 @@ TEST( TriangleBvhTests, FindsTheTrianglesInABoxBeforeAnyRaycast )
 
 TEST( TriangleBvhTests, FindsTheSameTriangleAsTestingEveryOne )
 {
-	const ModelData data = MakeSphereMesh();
-	TriangleBvh     mesh;
+	const ModelDrawData data = MakeSphereMesh();
+	TriangleBvh         mesh;
 	mesh.SetMesh( data.positions, data.indices );
 	EXPECT_EQ( mesh.GetTriangleCount(), data.indices.size() / 3 );
 
@@ -101,8 +106,8 @@ TEST( TriangleBvhTests, FindsTheSameTriangleAsTestingEveryOne )
 
 TEST( TriangleBvhTests, MaxDistanceStopsShortOfTheMesh )
 {
-	const ModelData data = MakeSphereMesh();
-	TriangleBvh     mesh;
+	const ModelDrawData data = MakeSphereMesh();
+	TriangleBvh         mesh;
 	mesh.SetMesh( data.positions, data.indices );
 
 	RayHit hit;
@@ -114,8 +119,8 @@ TEST( TriangleBvhTests, MaxDistanceStopsShortOfTheMesh )
 
 TEST( TriangleBvhTests, RaycastWorldPlacesTheMeshByItsMatrix )
 {
-	const ModelData data = MakeSphereMesh();
-	TriangleBvh     mesh;
+	const ModelDrawData data = MakeSphereMesh();
+	TriangleBvh         mesh;
 	mesh.SetMesh( data.positions, data.indices );
 
 	const Matrix44    matrix = MakeTranslation( Vec3( 2.0f, -1.0f, 4.0f ) ) * GetMatrix44FromEuler( Vec3( 20.0f, 35.0f, -10.0f ), EulerOrder::XYZ ) * MakeScale( Vec3( 2.0f, 0.5f, 1.5f ) );

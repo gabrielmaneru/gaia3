@@ -1,4 +1,4 @@
-#include <editor/editorIcons.h>
+#include <app/editor/editorIcons.h>
 
 #include <gtest/gtest.h>
 

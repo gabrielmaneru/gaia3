@@ -1,15 +1,16 @@
 #include "bodyOperations.h"
+#include "polygonPrimitives.h"
 #include "testAsserts.h"
 
-#include <gfx/model/polygonPrimitives.h>
-#include <gfx/model/utils/fbxFile.h>
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <physics/colliderAsset.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/model/formats/fbxFile.h>
+#include <core/physics/colliderAsset.h>
 
 #include <gtest/gtest.h>
 
+#include <math.h>
 #include <string>
 #include <utility>
 #include <vector>
@@ -51,12 +52,12 @@ std::vector<std::string> GetPairs( const ColliderData& data )
 }
 
 // Note: An arm hanging down, with a twist bone halfway that nothing needs a body for
-ModelAsset MakeArm()
+ModelSource MakeArm()
 {
-	ModelAsset asset;
-	const u32  shoulder = asset.AddBone( "Shoulder", ModelAsset::kNoIndex, MakePlace( Vec3( 0.0f, 10.0f, 0.0f ) ), true );
-	const u32  twist    = asset.AddBone( "Twist", shoulder, MakePlace( Vec3( 0.0f, -1.0f, 0.0f ) ), true );
-	const u32  elbow    = asset.AddBone( "Elbow", twist, MakePlace( Vec3( 0.0f, -1.0f, 0.0f ) ), true );
+	ModelSource source;
+	const u32   shoulder = source.AddBone( "Shoulder", ModelSource::kNoIndex, MakePlace( Vec3( 0.0f, 10.0f, 0.0f ) ), true );
+	const u32   twist    = source.AddBone( "Twist", shoulder, MakePlace( Vec3( 0.0f, -1.0f, 0.0f ) ), true );
+	const u32   elbow    = source.AddBone( "Elbow", twist, MakePlace( Vec3( 0.0f, -1.0f, 0.0f ) ), true );
 	for( const auto& [bone, length] : { std::pair<u32, float>( shoulder, 1.0f ), std::pair<u32, float>( twist, 1.0f ), std::pair<u32, float>( elbow, 3.0f ) } )
 	{
 		PolygonMesh mesh = PolygonPrimitives::MakeCube( 1.0f );
@@ -64,9 +65,9 @@ ModelAsset MakeArm()
 		{
 			position = Vec3( position.x * 0.4f, ( position.y - 0.5f ) * length, position.z * 0.4f );
 		}
-		asset.meshes[asset.AddMesh( asset.skeleton.bones[bone].name, mesh )].bone = bone;
+		source.meshes[source.AddMesh( source.skeleton.bones[bone].name, mesh )].bone = bone;
 	}
-	return asset;
+	return source;
 }
 } // namespace
 
@@ -119,15 +120,15 @@ TEST( BodyOperationsTests, ABodyWithoutShapesGoes )
 
 TEST( BodyOperationsTests, BonesInAnotherOrderAreFoundAgain )
 {
-	ModelAsset   asset = MakeArm();
-	ColliderData data  = MakeBodies( "ABC", {} );
-	BodyOperations::SetBone( data.bodies[0], asset, 0 );
-	BodyOperations::SetBone( data.bodies[1], asset, 2 );
+	ModelSource  source = MakeArm();
+	ColliderData data   = MakeBodies( "ABC", {} );
+	BodyOperations::SetBone( data.bodies[0], source, 0 );
+	BodyOperations::SetBone( data.bodies[1], source, 2 );
 	EXPECT_EQ( data.bodies[1].Editor_boneLabel, "Elbow" );
-	EXPECT_TRUE( BodyOperations::FindBones( data, asset ).empty() );
+	EXPECT_TRUE( BodyOperations::FindBones( data, source ).empty() );
 
-	ModelAsset other;
-	other.AddBone( "Elbow", ModelAsset::kNoIndex, ScaledTransform() );
+	ModelSource other;
+	other.AddBone( "Elbow", ModelSource::kNoIndex, ScaledTransform() );
 	other.AddBone( "Wrist", 0, ScaledTransform() );
 	EXPECT_EQ( BodyOperations::FindBones( data, other ), std::vector<std::string>{ "Shoulder" } );
 	EXPECT_EQ( data.bodies[0].bone, ColliderBody::kNoBone );
@@ -135,16 +136,16 @@ TEST( BodyOperationsTests, BonesInAnotherOrderAreFoundAgain )
 	EXPECT_EQ( data.bodies[2].bone, ColliderBody::kNoBone );
 
 	// Note: And back, once the model has it again
-	EXPECT_TRUE( BodyOperations::FindBones( data, asset ).empty() );
+	EXPECT_TRUE( BodyOperations::FindBones( data, source ).empty() );
 	EXPECT_EQ( data.bodies[0].bone, 0u );
 	EXPECT_EQ( data.bodies[1].bone, 2u );
 }
 
 TEST( BodyOperationsTests, BodiesFromBonesAreAroundWhatEachMoves )
 {
-	const ModelAsset asset = MakeArm();
-	ColliderData     data;
-	EXPECT_EQ( BodyOperations::AddBodiesFromBones( data, asset, { 2, 0 } ), 2u );
+	const ModelSource source = MakeArm();
+	ColliderData      data;
+	EXPECT_EQ( BodyOperations::AddBodiesFromBones( data, source, { 2, 0 } ), 2u );
 	ASSERT_EQ( data.bodies.size(), 2u );
 	EXPECT_EQ( data.bodies[0].Editor_label, "Shoulder" );
 	EXPECT_EQ( data.bodies[0].bone, 0u );
@@ -169,17 +170,17 @@ TEST( BodyOperationsTests, BodiesFromBonesAreAroundWhatEachMoves )
 	EXPECT_EQ( data.bodies[1].shapes[0].Editor_settings.meshes, std::vector<std::string>{ "Elbow" } );
 
 	// Note: Not twice, and the twist bone can still have its own
-	EXPECT_EQ( BodyOperations::AddBodiesFromBones( data, asset, { 0, 1, 2 } ), 1u );
+	EXPECT_EQ( BodyOperations::AddBodiesFromBones( data, source, { 0, 1, 2 } ), 1u );
 	EXPECT_NEAR( data.bodies[2].shapes[0].pose.position.y, 8.5f, 1e-4f );
 }
 
 TEST( BodyOperationsTests, JointsFromBonesSkipTheBonesWithoutABody )
 {
-	const ModelAsset asset = MakeArm();
-	ColliderData     data;
-	BodyOperations::AddBodiesFromBones( data, asset, { 0, 2 } );
-	EXPECT_EQ( BodyOperations::AddJointsFromBones( data, asset ), 1u );
-	EXPECT_EQ( BodyOperations::AddJointsFromBones( data, asset ), 0u );
+	const ModelSource source = MakeArm();
+	ColliderData      data;
+	BodyOperations::AddBodiesFromBones( data, source, { 0, 2 } );
+	EXPECT_EQ( BodyOperations::AddJointsFromBones( data, source ), 1u );
+	EXPECT_EQ( BodyOperations::AddJointsFromBones( data, source ), 0u );
 	ASSERT_EQ( data.joints.size(), 1u );
 	EXPECT_EQ( data.joints[0].first, 0u );
 	EXPECT_EQ( data.joints[0].second, 1u );
@@ -188,24 +189,24 @@ TEST( BodyOperationsTests, JointsFromBonesSkipTheBonesWithoutABody )
 
 	// Note: With the one between them it is the nearest
 	ColliderData all;
-	BodyOperations::AddBodiesFromBones( all, asset, { 0, 1, 2 } );
-	EXPECT_EQ( BodyOperations::AddJointsFromBones( all, asset ), 2u );
+	BodyOperations::AddBodiesFromBones( all, source, { 0, 1, 2 } );
+	EXPECT_EQ( BodyOperations::AddJointsFromBones( all, source ), 2u );
 	EXPECT_EQ( all.joints[1].first, 1u );
 	EXPECT_EQ( all.joints[1].second, 2u );
 
 	// Note: A body without a bone is nobody's
 	ColliderData loose = MakeBodies( "AB", {} );
-	EXPECT_EQ( BodyOperations::AddJointsFromBones( loose, asset ), 0u );
+	EXPECT_EQ( BodyOperations::AddJointsFromBones( loose, source ), 0u );
 }
 
 // Note: Its bodies were made by hand, so the ones from its bones have to be about the same
 TEST( BodyOperationsTests, BonesOfASkinnedModelGiveItsBodiesAndJoints )
 {
-	ModelAsset   asset;
+	ModelSource  source;
 	ColliderData byHand;
-	ASSERT_TRUE( FbxFile::Import( LABS_ASSETS_PATH "models/humanoid.fbx", asset ) );
+	ASSERT_TRUE( FbxFile::Import( LABS_ASSETS_PATH "models/humanoid.fbx", source ) );
 	ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/humanoid.collider", byHand ) );
-	EXPECT_TRUE( BodyOperations::FindBones( byHand, asset ).empty() );
+	EXPECT_TRUE( BodyOperations::FindBones( byHand, source ).empty() );
 
 	std::vector<u32> bones;
 	for( const ColliderBody& body : byHand.bodies )
@@ -213,8 +214,8 @@ TEST( BodyOperationsTests, BonesOfASkinnedModelGiveItsBodiesAndJoints )
 		bones.push_back( body.bone );
 	}
 	ColliderData made;
-	EXPECT_EQ( BodyOperations::AddBodiesFromBones( made, asset, bones ), byHand.bodies.size() );
-	EXPECT_EQ( BodyOperations::AddJointsFromBones( made, asset ), byHand.joints.size() );
+	EXPECT_EQ( BodyOperations::AddBodiesFromBones( made, source, bones ), byHand.bodies.size() );
+	EXPECT_EQ( BodyOperations::AddJointsFromBones( made, source ), byHand.joints.size() );
 
 	for( const ColliderBody& body : made.bodies )
 	{
@@ -240,17 +241,17 @@ TEST( BodyOperationsTests, BonesOfASkinnedModelGiveItsBodiesAndJoints )
 
 TEST( BodyOperationsTests, MeshesOfOtherBonesStayBehind )
 {
-	const ModelAsset asset      = MakeArm();
-	ColliderData     data       = MakeBodies( "A", {} );
-	ColliderShape&   hull       = data.bodies[0].shapes[0];
+	const ModelSource source    = MakeArm();
+	ColliderData      data      = MakeBodies( "A", {} );
+	ColliderShape&    hull      = data.bodies[0].shapes[0];
 	hull.type                   = ColliderType::Hull;
 	hull.Editor_settings.meshes = { "Shoulder", "Twist", "Elbow" };
-	EXPECT_TRUE( BodyOperations::GetStrayMeshes( data.bodies[0], asset ).empty() );
+	EXPECT_TRUE( BodyOperations::GetStrayMeshes( data.bodies[0], source ).empty() );
 
-	BodyOperations::SetBone( data.bodies[0], asset, 1 );
-	EXPECT_EQ( BodyOperations::GetStrayMeshes( data.bodies[0], asset ), std::vector<std::string>{ "Shoulder" } );
-	BodyOperations::SetBone( data.bodies[0], asset, 0 );
-	EXPECT_TRUE( BodyOperations::GetStrayMeshes( data.bodies[0], asset ).empty() );
+	BodyOperations::SetBone( data.bodies[0], source, 1 );
+	EXPECT_EQ( BodyOperations::GetStrayMeshes( data.bodies[0], source ), std::vector<std::string>{ "Shoulder" } );
+	BodyOperations::SetBone( data.bodies[0], source, 0 );
+	EXPECT_TRUE( BodyOperations::GetStrayMeshes( data.bodies[0], source ).empty() );
 }
 
 TEST( BodyOperationsTests, WhatHangsFromAJointMovesWithIt )

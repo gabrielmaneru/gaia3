@@ -1,13 +1,13 @@
 #include "testHelpers.h"
 
-#include <components/physicsComponent.h>
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <physics/collider/capsuleCollider.h>
-#include <physics/collider/cylinderCollider.h>
-#include <physics/collider/sphereCollider.h>
-#include <scene/level.h>
+#include <app/components/physicsComponent.h>
+#include <app/scene/level.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/physics/collider/capsuleCollider.h>
+#include <core/physics/collider/cylinderCollider.h>
+#include <core/physics/collider/sphereCollider.h>
 
 #include <gtest/gtest.h>
 

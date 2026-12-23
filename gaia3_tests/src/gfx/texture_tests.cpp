@@ -1,6 +1,6 @@
 #include "testHelpers.h"
 
-#include <gfx/texture.h>
+#include <core/gfx/texture.h>
 
 #include <string>
 
@@ -125,16 +125,6 @@ TEST( TextureTests, FilesThatAreNotImagesFail )
 	TextureData   image;
 
 	EXPECT_FALSE( Texture::ReadImage( directory.Write( "fake.png", "not an image" ), image ) );
-}
-
-TEST( TextureTests, MissingTexturesFallBackToErrorWithAWarning )
-{
-	LogCapture log;
-
-	// Note: No session, so the error texture is missing too
-	EXPECT_EQ( Texture::FindOrError( "bricks.png", "Material wall" ), nullptr );
-	EXPECT_TRUE( log.Contains( "warning: Material wall: texture bricks.png is not available, using error" ) );
-	EXPECT_TRUE( log.Contains( "error: Material wall: the error texture is not available either, using the color alone" ) );
 }
 
 TEST( TextureTests, WithoutImportSettingsTheDefaultsStay )

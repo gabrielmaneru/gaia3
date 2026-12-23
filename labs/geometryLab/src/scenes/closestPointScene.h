@@ -2,7 +2,7 @@
 
 #include "labScene.h"
 
-#include <math/vector.h>
+#include <core/math/vector.h>
 
 // A query point or segment and a shape, with the closest points between them
 class ClosestPointScene : public LabScene

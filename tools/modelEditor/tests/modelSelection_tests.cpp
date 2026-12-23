@@ -1,15 +1,15 @@
 #include "modelSelection.h"
 #include "testAsserts.h"
 
-#include <gfx/model/polygonMesh.h>
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrix.h>
-#include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
-#include <math/topology/box.h>
-#include <math/scaledTransform.h>
-#include <math/vectorTransforms.h>
+#include <core/model/polygonMesh.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrix.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/math/topology/box.h>
+#include <core/math/scaledTransform.h>
+#include <core/math/vectorTransforms.h>
 
 #include <gtest/gtest.h>
 

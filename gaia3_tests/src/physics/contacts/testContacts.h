@@ -1,7 +1,7 @@
 #pragma once
 
-#include <math/rigidTransform.h>
-#include <physics/contacts/contacts.h>
+#include <core/math/rigidTransform.h>
+#include <core/physics/contacts/contacts.h>
 
 #include <vector>
 

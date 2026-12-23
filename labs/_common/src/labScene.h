@@ -2,10 +2,10 @@
 
 #include "labShapes.h"
 
-#include <core/types.h>
-#include <math/geometry/raycast.h>
-#include <math/matrix.h>
-#include <math/scaledTransform.h>
+#include <core/math/geometry/raycast.h>
+#include <core/math/matrix.h>
+#include <core/math/scaledTransform.h>
+#include <core/system/types.h>
 
 #include <string>
 #include <vector>

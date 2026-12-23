@@ -1,19 +1,19 @@
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/topology/box.h>
-#include <math/vectorTransforms.h>
-#include <physics/collider/boxCollider.h>
-#include <physics/collider/capsuleCollider.h>
-#include <physics/collider/cylinderCollider.h>
-#include <physics/collider/hullCollider.h>
-#include <physics/collider/meshCollider.h>
-#include <physics/collider/sphereCollider.h>
-#include <physics/collider/triangleCollider.h>
-#include <physics/contacts/contactManifold.h>
-#include <physics/rigidBody.h>
-#include <physics/shapes/collisionHull.h>
-#include <physics/shapes/collisionMesh.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/topology/box.h>
+#include <core/math/vectorTransforms.h>
+#include <core/physics/collider/boxCollider.h>
+#include <core/physics/collider/capsuleCollider.h>
+#include <core/physics/collider/cylinderCollider.h>
+#include <core/physics/collider/hullCollider.h>
+#include <core/physics/collider/meshCollider.h>
+#include <core/physics/collider/sphereCollider.h>
+#include <core/physics/collider/triangleCollider.h>
+#include <core/physics/contacts/contactManifold.h>
+#include <core/physics/rigidBody.h>
+#include <core/physics/shapes/collisionHull.h>
+#include <core/physics/shapes/collisionMesh.h>
 
 #include <gtest/gtest.h>
 

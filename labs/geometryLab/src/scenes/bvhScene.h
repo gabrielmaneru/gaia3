@@ -3,10 +3,10 @@
 #include "labModels.h"
 #include "labScene.h"
 
-#include <math/spatial/dynamicBvh.h>
-#include <math/geometry/raycast.h>
-#include <math/spatial/staticBvh.h>
-#include <math/shapes/sphere.h>
+#include <core/math/spatial/dynamicBvh.h>
+#include <core/math/geometry/raycast.h>
+#include <core/math/spatial/staticBvh.h>
+#include <core/math/shapes/sphere.h>
 
 #include <vector>
 

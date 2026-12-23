@@ -1,13 +1,13 @@
 #include <gtest/gtest.h>
 
-#include <components/modelComponent.h>
-#include <core/app.h>
-#include <editor/levelEditor.h>
-#include <gfx/renderer/renderer.h>
-#include <math/shapes/axisAlignedBox.h>
-#include <scene/componentFactory.h>
-#include <scene/entity.h>
-#include <scene/level.h>
+#include <app/app.h>
+#include <app/components/modelComponent.h>
+#include <app/editor/levelEditor.h>
+#include <app/scene/componentFactory.h>
+#include <app/scene/entity.h>
+#include <app/scene/level.h>
+#include <core/gfx/renderer/renderer.h>
+#include <core/math/shapes/axisAlignedBox.h>
 
 namespace
 {

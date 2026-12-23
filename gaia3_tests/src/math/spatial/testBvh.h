@@ -1,6 +1,6 @@
 #pragma once
 
-#include <math/spatial/bvh.h>
+#include <core/math/spatial/bvh.h>
 
 // Note: Opens Bvh's protected helpers to the tests
 struct TestBvh : Bvh

@@ -2,8 +2,8 @@
 
 #include <gtest/gtest.h>
 
-#include <core/types.h>
-#include <math/mathHelpers.h>
+#include <core/math/mathHelpers.h>
+#include <core/system/types.h>
 
 TEST( MathHelpersTests, ToRadiansConvertsKnownAngles )
 {

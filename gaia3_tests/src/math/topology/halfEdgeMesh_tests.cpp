@@ -1,7 +1,7 @@
 #include "testHelpers.h"
 
-#include <math/topology/box.h>
-#include <math/topology/halfEdgeMesh.h>
+#include <core/math/topology/box.h>
+#include <core/math/topology/halfEdgeMesh.h>
 
 #include <set>
 #include <utility>

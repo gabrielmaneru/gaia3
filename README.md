@@ -156,10 +156,9 @@ Hold the **right mouse button** in the Viewport to look around, with `W` `A` `S`
 An app fills in an `AppConfig` and hands control to the engine. The sandbox's [`main.cpp`](samples/sandbox/src/main.cpp) is the full version of this one:
 
 ```cpp
-#include <gaia3.h>
-
-#include <components/cameraComponent.h>
-#include <components/modelComponent.h>
+#include <app/app.h>
+#include <app/components/cameraComponent.h>
+#include <app/components/modelComponent.h>
 
 int main()
 {

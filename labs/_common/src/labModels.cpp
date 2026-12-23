@@ -1,11 +1,10 @@
 #include "labModels.h"
 
-#include <editor/debugDraw.h>
-#include <gfx/model/polygonPrimitives.h>
-#include <gfx/model/utils/objFile.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/vectorTransforms.h>
+#include <core/editor/debugDraw.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/vectorTransforms.h>
+#include <core/model/formats/objFile.h>
 
 #include <math.h>
 
@@ -29,33 +28,36 @@ const char* GetLabModelName( LabModel model )
 	return "";
 }
 
-const ModelData& GetLabModel( LabModel model )
+const ModelDrawData& GetLabModel( LabModel model )
 {
-	static ModelData models[static_cast<u32>( LabModel::Count )];
-	static bool      bLoaded[static_cast<u32>( LabModel::Count )] = {};
+	static ModelDrawData models[static_cast<u32>( LabModel::Count )];
+	static bool          bLoaded[static_cast<u32>( LabModel::Count )] = {};
 
 	const u32 index = static_cast<u32>( model );
 	if( bLoaded[index] )
 		return models[index];
 
-	bLoaded[index]  = true;
-	ModelData& data = models[index];
+	bLoaded[index]      = true;
+	ModelDrawData& data = models[index];
+
+	// Note: Only its triangles are used
+	ModelDefinition definition;
 	switch( model )
 	{
 	case LabModel::Cylinder:
-		PolygonPrimitives::MakeCylinder( 0.5f, 1.2f, 12 ).BuildModelData( data );
-		return data;
+		ObjFile::Import( GAIA3_ASSETS_PATH "models/cylinder.obj", definition, data );
+		break;
 	case LabModel::Teapot:
-		ObjFile::Import( LABS_ASSETS_PATH "models/teapot.obj", data );
+		ObjFile::Import( LABS_ASSETS_PATH "models/teapot.obj", definition, data );
 		break;
 	case LabModel::Suzanne:
-		ObjFile::Import( LABS_ASSETS_PATH "models/suzanne.obj", data );
+		ObjFile::Import( LABS_ASSETS_PATH "models/suzanne.obj", definition, data );
 		break;
 	case LabModel::Bunny:
-		ObjFile::Import( LABS_ASSETS_PATH "models/bunny.obj", data );
+		ObjFile::Import( LABS_ASSETS_PATH "models/bunny.obj", definition, data );
 		break;
 	case LabModel::Dragon:
-		ObjFile::Import( LABS_ASSETS_PATH "models/dragon.obj", data );
+		ObjFile::Import( LABS_ASSETS_PATH "models/dragon.obj", definition, data );
 		break;
 	case LabModel::Count:
 		break;
@@ -75,7 +77,7 @@ const ModelData& GetLabModel( LabModel model )
 	return data;
 }
 
-std::vector<Vec3> GetLabModelPoints( const ModelData& model, const Matrix44& matrix )
+std::vector<Vec3> GetLabModelPoints( const ModelDrawData& model, const Matrix44& matrix )
 {
 	std::vector<Vec3> points;
 	points.reserve( model.positions.size() );
@@ -86,7 +88,7 @@ std::vector<Vec3> GetLabModelPoints( const ModelData& model, const Matrix44& mat
 	return points;
 }
 
-void DrawLabModel( const ModelData& model, const std::vector<Vec3>& points, const Color& color, u32 highlighted, const Color& highlight )
+void DrawLabModel( const ModelDrawData& model, const std::vector<Vec3>& points, const Color& color, u32 highlighted, const Color& highlight )
 {
 	const Vec3 light = Normalize( Vec3( 0.3f, 1.0f, 0.5f ) );
 	for( u64 i = 0; i + 2 < model.indices.size(); i += 3 )

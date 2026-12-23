@@ -1,13 +1,13 @@
 #include "modelOperations.h"
 
-#include <math/boundingBox.h>
-#include <math/conversions.h>
-#include <math/geometry/polygon.h>
-#include <math/mathDefines.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
-#include <math/vectorTransforms.h>
+#include <core/math/boundingBox.h>
+#include <core/math/conversions.h>
+#include <core/math/geometry/polygon.h>
+#include <core/math/mathDefines.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/math/vectorTransforms.h>
 
 #include <algorithm>
 #include <array>
@@ -25,10 +25,10 @@
 namespace
 {
 // Note: name, name.001, name.002 like Blender
-std::string GetUniqueBoneName( const ModelAsset& asset, std::string_view name )
+std::string GetUniqueBoneName( const ModelSource& source, std::string_view name )
 {
 	std::string unique( name );
-	for( int number = 1; asset.FindBone( unique ) != ModelAsset::kNoIndex; ++number )
+	for( int number = 1; source.FindBone( unique ) != ModelSource::kNoIndex; ++number )
 	{
 		char suffix[16] = {};
 		std::snprintf( suffix, sizeof( suffix ), ".%03d", number );
@@ -419,6 +419,31 @@ std::vector<VertexWeight> AverageWeights( const PolygonMesh& mesh, const std::ve
 }
 } // namespace
 
+std::vector<PolygonEdge> ModelOperations::GetEdges( const PolygonMesh& mesh )
+{
+	std::vector<PolygonEdge> edges;
+	std::unordered_set<u64>  seen;
+	for( const Polygon& polygon : mesh.polygons )
+	{
+		for( u32 i = 0; i < polygon.vertexCount; ++i )
+		{
+			const u32 from = mesh.vertices[polygon.firstVertex + i].position;
+			const u32 to   = mesh.vertices[polygon.firstVertex + ( i + 1 ) % polygon.vertexCount].position;
+
+			// Note: A polygon that repeats a position has a side of no length
+			if( from == to )
+				continue;
+
+			const PolygonEdge edge{ Min( from, to ), Max( from, to ) };
+			if( seen.insert( ( static_cast<u64>( edge.a ) << 32 ) | edge.b ).second )
+			{
+				edges.push_back( edge );
+			}
+		}
+	}
+	return edges;
+}
+
 void ModelOperations::Transform( PolygonMesh& mesh, const Matrix44& transform )
 {
 	mesh.Transform( transform );
@@ -690,7 +715,7 @@ u64 ModelOperations::Triangulate( PolygonMesh& mesh, const std::vector<u32>& pol
 			outFirstTriangles->push_back( static_cast<u32>( polygons.size() ) );
 		}
 
-		// Note: The same fan as PolygonMesh::BuildModelData, so nothing on screen moves
+		// Note: The same fan as PolygonMesh::BuildDrawData, so nothing on screen moves
 		for( u32 i = 1; i + 1 < polygon.vertexCount; ++i )
 		{
 			Polygon triangle     = polygon;
@@ -947,7 +972,7 @@ bool ModelOperations::MergeVertices( PolygonMesh& mesh, const std::vector<u32>& 
 	}
 	if( bCollapse )
 	{
-		for( const PolygonEdge& edge : mesh.GetEdges() )
+		for( const PolygonEdge& edge : ModelOperations::GetEdges( mesh ) )
 		{
 			if( bSelected[edge.a] && bSelected[edge.b] )
 			{
@@ -1482,83 +1507,103 @@ bool ModelOperations::SetMaterialSlot( PolygonMesh& mesh, u64 subMeshIndex, std:
 	return true;
 }
 
-void ModelOperations::Transform( ModelAsset& asset, const Matrix44& transform )
+bool ModelOperations::HasJoints( const ModelSource& source )
+{
+	for( const ModelSource::BoneDetails& details : source.bones )
+	{
+		if( details.bJoint )
+			return true;
+	}
+	return false;
+}
+
+u64 ModelOperations::GetEdgeCount( const ModelSource& source )
+{
+	u64 count = 0;
+	for( const ModelSource::Mesh& mesh : source.meshes )
+	{
+		count += GetEdges( mesh.geometry ).size();
+	}
+	return count;
+}
+
+void ModelOperations::Transform( ModelSource& source, const Matrix44& transform )
 {
 	// Note: Leave the bone's space, transform in the model's, come back
-	for( u32 meshIndex = 0; meshIndex < asset.meshes.size(); ++meshIndex )
+	for( u32 meshIndex = 0; meshIndex < source.meshes.size(); ++meshIndex )
 	{
 		// Note: A bone squashed flat has no space of its own to move its vertices in
-		const Matrix44 model = asset.GetMeshMatrix( meshIndex );
+		const Matrix44 model = source.GetMeshMatrix( meshIndex );
 		if( !model.IsInvertible() )
 			continue;
 
-		asset.meshes[meshIndex].geometry.Transform( Inverse( model ) * transform * model );
+		source.meshes[meshIndex].geometry.Transform( Inverse( model ) * transform * model );
 	}
 }
 
-void ModelOperations::FlipFaces( ModelAsset& asset )
+void ModelOperations::FlipFaces( ModelSource& source )
 {
-	for( ModelAsset::Mesh& mesh : asset.meshes )
+	for( ModelSource::Mesh& mesh : source.meshes )
 	{
 		FlipFaces( mesh.geometry );
 	}
 }
 
-void ModelOperations::AutoSmooth( ModelAsset& asset, float smoothingAngle )
+void ModelOperations::AutoSmooth( ModelSource& source, float smoothingAngle )
 {
-	for( ModelAsset::Mesh& mesh : asset.meshes )
+	for( ModelSource::Mesh& mesh : source.meshes )
 	{
 		AutoSmooth( mesh.geometry, smoothingAngle );
 	}
 }
 
-u64 ModelOperations::MergeByDistance( ModelAsset& asset, float distance, float smoothingAngle )
+u64 ModelOperations::MergeByDistance( ModelSource& source, float distance, float smoothingAngle )
 {
 	u64 merged = 0;
-	for( ModelAsset::Mesh& mesh : asset.meshes )
+	for( ModelSource::Mesh& mesh : source.meshes )
 	{
 		merged += MergeByDistance( mesh.geometry, distance, smoothingAngle );
 	}
 	return merged;
 }
 
-u64 ModelOperations::RemoveUnused( ModelAsset& asset )
+u64 ModelOperations::RemoveUnused( ModelSource& source )
 {
 	u64 removed = 0;
-	for( ModelAsset::Mesh& mesh : asset.meshes )
+	for( ModelSource::Mesh& mesh : source.meshes )
 	{
 		removed += RemoveUnused( mesh.geometry );
 	}
 	return removed;
 }
 
-u64 ModelOperations::Triangulate( ModelAsset& asset )
+u64 ModelOperations::Triangulate( ModelSource& source )
 {
 	u64 added = 0;
-	for( ModelAsset::Mesh& mesh : asset.meshes )
+	for( ModelSource::Mesh& mesh : source.meshes )
 	{
 		added += Triangulate( mesh.geometry );
 	}
 	return added;
 }
 
-u64 ModelOperations::MergeFlatFaces( ModelAsset& asset, float flatAngle, float smoothingAngle )
+u64 ModelOperations::MergeFlatFaces( ModelSource& source, float flatAngle, float smoothingAngle )
 {
 	u64 joined = 0;
-	for( ModelAsset::Mesh& mesh : asset.meshes )
+	for( ModelSource::Mesh& mesh : source.meshes )
 	{
 		joined += MergeFlatFaces( mesh.geometry, flatAngle, smoothingAngle );
 	}
 	return joined;
 }
 
-bool ModelOperations::RenameBone( ModelAsset& asset, u32 bone, std::string_view name )
+bool ModelOperations::RenameBone( ModelSource& source, u32 bone, std::string_view name )
 {
-	if( bone >= asset.GetBoneCount() || asset.skeleton.bones[bone].name == name )
+	if( bone >= source.GetBoneCount() || source.skeleton.bones[bone].name == name )
 		return false;
 
-	asset.skeleton.bones[bone].name = std::string( name );
-	for( ModelAsset::Mesh& mesh : asset.meshes )
+	source.skeleton.bones[bone].name = std::string( name );
+	for( ModelSource::Mesh& mesh : source.meshes )
 	{
 		if( mesh.bone == bone )
 		{
@@ -1614,7 +1659,7 @@ void ForEachCurve( AnimationClip& clip, u32 bone, const std::function<void( Anim
 	{
 		for( AnimationClip::Channel& channel : layer.channels )
 		{
-			if( bone != ModelAsset::kNoIndex && channel.bone != bone )
+			if( bone != ModelSource::kNoIndex && channel.bone != bone )
 				continue;
 
 			for( std::optional<AnimationClip::Curve>& curve : channel.curves )
@@ -1629,54 +1674,54 @@ void ForEachCurve( AnimationClip& clip, u32 bone, const std::function<void( Anim
 }
 
 // Note: Where it was bound when it is, bInModel false gives the space below the root matrix like bind matrices
-Matrix44 GetBindOrModelMatrix( const ModelAsset& asset, u32 bone, bool bInModel = true )
+Matrix44 GetBindOrModelMatrix( const ModelSource& source, u32 bone, bool bInModel = true )
 {
-	const bool     bBound = bone < asset.bones.size() && asset.bones[bone].bBound;
-	const Matrix44 model  = bBound ? asset.skeleton.rootMatrix * asset.bones[bone].bindMatrix : asset.GetBoneMatrix( bone );
-	return bInModel ? model : Inverse( asset.skeleton.rootMatrix ) * model;
+	const bool     bBound = bone < source.bones.size() && source.bones[bone].bBound;
+	const Matrix44 model  = bBound ? source.skeleton.rootMatrix * source.bones[bone].bindMatrix : source.GetBoneMatrix( bone );
+	return bInModel ? model : Inverse( source.skeleton.rootMatrix ) * model;
 }
 
 // Note: Where the mesh was bound, from a bone already in its skin, or else where it is, below the root matrix
-Matrix44 GetMeshBindPlace( const ModelAsset& asset, const ModelAsset::Mesh& mesh )
+Matrix44 GetMeshBindPlace( const ModelSource& source, const ModelSource::Mesh& mesh )
 {
-	const std::vector<ModelAsset::SkinBone>& bound = mesh.skin.bones;
-	return !bound.empty() ? bound[0].boneBindMatrix * bound[0].meshBindMatrix : GetBindOrModelMatrix( asset, mesh.bone, false );
+	const std::vector<ModelSource::SkinBone>& bound = mesh.skin.bones;
+	return !bound.empty() ? bound[0].boneBindMatrix * bound[0].meshBindMatrix : GetBindOrModelMatrix( source, mesh.bone, false );
 }
 
-u32 FindSkinBone( const ModelAsset::Mesh& mesh, u32 bone )
+u32 FindSkinBone( const ModelSource::Mesh& mesh, u32 bone )
 {
 	for( u32 i = 0; i < mesh.skin.bones.size(); ++i )
 	{
 		if( mesh.skin.bones[i].bone == bone )
 			return i;
 	}
-	return ModelAsset::kNoIndex;
+	return ModelSource::kNoIndex;
 }
 
 // Note: Bound where the bone is, kNoIndex for a bone squashed flat, which has no space to bind the mesh in
-u32 AddSkinBone( const ModelAsset& asset, ModelAsset::Mesh& mesh, u32 bone )
+u32 AddSkinBone( const ModelSource& source, ModelSource::Mesh& mesh, u32 bone )
 {
-	const Matrix44 boneBind = GetBindOrModelMatrix( asset, bone, false );
+	const Matrix44 boneBind = GetBindOrModelMatrix( source, bone, false );
 	if( !boneBind.IsInvertible() )
-		return ModelAsset::kNoIndex;
+		return ModelSource::kNoIndex;
 
-	ModelAsset::SkinBone added;
+	ModelSource::SkinBone added;
 	added.bone           = bone;
 	added.boneBindMatrix = boneBind;
-	added.meshBindMatrix = Inverse( boneBind ) * GetMeshBindPlace( asset, mesh );
+	added.meshBindMatrix = Inverse( boneBind ) * GetMeshBindPlace( source, mesh );
 	mesh.skin.bones.push_back( added );
 	return static_cast<u32>( mesh.skin.bones.size() - 1 );
 }
 
 // Note: True for the bone itself too
-bool IsUnder( const ModelAsset& asset, u32 bone, u32 ancestor )
+bool IsUnder( const ModelSource& source, u32 bone, u32 ancestor )
 {
-	const u64 count = asset.GetBoneCount();
+	const u64 count = source.GetBoneCount();
 	for( u64 steps = 0; bone < count && steps <= count; ++steps )
 	{
 		if( bone == ancestor )
 			return true;
-		bone = asset.skeleton.bones[bone].parent;
+		bone = source.skeleton.bones[bone].parent;
 	}
 	return false;
 }
@@ -1715,20 +1760,20 @@ std::string GetMirroredName( const std::string& name )
 	return {};
 }
 
-void RemapBoneReferences( ModelAsset& asset, const std::vector<u32>& newIndex )
+void RemapBoneReferences( ModelSource& source, const std::vector<u32>& newIndex )
 {
-	auto remap = [&newIndex]( u32 bone ) { return bone < newIndex.size() ? newIndex[bone] : ModelAsset::kNoIndex; };
-	for( ModelAsset::Mesh& mesh : asset.meshes )
+	auto remap = [&newIndex]( u32 bone ) { return bone < newIndex.size() ? newIndex[bone] : ModelSource::kNoIndex; };
+	for( ModelSource::Mesh& mesh : source.meshes )
 	{
 		mesh.bone = remap( mesh.bone );
 
-		std::vector<u32>                  newSkinBone( mesh.skin.bones.size(), ModelAsset::kNoIndex );
-		std::vector<ModelAsset::SkinBone> bones;
+		std::vector<u32>                   newSkinBone( mesh.skin.bones.size(), ModelSource::kNoIndex );
+		std::vector<ModelSource::SkinBone> bones;
 		for( u64 i = 0; i < mesh.skin.bones.size(); ++i )
 		{
-			ModelAsset::SkinBone bone = mesh.skin.bones[i];
-			bone.bone                 = remap( bone.bone );
-			if( bone.bone != ModelAsset::kNoIndex )
+			ModelSource::SkinBone bone = mesh.skin.bones[i];
+			bone.bone                  = remap( bone.bone );
+			if( bone.bone != ModelSource::kNoIndex )
 			{
 				newSkinBone[i] = static_cast<u32>( bones.size() );
 				bones.push_back( bone );
@@ -1744,7 +1789,7 @@ void RemapBoneReferences( ModelAsset& asset, const std::vector<u32>& newIndex )
 				{
 					before += weight.weight;
 				}
-				std::erase_if( weights, [&newSkinBone]( const VertexWeight& weight ) { return weight.bone >= newSkinBone.size() || newSkinBone[weight.bone] == ModelAsset::kNoIndex; } );
+				std::erase_if( weights, [&newSkinBone]( const VertexWeight& weight ) { return weight.bone >= newSkinBone.size() || newSkinBone[weight.bone] == ModelSource::kNoIndex; } );
 
 				float after = 0.0f;
 				for( VertexWeight& weight : weights )
@@ -1761,7 +1806,7 @@ void RemapBoneReferences( ModelAsset& asset, const std::vector<u32>& newIndex )
 		mesh.skin.bones = std::move( bones );
 	}
 
-	for( AnimationClip& clip : asset.animationLib.clips )
+	for( AnimationClip& clip : source.animationLib.clips )
 	{
 		for( AnimationClip::Layer& layer : clip.layers )
 		{
@@ -1775,42 +1820,42 @@ void RemapBoneReferences( ModelAsset& asset, const std::vector<u32>& newIndex )
 }
 } // namespace
 
-u32 ModelOperations::JoinMeshes( ModelAsset& asset, u32 target, const std::vector<u32>& sources )
+u32 ModelOperations::JoinMeshes( ModelSource& source, u32 target, const std::vector<u32>& others )
 {
-	if( target >= asset.meshes.size() )
-		return ModelAsset::kNoIndex;
+	if( target >= source.meshes.size() )
+		return ModelSource::kNoIndex;
 
-	const Matrix44 targetMatrix = asset.GetMeshMatrix( target );
+	const Matrix44 targetMatrix = source.GetMeshMatrix( target );
 	if( !targetMatrix.IsInvertible() )
-		return ModelAsset::kNoIndex;
+		return ModelSource::kNoIndex;
 
-	std::vector<bool> bJoined( asset.meshes.size(), false );
-	for( const u32 source : sources )
+	std::vector<bool> bJoined( source.meshes.size(), false );
+	for( const u32 other : others )
 	{
-		if( source >= asset.meshes.size() || source == target || bJoined[source] )
+		if( other >= source.meshes.size() || other == target || bJoined[other] )
 			continue;
 
-		PolygonMesh moved = asset.meshes[source].geometry;
-		Transform( moved, Inverse( targetMatrix ) * asset.GetMeshMatrix( source ) );
+		PolygonMesh moved = source.meshes[other].geometry;
+		Transform( moved, Inverse( targetMatrix ) * source.GetMeshMatrix( other ) );
 
-		// Note: Each weight names a bone of the source's skin, it gets the target's for the same bone
-		ModelAsset::Mesh&                      into     = asset.meshes[target];
-		const ModelAsset::Skin                 skin     = asset.meshes[source].skin;
+		// Note: Each weight names a bone of the other's skin, it gets the target's for the same bone
+		ModelSource::Mesh&                     into     = source.meshes[target];
+		const ModelSource::Skin                skin     = source.meshes[other].skin;
 		PolygonMesh&                           geometry = into.geometry;
 		std::vector<std::vector<VertexWeight>> weights  = moved.weights;
 		for( std::vector<VertexWeight>& positionWeights : weights )
 		{
 			for( VertexWeight& weight : positionWeights )
 			{
-				const u32 bone     = weight.bone < skin.bones.size() ? skin.bones[weight.bone].bone : ModelAsset::kNoIndex;
+				const u32 bone     = weight.bone < skin.bones.size() ? skin.bones[weight.bone].bone : ModelSource::kNoIndex;
 				u32       skinBone = FindSkinBone( into, bone );
-				if( skinBone == ModelAsset::kNoIndex && bone < asset.GetBoneCount() )
+				if( skinBone == ModelSource::kNoIndex && bone < source.GetBoneCount() )
 				{
-					skinBone = AddSkinBone( asset, into, bone );
+					skinBone = AddSkinBone( source, into, bone );
 				}
 				weight.bone = skinBone;
 			}
-			std::erase_if( positionWeights, []( const VertexWeight& weight ) { return weight.bone == ModelAsset::kNoIndex; } );
+			std::erase_if( positionWeights, []( const VertexWeight& weight ) { return weight.bone == ModelSource::kNoIndex; } );
 		}
 		if( !weights.empty() || !geometry.weights.empty() )
 		{
@@ -1838,71 +1883,71 @@ u32 ModelOperations::JoinMeshes( ModelAsset& asset, u32 target, const std::vecto
 			polygon.firstVertex += vertexOffset;
 			geometry.polygons.push_back( polygon );
 		}
-		bJoined[source] = true;
+		bJoined[other] = true;
 	}
 	if( std::none_of( bJoined.begin(), bJoined.end(), []( bool bValue ) { return bValue; } ) )
-		return ModelAsset::kNoIndex;
+		return ModelSource::kNoIndex;
 
 	// Note: From the last, so the indices still to go stay right. A joint stays, it may move other things
-	u32 targetBone = asset.meshes[target].bone;
-	for( u32 source = static_cast<u32>( bJoined.size() ); source-- > 0; )
+	u32 targetBone = source.meshes[target].bone;
+	for( u32 other = static_cast<u32>( bJoined.size() ); other-- > 0; )
 	{
-		if( !bJoined[source] )
+		if( !bJoined[other] )
 			continue;
 
-		const u32 bone = asset.meshes[source].bone;
-		asset.meshes.erase( asset.meshes.begin() + source );
-		const bool bCarriesMore = std::any_of( asset.meshes.begin(), asset.meshes.end(), [bone]( const ModelAsset::Mesh& mesh ) { return mesh.bone == bone; } );
-		if( bone < asset.GetBoneCount() && !asset.bones[bone].bJoint && !bCarriesMore && DeleteBone( asset, bone ) )
+		const u32 bone = source.meshes[other].bone;
+		source.meshes.erase( source.meshes.begin() + other );
+		const bool bCarriesMore = std::any_of( source.meshes.begin(), source.meshes.end(), [bone]( const ModelSource::Mesh& mesh ) { return mesh.bone == bone; } );
+		if( bone < source.GetBoneCount() && !source.bones[bone].bJoint && !bCarriesMore && DeleteBone( source, bone ) )
 		{
 			targetBone -= bone < targetBone ? 1 : 0;
 		}
 	}
-	for( u32 meshIndex = 0; meshIndex < asset.meshes.size(); ++meshIndex )
+	for( u32 meshIndex = 0; meshIndex < source.meshes.size(); ++meshIndex )
 	{
-		if( asset.meshes[meshIndex].bone == targetBone )
+		if( source.meshes[meshIndex].bone == targetBone )
 			return meshIndex;
 	}
-	return ModelAsset::kNoIndex;
+	return ModelSource::kNoIndex;
 }
 
-bool ModelOperations::SetMeshPivot( ModelAsset& asset, u32 meshIndex, const Matrix44& modelMatrix )
+bool ModelOperations::SetMeshPivot( ModelSource& source, u32 meshIndex, const Matrix44& modelMatrix )
 {
-	if( meshIndex >= asset.meshes.size() || !asset.meshes[meshIndex].skin.IsEmpty() || !modelMatrix.IsInvertible() )
+	if( meshIndex >= source.meshes.size() || !source.meshes[meshIndex].skin.IsEmpty() || !modelMatrix.IsInvertible() )
 		return false;
 
-	const u32      bone = asset.meshes[meshIndex].bone;
-	const Matrix44 old  = asset.GetMeshMatrix( meshIndex );
-	if( asset.bones[bone].bBound || !old.IsInvertible() )
+	const u32      bone = source.meshes[meshIndex].bone;
+	const Matrix44 old  = source.GetMeshMatrix( meshIndex );
+	if( source.bones[bone].bBound || !old.IsInvertible() )
 		return false;
 
 	// Note: The children are put back where they were, as moving the bone carries them
 	std::vector<std::pair<u32, Matrix44>> children;
-	for( u32 child = 0; child < asset.GetBoneCount(); ++child )
+	for( u32 child = 0; child < source.GetBoneCount(); ++child )
 	{
-		if( asset.skeleton.bones[child].parent == bone )
+		if( source.skeleton.bones[child].parent == bone )
 		{
-			children.emplace_back( child, asset.GetBoneMatrix( child ) );
+			children.emplace_back( child, source.GetBoneMatrix( child ) );
 		}
 	}
-	if( !SetBoneModelMatrix( asset, bone, modelMatrix ) )
+	if( !SetBoneModelMatrix( source, bone, modelMatrix ) )
 		return false;
 
-	asset.meshes[meshIndex].geometry.Transform( Inverse( asset.GetMeshMatrix( meshIndex ) ) * old );
+	source.meshes[meshIndex].geometry.Transform( Inverse( source.GetMeshMatrix( meshIndex ) ) * old );
 	for( const auto& [child, matrix] : children )
 	{
-		SetBoneModelMatrix( asset, child, matrix );
+		SetBoneModelMatrix( source, child, matrix );
 	}
 	return true;
 }
 
-Matrix44 ModelOperations::GetGeometryPivot( const ModelAsset& asset, u32 meshIndex, bool bBottom )
+Matrix44 ModelOperations::GetGeometryPivot( const ModelSource& source, u32 meshIndex, bool bBottom )
 {
-	if( meshIndex >= asset.meshes.size() || asset.meshes[meshIndex].geometry.positions.empty() )
-		return asset.GetMeshMatrix( meshIndex );
+	if( meshIndex >= source.meshes.size() || source.meshes[meshIndex].geometry.positions.empty() )
+		return source.GetMeshMatrix( meshIndex );
 
 	BoundingBox bounds;
-	for( const Vec3& position : asset.meshes[meshIndex].geometry.positions )
+	for( const Vec3& position : source.meshes[meshIndex].geometry.positions )
 	{
 		bounds.Add( position );
 	}
@@ -1911,24 +1956,24 @@ Matrix44 ModelOperations::GetGeometryPivot( const ModelAsset& asset, u32 meshInd
 	{
 		middle.y = bounds.min.y;
 	}
-	const Matrix44 matrix = asset.GetMeshMatrix( meshIndex );
+	const Matrix44 matrix = source.GetMeshMatrix( meshIndex );
 	return MakeTranslation( TransformPoint( matrix, middle ) - Vec3( matrix.col[3] ) ) * matrix;
 }
 
-bool ModelOperations::DeleteBone( ModelAsset& asset, u32 bone )
+bool ModelOperations::DeleteBone( ModelSource& source, u32 bone )
 {
-	if( bone >= asset.GetBoneCount() )
+	if( bone >= source.GetBoneCount() )
 		return false;
 
-	std::vector<u32> newIndex( asset.GetBoneCount() );
+	std::vector<u32> newIndex( source.GetBoneCount() );
 	for( u32 i = 0; i < newIndex.size(); ++i )
 	{
 		newIndex[i] = i < bone ? i : i - 1;
 	}
-	newIndex[bone] = ModelAsset::kNoIndex;
+	newIndex[bone] = ModelSource::kNoIndex;
 
 	// Note: A child takes over its parent's transform, so it stays where it was
-	std::vector<BoneData>& bones   = asset.skeleton.bones;
+	std::vector<BoneData>& bones   = source.skeleton.bones;
 	const BoneData         removed = bones[bone];
 	for( BoneData& child : bones )
 	{
@@ -1939,30 +1984,30 @@ bool ModelOperations::DeleteBone( ModelAsset& asset, u32 bone )
 		}
 	}
 	bones.erase( bones.begin() + bone );
-	asset.bones.erase( asset.bones.begin() + bone );
+	source.bones.erase( source.bones.begin() + bone );
 	for( BoneData& other : bones )
 	{
 		other.parent = other.parent < newIndex.size() ? newIndex[other.parent] : BoneData::kNoParent;
 	}
 
-	std::erase_if( asset.meshes, [bone]( const ModelAsset::Mesh& mesh ) { return mesh.bone == bone; } );
-	RemapBoneReferences( asset, newIndex );
+	std::erase_if( source.meshes, [bone]( const ModelSource::Mesh& mesh ) { return mesh.bone == bone; } );
+	RemapBoneReferences( source, newIndex );
 	return true;
 }
 
-bool ModelOperations::SetBoneModelMatrix( ModelAsset& asset, u32 bone, const Matrix44& modelMatrix )
+bool ModelOperations::SetBoneModelMatrix( ModelSource& source, u32 bone, const Matrix44& modelMatrix )
 {
-	const u64 count = asset.GetBoneCount();
-	if( bone >= count || !asset.skeleton.rootMatrix.IsInvertible() )
+	const u64 count = source.GetBoneCount();
+	if( bone >= count || !source.skeleton.rootMatrix.IsInvertible() )
 		return false;
 
 	// Note: Below the root matrix, where bind matrices are
-	BoneData&                data         = asset.skeleton.bones[bone];
-	ModelAsset::BoneDetails& details      = asset.bones[bone];
-	const Matrix44           fromModel    = Inverse( asset.skeleton.rootMatrix );
-	const Matrix44           matrix       = fromModel * modelMatrix;
-	const Matrix44           parentMatrix = data.parent < count ? fromModel * asset.GetBoneMatrix( data.parent ) : Matrix44();
-	const Matrix44           rest         = fromModel * asset.GetBoneMatrix( bone );
+	BoneData&                 data         = source.skeleton.bones[bone];
+	ModelSource::BoneDetails& details      = source.bones[bone];
+	const Matrix44            fromModel    = Inverse( source.skeleton.rootMatrix );
+	const Matrix44            matrix       = fromModel * modelMatrix;
+	const Matrix44            parentMatrix = data.parent < count ? fromModel * source.GetBoneMatrix( data.parent ) : Matrix44();
+	const Matrix44            rest         = fromModel * source.GetBoneMatrix( bone );
 
 	// Note: A bone can't be squashed flat, nor placed inside a parent or a bind matrix that is
 	if( !matrix.IsInvertible() || !parentMatrix.IsInvertible() || ( details.bBound && !details.bindMatrix.IsInvertible() ) )
@@ -1988,22 +2033,22 @@ bool ModelOperations::SetBoneModelMatrix( ModelAsset& asset, u32 bone, const Mat
 				bMoves[i] = true;
 				break;
 			}
-			ancestor = asset.skeleton.bones[ancestor].parent;
+			ancestor = source.skeleton.bones[ancestor].parent;
 		}
 	}
 
 	for( u64 i = 0; i < count; ++i )
 	{
-		if( bMoves[i] && asset.bones[i].bBound )
+		if( bMoves[i] && source.bones[i].bBound )
 		{
-			asset.bones[i].bindMatrix = move * asset.bones[i].bindMatrix;
+			source.bones[i].bindMatrix = move * source.bones[i].bindMatrix;
 		}
 	}
 
 	// Note: Where the mesh was bound stays, only the bone it is seen from moves
-	for( ModelAsset::Mesh& mesh : asset.meshes )
+	for( ModelSource::Mesh& mesh : source.meshes )
 	{
-		for( ModelAsset::SkinBone& skinBone : mesh.skin.bones )
+		for( ModelSource::SkinBone& skinBone : mesh.skin.bones )
 		{
 			// Note: A bone bound squashed flat has no space to see the mesh from, it is left as read
 			if( skinBone.bone < count && bMoves[skinBone.bone] && skinBone.boneBindMatrix.IsInvertible() )
@@ -2017,59 +2062,59 @@ bool ModelOperations::SetBoneModelMatrix( ModelAsset& asset, u32 bone, const Mat
 	return true;
 }
 
-u32 ModelOperations::AddBone( ModelAsset& asset, u32 parent, const Matrix44& modelMatrix )
+u32 ModelOperations::AddBone( ModelSource& source, u32 parent, const Matrix44& modelMatrix )
 {
-	const u64 count = asset.GetBoneCount();
-	if( parent != ModelAsset::kNoIndex && parent >= count )
-		return ModelAsset::kNoIndex;
+	const u64 count = source.GetBoneCount();
+	if( parent != ModelSource::kNoIndex && parent >= count )
+		return ModelSource::kNoIndex;
 
-	const std::string name = GetUniqueBoneName( asset, "Bone" );
+	const std::string name = GetUniqueBoneName( source, "Bone" );
 
-	const Matrix44 parentShown = parent < count ? GetBindOrModelMatrix( asset, parent ) : asset.skeleton.rootMatrix;
-	const bool     bBound      = parent < count ? asset.bones[parent].bBound : std::any_of( asset.bones.begin(), asset.bones.end(), []( const ModelAsset::BoneDetails& details ) { return details.bBound; } );
-	if( !parentShown.IsInvertible() || ( bBound && !asset.skeleton.rootMatrix.IsInvertible() ) )
-		return ModelAsset::kNoIndex;
+	const Matrix44 parentShown = parent < count ? GetBindOrModelMatrix( source, parent ) : source.skeleton.rootMatrix;
+	const bool     bBound      = parent < count ? source.bones[parent].bBound : std::any_of( source.bones.begin(), source.bones.end(), []( const ModelSource::BoneDetails& details ) { return details.bBound; } );
+	if( !parentShown.IsInvertible() || ( bBound && !source.skeleton.rootMatrix.IsInvertible() ) )
+		return ModelSource::kNoIndex;
 
-	const u32 bone = asset.AddBone( name, parent, GetScaledTransformFromMatrix44( Inverse( parentShown ) * modelMatrix ), true );
+	const u32 bone = source.AddBone( name, parent, GetScaledTransformFromMatrix44( Inverse( parentShown ) * modelMatrix ), true );
 	if( bBound )
 	{
-		asset.bones[bone].bBound     = true;
-		asset.bones[bone].bindMatrix = Inverse( asset.skeleton.rootMatrix ) * modelMatrix;
+		source.bones[bone].bBound     = true;
+		source.bones[bone].bindMatrix = Inverse( source.skeleton.rootMatrix ) * modelMatrix;
 	}
 	return bone;
 }
 
-u32 ModelOperations::AddMesh( ModelAsset& asset, std::string_view name, PolygonMesh geometry, const Matrix44& placement )
+u32 ModelOperations::AddMesh( ModelSource& source, std::string_view name, PolygonMesh geometry, const Matrix44& placement )
 {
-	if( !asset.skeleton.rootMatrix.IsInvertible() )
-		return ModelAsset::kNoIndex;
+	if( !source.skeleton.rootMatrix.IsInvertible() )
+		return ModelSource::kNoIndex;
 
-	const u32 meshIndex = asset.AddMesh( GetUniqueBoneName( asset, name ), std::move( geometry ) );
-	const u32 bone      = asset.meshes[meshIndex].bone;
+	const u32 meshIndex = source.AddMesh( GetUniqueBoneName( source, name ), std::move( geometry ) );
+	const u32 bone      = source.meshes[meshIndex].bone;
 
 	// Note: The bone undoes the root matrix, which takes the file's units and axes to the engine's
-	asset.skeleton.bones[bone].defaultTransform = GetScaledTransformFromMatrix44( Inverse( asset.skeleton.rootMatrix ) * placement );
+	source.skeleton.bones[bone].defaultTransform = GetScaledTransformFromMatrix44( Inverse( source.skeleton.rootMatrix ) * placement );
 	return bone;
 }
 
-bool ModelOperations::SetBoneWeight( ModelAsset& asset, u32 meshIndex, const std::vector<u32>& positions, u32 bone, float weight )
+bool ModelOperations::SetBoneWeight( ModelSource& source, u32 meshIndex, const std::vector<u32>& positions, u32 bone, float weight )
 {
-	if( meshIndex >= asset.meshes.size() || bone >= asset.GetBoneCount() )
+	if( meshIndex >= source.meshes.size() || bone >= source.GetBoneCount() )
 		return false;
 
-	ModelAsset::Mesh& mesh     = asset.meshes[meshIndex];
-	PolygonMesh&      geometry = mesh.geometry;
-	weight                     = Clamp( weight, 0.0f, 1.0f );
+	ModelSource::Mesh& mesh     = source.meshes[meshIndex];
+	PolygonMesh&       geometry = mesh.geometry;
+	weight                      = Clamp( weight, 0.0f, 1.0f );
 
 	// Note: Only added to the skin when the weight puts the bone on something
 	u32 skinBone = FindSkinBone( mesh, bone );
-	if( skinBone == ModelAsset::kNoIndex )
+	if( skinBone == ModelSource::kNoIndex )
 	{
 		if( weight <= 0.0f || positions.empty() )
 			return false;
 
-		skinBone = AddSkinBone( asset, mesh, bone );
-		if( skinBone == ModelAsset::kNoIndex )
+		skinBone = AddSkinBone( source, mesh, bone );
+		if( skinBone == ModelSource::kNoIndex )
 			return false;
 	}
 
@@ -2110,12 +2155,12 @@ bool ModelOperations::SetBoneWeight( ModelAsset& asset, u32 meshIndex, const std
 	return bChanged;
 }
 
-bool ModelOperations::NormalizeWeights( ModelAsset& asset, u32 meshIndex, const std::vector<u32>& positions )
+bool ModelOperations::NormalizeWeights( ModelSource& source, u32 meshIndex, const std::vector<u32>& positions )
 {
-	if( meshIndex >= asset.meshes.size() )
+	if( meshIndex >= source.meshes.size() )
 		return false;
 
-	PolygonMesh& geometry = asset.meshes[meshIndex].geometry;
+	PolygonMesh& geometry = source.meshes[meshIndex].geometry;
 	bool         bChanged = false;
 	for( const u32 position : positions )
 	{
@@ -2139,38 +2184,38 @@ bool ModelOperations::NormalizeWeights( ModelAsset& asset, u32 meshIndex, const 
 	return bChanged;
 }
 
-bool ModelOperations::SetBoneParent( ModelAsset& asset, u32 bone, u32 parent )
+bool ModelOperations::SetBoneParent( ModelSource& source, u32 bone, u32 parent )
 {
-	const u64 count = asset.GetBoneCount();
-	if( bone >= count || ( parent != ModelAsset::kNoIndex && ( parent >= count || IsUnder( asset, parent, bone ) ) ) || asset.skeleton.bones[bone].parent == parent )
+	const u64 count = source.GetBoneCount();
+	if( bone >= count || ( parent != ModelSource::kNoIndex && ( parent >= count || IsUnder( source, parent, bone ) ) ) || source.skeleton.bones[bone].parent == parent )
 		return false;
 
-	const Matrix44 parentMatrix = parent < count ? asset.GetBoneMatrix( parent ) : asset.skeleton.rootMatrix;
+	const Matrix44 parentMatrix = parent < count ? source.GetBoneMatrix( parent ) : source.skeleton.rootMatrix;
 	if( !parentMatrix.IsInvertible() )
 		return false;
 
 	// Note: Bind matrices are in the model, so a bound bone stays bound where it was
 	// Todo: Its keys stay in the old parent's space, so a clip moves it from the new one
-	BoneData& data        = asset.skeleton.bones[bone];
-	data.defaultTransform = GetScaledTransformFromMatrix44( Inverse( parentMatrix ) * asset.GetBoneMatrix( bone ) );
+	BoneData& data        = source.skeleton.bones[bone];
+	data.defaultTransform = GetScaledTransformFromMatrix44( Inverse( parentMatrix ) * source.GetBoneMatrix( bone ) );
 	data.parent           = parent;
 	return true;
 }
 
-bool ModelOperations::SetAutomaticWeights( ModelAsset& asset, u32 meshIndex, float blend )
+bool ModelOperations::SetAutomaticWeights( ModelSource& source, u32 meshIndex, float blend )
 {
-	if( meshIndex >= asset.meshes.size() )
+	if( meshIndex >= source.meshes.size() )
 		return false;
 
 	// Note: Joints squashed flat have no space to bind in, they are left out like those that don't deform
-	const u32         count = static_cast<u32>( asset.GetBoneCount() );
+	const u32         count = static_cast<u32>( source.GetBoneCount() );
 	std::vector<bool> bDeforms( count, false );
 	std::vector<Vec3> heads( count );
 	for( u32 bone = 0; bone < count; ++bone )
 	{
-		const Matrix44 matrix = GetBindOrModelMatrix( asset, bone, false );
+		const Matrix44 matrix = GetBindOrModelMatrix( source, bone, false );
 		heads[bone]           = Vec3( matrix.col[3] );
-		bDeforms[bone]        = asset.bones[bone].bJoint && asset.bones[bone].Editor_bDeform && matrix.IsInvertible();
+		bDeforms[bone]        = source.bones[bone].bJoint && source.bones[bone].Editor_bDeform && matrix.IsInvertible();
 	}
 
 	// Note: A joint is the bone from it to each child joint, which it swings, like Blender's head and tail. One without
@@ -2178,7 +2223,7 @@ bool ModelOperations::SetAutomaticWeights( ModelAsset& asset, u32 meshIndex, flo
 	struct Segment
 	{
 		u32  joint = 0;
-		u32  child = ModelAsset::kNoIndex;
+		u32  child = ModelSource::kNoIndex;
 		Vec3 tail;
 	};
 	std::vector<Segment> segments;
@@ -2190,37 +2235,37 @@ bool ModelOperations::SetAutomaticWeights( ModelAsset& asset, u32 meshIndex, flo
 		bool bChildren = false;
 		for( u32 child = 0; child < count; ++child )
 		{
-			if( asset.skeleton.bones[child].parent == bone && asset.bones[child].bJoint )
+			if( source.skeleton.bones[child].parent == bone && source.bones[child].bJoint )
 			{
 				segments.push_back( { bone, child, heads[child] } );
 				bChildren = true;
 			}
 		}
-		const u32 parent = asset.skeleton.bones[bone].parent;
+		const u32 parent = source.skeleton.bones[bone].parent;
 		if( !bChildren )
 		{
-			const Vec3 along = parent < count && asset.bones[parent].bJoint ? ( heads[bone] - heads[parent] ) * Scalar( 0.5f ) : Vec3::V_Zero;
-			segments.push_back( { bone, ModelAsset::kNoIndex, heads[bone] + along } );
+			const Vec3 along = parent < count && source.bones[parent].bJoint ? ( heads[bone] - heads[parent] ) * Scalar( 0.5f ) : Vec3::V_Zero;
+			segments.push_back( { bone, ModelSource::kNoIndex, heads[bone] + along } );
 		}
 	}
 	if( segments.empty() )
 		return false;
 
-	ModelAsset::Mesh& mesh     = asset.meshes[meshIndex];
-	PolygonMesh&      geometry = mesh.geometry;
-	const Matrix44    place    = GetMeshBindPlace( asset, mesh );
-	std::vector<u32>  skinBone( count, ModelAsset::kNoIndex );
-	auto              addWeight = [&]( u32 position, u32 joint, float weight ) {
+	ModelSource::Mesh& mesh     = source.meshes[meshIndex];
+	PolygonMesh&       geometry = mesh.geometry;
+	const Matrix44     place    = GetMeshBindPlace( source, mesh );
+	std::vector<u32>   skinBone( count, ModelSource::kNoIndex );
+	auto               addWeight = [&]( u32 position, u32 joint, float weight ) {
 		if( weight <= 0.0f )
 			return;
 
-		if( skinBone[joint] == ModelAsset::kNoIndex )
+		if( skinBone[joint] == ModelSource::kNoIndex )
 		{
 			skinBone[joint] = FindSkinBone( mesh, joint );
 		}
-		if( skinBone[joint] == ModelAsset::kNoIndex )
+		if( skinBone[joint] == ModelSource::kNoIndex )
 		{
-			skinBone[joint] = AddSkinBone( asset, mesh, joint );
+			skinBone[joint] = AddSkinBone( source, mesh, joint );
 		}
 		geometry.weights[position].push_back( VertexWeight{ skinBone[joint], weight } );
 	};
@@ -2248,9 +2293,9 @@ bool ModelOperations::SetAutomaticWeights( ModelAsset& asset, u32 meshIndex, flo
 		const Vec3  axis     = nearest->tail - heads[nearest->joint];
 		const float lengthSq = axis.LengthSq();
 		const float t        = lengthSq > eps_12 ? Clamp( Dot( point - heads[nearest->joint], axis ) / lengthSq, 0.0f, 1.0f ) : 0.5f;
-		const u32   parent   = asset.skeleton.bones[nearest->joint].parent;
+		const u32   parent   = source.skeleton.bones[nearest->joint].parent;
 		const bool  bParent  = parent < count && bDeforms[parent];
-		const bool  bChild   = nearest->child != ModelAsset::kNoIndex && bDeforms[nearest->child];
+		const bool  bChild   = nearest->child != ModelSource::kNoIndex && bDeforms[nearest->child];
 		const float toParent = bParent && blend > 0.0f && t < blend ? 0.5f * ( 1.0f - t / blend ) : 0.0f;
 		const float toChild  = bChild && blend > 0.0f && t > 1.0f - blend ? 0.5f * ( t - ( 1.0f - blend ) ) / blend : 0.0f;
 		addWeight( position, nearest->joint, 1.0f - toParent - toChild );
@@ -2259,18 +2304,18 @@ bool ModelOperations::SetAutomaticWeights( ModelAsset& asset, u32 meshIndex, flo
 	}
 	return true;
 }
-u64 ModelOperations::SymmetrizeBones( ModelAsset& asset, const std::vector<u32>& bones )
+u64 ModelOperations::SymmetrizeBones( ModelSource& source, const std::vector<u32>& bones )
 {
 	// Note: Parents first, so a new bone finds its parent's mirror already there
-	const u64                        count = asset.GetBoneCount();
+	const u64                        count = source.GetBoneCount();
 	std::vector<std::pair<u64, u32>> order;
 	for( const u32 bone : bones )
 	{
-		if( bone >= count || !asset.bones[bone].bJoint || GetMirroredName( asset.skeleton.bones[bone].name ).empty() )
+		if( bone >= count || !source.bones[bone].bJoint || GetMirroredName( source.skeleton.bones[bone].name ).empty() )
 			continue;
 
 		u64 depth = 0;
-		for( u32 parent = asset.skeleton.bones[bone].parent; parent < count && depth <= count; parent = asset.skeleton.bones[parent].parent )
+		for( u32 parent = source.skeleton.bones[bone].parent; parent < count && depth <= count; parent = source.skeleton.bones[parent].parent )
 		{
 			++depth;
 		}
@@ -2283,36 +2328,36 @@ u64 ModelOperations::SymmetrizeBones( ModelAsset& asset, const std::vector<u32>&
 	u64            done   = 0;
 	for( const auto& [depth, bone] : order )
 	{
-		const std::string name     = GetMirroredName( asset.skeleton.bones[bone].name );
-		const Matrix44    mirrored = mirror * GetBindOrModelMatrix( asset, bone ) * mirror;
-		const u32         other    = asset.FindBone( name );
-		if( other != ModelAsset::kNoIndex )
+		const std::string name     = GetMirroredName( source.skeleton.bones[bone].name );
+		const Matrix44    mirrored = mirror * GetBindOrModelMatrix( source, bone ) * mirror;
+		const u32         other    = source.FindBone( name );
+		if( other != ModelSource::kNoIndex )
 		{
-			done += SetBoneModelMatrix( asset, other, mirrored ) ? 1 : 0;
+			done += SetBoneModelMatrix( source, other, mirrored ) ? 1 : 0;
 			continue;
 		}
 
 		// Note: Under its parent's mirror where there is one, a middle bone like a spine is its own
-		u32               parent       = asset.skeleton.bones[bone].parent;
-		const std::string parentMirror = parent < count ? GetMirroredName( asset.skeleton.bones[parent].name ) : std::string();
-		if( !parentMirror.empty() && asset.FindBone( parentMirror ) != ModelAsset::kNoIndex )
+		u32               parent       = source.skeleton.bones[bone].parent;
+		const std::string parentMirror = parent < count ? GetMirroredName( source.skeleton.bones[parent].name ) : std::string();
+		if( !parentMirror.empty() && source.FindBone( parentMirror ) != ModelSource::kNoIndex )
 		{
-			parent = asset.FindBone( parentMirror );
+			parent = source.FindBone( parentMirror );
 		}
-		const u32 added = AddBone( asset, parent, mirrored );
-		if( added != ModelAsset::kNoIndex )
+		const u32 added = AddBone( source, parent, mirrored );
+		if( added != ModelSource::kNoIndex )
 		{
-			asset.skeleton.bones[added].name = name;
+			source.skeleton.bones[added].name = name;
 			++done;
 		}
 	}
 	return done;
 }
 
-bool ModelOperations::KeyBoneTransform( ModelAsset& asset, u64 clipIndex, u32 bone, i64 time, const ScaledTransform& local, bool bKeyAll )
+bool ModelOperations::KeyBoneTransform( ModelSource& source, u64 clipIndex, u32 bone, i64 time, const ScaledTransform& local, bool bKeyAll )
 {
-	std::vector<AnimationClip>& clips = asset.animationLib.clips;
-	if( clipIndex >= clips.size() || bone >= asset.GetBoneCount() )
+	std::vector<AnimationClip>& clips = source.animationLib.clips;
+	if( clipIndex >= clips.size() || bone >= source.GetBoneCount() )
 		return false;
 
 	AnimationClip& clip = clips[clipIndex];
@@ -2330,7 +2375,7 @@ bool ModelOperations::KeyBoneTransform( ModelAsset& asset, u64 clipIndex, u32 bo
 	const EulerOrder order      = rotationIt != channels.end() ? rotationIt->rotationOrder : EulerOrder::XYZ;
 
 	// Note: Its rest with its channels on top, as sampling poses it
-	const ScaledTransform& rest          = asset.skeleton.bones[bone].defaultTransform;
+	const ScaledTransform& rest          = source.skeleton.bones[bone].defaultTransform;
 	const Vec3             restValues[3] = { rest.position, GetEulerFromQuat( rest.rotation, order ), rest.scale };
 	Vec3                   current[3]    = { restValues[0], restValues[1], restValues[2] };
 	for( const AnimationClip::Layer& layer : clip.layers )
@@ -2402,7 +2447,7 @@ std::vector<i64> ModelOperations::GetKeyTimes( const AnimationClip& clip, u32 bo
 	{
 		for( const AnimationClip::Channel& channel : layer.channels )
 		{
-			if( bone != ModelAsset::kNoIndex && channel.bone != bone )
+			if( bone != ModelSource::kNoIndex && channel.bone != bone )
 				continue;
 
 			for( const std::optional<AnimationClip::Curve>& curve : channel.curves )
@@ -2417,13 +2462,13 @@ std::vector<i64> ModelOperations::GetKeyTimes( const AnimationClip& clip, u32 bo
 	return std::vector<i64>( times.begin(), times.end() );
 }
 
-bool ModelOperations::DeleteKeys( ModelAsset& asset, u64 clipIndex, u32 bone, i64 time )
+bool ModelOperations::DeleteKeys( ModelSource& source, u64 clipIndex, u32 bone, i64 time )
 {
-	if( clipIndex >= asset.animationLib.clips.size() )
+	if( clipIndex >= source.animationLib.clips.size() )
 		return false;
 
 	bool bChanged = false;
-	ForEachCurve( asset.animationLib.clips[clipIndex], bone, [time, &bChanged]( AnimationClip::Curve& curve ) {
+	ForEachCurve( source.animationLib.clips[clipIndex], bone, [time, &bChanged]( AnimationClip::Curve& curve ) {
 		const u64 count = curve.keys.size();
 		std::erase_if( curve.keys, [time]( const AnimationClip::Key& key ) { return key.time == time; } );
 		bChanged |= curve.keys.size() != count;
@@ -2431,13 +2476,13 @@ bool ModelOperations::DeleteKeys( ModelAsset& asset, u64 clipIndex, u32 bone, i6
 	return bChanged;
 }
 
-bool ModelOperations::MoveKeys( ModelAsset& asset, u64 clipIndex, u32 bone, i64 from, i64 to )
+bool ModelOperations::MoveKeys( ModelSource& source, u64 clipIndex, u32 bone, i64 from, i64 to )
 {
-	if( clipIndex >= asset.animationLib.clips.size() || from == to )
+	if( clipIndex >= source.animationLib.clips.size() || from == to )
 		return false;
 
 	bool bChanged = false;
-	ForEachCurve( asset.animationLib.clips[clipIndex], bone, [from, to, &bChanged]( AnimationClip::Curve& curve ) {
+	ForEachCurve( source.animationLib.clips[clipIndex], bone, [from, to, &bChanged]( AnimationClip::Curve& curve ) {
 		auto keyIt = std::find_if( curve.keys.begin(), curve.keys.end(), [from]( const AnimationClip::Key& key ) { return key.time == from; } );
 		if( keyIt == curve.keys.end() )
 			return;
@@ -2451,38 +2496,38 @@ bool ModelOperations::MoveKeys( ModelAsset& asset, u64 clipIndex, u32 bone, i64 
 	return bChanged;
 }
 
-u32 ModelOperations::SplitSubMesh( ModelAsset& asset, u32 meshIndex, u64 subMeshIndex )
+u32 ModelOperations::SplitSubMesh( ModelSource& source, u32 meshIndex, u64 subMeshIndex )
 {
-	if( meshIndex >= asset.meshes.size() || asset.meshes[meshIndex].bone >= asset.GetBoneCount() )
-		return ModelAsset::kNoIndex;
+	if( meshIndex >= source.meshes.size() || source.meshes[meshIndex].bone >= source.GetBoneCount() )
+		return ModelSource::kNoIndex;
 
-	const ModelAsset::Mesh&        source = asset.meshes[meshIndex];
-	const std::vector<std::string> slots  = source.geometry.GetMaterialSlots();
+	const ModelSource::Mesh&       mesh  = source.meshes[meshIndex];
+	const std::vector<std::string> slots = mesh.geometry.GetMaterialSlots();
 	if( subMeshIndex >= slots.size() || slots.size() < 2 )
-		return ModelAsset::kNoIndex;
+		return ModelSource::kNoIndex;
 
 	// Note: Both keep every stream, then each drops what it no longer uses
 	const std::string slot = slots[subMeshIndex];
-	ModelAsset::Mesh  split;
-	split.name     = source.name + "_" + ( slot.empty() ? std::string( "default" ) : slot );
-	split.geometry = source.geometry;
-	split.skin     = source.skin;
+	ModelSource::Mesh split;
+	split.name     = mesh.name + "_" + ( slot.empty() ? std::string( "default" ) : slot );
+	split.geometry = mesh.geometry;
+	split.skin     = mesh.skin;
 	KeepPolygons( split.geometry, [&slot]( const Polygon& polygon ) { return polygon.materialSlot == slot; } );
-	KeepPolygons( asset.meshes[meshIndex].geometry, [&slot]( const Polygon& polygon ) { return polygon.materialSlot != slot; } );
+	KeepPolygons( source.meshes[meshIndex].geometry, [&slot]( const Polygon& polygon ) { return polygon.materialSlot != slot; } );
 	RemoveUnused( split.geometry );
-	RemoveUnused( asset.meshes[meshIndex].geometry );
+	RemoveUnused( source.meshes[meshIndex].geometry );
 
 	// Note: Where the mesh's bone is and bound as it was
-	const u32                     sourceBone = asset.meshes[meshIndex].bone;
-	const BoneData                bone       = asset.skeleton.bones[sourceBone];
-	const ModelAsset::BoneDetails details    = asset.bones[sourceBone];
-	split.bone                               = asset.AddBone( split.name, bone.parent, bone.defaultTransform );
-	asset.bones[split.bone]                  = details;
-	asset.meshes.push_back( std::move( split ) );
+	const u32                      sourceBone = source.meshes[meshIndex].bone;
+	const BoneData                 bone       = source.skeleton.bones[sourceBone];
+	const ModelSource::BoneDetails details    = source.bones[sourceBone];
+	split.bone                                = source.AddBone( split.name, bone.parent, bone.defaultTransform );
+	source.bones[split.bone]                  = details;
+	source.meshes.push_back( std::move( split ) );
 
 	// Note: Its keys too, so it moves as the mesh did
-	const u32 added = static_cast<u32>( asset.GetBoneCount() - 1 );
-	for( AnimationClip& clip : asset.animationLib.clips )
+	const u32 added = static_cast<u32>( source.GetBoneCount() - 1 );
+	for( AnimationClip& clip : source.animationLib.clips )
 	{
 		for( AnimationClip::Layer& layer : clip.layers )
 		{

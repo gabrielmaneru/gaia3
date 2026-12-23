@@ -1,9 +1,9 @@
 #include "assetFolders.h"
+#include "polygonPrimitives.h"
 #include "testHelpers.h"
 
-#include <gfx/model/modelAsset.h>
-#include <gfx/model/polygonPrimitives.h>
-#include <system/resourceManager.h>
+#include <core/model/modelSource.h>
+#include <core/system/resourceManager.h>
 
 #include <string>
 #include <vector>
@@ -20,15 +20,15 @@ std::vector<std::string> GetNames( const std::vector<AssetFolders::MissingFile>&
 	return names;
 }
 
-ModelAsset MakeCube( const std::string& material )
+ModelSource MakeCube( const std::string& material )
 {
-	ModelAsset asset;
-	asset.AddMesh( "Cube", PolygonPrimitives::MakeCube( 1.0f ) );
-	for( Polygon& polygon : asset.meshes[0].geometry.polygons )
+	ModelSource source;
+	source.AddMesh( "Cube", PolygonPrimitives::MakeCube( 1.0f ) );
+	for( Polygon& polygon : source.meshes[0].geometry.polygons )
 	{
 		polygon.materialSlot = material;
 	}
-	return asset;
+	return source;
 }
 } // namespace
 
@@ -55,24 +55,24 @@ TEST( AssetFoldersTests, AnExportedModelMissesTheFilesOfOtherFolders )
 	const std::string game = directory.PathTo( "game" );
 	ASSERT_TRUE( manager.Init( directory.PathTo( "engine" ), game, { labs } ) );
 
-	ModelAsset asset        = MakeCube( "wood" );
-	asset.materialLibraries = { "props.mtl" };
+	ModelSource source       = MakeCube( "wood" );
+	source.materialLibraries = { "props.mtl" };
 
 	// Note: Only an .obj needs the library, and only what the model uses counts
-	EXPECT_TRUE( GetNames( AssetFolders::FindMissingFiles( manager, asset, true, game ) ) == ( std::vector<std::string>{ "props.mtl", "planks.png" } ) );
-	EXPECT_TRUE( GetNames( AssetFolders::FindMissingFiles( manager, asset, false, game ) ) == ( std::vector<std::string>{ "planks.png" } ) );
-	EXPECT_EQ( AssetFolders::FindMissingFiles( manager, asset, true, game )[0].folder, labs );
-	EXPECT_TRUE( AssetFolders::FindMissingFiles( manager, asset, true, labs ).empty() );
+	EXPECT_TRUE( GetNames( AssetFolders::FindMissingFiles( manager, source, true, game ) ) == ( std::vector<std::string>{ "props.mtl", "planks.png" } ) );
+	EXPECT_TRUE( GetNames( AssetFolders::FindMissingFiles( manager, source, false, game ) ) == ( std::vector<std::string>{ "planks.png" } ) );
+	EXPECT_EQ( AssetFolders::FindMissingFiles( manager, source, true, game )[0].folder, labs );
+	EXPECT_TRUE( AssetFolders::FindMissingFiles( manager, source, true, labs ).empty() );
 
 	// Note: One the editor can't find either isn't because of the folder
-	asset                   = MakeCube( "gone" );
-	asset.materialLibraries = { "gone.mtl" };
-	EXPECT_TRUE( AssetFolders::FindMissingFiles( manager, asset, true, game ).empty() );
+	source                   = MakeCube( "gone" );
+	source.materialLibraries = { "gone.mtl" };
+	EXPECT_TRUE( AssetFolders::FindMissingFiles( manager, source, true, game ).empty() );
 
 	MaterialData inside;
 	inside.name           = "inside";
 	inside.diffuseTexture = "planks";
-	asset                 = MakeCube( "inside" );
-	asset.materials.push_back( inside );
-	EXPECT_TRUE( GetNames( AssetFolders::FindMissingFiles( manager, asset, false, game ) ) == ( std::vector<std::string>{ "planks.png" } ) );
+	source                = MakeCube( "inside" );
+	source.materials.push_back( inside );
+	EXPECT_TRUE( GetNames( AssetFolders::FindMissingFiles( manager, source, false, game ) ) == ( std::vector<std::string>{ "planks.png" } ) );
 }

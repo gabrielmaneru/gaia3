@@ -1,8 +1,8 @@
 #include "viewPresets.h"
 
-#include <math/mathHelpers.h>
-#include <math/vector.h>
-#include <math/vectorTransforms.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/vector.h>
+#include <core/math/vectorTransforms.h>
 
 #include <gtest/gtest.h>
 

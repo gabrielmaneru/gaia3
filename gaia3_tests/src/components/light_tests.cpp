@@ -1,11 +1,11 @@
 #include "testHelpers.h"
 
-#include <components/lightComponent.h>
-#include <core/app.h>
-#include <gfx/color.h>
-#include <math/quaternionTransforms.h>
-#include <math/vectorTransforms.h>
-#include <scene/level.h>
+#include <app/app.h>
+#include <app/components/lightComponent.h>
+#include <app/scene/level.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/math/vectorTransforms.h>
+#include <core/utils/color.h>
 
 #include <algorithm>
 

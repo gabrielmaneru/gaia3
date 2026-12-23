@@ -1,6 +1,7 @@
-#include <gaia3.h>
-
 #include "modelEditor.h"
+
+#include <app/app.h>
+#include <core/system/log.h>
 
 #include <charconv>
 #include <string>

@@ -2,16 +2,13 @@
 
 #include "labEntities.h"
 
-#include <components/physicsComponent.h>
-#include <core/app.h>
-#include <editor/editorShell.h>
-#include <editor/physicsDraw.h>
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/vectorTransforms.h>
-#include <physics/physicsWorld.h>
-#include <scene/entity.h>
+#include <app/components/physicsComponent.h>
+#include <app/scene/entity.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/vectorTransforms.h>
+#include <core/physics/physicsWorld.h>
 
 #include <imgui.h>
 
@@ -50,7 +47,8 @@ void JointScene::Build()
 			AddBall( nullptr, ball, RigidTransform( top, Quat::V_Identity ) );
 		}
 		break;
-	case Setup::Chain: {
+	case Setup::Chain:
+	{
 		const Vec3                       top( 0.0f, kTop, 0.0f );
 		const std::vector<PhysicsActor*> links = AddChain( top, Vec3::V_Right, m_LinkCount );
 		AddBall( nullptr, *links.front(), RigidTransform( top, links.front()->GetPose().rotation ) );
@@ -381,7 +379,7 @@ void JointScene::Update()
 	PhysicsDrawSettings settings;
 	settings.bIslands = m_bShowIslands;
 	settings.bJoints  = m_bDrawJoints;
-	DrawPhysicsWorld( App::GetEditor()->GetDebugDraw(), GetWorld(), settings );
+	GetWorld().Editor_DebugDraw( settings );
 }
 
 void JointScene::DrawWindow()

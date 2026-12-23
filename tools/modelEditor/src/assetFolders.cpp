@@ -1,13 +1,14 @@
 #include "assetFolders.h"
 
-#include <core/app.h>
-#include <core/containers.h>
-#include <editor/inspector.h>
-#include <gfx/material.h>
-#include <gfx/model/modelAsset.h>
-#include <gfx/shader.h>
-#include <gfx/texture.h>
-#include <system/resourceManager.h>
+#include <app/app.h>
+#include <app/editor/inspector.h>
+#include <core/gfx/material.h>
+#include <core/gfx/shader.h>
+#include <core/gfx/texture.h>
+#include <core/model/formats/mtlFile.h>
+#include <core/model/modelSource.h>
+#include <core/system/resourceManager.h>
+#include <core/utils/containers.h>
 
 #include <imgui.h>
 
@@ -54,12 +55,12 @@ std::string GetName( std::string_view folder )
 	return path.filename().empty() ? std::string( folder ) : path.filename().string();
 }
 
-std::vector<MissingFile> FindMissingFiles( ResourceManager& manager, const ModelAsset& asset, bool bObj, std::string_view folder )
+std::vector<MissingFile> FindMissingFiles( ResourceManager& manager, const ModelSource& source, bool bObj, std::string_view folder )
 {
 	std::vector<MissingFile> missing;
 
 	std::vector<std::string> slots;
-	for( const ModelAsset::Mesh& mesh : asset.meshes )
+	for( const ModelSource::Mesh& mesh : source.meshes )
 	{
 		const std::vector<std::string> meshSlots = mesh.geometry.GetMaterialSlots();
 		slots.insert( slots.end(), meshSlots.begin(), meshSlots.end() );
@@ -69,18 +70,18 @@ std::vector<MissingFile> FindMissingFiles( ResourceManager& manager, const Model
 	std::vector<MaterialData> used;
 	for( const std::string& slot : slots )
 	{
-		const MaterialData* material = bObj ? nullptr : asset.FindMaterial( slot );
+		const MaterialData* material = bObj ? nullptr : source.FindMaterial( slot );
 		if( material != nullptr )
 		{
 			used.push_back( *material );
 		}
 	}
 
-	for( const std::string& libraryFile : asset.materialLibraries )
+	for( const std::string& libraryFile : source.materialLibraries )
 	{
 		const shared<Material>    library = manager.FindResource<Material>( std::filesystem::path( libraryFile ).stem().string() );
 		std::vector<MaterialData> materials;
-		if( library == nullptr || !Material::ReadMtl( library->GetPath(), materials ) )
+		if( library == nullptr || !MtlFile::Read( library->GetPath(), materials ) )
 			continue;
 
 		bool bUsed = false;

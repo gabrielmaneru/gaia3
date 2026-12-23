@@ -2,18 +2,18 @@
 
 #include "labModels.h"
 
-#include <editor/debugDraw.h>
-#include <math/conversions.h>
-#include <physics/collider/triangleCollider.h>
-#include <physics/contacts/contacts.h>
-#include <physics/shapes/collisionMesh.h>
+#include <core/editor/debugDraw.h>
+#include <core/math/conversions.h>
+#include <core/physics/collider/triangleCollider.h>
+#include <core/physics/contacts/contacts.h>
+#include <core/physics/shapes/collisionMesh.h>
 
 #include <imgui.h>
 
 namespace
 {
 // Note: Squares of one unit around the origin, along and up from it when standing
-void AddSquares( ModelData& model, const Vec3& corner, const Vec3& along, const Vec3& across, u32 count )
+void AddSquares( ModelDrawData& model, const Vec3& corner, const Vec3& along, const Vec3& across, u32 count )
 {
 	for( u32 i = 0; i < count * count; ++i )
 	{
@@ -61,7 +61,7 @@ const char* MeshContactScene::GetMeshName( Mesh mesh )
 
 void MeshContactScene::Build()
 {
-	m_Model = ModelData();
+	m_Model = ModelDrawData();
 	switch( m_Mesh )
 	{
 	case Mesh::Corner:
@@ -98,7 +98,7 @@ void MeshContactScene::Update()
 	for( ContactManifold& manifold : m_Manifolds )
 	{
 		manifold = manifold.Transformed( pose );
-		DrawLabContacts( manifold );
+		manifold.Editor_DebugDraw();
 		for( u32 i = 0; i < manifold.pointCount; ++i )
 		{
 			const Triangle triangle = m_MeshCollider.GetMesh()->GetTriangle( TriangleCollider::GetSurfaceTriangle( manifold.points[i].feature.second ) );

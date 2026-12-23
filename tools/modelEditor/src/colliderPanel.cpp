@@ -5,20 +5,18 @@
 #include "editableModel.h"
 #include "panelWidgets.h"
 
-#include <core/app.h>
-#include <core/containers.h>
-#include <core/log.h>
-#include <editor/debugDraw.h>
-#include <editor/editorShell.h>
-#include <editor/editorStyle.h>
-#include <editor/inspector.h>
-#include <editor/physicsDraw.h>
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
-#include <physics/colliderAsset.h>
-#include <system/resourceManager.h>
+#include <app/app.h>
+#include <app/editor/editorStyle.h>
+#include <app/editor/inspector.h>
+#include <core/editor/debugDraw.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/physics/colliderAsset.h>
+#include <core/system/log.h>
+#include <core/system/resourceManager.h>
+#include <core/utils/containers.h>
 
 #include <imgui.h>
 
@@ -84,7 +82,7 @@ void ShowWarning( const std::string& text )
 
 const ColliderData& ColliderPanel::GetData() const
 {
-	return m_Model.GetAsset().collider;
+	return m_Model.GetSource().collider;
 }
 
 u32 ColliderPanel::GetBodyIndex() const
@@ -174,7 +172,7 @@ const std::vector<Vec3>& ColliderPanel::GetPoints( const ColliderSettings& setti
 		if( known.meshes == settings.meshes && known.planes == settings.planes )
 			return known.points;
 	}
-	return m_Points.emplace_back( ShapePoints{ settings.meshes, settings.planes, ColliderOperations::GetModelPoints( m_Model.GetAsset(), settings.meshes, settings.planes ) } ).points;
+	return m_Points.emplace_back( ShapePoints{ settings.meshes, settings.planes, ColliderOperations::GetModelPoints( m_Model.GetSource(), settings.meshes, settings.planes ) } ).points;
 }
 
 void ColliderPanel::Generate( const std::vector<std::string>& meshes )
@@ -203,11 +201,11 @@ void ColliderPanel::AddShape( const std::vector<std::string>& meshes, bool bNewB
 
 	// Note: A new body moves the bone of the first mesh
 	ColliderBody body;
-	for( const ModelAsset::Mesh& mesh : m_Model.GetAsset().meshes )
+	for( const ModelSource::Mesh& mesh : m_Model.GetSource().meshes )
 	{
 		if( !meshes.empty() && mesh.name == meshes[0] )
 		{
-			BodyOperations::SetBone( body, m_Model.GetAsset(), mesh.bone );
+			BodyOperations::SetBone( body, m_Model.GetSource(), mesh.bone );
 			body.Editor_label = mesh.name;
 		}
 	}
@@ -228,7 +226,7 @@ void ColliderPanel::AddShape( const std::vector<std::string>& meshes, bool bNewB
 void ColliderPanel::AddBodiesFromBones( const std::vector<u32>& bones )
 {
 	SelectShape( static_cast<u32>( GetData().bodies.size() ), 0 );
-	if( !m_Model.ApplyToCollider( "Add Bodies From Bones", [&]( ColliderData& data ) { return BodyOperations::AddBodiesFromBones( data, m_Model.GetAsset(), bones ) > 0; } ) )
+	if( !m_Model.ApplyToCollider( "Add Bodies From Bones", [&]( ColliderData& data ) { return BodyOperations::AddBodiesFromBones( data, m_Model.GetSource(), bones ) > 0; } ) )
 	{
 		m_Message = "The selected bones already have a body, or move nothing";
 	}
@@ -301,7 +299,7 @@ void ColliderPanel::Cut()
 {
 	ColliderShape behind;
 	ColliderShape front;
-	if( !ColliderOperations::CutInTwo( *GetShape(), m_Model.GetAsset(), GetCutPlane(), behind, front ) )
+	if( !ColliderOperations::CutInTwo( *GetShape(), m_Model.GetSource(), GetCutPlane(), behind, front ) )
 	{
 		m_Message = "There has to be some of the shape on both sides of the plane";
 		return;
@@ -427,11 +425,11 @@ void ColliderPanel::DrawBonesWithoutBody() const
 		taken.push_back( body.bone );
 	}
 
-	const ModelAsset& asset = m_Model.GetAsset();
-	std::vector<u32>  bones;
-	for( u32 bone = 0; bone < asset.GetBoneCount(); ++bone )
+	const ModelSource& source = m_Model.GetSource();
+	std::vector<u32>   bones;
+	for( u32 bone = 0; bone < source.GetBoneCount(); ++bone )
 	{
-		if( asset.bones[bone].bJoint && !Contains( taken, bone ) )
+		if( source.bones[bone].bJoint && !Contains( taken, bone ) )
 		{
 			bones.push_back( bone );
 		}
@@ -447,7 +445,7 @@ void ColliderPanel::DrawBonesWithoutBody() const
 
 	for( const u32 bone : bones )
 	{
-		ImGui::TextDisabled( "%s", asset.skeleton.bones[bone].name.c_str() );
+		ImGui::TextDisabled( "%s", source.skeleton.bones[bone].name.c_str() );
 	}
 	ImGui::TreePop();
 }
@@ -573,23 +571,23 @@ void ColliderPanel::DrawBoneField()
 	if( GetBody() == nullptr )
 		return;
 
-	const ModelAsset& asset = m_Model.GetAsset();
-	ColliderBody      body  = *GetBody();
-	const std::string shown = body.bone < asset.GetBoneCount() ? asset.skeleton.bones[body.bone].name : "None";
+	const ModelSource& source = m_Model.GetSource();
+	ColliderBody       body   = *GetBody();
+	const std::string  shown  = body.bone < source.GetBoneCount() ? source.skeleton.bones[body.bone].name : "None";
 	Inspector::PropertyLabel( "Bone" );
 	if( ImGui::BeginCombo( "##Bone", shown.c_str() ) )
 	{
 		if( ImGui::Selectable( "None", body.bone == ColliderBody::kNoBone ) )
 		{
-			BodyOperations::SetBone( body, asset, ColliderBody::kNoBone );
+			BodyOperations::SetBone( body, source, ColliderBody::kNoBone );
 			ApplyBodyLive( "Change Body Bone", body );
 		}
-		for( u32 bone = 0; bone < asset.GetBoneCount(); ++bone )
+		for( u32 bone = 0; bone < source.GetBoneCount(); ++bone )
 		{
 			ImGui::PushID( static_cast<int>( bone ) );
-			if( ImGui::Selectable( asset.skeleton.bones[bone].name.c_str(), bone == body.bone ) )
+			if( ImGui::Selectable( source.skeleton.bones[bone].name.c_str(), bone == body.bone ) )
 			{
-				BodyOperations::SetBone( body, asset, bone );
+				BodyOperations::SetBone( body, source, bone );
 				ApplyBodyLive( "Change Body Bone", body );
 			}
 			ImGui::PopID();
@@ -599,7 +597,7 @@ void ColliderPanel::DrawBoneField()
 	ImGui::SetItemTooltip( "What it moves of the model, with everything that hangs from it. Without one it still moves and collides, and nothing is drawn with it" );
 
 	std::string                    warning;
-	const std::vector<std::string> stray = BodyOperations::GetStrayMeshes( body, asset );
+	const std::vector<std::string> stray = BodyOperations::GetStrayMeshes( body, source );
 	if( body.bone == ColliderBody::kNoBone && !body.Editor_boneLabel.empty() )
 	{
 		warning = "The model doesn't have its bone anymore, " + body.Editor_boneLabel;
@@ -622,7 +620,7 @@ void ColliderPanel::DrawType()
 	{
 		ColliderShape shape = *GetShape();
 		m_Corner.reset();
-		if( ColliderOperations::SetType( shape, kTypes[type], m_Model.GetAsset() ) )
+		if( ColliderOperations::SetType( shape, kTypes[type], m_Model.GetSource() ) )
 		{
 			Apply( "Change Shape Type", shape );
 		}
@@ -983,7 +981,7 @@ bool ColliderPanel::Open( const ResourceFile& file )
 		return false;
 	}
 
-	const std::vector<std::string> missing = BodyOperations::FindBones( opened, m_Model.GetAsset() );
+	const std::vector<std::string> missing = BodyOperations::FindBones( opened, m_Model.GetSource() );
 	SelectShape( 0, 0 );
 	m_Model.ApplyToCollider( "Open Collider", [&opened]( ColliderData& data ) {
 		data = opened;
@@ -1041,7 +1039,7 @@ bool ColliderPanel::Export( std::string_view name, const std::string& folder )
 
 	std::filesystem::path path = std::filesystem::path( folder ) / "colliders" / std::string( name );
 	path.replace_extension( ".collider" );
-	if( !ColliderAsset::Editor_WriteFile( path.string(), m_Model.GetAsset().collider ) )
+	if( !ColliderAsset::Editor_WriteFile( path.string(), m_Model.GetSource().collider ) )
 	{
 		GAIA_ERROR( "Model Editor: failed to write {}", path.string() );
 		return false;
@@ -1110,8 +1108,7 @@ void ColliderPanel::DrawInViewport( const Matrix44& toWorld, const Vec3& eye )
 	constexpr float kSameBodyAlpha  = 0.6f;
 	constexpr float kOtherBodyAlpha = 0.3f;
 
-	EditorShell* editor = App::GetEditor();
-	if( !m_bShown || GetShape() == nullptr || editor == nullptr )
+	if( !m_bShown || GetShape() == nullptr )
 		return;
 
 	const bool bJoint = m_Joints.GetSelected() != nullptr;
@@ -1134,7 +1131,7 @@ void ColliderPanel::DrawInViewport( const Matrix44& toWorld, const Vec3& eye )
 			}
 			RigidTransform         pose;
 			const unique<Collider> collider = MakeCollider( shape, Vec3::V_One, pose );
-			DrawCollider( editor->GetDebugDraw(), *collider, pose, Color::V_Teal.WithAlpha( alpha ), false );
+			collider->Editor_DebugDraw( pose, Color::V_Teal.WithAlpha( alpha ), false );
 		}
 	}
 

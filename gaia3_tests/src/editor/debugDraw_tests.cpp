@@ -1,12 +1,12 @@
-#include <core/app.h>
-#include <editor/debugDraw.h>
-#include <math/conversions.h>
-#include <math/geometry/polygon.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
-#include <math/scaledTransform.h>
-#include <math/vectorTransforms.h>
+#include <app/app.h>
+#include <core/editor/debugDraw.h>
+#include <core/math/conversions.h>
+#include <core/math/geometry/polygon.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/math/scaledTransform.h>
+#include <core/math/vectorTransforms.h>
 
 #include <gtest/gtest.h>
 
@@ -41,9 +41,32 @@ TEST( EditorDebugDrawTests, ClearForgetsEveryLine )
 TEST( EditorDebugDrawTests, RenderingNothingNeedsNoContext )
 {
 	EditorDebugDraw editorDebugDraw;
-	editorDebugDraw.Render( Matrix44() );
+	editorDebugDraw.Render( Matrix44(), nullptr );
 	editorDebugDraw.Destroy();
 	EXPECT_TRUE( editorDebugDraw.GetLines( true ).empty() );
+}
+
+TEST( EditorDebugDrawTests, WithoutItsShaderItForgetsTheShapes )
+{
+	EditorDebugDraw editorDebugDraw;
+	editorDebugDraw.AddLine( Vec3::V_Zero, Vec3::V_One, Color::V_White );
+	editorDebugDraw.Render( Matrix44(), nullptr );
+	EXPECT_TRUE( editorDebugDraw.GetLines( true ).empty() );
+}
+
+TEST( DebugDrawTests, ShapesGoToTheTargetWhileThereIsOne )
+{
+	EditorDebugDraw target;
+	debugDraw::DrawLine( Vec3::V_Zero, Vec3::V_One, Color::V_White );
+	debugDraw::SetTarget( &target );
+	EXPECT_TRUE( target.GetLines( true ).empty() );
+
+	debugDraw::DrawLine( Vec3::V_Zero, Vec3::V_One, Color::V_White );
+	debugDraw::DrawCylinder( Cylinder( Segment( Vec3::V_Zero, Vec3::V_Up ), 0.5f ), Quat::V_Identity, Color::V_White, false );
+	debugDraw::SetTarget( nullptr );
+	debugDraw::DrawLine( Vec3::V_Zero, Vec3::V_One, Color::V_White );
+	EXPECT_EQ( target.GetLines( true ).size(), 1u );
+	EXPECT_FALSE( target.GetLines( false ).empty() );
 }
 
 TEST( EditorDebugDrawTests, TrianglesGoToTheirDepthList )

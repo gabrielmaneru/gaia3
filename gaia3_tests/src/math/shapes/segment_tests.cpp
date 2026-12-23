@@ -1,9 +1,9 @@
 #include <gtest/gtest.h>
 
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/shapes/segment.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/shapes/segment.h>
 
 TEST( SegmentTests, PointsGoFromAToB )
 {

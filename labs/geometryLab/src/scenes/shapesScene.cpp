@@ -2,7 +2,7 @@
 
 #include "labShapes.h"
 
-#include <gfx/color.h>
+#include <core/utils/color.h>
 
 #include <imgui.h>
 

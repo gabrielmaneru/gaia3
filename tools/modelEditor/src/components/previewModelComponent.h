@@ -1,10 +1,10 @@
 #pragma once
 
-#include <animation/skeleton.h>
-#include <gfx/model/matrixPalette.h>
-#include <gfx/model/poseBuffer.h>
-#include <gfx/renderer/rendererTypes.h>
-#include <scene/componentFactory.h>
+#include <app/scene/componentFactory.h>
+#include <core/gfx/poseBuffer.h>
+#include <core/gfx/renderer/rendererTypes.h>
+#include <core/model/matrixPalette.h>
+#include <core/model/skeleton.h>
 
 #include <vector>
 

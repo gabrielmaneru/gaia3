@@ -2,8 +2,8 @@
 
 #include <gtest/gtest.h>
 
-#include <math/topology/quad.h>
-#include <math/vectorTransforms.h>
+#include <core/math/topology/quad.h>
+#include <core/math/vectorTransforms.h>
 
 #include <math.h>
 #include <set>

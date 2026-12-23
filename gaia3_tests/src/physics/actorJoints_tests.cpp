@@ -1,14 +1,14 @@
 #include "testActors.h"
 #include "testAsserts.h"
 
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/vectorTransforms.h>
-#include <physics/collider/boxCollider.h>
-#include <physics/collider/compoundCollider.h>
-#include <physics/joints/ballJoint.h>
-#include <physics/joints/hingeJoint.h>
-#include <physics/joints/springJoint.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/vectorTransforms.h>
+#include <core/physics/collider/boxCollider.h>
+#include <core/physics/collider/compoundCollider.h>
+#include <core/physics/joints/ballJoint.h>
+#include <core/physics/joints/hingeJoint.h>
+#include <core/physics/joints/springJoint.h>
 
 #include <gtest/gtest.h>
 

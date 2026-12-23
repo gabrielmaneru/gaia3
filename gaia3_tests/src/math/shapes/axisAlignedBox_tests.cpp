@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
 
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/shapes/axisAlignedBox.h>
-#include <math/topology/box.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/shapes/axisAlignedBox.h>
+#include <core/math/topology/box.h>
 
 #include <math.h>
 

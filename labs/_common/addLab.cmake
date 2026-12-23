@@ -13,7 +13,6 @@ function(add_lab name)
 
     # Include directories from the core engine (gaia3), the shared sources and the lab's own
     target_include_directories(${name} PRIVATE
-        ${CMAKE_SOURCE_DIR}/gaia3/src
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src
         ${CMAKE_CURRENT_SOURCE_DIR}/src
     )

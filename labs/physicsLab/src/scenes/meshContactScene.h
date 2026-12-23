@@ -3,10 +3,10 @@
 #include "labColliders.h"
 #include "labScene.h"
 
-#include <core/types.h>
-#include <gfx/model/modelData.h>
-#include <physics/collider/meshCollider.h>
-#include <physics/contacts/contactManifold.h>
+#include <core/model/modelDrawData.h>
+#include <core/physics/collider/meshCollider.h>
+#include <core/physics/contacts/contactManifold.h>
+#include <core/system/types.h>
 
 #include <vector>
 
@@ -47,8 +47,8 @@ private:
 	ColliderType m_Type  = ColliderType::Box;
 	Mesh         m_Mesh  = Mesh::Floor;
 
-	ModelData    m_Model;
-	MeshCollider m_MeshCollider;
+	ModelDrawData m_Model;
+	MeshCollider  m_MeshCollider;
 
 	// Note: The last update's results, for the window
 	std::vector<ContactManifold> m_Manifolds;

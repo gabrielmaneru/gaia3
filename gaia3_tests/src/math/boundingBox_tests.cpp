@@ -1,9 +1,10 @@
 #include <gtest/gtest.h>
 
-#include <math/boundingBox.h>
-#include <math/conversions.h>
-#include <math/matrixTransforms.h>
+#include <core/math/boundingBox.h>
+#include <core/math/conversions.h>
+#include <core/math/matrixTransforms.h>
 
+#include <cfloat>
 #include <math.h>
 
 TEST( BoundingBoxTests, StartsEmpty )

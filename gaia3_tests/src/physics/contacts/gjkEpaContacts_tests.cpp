@@ -1,14 +1,14 @@
-#include <math/conversions.h>
-#include <math/geometry/closestPoint.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/shapes/convexHull.h>
-#include <math/shapes/orientedBox.h>
-#include <math/vectorTransforms.h>
-#include <physics/collider/cylinderCollider.h>
-#include <physics/contacts/gjkEpaContacts.h>
-#include <physics/contacts/satContacts.h>
-#include <physics/shapes/polytope.h>
+#include <core/math/conversions.h>
+#include <core/math/geometry/closestPoint.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/shapes/convexHull.h>
+#include <core/math/shapes/orientedBox.h>
+#include <core/math/vectorTransforms.h>
+#include <core/physics/collider/cylinderCollider.h>
+#include <core/physics/contacts/gjkEpaContacts.h>
+#include <core/physics/contacts/satContacts.h>
+#include <core/physics/shapes/polytope.h>
 
 #include <gtest/gtest.h>
 

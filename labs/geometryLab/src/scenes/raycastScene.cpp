@@ -1,7 +1,7 @@
 #include "raycastScene.h"
 
-#include <editor/debugDraw.h>
-#include <gfx/color.h>
+#include <core/editor/debugDraw.h>
+#include <core/utils/color.h>
 
 #include <imgui.h>
 
@@ -66,7 +66,7 @@ void RaycastScene::Update()
 	}
 	else
 	{
-		const ModelData&        model  = GetLabModel( m_Model );
+		const ModelDrawData&    model  = GetLabModel( m_Model );
 		const std::vector<Vec3> points = GetLabModelPoints( model, targetMatrix );
 		m_bHit                         = Raycast( ray, points, model.indices, m_Hit, m_Triangle );
 		DrawLabModel( model, points, Color::V_LightBlue, m_bHit ? m_Triangle : kNoTriangle );

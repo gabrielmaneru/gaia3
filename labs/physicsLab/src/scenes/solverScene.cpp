@@ -2,14 +2,12 @@
 
 #include "labEntities.h"
 
-#include <components/physicsComponent.h>
-#include <core/app.h>
-#include <editor/debugDraw.h>
-#include <editor/editorShell.h>
-#include <math/conversions.h>
-#include <math/vectorTransforms.h>
-#include <physics/physicsWorld.h>
-#include <scene/entity.h>
+#include <app/components/physicsComponent.h>
+#include <app/scene/entity.h>
+#include <core/editor/debugDraw.h>
+#include <core/math/conversions.h>
+#include <core/math/vectorTransforms.h>
+#include <core/physics/physicsWorld.h>
 
 #include <imgui.h>
 
@@ -74,7 +72,8 @@ void SolverScene::Build()
 			Add( AddLabSphere( kBounceRadius, RigidTransform( place, Quat::V_Identity ) ) ).GetComponent<PhysicsComponent>()->SetRestitution( static_cast<float>( i ) * 0.2f );
 		}
 		break;
-	case Setup::Slope: {
+	case Setup::Slope:
+	{
 		constexpr int kCount   = 5;
 		const Quat    rotation = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 25.0f ) );
 		Entity&       slope    = Add( AddLabBox( Vec3( 12.0f, 0.4f, 8.0f ), RigidTransform( Vec3::V_Zero, rotation ), BodyType::Static ) );
@@ -367,7 +366,7 @@ void SolverScene::Update()
 	{
 		DrawRollingEnds();
 	}
-	DrawPhysicsWorld( App::GetEditor()->GetDebugDraw(), GetWorld(), m_DrawSettings );
+	GetWorld().Editor_DebugDraw( m_DrawSettings );
 }
 
 void SolverScene::DrawWindow()

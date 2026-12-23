@@ -2,10 +2,10 @@
 
 #include <gtest/gtest.h>
 
-#include <math/mathDefines.h>
-#include <math/mathHelpers.h>
-#include <math/vector.h>
-#include <math/vectorTransforms.h>
+#include <core/math/mathDefines.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/vector.h>
+#include <core/math/vectorTransforms.h>
 
 TEST( Vec2Tests, UnaryMinusAndEquality )
 {

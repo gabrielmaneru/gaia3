@@ -1,13 +1,13 @@
 #include <gtest/gtest.h>
 
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
-#include <math/rasterizer.h>
-#include <math/topology/box.h>
-#include <math/scaledTransform.h>
-#include <math/vectorTransforms.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/math/rasterizer.h>
+#include <core/math/topology/box.h>
+#include <core/math/scaledTransform.h>
+#include <core/math/vectorTransforms.h>
 
 namespace
 {
@@ -89,7 +89,7 @@ TEST( RasterizerTests, APixelsRayGoesBackThroughWhatItShows )
 		EXPECT_TRUE( IsClose( offset, direction * Scalar( Dot( offset, direction ) ), 1e-3f ) );
 	}
 
-	ScreenProjection flattened = MakeFlatProjection();
+	ScreenProjection flattened           = MakeFlatProjection();
 	flattened.modelViewProjection.col[2] = Vec4( 0.0f, 0.0f, 0.0f, 0.0f );
 	Vec3 origin;
 	Vec3 direction;

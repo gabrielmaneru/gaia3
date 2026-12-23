@@ -1,9 +1,9 @@
 #include "labShapes.h"
 
-#include <editor/debugDraw.h>
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
+#include <core/editor/debugDraw.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
 
 namespace
 {
@@ -88,7 +88,8 @@ void DrawLabShape( LabShape shape, const Matrix44& matrix, const Color& color )
 {
 	switch( shape )
 	{
-	case LabShape::Segment: {
+	case LabShape::Segment:
+	{
 		const Segment segment = MakeLabSegment( matrix );
 		debugDraw::DrawLine( segment.a, segment.b, color );
 		break;
@@ -111,7 +112,8 @@ void DrawLabShape( LabShape shape, const Matrix44& matrix, const Color& color )
 	case LabShape::Capsule:
 		debugDraw::DrawCapsule( MakeLabCapsule( matrix ), GetScaledTransformFromMatrix44( matrix ).rotation, color );
 		break;
-	case LabShape::Triangle: {
+	case LabShape::Triangle:
+	{
 		const Triangle triangle = MakeLabTriangle( matrix );
 		debugDraw::DrawLine( triangle.a, triangle.b, color );
 		debugDraw::DrawLine( triangle.b, triangle.c, color );

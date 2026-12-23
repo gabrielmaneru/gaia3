@@ -163,22 +163,26 @@ BMP, PNG, JPEG and TGA. An optional `.meta` file next to one, like `error.bmp.me
 
 ```text
 src/
-├── animation/         Skeletons and the clips that pose them
-├── components/        The components above
-├── core/              App, Session, logging
-├── editor/            EditorShell, LevelEditor, gizmo, Inspector widgets, debug drawing
-├── gfx/               Model, Material, Shader, Texture, Framebuffer
-│   ├── renderer/      Renderer, shadow map and picking
-│   └── model/         A model's data and the OBJ and FBX formats in utils
-├── math/              Vectors, matrices, quaternions, transforms, bounding boxes
-│   ├── geometry/      Closest points, overlaps, raycasts, bounding volumes
-│   ├── shapes/        Sphere, OrientedBox, Capsule, Triangle and the rest
-│   ├── spatial/       Bounding volume hierarchies
-│   └── topology/      The edges and faces of shapes
-├── physics/           PhysicsWorld, PhysicsActor, RigidBody, Collider
-│   ├── contacts/      Where two shapes touch
-│   └── solver/        Moves the bodies and keeps them apart
-├── platform/          Window and input
-├── scene/             Level, Entity, Component
-└── system/            Reflection, events, resources
+├── app/               What an app is made of, includes the core. App is here
+│   ├── components/    The components above
+│   ├── editor/        EditorShell, LevelEditor, gizmo, Inspector widgets
+│   └── scene/         Session, Level, Entity, Component
+└── core/              What it is built on
+    ├── animation/     Poses a skeleton from a clip
+    ├── editor/        Debug shapes, for anything to draw itself
+    ├── gfx/           Model, Material, Shader, Texture, Framebuffer
+    │   └── renderer/  Renderer, shadow map and picking
+    ├── math/          Vectors, matrices, quaternions, transforms, bounding boxes
+    │   ├── geometry/  Closest points, overlaps, raycasts, bounding volumes
+    │   ├── shapes/    Sphere, OrientedBox, Capsule, Triangle and the rest
+    │   ├── spatial/   Bounding volume hierarchies
+    │   └── topology/  The edges and faces of shapes
+    ├── model/         What a model is: ModelSource, its skeleton, clips and materials
+    │   └── formats/   The OBJ, FBX and MTL files
+    ├── physics/       PhysicsWorld, PhysicsActor, RigidBody, Collider
+    │   ├── contacts/  Where two shapes touch
+    │   └── solver/    Moves the bodies and keeps them apart
+    ├── platform/      Window and input
+    ├── system/        Types, reflection, events, resources, logging, time
+    └── utils/         Text, containers, colors
 ```

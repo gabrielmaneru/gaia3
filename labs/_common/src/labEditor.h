@@ -2,8 +2,8 @@
 
 #include "labScene.h"
 
-#include <core/types.h>
-#include <editor/editorShell.h>
+#include <app/editor/editorShell.h>
+#include <core/system/types.h>
 
 #include <functional>
 #include <vector>

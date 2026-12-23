@@ -1,11 +1,11 @@
 #include <gtest/gtest.h>
 
-#include <math/conversions.h>
-#include <math/geometry/polygon.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/shapes/capsule.h>
-#include <math/vectorTransforms.h>
+#include <core/math/conversions.h>
+#include <core/math/geometry/polygon.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/shapes/capsule.h>
+#include <core/math/vectorTransforms.h>
 
 #include <math.h>
 

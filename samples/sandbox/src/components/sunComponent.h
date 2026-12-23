@@ -1,7 +1,7 @@
 #pragma once
 
-#include <math/vector.h>
-#include <scene/componentFactory.h>
+#include <app/scene/componentFactory.h>
+#include <core/math/vector.h>
 
 struct TransformChanged;
 

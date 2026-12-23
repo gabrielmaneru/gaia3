@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 
-#include <math/geometry/helpers.h>
-#include <math/mathHelpers.h>
+#include <core/math/geometry/helpers.h>
+#include <core/math/mathHelpers.h>
 
 TEST( GeometryHelpersTests, TheMeanAndCovarianceDescribeTheSpread )
 {

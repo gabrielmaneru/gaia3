@@ -1,8 +1,8 @@
 #include "testHelpers.h"
 
-#include <scene/componentFactory.h>
-#include <scene/level.h>
-#include <system/eventDispatcher.h>
+#include <app/scene/componentFactory.h>
+#include <app/scene/level.h>
+#include <core/system/eventDispatcher.h>
 
 #include <functional>
 #include <string>

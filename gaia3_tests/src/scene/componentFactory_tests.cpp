@@ -3,8 +3,8 @@
 #include "testComponents.h"
 #include "testHelpers.h"
 
-#include <core/containers.h>
-#include <scene/level.h>
+#include <app/scene/level.h>
+#include <core/utils/containers.h>
 
 #include <string>
 #include <vector>

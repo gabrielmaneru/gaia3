@@ -1,18 +1,19 @@
 #include "testHelpers.h"
 
-#include <components/physicsComponent.h>
-#include <core/app.h>
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/topology/box.h>
-#include <physics/collider/compoundCollider.h>
-#include <physics/collider/hullCollider.h>
-#include <physics/collider/sphereCollider.h>
-#include <physics/colliderAsset.h>
-#include <physics/shapes/collisionHull.h>
-#include <scene/level.h>
+#include <app/app.h>
+#include <app/components/physicsComponent.h>
+#include <app/scene/level.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/topology/box.h>
+#include <core/physics/collider/compoundCollider.h>
+#include <core/physics/collider/hullCollider.h>
+#include <core/physics/collider/sphereCollider.h>
+#include <core/physics/colliderAsset.h>
+#include <core/physics/shapes/collisionHull.h>
 
+#include <math.h>
 #include <vector>
 
 namespace

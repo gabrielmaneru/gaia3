@@ -1,9 +1,9 @@
 #include <gtest/gtest.h>
 
-#include <gfx/material.h>
-#include <gfx/renderer/drawList.h>
-#include <gfx/renderer/rendererTypes.h>
-#include <gfx/shader.h>
+#include <core/gfx/material.h>
+#include <core/gfx/renderer/drawList.h>
+#include <core/gfx/renderer/rendererTypes.h>
+#include <core/gfx/shader.h>
 
 #include <vector>
 
@@ -45,7 +45,7 @@ private:
 MaterialEntry MakeMaterial( const shared<Shader>& shader, bool bCutout = false )
 {
 	MaterialEntry material;
-	material.shader = shader;
+	material.shader.Set( shader );
 	if( bCutout )
 	{
 		material.data.opacityTexture = "mask";

@@ -1,10 +1,10 @@
 #include <gtest/gtest.h>
 
-#include <math/matrix.h>
-#include <math/quaternion.h>
-#include <math/scaledTransform.h>
-#include <math/vector.h>
-#include <system/rtti.h>
+#include <core/math/matrix.h>
+#include <core/math/quaternion.h>
+#include <core/math/scaledTransform.h>
+#include <core/math/vector.h>
+#include <core/system/rtti.h>
 
 #include <string>
 #include <vector>

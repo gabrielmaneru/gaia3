@@ -1,11 +1,11 @@
 #include "sunComponent.h"
 
-#include <editor/inspector.h>
-#include <math/mathDefines.h>
-#include <math/mathHelpers.h>
-#include <math/quaternionTransforms.h>
-#include <math/vectorTransforms.h>
-#include <scene/entity.h>
+#include <app/editor/inspector.h>
+#include <app/scene/entity.h>
+#include <core/math/mathDefines.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/math/vectorTransforms.h>
 
 #include <math.h>
 #include <string>

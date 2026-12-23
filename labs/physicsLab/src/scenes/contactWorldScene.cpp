@@ -1,14 +1,13 @@
 #include "contactWorldScene.h"
 
-#include "labColliders.h"
 #include "labEntities.h"
 
-#include <components/physicsComponent.h>
-#include <core/containers.h>
-#include <editor/debugDraw.h>
-#include <math/conversions.h>
-#include <physics/physicsWorld.h>
-#include <scene/entity.h>
+#include <app/components/physicsComponent.h>
+#include <app/scene/entity.h>
+#include <core/editor/debugDraw.h>
+#include <core/math/conversions.h>
+#include <core/physics/physicsWorld.h>
+#include <core/utils/containers.h>
 
 #include <imgui.h>
 
@@ -86,7 +85,7 @@ void ContactWorldScene::Update()
 	std::vector<const RigidBody*> touching;
 	for( const Contact& contact : GetWorld().GetContacts() )
 	{
-		DrawLabContacts( contact.manifold.Transformed( contact.first->GetActor()->GetInterpolatedBodyPose( contact.first->GetIndex() ) ) );
+		contact.manifold.Transformed( contact.first->GetActor()->GetInterpolatedBodyPose( contact.first->GetIndex() ) ).Editor_DebugDraw();
 		if( contact.manifold.IsTouching() )
 		{
 			touching.push_back( contact.first );

@@ -1,33 +1,14 @@
 # Create gaia3_tests executable
 add_executable(gaia3_tests
-    src/animation/animation_tests.cpp
-    src/animation/skeleton_tests.cpp
+    src/animation/clipSampling_tests.cpp
     src/components/components_tests.cpp
     src/components/light_tests.cpp
     src/components/multiBody_tests.cpp
     src/components/physicsComponent_tests.cpp
-    src/core/containers_tests.cpp
-    src/core/logPolicy_tests.cpp
-    src/core/log_tests.cpp
-    src/core/serializationTypes_tests.cpp
-    src/core/session_tests.cpp
-    src/core/text_tests.cpp
-    src/core/time_tests.cpp
     src/editor/debugDraw_tests.cpp
     src/editor/editorGizmo_tests.cpp
     src/editor/editorIcons_tests.cpp
-    src/editor/physicsDraw_tests.cpp
-    src/gfx/color_tests.cpp
     src/gfx/material_tests.cpp
-    src/gfx/model/fbxDocument_tests.cpp
-    src/gfx/model/fbxFile_tests.cpp
-    src/gfx/model/matrixPalette_tests.cpp
-    src/gfx/model/modelAsset_tests.cpp
-    src/gfx/model/modelData_tests.cpp
-    src/gfx/model/objFile_tests.cpp
-    src/gfx/model/polygonMesh_tests.cpp
-    src/gfx/model/polygonPrimitives_tests.cpp
-    src/gfx/model/utils/fbxTransformParts_tests.cpp
     src/gfx/renderer/drawList_tests.cpp
     src/gfx/renderer/pickBuffer_tests.cpp
     src/gfx/renderer/rendererCulling_tests.cpp
@@ -70,6 +51,18 @@ add_executable(gaia3_tests
     src/math/topology/halfEdgeMesh_tests.cpp
     src/math/topology/quad_tests.cpp
     src/math/vector_tests.cpp
+    src/model/animationClip_tests.cpp
+    src/model/formats/fbxDocument_tests.cpp
+    src/model/formats/fbxFile_tests.cpp
+    src/model/formats/fbxTransformParts_tests.cpp
+    src/model/formats/mtlFile_tests.cpp
+    src/model/formats/objFile_tests.cpp
+    src/model/matrixPalette_tests.cpp
+    src/model/modelDefinition_tests.cpp
+    src/model/modelDrawData_tests.cpp
+    src/model/modelSource_tests.cpp
+    src/model/polygonMesh_tests.cpp
+    src/model/skeleton_tests.cpp
     src/physics/actorJoints_tests.cpp
     src/physics/broadPhase_tests.cpp
     src/physics/collider/colliderRaycast_tests.cpp
@@ -90,6 +83,7 @@ add_executable(gaia3_tests
     src/physics/joints/springJoint_tests.cpp
     src/physics/massProperties_tests.cpp
     src/physics/physicsActor_tests.cpp
+    src/physics/physicsDebugDraw_tests.cpp
     src/physics/physicsWorld_tests.cpp
     src/physics/shapes/collisionMesh_tests.cpp
     src/physics/sleeping_tests.cpp
@@ -100,12 +94,21 @@ add_executable(gaia3_tests
     src/scene/editor_tests.cpp
     src/scene/entity_tests.cpp
     src/scene/level_tests.cpp
+    src/scene/session_tests.cpp
     src/scene/testComponents.cpp
+    src/system/coreFolder_tests.cpp
     src/system/eventDispatcher_tests.cpp
+    src/system/logPolicy_tests.cpp
+    src/system/log_tests.cpp
     src/system/resourceManager_tests.cpp
     src/system/resourceRef_tests.cpp
     src/system/resource_tests.cpp
     src/system/rtti_tests.cpp
+    src/system/serializationTypes_tests.cpp
+    src/system/time_tests.cpp
+    src/utils/color_tests.cpp
+    src/utils/containers_tests.cpp
+    src/utils/text_tests.cpp
 )
 
 # Apply C++ 20 Standard
@@ -113,7 +116,6 @@ target_compile_features(gaia3_tests PRIVATE cxx_std_20)
 
 # Include directories from the core engine (gaia3)
 target_include_directories(gaia3_tests PRIVATE 
-    ${CMAKE_CURRENT_SOURCE_DIR}/../gaia3/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 

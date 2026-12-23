@@ -1,14 +1,15 @@
 #pragma once
 
-#include <animation/animation.h>
-#include <animation/skeleton.h>
-#include <gfx/model/matrixPalette.h>
+#include <core/animation/clipSampling.h>
+#include <core/model/animationClip.h>
+#include <core/model/matrixPalette.h>
+#include <core/model/skeleton.h>
 
 // Note: With a clip at seconds, or at rest without one, for tests that have no Model to draw
-inline Skeleton PoseTestSkeleton( const AnimationLibrary& library, const AnimationClip* clip, double seconds, const SkeletonData& data )
+inline Skeleton PoseTestSkeleton( const AnimationClip* clip, double seconds, const SkeletonData& data )
 {
 	SkeletonPose pose;
-	library.Sample( clip, seconds, data, pose );
+	SampleClip( clip, seconds, data, pose );
 	Skeleton skeleton;
 	skeleton.SetData( data );
 	skeleton.SetPose( pose );

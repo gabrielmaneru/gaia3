@@ -2,8 +2,8 @@
 
 #include "testComponents.h"
 
-#include <core/app.h>
-#include <editor/levelEditor.h>
+#include <app/app.h>
+#include <app/editor/levelEditor.h>
 
 #include <algorithm>
 

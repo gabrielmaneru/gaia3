@@ -2,11 +2,11 @@
 
 #include <gtest/gtest.h>
 
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/shapes/frustum.h>
-#include <math/topology/box.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/shapes/frustum.h>
+#include <core/math/topology/box.h>
 
 #include <math.h>
 
@@ -123,5 +123,5 @@ TEST( FrustumTests, AMatrixWithNoInverseAsserts )
 	flat.SetRow( 1, flat.GetRow( 0 ) );
 
 	ExpectAsserts expected( 1 );
-	[[maybe_unused]] const Frustum frustum( flat );
+	Frustum{ flat };
 }

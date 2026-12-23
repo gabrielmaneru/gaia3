@@ -2,8 +2,8 @@
 
 #include "labScene.h"
 
-#include <physics/collider/collider.h>
-#include <physics/contacts/contactManifold.h>
+#include <core/physics/collider/collider.h>
+#include <core/physics/contacts/contactManifold.h>
 
 #include <vector>
 

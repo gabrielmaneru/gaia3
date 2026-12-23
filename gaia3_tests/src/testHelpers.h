@@ -4,36 +4,38 @@
 
 #include <gtest/gtest.h>
 
-#include <core/log.h>
-#include <core/types.h>
-
-#include <spdlog/sinks/ostream_sink.h>
+#include <core/system/log.h>
+#include <core/system/types.h>
 
 #include <filesystem>
+#include <format>
 #include <fstream>
-#include <sstream>
 #include <string>
 #include <string_view>
 
-// Note: As "level: message"
+// Note: As "level: message", a line each. Only one at a time
 class LogCapture
 {
 public:
 	LogCapture()
 	{
-		m_Sink = new_shared<spdlog::sinks::ostream_sink_mt>( m_Output );
-		m_Sink->set_pattern( "%l: %v" );
-		Log::GetLogger().sinks().push_back( m_Sink );
+		s_Output.clear();
+		Log::SetListener( &OnMessage );
 	}
 
-	~LogCapture() { Log::GetLogger().sinks().pop_back(); }
+	~LogCapture() { Log::SetListener( nullptr ); }
 
-	std::string GetOutput() const { return m_Output.str(); }
-	bool        Contains( std::string_view text ) const { return m_Output.str().find( text ) != std::string::npos; }
+	std::string GetOutput() const { return s_Output; }
+	bool        Contains( std::string_view text ) const { return s_Output.find( text ) != std::string::npos; }
 
 private:
-	std::ostringstream                     m_Output;
-	shared<spdlog::sinks::ostream_sink_mt> m_Sink;
+	static void OnMessage( LogLevel level, std::string_view message )
+	{
+		static const char* const kLevelNames[] = { "info", "warning", "error", "critical" };
+		s_Output += std::format( "{}: {}\n", kLevelNames[static_cast<u32>( level )], message );
+	}
+
+	static inline std::string s_Output;
 };
 
 // Note: Named after the running test, so parallel tests never share a directory

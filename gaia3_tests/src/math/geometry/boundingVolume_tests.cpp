@@ -1,9 +1,9 @@
 #include <gtest/gtest.h>
 
-#include <math/geometry/boundingVolume.h>
-#include <math/mathDefines.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
+#include <core/math/geometry/boundingVolume.h>
+#include <core/math/mathDefines.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
 
 #include <math.h>
 
@@ -21,9 +21,9 @@ struct Method
 };
 
 const Method kMethods[] = { { "box center", GetSphereBoxCenter, 1.25f },
-	                        { "Ritter", GetSphereRitter, 1.25f },
-	                        { "principal axis", GetSpherePrincipalAxis, 1.2f },
-	                        { "iterative", GetSphereIterative, 1.2f } };
+                            { "Ritter", GetSphereRitter, 1.25f },
+                            { "principal axis", GetSpherePrincipalAxis, 1.2f },
+                            { "iterative", GetSphereIterative, 1.2f } };
 
 // Note: Spread values from -1 to 1, the same for the same i
 float GetSample( int i )

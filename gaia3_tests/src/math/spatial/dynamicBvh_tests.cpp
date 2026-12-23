@@ -2,11 +2,11 @@
 
 #include "math/spatial/testBvh.h"
 
-#include <math/geometry/intersection.h>
-#include <math/spatial/dynamicBvh.h>
-#include <math/spatial/staticBvh.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
+#include <core/math/geometry/intersection.h>
+#include <core/math/spatial/dynamicBvh.h>
+#include <core/math/spatial/staticBvh.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
 
 #include <cfloat>
 #include <math.h>

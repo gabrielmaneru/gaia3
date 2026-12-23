@@ -2,11 +2,11 @@
 
 #include <gtest/gtest.h>
 
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/shapes/orientedBox.h>
-#include <math/topology/box.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/shapes/orientedBox.h>
+#include <core/math/topology/box.h>
 
 #include <math.h>
 

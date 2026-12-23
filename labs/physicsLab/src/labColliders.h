@@ -2,9 +2,9 @@
 
 #include "labModels.h"
 
-#include <gfx/color.h>
-#include <physics/collider/hullCollider.h>
-#include <physics/contacts/contactManifold.h>
+#include <core/physics/collider/hullCollider.h>
+#include <core/physics/contacts/contactManifold.h>
+#include <core/utils/color.h>
 
 #include <vector>
 
@@ -18,9 +18,6 @@ unique<HullCollider> MakeLabHull( LabModel model, const Vec3& scale = Vec3::V_On
 // Note: A mesh draws nothing, its scene draws the model
 void DrawLabCollider( const Collider& collider, const RigidTransform& pose, const Color& color );
 bool RaycastLabCollider( const Collider& collider, const RigidTransform& pose, const Ray& ray, RayHit& outHit );
-
-// Note: See DrawContacts in editor/physicsDraw.h
-void DrawLabContacts( const ContactManifold& manifold );
 
 // Note: Each manifold's normal, and the depth and features of its points
 void DrawLabContactsText( const std::vector<ContactManifold>& manifolds );

@@ -2,12 +2,12 @@
 
 #include "colliderOperations.h"
 
-#include <core/containers.h>
-#include <math/conversions.h>
-#include <math/geometry/polygon.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/vectorTransforms.h>
+#include <core/math/conversions.h>
+#include <core/math/geometry/polygon.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/vectorTransforms.h>
+#include <core/utils/containers.h>
 
 #include <algorithm>
 #include <cfloat>
@@ -18,23 +18,23 @@ namespace BodyOperations
 namespace
 {
 // Note: Where it was bound to the skins, as that is how the model is drawn at rest
-Matrix44 GetRestMatrix( const ModelAsset& asset, u32 bone )
+Matrix44 GetRestMatrix( const ModelSource& source, u32 bone )
 {
-	const ModelAsset::BoneDetails& details = asset.bones[bone];
-	return details.bBound ? asset.skeleton.rootMatrix * details.bindMatrix : asset.GetBoneMatrix( bone );
+	const ModelSource::BoneDetails& details = source.bones[bone];
+	return details.bBound ? source.skeleton.rootMatrix * details.bindMatrix : source.GetBoneMatrix( bone );
 }
 
 // Note: The bone itself or the nearest one above it in the list, kNoIndex without any
-u32 FindNearest( const ModelAsset& asset, u32 bone, const std::vector<u32>& bones )
+u32 FindNearest( const ModelSource& source, u32 bone, const std::vector<u32>& bones )
 {
-	for( u64 steps = 0; bone < asset.GetBoneCount() && steps <= asset.GetBoneCount(); ++steps )
+	for( u64 steps = 0; bone < source.GetBoneCount() && steps <= source.GetBoneCount(); ++steps )
 	{
 		if( Contains( bones, bone ) )
 			return bone;
 
-		bone = asset.skeleton.bones[bone].parent;
+		bone = source.skeleton.bones[bone].parent;
 	}
-	return ModelAsset::kNoIndex;
+	return ModelSource::kNoIndex;
 }
 
 std::vector<u32> GetBodyBones( const ColliderData& data )
@@ -48,7 +48,7 @@ std::vector<u32> GetBodyBones( const ColliderData& data )
 }
 
 // Note: The bone with the largest weight, or the one the mesh hangs from without a skin
-u32 GetStrongestBone( const ModelAsset::Mesh& mesh, u64 position )
+u32 GetStrongestBone( const ModelSource::Mesh& mesh, u64 position )
 {
 	u32   strongest = mesh.bone;
 	float most      = 0.0f;
@@ -67,16 +67,16 @@ u32 GetStrongestBone( const ModelAsset::Mesh& mesh, u64 position )
 }
 
 // Note: The positions that each of the bones moves most, in the model's space
-std::vector<std::vector<Vec3>> GetBonePoints( const ModelAsset& asset, const std::vector<u32>& bones )
+std::vector<std::vector<Vec3>> GetBonePoints( const ModelSource& source, const std::vector<u32>& bones )
 {
 	std::vector<std::vector<Vec3>> points( bones.size() );
-	for( u32 i = 0; i < asset.meshes.size(); ++i )
+	for( u32 i = 0; i < source.meshes.size(); ++i )
 	{
-		const ModelAsset::Mesh& mesh   = asset.meshes[i];
-		const Matrix44          matrix = asset.GetMeshMatrix( i );
+		const ModelSource::Mesh& mesh   = source.meshes[i];
+		const Matrix44           matrix = source.GetMeshMatrix( i );
 		for( u64 position = 0; position < mesh.geometry.positions.size(); ++position )
 		{
-			const int owner = IndexOf( bones, FindNearest( asset, GetStrongestBone( mesh, position ), bones ) );
+			const int owner = IndexOf( bones, FindNearest( source, GetStrongestBone( mesh, position ), bones ) );
 			if( owner >= 0 )
 			{
 				points[owner].push_back( TransformPoint( matrix, mesh.geometry.positions[position] ) );
@@ -121,20 +121,20 @@ ColliderShape MakeCapsule( const std::vector<Vec3>& points, const Vec3& axis )
 }
 
 // Note: The thinnest one along the bone, to a bone under it, or to the middle of what it moves. False when that is flat
-bool FitCapsule( const ModelAsset& asset, u32 bone, const std::vector<Vec3>& points, ColliderShape& outCapsule )
+bool FitCapsule( const ModelSource& source, u32 bone, const std::vector<Vec3>& points, ColliderShape& outCapsule )
 {
 	constexpr float kMinSize = 1e-4f;
 	if( points.empty() )
 		return false;
 
-	const Matrix44    rest = GetRestMatrix( asset, bone );
+	const Matrix44    rest = GetRestMatrix( source, bone );
 	const Vec3        joint( rest.col[3] );
 	std::vector<Vec3> directions = { Vec3( rest.col[0] ), Vec3( rest.col[1] ), Vec3( rest.col[2] ), GetCentroid( points ) - joint };
-	for( u32 child = 0; child < asset.GetBoneCount(); ++child )
+	for( u32 child = 0; child < source.GetBoneCount(); ++child )
 	{
-		if( asset.skeleton.bones[child].parent == bone )
+		if( source.skeleton.bones[child].parent == bone )
 		{
-			directions.push_back( Vec3( GetRestMatrix( asset, child ).col[3] ) - joint );
+			directions.push_back( Vec3( GetRestMatrix( source, child ).col[3] ) - joint );
 		}
 	}
 
@@ -210,24 +210,24 @@ u32 MoveShape( ColliderData& data, u32 body, u32 shape, u32 toBody )
 	return bLast && toBody > body ? toBody - 1 : toBody;
 }
 
-void SetBone( ColliderBody& body, const ModelAsset& asset, u32 bone )
+void SetBone( ColliderBody& body, const ModelSource& source, u32 bone )
 {
-	const bool bHas       = bone < asset.GetBoneCount();
+	const bool bHas       = bone < source.GetBoneCount();
 	body.bone             = bHas ? bone : ColliderBody::kNoBone;
-	body.Editor_boneLabel = bHas ? asset.skeleton.bones[bone].name : "";
+	body.Editor_boneLabel = bHas ? source.skeleton.bones[bone].name : "";
 }
 
-std::vector<std::string> FindBones( ColliderData& data, const ModelAsset& asset )
+std::vector<std::string> FindBones( ColliderData& data, const ModelSource& source )
 {
 	std::vector<std::string> missing;
 	for( ColliderBody& body : data.bodies )
 	{
 		// Note: Two can have the same name, so it stays where it is while that one is right
-		const bool bSame = body.bone < asset.GetBoneCount() && asset.skeleton.bones[body.bone].name == body.Editor_boneLabel;
+		const bool bSame = body.bone < source.GetBoneCount() && source.skeleton.bones[body.bone].name == body.Editor_boneLabel;
 		if( bSame || body.Editor_boneLabel.empty() )
 			continue;
 
-		body.bone = asset.FindBone( body.Editor_boneLabel );
+		body.bone = source.FindBone( body.Editor_boneLabel );
 		if( body.bone == ColliderBody::kNoBone )
 		{
 			missing.push_back( body.Editor_boneLabel );
@@ -236,7 +236,7 @@ std::vector<std::string> FindBones( ColliderData& data, const ModelAsset& asset 
 	return missing;
 }
 
-std::vector<std::string> GetStrayMeshes( const ColliderBody& body, const ModelAsset& asset )
+std::vector<std::string> GetStrayMeshes( const ColliderBody& body, const ModelSource& source )
 {
 	std::vector<std::string> stray;
 	if( body.bone == ColliderBody::kNoBone )
@@ -244,11 +244,11 @@ std::vector<std::string> GetStrayMeshes( const ColliderBody& body, const ModelAs
 
 	for( const ColliderShape& shape : body.shapes )
 	{
-		for( const ModelAsset::Mesh& mesh : asset.meshes )
+		for( const ModelSource::Mesh& mesh : source.meshes )
 		{
 			// Note: A skinned one goes with its weights
 			const bool bMadeFrom = shape.type == ColliderType::Hull && Contains( shape.Editor_settings.meshes, mesh.name );
-			if( bMadeFrom && mesh.skin.IsEmpty() && FindNearest( asset, mesh.bone, { body.bone } ) == ModelAsset::kNoIndex && !Contains( stray, mesh.name ) )
+			if( bMadeFrom && mesh.skin.IsEmpty() && FindNearest( source, mesh.bone, { body.bone } ) == ModelSource::kNoIndex && !Contains( stray, mesh.name ) )
 			{
 				stray.push_back( mesh.name );
 			}
@@ -257,32 +257,32 @@ std::vector<std::string> GetStrayMeshes( const ColliderBody& body, const ModelAs
 	return stray;
 }
 
-u32 AddBodiesFromBones( ColliderData& data, const ModelAsset& asset, std::vector<u32> bones )
+u32 AddBodiesFromBones( ColliderData& data, const ModelSource& source, std::vector<u32> bones )
 {
 	// Note: Parents first, so the one all the others hang from is the main one
-	std::erase_if( bones, [&]( u32 bone ) { return bone >= asset.GetBoneCount() || Contains( GetBodyBones( data ), bone ); } );
+	std::erase_if( bones, [&]( u32 bone ) { return bone >= source.GetBoneCount() || Contains( GetBodyBones( data ), bone ); } );
 	SortUnique( bones );
-	std::stable_sort( bones.begin(), bones.end(), [&asset]( u32 a, u32 b ) { return GetDepth( asset, a ) < GetDepth( asset, b ); } );
+	std::stable_sort( bones.begin(), bones.end(), [&source]( u32 a, u32 b ) { return GetDepth( source, a ) < GetDepth( source, b ); } );
 
 	std::vector<u32>       owners = bones;
 	const std::vector<u32> before = GetBodyBones( data );
 	owners.insert( owners.end(), before.begin(), before.end() );
-	const std::vector<std::vector<Vec3>> points = GetBonePoints( asset, owners );
+	const std::vector<std::vector<Vec3>> points = GetBonePoints( source, owners );
 
 	u32 added = 0;
 	for( u64 i = 0; i < bones.size(); ++i )
 	{
 		ColliderBody body;
-		if( !FitCapsule( asset, bones[i], points[i], body.shapes.emplace_back() ) )
+		if( !FitCapsule( source, bones[i], points[i], body.shapes.emplace_back() ) )
 			continue;
 
-		SetBone( body, asset, bones[i] );
+		SetBone( body, source, bones[i] );
 		body.Editor_label = body.Editor_boneLabel;
 
 		// Note: What a hull would be made from, if it is turned into one
-		for( const ModelAsset::Mesh& mesh : asset.meshes )
+		for( const ModelSource::Mesh& mesh : source.meshes )
 		{
-			if( mesh.skin.IsEmpty() && FindNearest( asset, mesh.bone, owners ) == bones[i] )
+			if( mesh.skin.IsEmpty() && FindNearest( source, mesh.bone, owners ) == bones[i] )
 			{
 				body.shapes[0].Editor_settings.meshes.push_back( mesh.name );
 			}
@@ -293,29 +293,29 @@ u32 AddBodiesFromBones( ColliderData& data, const ModelAsset& asset, std::vector
 	return added;
 }
 
-u32 AddJointsFromBones( ColliderData& data, const ModelAsset& asset )
+u32 AddJointsFromBones( ColliderData& data, const ModelSource& source )
 {
 	const std::vector<u32> bones = GetBodyBones( data );
 	u32                    added = 0;
 	for( u32 second = 0; second < data.bodies.size(); ++second )
 	{
 		const u32 bone  = bones[second];
-		const u32 above = bone < asset.GetBoneCount() ? asset.skeleton.bones[bone].parent : ModelAsset::kNoIndex;
-		const int first = IndexOf( bones, FindNearest( asset, above, bones ) );
-		if( bone >= asset.GetBoneCount() || above >= asset.GetBoneCount() || first < 0 || bones[first] >= asset.GetBoneCount() || static_cast<u32>( first ) == second )
+		const u32 above = bone < source.GetBoneCount() ? source.skeleton.bones[bone].parent : ModelSource::kNoIndex;
+		const int first = IndexOf( bones, FindNearest( source, above, bones ) );
+		if( bone >= source.GetBoneCount() || above >= source.GetBoneCount() || first < 0 || bones[first] >= source.GetBoneCount() || static_cast<u32>( first ) == second )
 			continue;
 
 		const bool bJoined = std::any_of( data.joints.begin(), data.joints.end(), [&]( const ColliderJoint& joint ) { return IsBetween( joint, static_cast<u32>( first ), second ); } );
 		if( !bJoined )
 		{
-			data.joints.push_back( MakeJointBetween( data, asset, static_cast<u32>( first ), second ) );
+			data.joints.push_back( MakeJointBetween( data, source, static_cast<u32>( first ), second ) );
 			++added;
 		}
 	}
 	return added;
 }
 
-ColliderJoint MakeJointBetween( const ColliderData& data, const ModelAsset& asset, u32 first, u32 second )
+ColliderJoint MakeJointBetween( const ColliderData& data, const ModelSource& source, u32 first, u32 second )
 {
 	// Note: A bit of a range to start from, which any limb has
 	constexpr float kCone     = 45.0f;
@@ -324,8 +324,8 @@ ColliderJoint MakeJointBetween( const ColliderData& data, const ModelAsset& asse
 
 	const ColliderBody& body   = data.bodies[second];
 	const Vec3          middle = GetMiddle( body );
-	const bool          bBone  = body.bone < asset.GetBoneCount();
-	const Vec3          place  = bBone ? Vec3( GetRestMatrix( asset, body.bone ).col[3] ) : middle;
+	const bool          bBone  = body.bone < source.GetBoneCount();
+	const Vec3          place  = bBone ? Vec3( GetRestMatrix( source, body.bone ).col[3] ) : middle;
 
 	// Note: Its Y goes up along the limb, which hangs from it
 	const Vec3 up   = NormalizeSafe( place - middle, Vec3::V_Up );
@@ -370,12 +370,12 @@ std::vector<u32> GetMovedBodies( const ColliderData& data, u32 joint )
 	return moved;
 }
 
-u32 GetDepth( const ModelAsset& asset, u32 bone )
+u32 GetDepth( const ModelSource& source, u32 bone )
 {
 	u32 depth = 0;
-	for( ; bone < asset.GetBoneCount() && depth <= asset.GetBoneCount(); ++depth )
+	for( ; bone < source.GetBoneCount() && depth <= source.GetBoneCount(); ++depth )
 	{
-		bone = asset.skeleton.bones[bone].parent;
+		bone = source.skeleton.bones[bone].parent;
 	}
 	return depth;
 }

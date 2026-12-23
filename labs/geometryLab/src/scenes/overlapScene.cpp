@@ -1,6 +1,6 @@
 #include "overlapScene.h"
 
-#include <math/geometry/intersection.h>
+#include <core/math/geometry/intersection.h>
 
 #include <imgui.h>
 
@@ -132,7 +132,8 @@ void OverlapScene::Update()
 			    return Outcome::NoTest;
 		    }
 	    },
-	    MakeShape( m_FirstShape, firstMatrix ), MakeShape( m_SecondShape, secondMatrix ) );
+	    MakeShape( m_FirstShape, firstMatrix ),
+	    MakeShape( m_SecondShape, secondMatrix ) );
 
 	const Color& color = GetOutcomeColor( m_Outcome );
 	DrawLabShape( m_FirstShape, firstMatrix, color );

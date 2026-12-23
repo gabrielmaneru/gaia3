@@ -1,15 +1,15 @@
 #include "jointTests.h"
 #include "testAsserts.h"
 
-#include <physics/joints/ballJoint.h>
+#include <core/physics/joints/ballJoint.h>
 
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/vectorTransforms.h>
-#include <physics/collider/boxCollider.h>
-#include <physics/collider/capsuleCollider.h>
-#include <physics/collider/sphereCollider.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/vectorTransforms.h>
+#include <core/physics/collider/boxCollider.h>
+#include <core/physics/collider/capsuleCollider.h>
+#include <core/physics/collider/sphereCollider.h>
 
 #include <math.h>
 #include <vector>

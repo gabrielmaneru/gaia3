@@ -1,18 +1,18 @@
 #pragma once
 
-#include <core/types.h>
-#include <gfx/color.h>
-#include <math/geometry/raycast.h>
-#include <math/matrix.h>
-#include <math/shapes/axisAlignedBox.h>
-#include <math/shapes/capsule.h>
-#include <math/shapes/frustum.h>
-#include <math/shapes/orientedBox.h>
-#include <math/shapes/plane.h>
-#include <math/shapes/ray.h>
-#include <math/shapes/segment.h>
-#include <math/shapes/sphere.h>
-#include <math/shapes/triangle.h>
+#include <core/math/geometry/raycast.h>
+#include <core/math/matrix.h>
+#include <core/math/shapes/axisAlignedBox.h>
+#include <core/math/shapes/capsule.h>
+#include <core/math/shapes/frustum.h>
+#include <core/math/shapes/orientedBox.h>
+#include <core/math/shapes/plane.h>
+#include <core/math/shapes/ray.h>
+#include <core/math/shapes/segment.h>
+#include <core/math/shapes/sphere.h>
+#include <core/math/shapes/triangle.h>
+#include <core/system/types.h>
+#include <core/utils/color.h>
 
 enum class LabShape : u8
 {

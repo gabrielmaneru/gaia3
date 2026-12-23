@@ -1,25 +1,26 @@
 #include "../physics/testActors.h"
 #include "testHelpers.h"
 
-#include <animation/skeleton.h>
-#include <components/animationComponent.h>
-#include <components/modelComponent.h>
-#include <components/physicsComponent.h>
-#include <core/app.h>
-#include <core/containers.h>
-#include <gfx/model/modelAsset.h>
-#include <gfx/model/utils/fbxFile.h>
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/vectorTransforms.h>
-#include <physics/collider/boxCollider.h>
-#include <physics/collider/compoundCollider.h>
-#include <physics/colliderAsset.h>
-#include <physics/contacts/contacts.h>
-#include <physics/joints/ballJoint.h>
-#include <physics/joints/springJoint.h>
-#include <scene/level.h>
+#include <app/app.h>
+#include <app/components/animationComponent.h>
+#include <app/components/modelComponent.h>
+#include <app/components/physicsComponent.h>
+#include <app/scene/level.h>
+#include <core/gfx/model.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/vectorTransforms.h>
+#include <core/model/formats/fbxFile.h>
+#include <core/model/modelSource.h>
+#include <core/model/skeleton.h>
+#include <core/physics/collider/boxCollider.h>
+#include <core/physics/collider/compoundCollider.h>
+#include <core/physics/colliderAsset.h>
+#include <core/physics/contacts/contacts.h>
+#include <core/physics/joints/ballJoint.h>
+#include <core/physics/joints/springJoint.h>
+#include <core/utils/containers.h>
 
 #include <gtest/gtest.h>
 
@@ -29,21 +30,41 @@
 namespace
 {
 // Note: A model with any bones, as loading one needs the GPU
+class BonesModel : public Model
+{
+public:
+	using Model::m_Definition;
+};
+
 class BonesComponent : public ModelComponent
 {
 	RTTI_DECLARE_COMP( BonesComponent, ModelComponent )
 public:
-	const SkeletonData* GetSkeletonData() const override { return m_Data; }
+	const Model* GetModel() const override { return m_Model; }
 
-	void SetSkeletonData( const SkeletonData* data )
+	void SetModel( const BonesModel* model )
 	{
-		m_Data = data;
+		m_Model = model;
 		GetOwner()->AssignSkeleton();
+		GetOwner()->Trigger( ModelChanged() );
 	}
 
 private:
-	const SkeletonData* m_Data = nullptr;
+	const BonesModel* m_Model = nullptr;
 };
+
+// Note: Holds the first bone at a place, for as long as it plays
+AnimationClip MakeHoldClip( const char* name, const Vec3& position )
+{
+	AnimationClip::Channel channel;
+	channel.bone         = 0;
+	channel.defaultValue = position;
+
+	AnimationClip clip;
+	clip.name = name;
+	clip.layers.push_back( AnimationClip::Layer{ "BaseLayer", { channel } } );
+	return clip;
+}
 } // namespace
 
 RTTI_DEFINE_COMP( BonesComponent )
@@ -60,8 +81,9 @@ protected:
 	void SetUp() override
 	{
 		ASSERT_TRUE( App::GetSession().Init( "", "", LABS_ASSETS_PATH ) );
-		ASSERT_TRUE( FbxFile::Import( LABS_ASSETS_PATH "models/humanoid.fbx", m_Asset ) );
+		ASSERT_TRUE( FbxFile::Import( LABS_ASSETS_PATH "models/humanoid.fbx", m_Source ) );
 		ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/humanoid.collider", m_Data ) );
+		m_Model.m_Definition.skeletonData = m_Source.skeleton;
 	}
 	void TearDown() override
 	{
@@ -76,7 +98,7 @@ protected:
 		PhysicsComponent& physics = *entity->AddComponent<PhysicsComponent>();
 		physics.SetBodyType( BodyType::Dynamic );
 		physics.Editor_SetCompound( "humanoid" );
-		entity->AddComponent<BonesComponent>()->SetSkeletonData( &m_Asset.skeleton );
+		entity->AddComponent<BonesComponent>()->SetModel( &m_Model );
 		return physics;
 	}
 
@@ -101,7 +123,7 @@ protected:
 	void ExpectBonesOnBodies( PhysicsComponent& component, float tolerance )
 	{
 		Skeleton rest;
-		rest.SetData( m_Asset.skeleton );
+		rest.SetData( m_Source.skeleton );
 		const Entity&   entity   = *component.GetOwner();
 		const Skeleton* skeleton = entity.GetSkeleton();
 		ASSERT_NE( skeleton, nullptr );
@@ -118,7 +140,7 @@ protected:
 	void ExpectBonesAtRest( PhysicsComponent& component )
 	{
 		Skeleton rest;
-		rest.SetData( m_Asset.skeleton );
+		rest.SetData( m_Source.skeleton );
 		const Skeleton* skeleton = component.GetOwner()->GetSkeleton();
 		ASSERT_NE( skeleton, nullptr );
 		for( u32 bone = 0; bone < rest.GetBoneCount(); ++bone )
@@ -128,7 +150,8 @@ protected:
 	}
 
 	Level        m_Level;
-	ModelAsset   m_Asset;
+	ModelSource  m_Source;
+	BonesModel   m_Model;
 	ColliderData m_Data;
 };
 
@@ -183,12 +206,13 @@ TEST_F( MultiBodyTests, AnEntityIsTheSameAsAnActorMadeInCode )
 // Note: So it needs no skeleton until something moves it
 TEST_F( MultiBodyTests, TheHumanoidAtRestIsAsBuilt )
 {
-	ModelData data;
-	m_Asset.BuildModelData( data );
+	ModelDefinition definition;
+	ModelDrawData   data;
+	m_Source.Build( definition, data );
 	Skeleton skeleton;
-	skeleton.SetData( data.skeletonData );
+	skeleton.SetData( definition.skeletonData );
 	MatrixPalette palette;
-	data.palette.GetPalette( skeleton, palette );
+	definition.palette.GetPalette( skeleton, palette );
 	EXPECT_FALSE( palette.IsEmpty() );
 	EXPECT_TRUE( palette.IsIdentity( 1e-4f ) );
 }
@@ -772,53 +796,56 @@ TEST_F( MultiBodyTests, ASleepingRagdollHasItsBonesInANewModel )
 	BonesComponent& bones    = *entity.GetComponent<BonesComponent>();
 
 	// Note: At once, as nothing updates it while paused
-	const SkeletonData copy = m_Asset.skeleton;
-	bones.SetSkeletonData( &copy );
+	BonesModel copy;
+	copy.m_Definition = m_Model.m_Definition;
+	bones.SetModel( &copy );
 	EXPECT_EQ( entity.GetSkeleton(), skeleton );
-	EXPECT_EQ( skeleton->GetData(), &copy );
+	EXPECT_EQ( skeleton->GetData(), &copy.m_Definition.skeletonData );
 	ExpectBonesOnBodies( component, 1e-3f );
 
 	// Note: One with fewer bones, and one without any
-	SkeletonData small;
-	small.bones.push_back( BoneData{ "Only" } );
-	bones.SetSkeletonData( &small );
+	BonesModel small;
+	small.m_Definition.skeletonData.bones.push_back( BoneData{ "Only" } );
+	bones.SetModel( &small );
 	EXPECT_EQ( entity.GetSkeleton(), skeleton );
 	EXPECT_EQ( skeleton->GetBoneCount(), 1u );
 	RunSteps( 2 );
-	bones.SetSkeletonData( nullptr );
+	bones.SetModel( nullptr );
 	EXPECT_EQ( entity.GetSkeleton(), nullptr );
 	RunSteps( 2 );
-	bones.SetSkeletonData( &m_Asset.skeleton );
+	bones.SetModel( &m_Model );
 	ExpectBonesOnBodies( component, 1e-3f );
 }
 
 TEST_F( MultiBodyTests, TheSkeletonChangesHandsInItsPose )
 {
 	GetWorld().SetGravity( Vec3::V_Zero );
-	Entity& entity = *m_Level.CreateEntity( "Animated" );
-	entity.AddComponent<BonesComponent>()->SetSkeletonData( &m_Asset.skeleton );
+	const Vec3 first( 1.0f, 2.0f, 3.0f );
+	const Vec3 second( 4.0f, 5.0f, 6.0f );
+	m_Model.m_Definition.animationLib.clips = { MakeHoldClip( "first", first ), MakeHoldClip( "second", second ) };
+	Entity& entity                          = *m_Level.CreateEntity( "Animated" );
+	entity.AddComponent<BonesComponent>()->SetModel( &m_Model );
 	EXPECT_EQ( entity.GetSkeleton(), nullptr );
 	AnimationComponent& animation = *entity.AddComponent<AnimationComponent>();
 	const Skeleton*     skeleton  = entity.GetSkeleton();
 	ASSERT_NE( skeleton, nullptr );
 
-	// Note: An animation alone poses it at once
-	SkeletonPose pose      = m_Asset.skeleton.GetRestPose();
-	pose.bones[0].position = Vec3( 1.0f, 2.0f, 3.0f );
-	animation.SetPose( pose );
-	EXPECT_EQ( skeleton->GetPose().bones[0].position, pose.bones[0].position );
+	animation.SetAnimation( "first" );
+	RunSteps( 1 );
+	EXPECT_EQ( skeleton->GetPose().bones[0].position, first );
 
 	// Note: A capsule takes it as it is, and shows exactly the animation
 	PhysicsComponent& component = *entity.AddComponent<PhysicsComponent>();
 	component.SetBodyType( BodyType::Dynamic );
 	component.Editor_SetCapsule( 0.3f, 1.8f );
 	EXPECT_EQ( entity.GetSkeleton(), skeleton );
-	EXPECT_EQ( skeleton->GetPose().bones[0].position, pose.bones[0].position );
-	pose.bones[0].position = Vec3( 4.0f, 5.0f, 6.0f );
-	animation.SetPose( pose );
+	EXPECT_EQ( skeleton->GetPose().bones[0].position, first );
+	animation.SetAnimation( "second" );
 	RunSteps( 1 );
+	SkeletonPose pose      = m_Source.skeleton.GetRestPose();
+	pose.bones[0].position = second;
 	Skeleton alone;
-	alone.SetData( m_Asset.skeleton );
+	alone.SetData( m_Source.skeleton );
 	alone.SetPose( pose );
 	for( u32 bone = 0; bone < alone.GetBoneCount(); ++bone )
 	{
@@ -830,7 +857,6 @@ TEST_F( MultiBodyTests, TheSkeletonChangesHandsInItsPose )
 	EXPECT_EQ( entity.GetSkeleton(), skeleton );
 	ExpectBonesAtRest( component );
 	GetActor( component ).SetBodyLinearVelocity( 1, Vec3::V_Right );
-	animation.SetPose( pose );
 	RunSteps( 20 );
 	ExpectBonesOnBodies( component, 1e-3f );
 
@@ -841,6 +867,128 @@ TEST_F( MultiBodyTests, TheSkeletonChangesHandsInItsPose )
 	EXPECT_TRUE( IsClose( skeleton->GetObjectMatrix( m_Data.bodies[1].bone ), last, 1e-7f ) );
 	ASSERT_TRUE( entity.RemoveComponent<AnimationComponent>() );
 	EXPECT_EQ( entity.GetSkeleton(), nullptr );
+}
+
+TEST_F( MultiBodyTests, SwappingTheModelStartsItsNewBonesAtRest )
+{
+	BonesModel other;
+	other.m_Definition                                                 = m_Model.m_Definition;
+	other.m_Definition.skeletonData.bones[0].defaultTransform.position = Vec3( 0.0f, 7.0f, 0.0f );
+	m_Model.m_Definition.animationLib.clips                            = { MakeHoldClip( "only here", Vec3( 1.0f, 2.0f, 3.0f ) ), MakeHoldClip( "both", Vec3( 1.0f, 2.0f, 3.0f ) ) };
+	other.m_Definition.animationLib.clips                              = { MakeHoldClip( "both", Vec3( 4.0f, 5.0f, 6.0f ) ) };
+
+	// Note: With the skeleton in the animation, and in an actor
+	for( const bool bActor : { false, true } )
+	{
+		Entity&             entity    = *m_Level.CreateEntity( "Animated" );
+		BonesComponent&     bones     = *entity.AddComponent<BonesComponent>();
+		AnimationComponent& animation = *entity.AddComponent<AnimationComponent>();
+		if( bActor )
+		{
+			entity.AddComponent<PhysicsComponent>()->Editor_SetCapsule( 0.3f, 1.8f );
+		}
+		bones.SetModel( &m_Model );
+		animation.SetAnimation( "only here" );
+		RunSteps( 1 );
+		const Skeleton* skeleton = entity.GetSkeleton();
+		ASSERT_NE( skeleton, nullptr );
+		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 1.0f, 2.0f, 3.0f ) );
+
+		// Note: The same model again leaves it as it is
+		bones.SetModel( &m_Model );
+		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 1.0f, 2.0f, 3.0f ) );
+
+		// Note: Between the animations and the physics, with as many bones
+		entity.Update( GetWorld().GetStepTime() );
+		bones.SetModel( &other );
+		GetWorld().Update( GetWorld().GetStepTime() );
+		EXPECT_EQ( entity.GetSkeleton(), skeleton );
+		EXPECT_EQ( skeleton->GetData(), &other.m_Definition.skeletonData );
+		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 0.0f, 7.0f, 0.0f ) );
+
+		// Note: It has no clip with that name, so it stays at rest
+		RunSteps( 2 );
+		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 0.0f, 7.0f, 0.0f ) );
+		animation.SetAnimation( "both" );
+		RunSteps( 1 );
+		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 4.0f, 5.0f, 6.0f ) );
+		bones.SetModel( &m_Model );
+		RunSteps( 1 );
+		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 1.0f, 2.0f, 3.0f ) );
+	}
+}
+
+TEST_F( MultiBodyTests, APoseIsLostWithTheBonesItWasFor )
+{
+	BonesModel      still;
+	Entity&         entity                  = *m_Level.CreateEntity( "Animated" );
+	BonesComponent& bones                   = *entity.AddComponent<BonesComponent>();
+	m_Model.m_Definition.animationLib.clips = { MakeHoldClip( "hold", Vec3( 1.0f, 2.0f, 3.0f ) ) };
+	entity.AddComponent<AnimationComponent>()->SetAnimation( "hold" );
+	entity.AddComponent<PhysicsComponent>()->Editor_SetCapsule( 0.3f, 1.8f );
+	bones.SetModel( &m_Model );
+	entity.Update( GetWorld().GetStepTime() );
+
+	// Note: A model without bones, and then the first one again
+	bones.SetModel( &still );
+	EXPECT_EQ( entity.GetSkeleton(), nullptr );
+	GetWorld().Update( GetWorld().GetStepTime() );
+	bones.SetModel( &m_Model );
+	GetWorld().Update( GetWorld().GetStepTime() );
+	ASSERT_NE( entity.GetSkeleton(), nullptr );
+	EXPECT_EQ( entity.GetSkeleton()->GetPose().bones[0].position, m_Source.skeleton.bones[0].defaultTransform.position );
+}
+
+TEST_F( MultiBodyTests, EntitiesWithAModelShareItsBonesEachInItsPose )
+{
+	m_Model.m_Definition.animationLib.clips = { MakeHoldClip( "hold", Vec3( 1.0f, 2.0f, 3.0f ) ) };
+	const Skeleton* skeletons[2]            = {};
+	for( int i = 0; i < 2; ++i )
+	{
+		Entity& entity = *m_Level.CreateEntity( "Animated" );
+		entity.AddComponent<BonesComponent>()->SetModel( &m_Model );
+		entity.AddComponent<AnimationComponent>()->SetAnimation( i == 0 ? "hold" : "" );
+		skeletons[i] = entity.GetSkeleton();
+		ASSERT_NE( skeletons[i], nullptr );
+	}
+	RunSteps( 1 );
+	EXPECT_EQ( skeletons[0]->GetData(), skeletons[1]->GetData() );
+	EXPECT_EQ( skeletons[0]->GetPose().bones[0].position, Vec3( 1.0f, 2.0f, 3.0f ) );
+	EXPECT_EQ( skeletons[1]->GetPose().bones[0].position, m_Source.skeleton.bones[0].defaultTransform.position );
+}
+
+TEST_F( MultiBodyTests, AMeshHasTheTrianglesOfTheModelNextToIt )
+{
+	BonesModel low;
+	BonesModel high;
+	low.m_Definition.triangles.SetMesh( { Vec3( -1.0f, 0.0f, -1.0f ), Vec3( -1.0f, 0.0f, 1.0f ), Vec3( 1.0f, 0.0f, 0.0f ) }, { 0, 1, 2 } );
+	high.m_Definition.triangles.SetMesh( { Vec3( -1.0f, 2.0f, -1.0f ), Vec3( -1.0f, 2.0f, 1.0f ), Vec3( 1.0f, 2.0f, 0.0f ) }, { 0, 1, 2 } );
+
+	// Note: Before there is a model, as a level can list the components in any order
+	Entity&           entity    = *m_Level.CreateEntity( "Floor" );
+	PhysicsComponent& component = *entity.AddComponent<PhysicsComponent>();
+	component.Editor_SetMesh();
+	auto getBoundsFn = [&component]() { return GetActor( component ).GetCollider().GetBounds(); };
+	EXPECT_TRUE( GetActor( component ).GetCollider().IsEmpty() );
+
+	BonesComponent& bones = *entity.AddComponent<BonesComponent>();
+	bones.SetModel( &low );
+	EXPECT_FLOAT_EQ( getBoundsFn().max.y, 0.0f );
+	bones.SetModel( &high );
+	EXPECT_FLOAT_EQ( getBoundsFn().max.y, 2.0f );
+	entity.SetScale( Vec3( 1.0f, 3.0f, 1.0f ) );
+	EXPECT_FLOAT_EQ( getBoundsFn().max.y, 6.0f );
+
+	// Note: Another shape doesn't care about the model
+	component.Editor_SetSphere( 0.5f );
+	const Collider* sphere = &GetActor( component ).GetCollider();
+	bones.SetModel( &low );
+	EXPECT_EQ( &GetActor( component ).GetCollider(), sphere );
+	component.Editor_SetMesh();
+	EXPECT_FLOAT_EQ( getBoundsFn().max.y, 0.0f );
+	ASSERT_TRUE( entity.RemoveComponent<BonesComponent>() );
+	EXPECT_TRUE( GetActor( component ).GetCollider().IsEmpty() );
+	RunSteps( 2 );
 }
 
 TEST_F( MultiBodyTests, AnEntityHasASkeletonOnlyWhileSomethingMovesIt )
@@ -870,7 +1018,7 @@ TEST_F( MultiBodyTests, AnEntityHasASkeletonOnlyWhileSomethingMovesIt )
 	ASSERT_TRUE( entity.RemoveComponent<BonesComponent>() );
 	EXPECT_EQ( entity.GetSkeleton(), nullptr );
 	RunSteps( 2 );
-	entity.AddComponent<BonesComponent>()->SetSkeletonData( &m_Asset.skeleton );
+	entity.AddComponent<BonesComponent>()->SetModel( &m_Model );
 	EXPECT_NE( entity.GetSkeleton(), nullptr );
 	ASSERT_TRUE( entity.RemoveComponent<PhysicsComponent>() );
 	EXPECT_EQ( entity.GetSkeleton(), nullptr );

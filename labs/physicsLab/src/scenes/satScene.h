@@ -2,9 +2,9 @@
 
 #include "labScene.h"
 
-#include <physics/contacts/contactManifold.h>
-#include <physics/contacts/satContacts.h>
-#include <physics/shapes/polytope.h>
+#include <core/physics/contacts/contactManifold.h>
+#include <core/physics/contacts/satContacts.h>
+#include <core/physics/shapes/polytope.h>
 
 #include <vector>
 

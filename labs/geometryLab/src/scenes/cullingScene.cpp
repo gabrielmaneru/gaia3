@@ -1,14 +1,14 @@
 #include "cullingScene.h"
 
-#include <editor/debugDraw.h>
-#include <gfx/color.h>
-#include <math/boundingBox.h>
-#include <math/conversions.h>
-#include <math/geometry/intersection.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/shapes/axisAlignedBox.h>
-#include <math/shapes/frustum.h>
+#include <core/editor/debugDraw.h>
+#include <core/math/boundingBox.h>
+#include <core/math/conversions.h>
+#include <core/math/geometry/intersection.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/shapes/axisAlignedBox.h>
+#include <core/math/shapes/frustum.h>
+#include <core/utils/color.h>
 
 #include <imgui.h>
 

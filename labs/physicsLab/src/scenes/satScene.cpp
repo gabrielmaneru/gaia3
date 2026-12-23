@@ -2,12 +2,12 @@
 
 #include "labColliders.h"
 
-#include <editor/debugDraw.h>
-#include <math/conversions.h>
-#include <math/mathDefines.h>
-#include <math/mathHelpers.h>
-#include <math/vectorTransforms.h>
-#include <physics/collider/boxCollider.h>
+#include <core/editor/debugDraw.h>
+#include <core/math/conversions.h>
+#include <core/math/mathDefines.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/vectorTransforms.h>
+#include <core/physics/collider/boxCollider.h>
 
 #include <imgui.h>
 
@@ -219,7 +219,7 @@ void SatScene::DrawCut( const Polytope& first, const Polytope& second, const Axi
 			debugDraw::DrawTriangle( from, to + down, from + down, Color::V_SkyBlue.WithAlpha( 0.15f ), false );
 		}
 	}
-	DrawLabContacts( m_Manifold );
+	m_Manifold.Editor_DebugDraw();
 }
 
 void SatScene::Update()

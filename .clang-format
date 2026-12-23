@@ -16,6 +16,7 @@ IncludeBlocks: Preserve
 # Braces
 BreakBeforeBraces: Custom
 BraceWrapping:
+  AfterCaseLabel: true
   AfterClass: true
   AfterControlStatement: true
   AfterEnum: true
@@ -34,7 +35,7 @@ ReferenceAlignment: Left
 
 # Packing
 ColumnLimit: 0
-AllowShortFunctionsOnASingleLine: Inline
+AllowShortFunctionsOnASingleLine: All
 BreakBeforeBinaryOperators: NonAssignment
 BinPackParameters: false
 BinPackArguments: false

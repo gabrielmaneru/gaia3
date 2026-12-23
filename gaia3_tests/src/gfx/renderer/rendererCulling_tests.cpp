@@ -1,12 +1,11 @@
 #include <gtest/gtest.h>
 
-#include <core/app.h>
-#include <gfx/renderer/renderer.h>
-#include <math/geometry/intersection.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/shapes/axisAlignedBox.h>
-#include <math/shapes/frustum.h>
+#include <core/gfx/renderer/renderer.h>
+#include <core/math/geometry/intersection.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/shapes/axisAlignedBox.h>
+#include <core/math/shapes/frustum.h>
 
 #include <algorithm>
 #include <random>
@@ -18,13 +17,13 @@ namespace
 class BoxRenderable : public Renderable
 {
 public:
-	explicit BoxRenderable( const BoundingBox& bounds )
-	    : m_Bounds( bounds )
+	BoxRenderable( Renderer& renderer, const BoundingBox& bounds )
+	    : m_Renderer( renderer ), m_Bounds( bounds )
 	{
-		Register();
+		m_Renderer.RegisterRenderable( *this );
 	}
 
-	~BoxRenderable() override { Unregister(); }
+	~BoxRenderable() override { m_Renderer.UnregisterRenderable( *this ); }
 
 	Matrix44    GetModelMatrix() const override { return Matrix44(); }
 	void        Draw( const DrawContext&, const Drawable&, DrawPass ) const override {}
@@ -33,6 +32,7 @@ public:
 	void SetBounds( const BoundingBox& bounds ) { m_Bounds = bounds; }
 
 private:
+	Renderer&   m_Renderer;
 	BoundingBox m_Bounds;
 };
 
@@ -50,33 +50,44 @@ Frustum MakeView()
 	return Frustum( MakePerspective( ToRadians( 60.0f ), 1.0f, 0.5f, 10.0f ) );
 }
 
-std::vector<const Renderable*> GetVisible( const Frustum& frustum )
-{
-	Renderer& renderer = App::GetRenderer();
-	renderer.UpdateTree();
-
-	std::vector<const Renderable*> visible;
-	u32                            culled = 0;
-	renderer.GatherVisible( frustum, visible, culled );
-	EXPECT_EQ( visible.size() + culled, renderer.GetRenderableCount() );
-	return visible;
-}
-
 bool Holds( const std::vector<const Renderable*>& renderables, const Renderable* renderable )
 {
 	return std::find( renderables.begin(), renderables.end(), renderable ) != renderables.end();
 }
 
+class TestCamera : public RenderCamera
+{
+public:
+	Matrix44 GetProjectionMatrix( rect ) const override { return Matrix44(); }
+	Matrix44 GetViewMatrix() const override { return Matrix44(); }
+};
+
+class RendererCullingTests : public testing::Test
+{
+protected:
+	std::vector<const Renderable*> GetVisible( const Frustum& frustum )
+	{
+		m_Renderer.UpdateTree();
+
+		std::vector<const Renderable*> visible;
+		u32                            culled = 0;
+		m_Renderer.GatherVisible( frustum, visible, culled );
+		EXPECT_EQ( visible.size() + culled, m_Renderer.GetRenderableCount() );
+		return visible;
+	}
+
+	Renderer m_Renderer;
+};
 } // namespace
 
-TEST( RendererCullingTests, KeepsWhatTheFrustumSeesAndLittleMore )
+TEST_F( RendererCullingTests, KeepsWhatTheFrustumSeesAndLittleMore )
 {
 	std::mt19937                          random( 7 );
 	std::uniform_real_distribution<float> position( -12.0f, 12.0f );
 	std::vector<unique<BoxRenderable>>    boxes;
 	for( int i = 0; i < 300; ++i )
 	{
-		boxes.push_back( new_unique<BoxRenderable>( MakeBox( Vec3( position( random ), position( random ), position( random ) ), 0.3f ) ) );
+		boxes.push_back( new_unique<BoxRenderable>( m_Renderer, MakeBox( Vec3( position( random ), position( random ), position( random ) ), 0.3f ) ) );
 	}
 
 	const Frustum                        frustum = MakeView();
@@ -101,43 +112,42 @@ TEST( RendererCullingTests, KeepsWhatTheFrustumSeesAndLittleMore )
 	}
 }
 
-TEST( RendererCullingTests, AnEmptyBoxIsNeverCulled )
+TEST_F( RendererCullingTests, AnEmptyBoxIsNeverCulled )
 {
-	const BoxRenderable unbounded( BoundingBox{} );
-	const BoxRenderable behind( MakeBox( Vec3::V_Back * Scalar( 5.0f ), 0.5f ) );
+	const BoxRenderable unbounded( m_Renderer, BoundingBox{} );
+	const BoxRenderable behind( m_Renderer, MakeBox( Vec3::V_Back * Scalar( 5.0f ), 0.5f ) );
 
 	const std::vector<const Renderable*> visible = GetVisible( MakeView() );
 	EXPECT_TRUE( Holds( visible, &unbounded ) );
 	EXPECT_FALSE( Holds( visible, &behind ) );
 }
 
-TEST( RendererCullingTests, TurnedOffItKeepsEverything )
+TEST_F( RendererCullingTests, TurnedOffItKeepsEverything )
 {
-	const BoxRenderable behind( MakeBox( Vec3::V_Back * Scalar( 5.0f ), 0.5f ) );
+	const BoxRenderable behind( m_Renderer, MakeBox( Vec3::V_Back * Scalar( 5.0f ), 0.5f ) );
 
-	Renderer& renderer = App::GetRenderer();
-	renderer.SetCullingEnabled( false );
+	m_Renderer.SetCullingEnabled( false );
 	const std::vector<const Renderable*> visible = GetVisible( MakeView() );
-	renderer.SetCullingEnabled( true );
+	m_Renderer.SetCullingEnabled( true );
 
 	EXPECT_TRUE( Holds( visible, &behind ) );
 }
 
-TEST( RendererCullingTests, ARenderableMovedOutOfViewIsCulled )
+TEST_F( RendererCullingTests, ARenderableMovedOutOfViewIsCulled )
 {
-	BoxRenderable box( MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
+	BoxRenderable box( m_Renderer, MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
 	EXPECT_TRUE( Holds( GetVisible( MakeView() ), &box ) );
 
 	box.SetBounds( MakeBox( Vec3::V_Back * Scalar( 5.0f ), 0.5f ) );
 	EXPECT_FALSE( Holds( GetVisible( MakeView() ), &box ) );
 }
 
-TEST( RendererCullingTests, UnregisteringOneKeepsTheOthersRight )
+TEST_F( RendererCullingTests, UnregisteringOneKeepsTheOthersRight )
 {
 	const Vec3          ahead = Vec3::V_Front * Scalar( 5.0f );
-	const BoxRenderable first( MakeBox( ahead, 0.5f ) );
-	auto                middle = new_unique<BoxRenderable>( MakeBox( ahead, 0.5f ) );
-	const BoxRenderable last( MakeBox( Vec3::V_Back * Scalar( 5.0f ), 0.5f ) );
+	const BoxRenderable first( m_Renderer, MakeBox( ahead, 0.5f ) );
+	auto                middle = new_unique<BoxRenderable>( m_Renderer, MakeBox( ahead, 0.5f ) );
+	const BoxRenderable last( m_Renderer, MakeBox( Vec3::V_Back * Scalar( 5.0f ), 0.5f ) );
 	GetVisible( MakeView() );
 
 	middle.reset();
@@ -146,36 +156,35 @@ TEST( RendererCullingTests, UnregisteringOneKeepsTheOthersRight )
 	EXPECT_FALSE( Holds( visible, &last ) );
 }
 
-TEST( RendererCullingTests, HandlesStayWhenOthersUnregister )
+TEST_F( RendererCullingTests, HandlesStayWhenOthersUnregister )
 {
-	const BoxRenderable first( MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
-	auto                middle = new_unique<BoxRenderable>( MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
-	const BoxRenderable last( MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
+	const BoxRenderable first( m_Renderer, MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
+	auto                middle = new_unique<BoxRenderable>( m_Renderer, MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
+	const BoxRenderable last( m_Renderer, MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
 
 	const u32 firstHandle  = first.GetRenderHandle();
 	const u32 middleHandle = middle->GetRenderHandle();
 	const u32 lastHandle   = last.GetRenderHandle();
 	middle.reset();
 
-	Renderer& renderer = App::GetRenderer();
 	EXPECT_EQ( first.GetRenderHandle(), firstHandle );
 	EXPECT_EQ( last.GetRenderHandle(), lastHandle );
-	EXPECT_EQ( renderer.GetRenderable( lastHandle ), &last );
-	EXPECT_EQ( renderer.GetRenderable( middleHandle ), nullptr );
+	EXPECT_EQ( m_Renderer.GetRenderable( lastHandle ), &last );
+	EXPECT_EQ( m_Renderer.GetRenderable( middleHandle ), nullptr );
 
 	// Note: The next one takes the free slot
-	const BoxRenderable next( MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
+	const BoxRenderable next( m_Renderer, MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
 	EXPECT_EQ( next.GetRenderHandle(), middleHandle );
 }
 
-TEST( RendererCullingTests, DeletingHalfOfManyKeepsTheRestFound )
+TEST_F( RendererCullingTests, DeletingHalfOfManyKeepsTheRestFound )
 {
 	std::vector<unique<BoxRenderable>> boxes;
 	for( int i = 0; i < 400; ++i )
 	{
 		const float x = static_cast<float>( i % 20 ) - 10.0f;
 		const float y = static_cast<float>( i / 20 ) - 10.0f;
-		boxes.push_back( new_unique<BoxRenderable>( MakeBox( Vec3( x * 0.25f, y * 0.25f, -5.0f ), 0.1f ) ) );
+		boxes.push_back( new_unique<BoxRenderable>( m_Renderer, MakeBox( Vec3( x * 0.25f, y * 0.25f, -5.0f ), 0.1f ) ) );
 	}
 	EXPECT_EQ( GetVisible( MakeView() ).size(), boxes.size() );
 
@@ -191,4 +200,67 @@ TEST( RendererCullingTests, DeletingHalfOfManyKeepsTheRestFound )
 	{
 		EXPECT_TRUE( Holds( visible, boxes[i].get() ) );
 	}
+}
+
+TEST_F( RendererCullingTests, EachRendererOnlyHasItsOwn )
+{
+	const BoundingBox   ahead = MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f );
+	Renderer            other;
+	const BoxRenderable mine( m_Renderer, ahead );
+	const BoxRenderable others( other, ahead );
+	EXPECT_EQ( GetVisible( MakeView() ), std::vector<const Renderable*>{ &mine } );
+	EXPECT_EQ( other.GetRenderable( others.GetRenderHandle() ), &others );
+	EXPECT_EQ( other.GetRenderableCount(), 1u );
+}
+
+// Note: Its shaders come from what derives from it
+TEST_F( RendererCullingTests, ARendererAlonePicksNothing )
+{
+	const BoxRenderable box( m_Renderer, MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
+	TestCamera          camera;
+	m_Renderer.RegisterCamera( camera );
+	EXPECT_EQ( m_Renderer.Editor_Pick( Vec2( 10.0f, 10.0f ), 2 ).renderable, nullptr );
+}
+
+TEST_F( RendererCullingTests, RegisteringOrUnregisteringAgainDoesNothing )
+{
+	BoxRenderable box( m_Renderer, MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
+	const u32     handle = box.GetRenderHandle();
+	m_Renderer.RegisterRenderable( box );
+	EXPECT_EQ( box.GetRenderHandle(), handle );
+	EXPECT_EQ( m_Renderer.GetRenderableCount(), 1u );
+
+	m_Renderer.UnregisterRenderable( box );
+	m_Renderer.UnregisterRenderable( box );
+	EXPECT_EQ( box.GetRenderHandle(), Renderable::kNoHandle );
+	EXPECT_EQ( m_Renderer.GetRenderableCount(), 0u );
+}
+
+TEST_F( RendererCullingTests, CamerasAndLightsAreThereOnce )
+{
+	class TestLight : public RenderLight
+	{
+	public:
+		LightParameters GetLightParameters() const override { return LightParameters(); }
+	};
+
+	// Note: The first camera is the one it draws with
+	TestCamera first;
+	TestCamera second;
+	m_Renderer.RegisterCamera( first );
+	m_Renderer.RegisterCamera( first );
+	m_Renderer.RegisterCamera( second );
+	EXPECT_EQ( m_Renderer.GetCamera(), &first );
+	m_Renderer.UnregisterCamera( first );
+	EXPECT_EQ( m_Renderer.GetCamera(), &second );
+	m_Renderer.UnregisterCamera( second );
+	m_Renderer.UnregisterCamera( second );
+	EXPECT_EQ( m_Renderer.GetCamera(), nullptr );
+
+	TestLight light;
+	m_Renderer.RegisterLight( light );
+	m_Renderer.RegisterLight( light );
+	EXPECT_EQ( m_Renderer.GetLights(), std::vector<RenderLight*>{ &light } );
+	m_Renderer.UnregisterLight( light );
+	EXPECT_TRUE( m_Renderer.GetLights().empty() );
 }

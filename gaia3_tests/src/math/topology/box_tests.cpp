@@ -2,9 +2,9 @@
 
 #include <gtest/gtest.h>
 
-#include <math/boundingBox.h>
-#include <math/topology/box.h>
-#include <math/vectorTransforms.h>
+#include <core/math/boundingBox.h>
+#include <core/math/topology/box.h>
+#include <core/math/vectorTransforms.h>
 
 #include <math.h>
 #include <set>
@@ -44,7 +44,7 @@ TEST( BoxTopologyTests, VerticesGoRoundTheMinZFaceThenTheMaxZFace )
 TEST( BoxTopologyTests, EachEdgeRunsAlongOneAxisAndEachVertexHasThree )
 {
 	const BoundingBox box = MakeBox();
-	Vec3       vertices[BoxTopology::kVertexCount];
+	Vec3              vertices[BoxTopology::kVertexCount];
 	BoxTopology::GetVertices( box.min, box.max, vertices );
 
 	std::set<std::pair<u32, u32>> edges;
@@ -70,7 +70,7 @@ TEST( BoxTopologyTests, EachEdgeRunsAlongOneAxisAndEachVertexHasThree )
 TEST( BoxTopologyTests, TrianglesFaceOutwardAndCoverTheSurface )
 {
 	const BoundingBox box = MakeBox();
-	Vec3       vertices[BoxTopology::kVertexCount];
+	Vec3              vertices[BoxTopology::kVertexCount];
 	BoxTopology::GetVertices( box.min, box.max, vertices );
 
 	float area = 0.0f;
@@ -91,7 +91,7 @@ TEST( BoxTopologyTests, TrianglesFaceOutwardAndCoverTheSurface )
 TEST( BoxTopologyTests, EachQuadIsAFaceItsTwoTrianglesFanFrom )
 {
 	const BoundingBox box = MakeBox();
-	Vec3       vertices[BoxTopology::kVertexCount];
+	Vec3              vertices[BoxTopology::kVertexCount];
 	BoxTopology::GetVertices( box.min, box.max, vertices );
 
 	for( u32 face = 0; face < BoxTopology::kFaceCount; ++face )

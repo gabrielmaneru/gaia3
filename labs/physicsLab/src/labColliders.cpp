@@ -1,17 +1,15 @@
 #include "labColliders.h"
 
-#include <core/app.h>
-#include <core/containers.h>
-#include <editor/editorShell.h>
-#include <editor/physicsDraw.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <physics/collider/boxCollider.h>
-#include <physics/collider/capsuleCollider.h>
-#include <physics/collider/cylinderCollider.h>
-#include <physics/collider/sphereCollider.h>
-#include <physics/colliderAsset.h>
-#include <physics/shapes/collisionHull.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/physics/collider/boxCollider.h>
+#include <core/physics/collider/capsuleCollider.h>
+#include <core/physics/collider/cylinderCollider.h>
+#include <core/physics/collider/sphereCollider.h>
+#include <core/physics/colliderAsset.h>
+#include <core/physics/shapes/collisionHull.h>
+#include <core/utils/color.h>
+#include <core/utils/containers.h>
 
 #include <imgui.h>
 
@@ -71,18 +69,13 @@ void DrawLabCollider( const Collider& collider, const RigidTransform& pose, cons
 {
 	if( collider.GetType() != ColliderType::Mesh )
 	{
-		DrawCollider( App::GetEditor()->GetDebugDraw(), collider, pose, color );
+		collider.Editor_DebugDraw( pose, color, true );
 	}
 }
 
 bool RaycastLabCollider( const Collider& collider, const RigidTransform& pose, const Ray& ray, RayHit& outHit )
 {
 	return collider.GetType() != ColliderType::Mesh && RaycastTransformed( collider, pose, ray, FLT_MAX, outHit );
-}
-
-void DrawLabContacts( const ContactManifold& manifold )
-{
-	DrawContacts( App::GetEditor()->GetDebugDraw(), manifold );
 }
 
 void DrawLabContactsText( const std::vector<ContactManifold>& manifolds )

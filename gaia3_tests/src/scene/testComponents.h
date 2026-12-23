@@ -1,7 +1,7 @@
 #pragma once
 
-#include <scene/componentFactory.h>
-#include <scene/entity.h>
+#include <app/scene/componentFactory.h>
+#include <app/scene/entity.h>
 
 #include <vector>
 

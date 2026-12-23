@@ -2,15 +2,16 @@
 
 #include "bodyOperations.h"
 #include "gmodelFile.h"
+#include "modelOperations.h"
 
-#include <core/app.h>
-#include <core/log.h>
-#include <core/text.h>
-#include <gfx/material.h>
-#include <gfx/model.h>
-#include <gfx/model/utils/fbxFile.h>
-#include <gfx/model/utils/objFile.h>
-#include <physics/colliderAsset.h>
+#include <app/app.h>
+#include <core/gfx/material.h>
+#include <core/gfx/model.h>
+#include <core/model/formats/fbxFile.h>
+#include <core/model/formats/objFile.h>
+#include <core/physics/colliderAsset.h>
+#include <core/system/log.h>
+#include <core/utils/text.h>
 
 #include <filesystem>
 
@@ -21,20 +22,20 @@ std::string GetLowerExtension( std::string_view path )
 	return ToLower( std::filesystem::path( path ).extension().string() );
 }
 
-// Note: FBX can't point at .mtl libraries, so the library materials the meshes use are copied into the asset
-void AddLibraryMaterials( ModelAsset& asset )
+// Note: FBX can't point at .mtl libraries, so the library materials the meshes use are copied into the model
+void AddLibraryMaterials( ModelSource& source )
 {
 	ResourceManager& manager = App::GetSession().GetResourceManager();
-	for( const ModelAsset::Mesh& mesh : asset.meshes )
+	for( const ModelSource::Mesh& mesh : source.meshes )
 	{
 		for( const std::string& slot : mesh.geometry.GetMaterialSlots() )
 		{
-			for( u64 i = 0; i < asset.materialLibraries.size() && !slot.empty() && asset.FindMaterial( slot ) == nullptr; ++i )
+			for( u64 i = 0; i < source.materialLibraries.size() && !slot.empty() && source.FindMaterial( slot ) == nullptr; ++i )
 			{
-				const shared<Material> library = manager.FindResource<Material>( std::filesystem::path( asset.materialLibraries[i] ).stem().string(), true );
+				const shared<Material> library = manager.FindResource<Material>( std::filesystem::path( source.materialLibraries[i] ).stem().string(), true );
 				if( const MaterialEntry* entry = library != nullptr ? library->FindEntry( slot ) : nullptr )
 				{
-					asset.materials.push_back( entry->data );
+					source.materials.push_back( entry->data );
 				}
 			}
 		}
@@ -42,9 +43,9 @@ void AddLibraryMaterials( ModelAsset& asset )
 }
 
 // Note: Exported again they can be in another order, and their bodies follow them
-void WarnAboutMissingBones( EditableModelAsset& asset )
+void WarnAboutMissingBones( EditableModelSource& source )
 {
-	for( const std::string& label : BodyOperations::FindBones( asset.collider, asset ) )
+	for( const std::string& label : BodyOperations::FindBones( source.collider, source ) )
 	{
 		GAIA_WARN( "Model Editor: the model has no bone {}, so the body of the collider that moved it has none", label );
 	}
@@ -55,15 +56,15 @@ void EditableModel::WarnAboutObjLosses() const
 {
 	// Note: OBJ keeps polygons and material names only
 	u64 bonesWithoutMesh = 0;
-	for( u32 bone = 0; bone < m_Asset.GetBoneCount(); ++bone )
+	for( u32 bone = 0; bone < m_Source.GetBoneCount(); ++bone )
 	{
 		bonesWithoutMesh += GetBoneMesh( static_cast<int>( bone ) ) < 0 ? 1 : 0;
 	}
 
-	const bool bHasSkinOrAnimation = !m_Asset.animationLib.IsEmpty() || m_Asset.HasSkins();
-	if( bonesWithoutMesh > 0 || bHasSkinOrAnimation || !m_Asset.materials.empty() )
+	const bool bHasSkinOrAnimation = !m_Source.animationLib.IsEmpty() || m_Source.HasSkins();
+	if( bonesWithoutMesh > 0 || bHasSkinOrAnimation || !m_Source.materials.empty() )
 	{
-		GAIA_WARN( "Model Editor: OBJ can't keep {} bones without a mesh, the hierarchy{}{}, they are left out of the saved file", bonesWithoutMesh, bHasSkinOrAnimation ? ", skins and animation" : "", !m_Asset.materials.empty() ? ", and the materials stored in the model, which only keep their names" : "" );
+		GAIA_WARN( "Model Editor: OBJ can't keep {} bones without a mesh, the hierarchy{}{}, they are left out of the saved file", bonesWithoutMesh, bHasSkinOrAnimation ? ", skins and animation" : "", !m_Source.materials.empty() ? ", and the materials stored in the model, which only keep their names" : "" );
 	}
 }
 
@@ -78,15 +79,15 @@ bool EditableModel::Import( std::string_view pathView )
 	const std::string path( pathView );
 
 	const std::string extension = GetLowerExtension( path );
-	ModelAsset        asset;
+	ModelSource       source;
 	if( extension == ".obj" )
 	{
-		if( !ObjFile::Import( path, asset ) )
+		if( !ObjFile::Import( path, source ) )
 			return false;
 	}
 	else if( extension == ".fbx" )
 	{
-		if( !FbxFile::Import( path, asset ) )
+		if( !FbxFile::Import( path, source ) )
 			return false;
 	}
 	else
@@ -96,7 +97,7 @@ bool EditableModel::Import( std::string_view pathView )
 	}
 
 	// Note: The one beside it, as another folder can have a different model with the same name
-	EditableModelAsset     model( std::move( asset ) );
+	EditableModelSource    model( std::move( source ) );
 	const ResourceManager& manager  = App::GetSession().GetResourceManager();
 	const std::string      collider = manager.Editor_FindFile<ColliderAsset>( std::filesystem::path( path ).stem().string(), manager.Editor_FindFolder( path ) );
 	if( !collider.empty() && !ColliderAsset::ReadFile( collider, model.collider ) )
@@ -120,24 +121,24 @@ std::string EditableModel::GetFolder() const
 
 bool EditableModel::Load( std::string_view pathView )
 {
-	const std::string  path( pathView );
-	EditableModelAsset asset;
-	if( !GModelFile::Load( path, asset ) )
+	const std::string   path( pathView );
+	EditableModelSource source;
+	if( !GModelFile::Load( path, source ) )
 		return false;
 
-	WarnAboutMissingBones( asset );
+	WarnAboutMissingBones( source );
 
-	Replace( std::move( asset ), path );
+	Replace( std::move( source ), path );
 	m_SourcePath = path;
 	m_ExportPath.clear();
 	return Rebuild();
 }
 
-void EditableModel::Replace( EditableModelAsset asset, const std::string& path )
+void EditableModel::Replace( EditableModelSource source, const std::string& path )
 {
 	ReleaseGpuModel();
 	m_bLiveEditing = false;
-	m_Asset        = std::move( asset );
+	m_Source       = std::move( source );
 	m_Name         = std::filesystem::path( path ).stem().string();
 	m_UndoSteps.clear();
 	m_RedoSteps.clear();
@@ -148,9 +149,10 @@ void EditableModel::Clear()
 {
 	ReleaseGpuModel();
 	m_bLiveEditing = false;
-	m_Asset        = EditableModelAsset();
-	m_DrawData     = ModelData();
-	m_Lookups      = ModelAsset::Lookups();
+	m_Source       = EditableModelSource();
+	m_Definition   = ModelDefinition();
+	m_DrawData     = ModelDrawData();
+	m_Lookups      = ModelSource::Lookups();
 	m_EdgeCount    = 0;
 	++m_Revision;
 	m_Name.clear();
@@ -186,7 +188,7 @@ bool EditableModel::SaveAs( std::string_view path )
 		GAIA_ERROR( "Model Editor: {} isn't a .gmodel, use Export for .obj and .fbx", filePath.string() );
 		return false;
 	}
-	if( !GModelFile::Save( filePath.string(), m_Asset ) )
+	if( !GModelFile::Save( filePath.string(), m_Source ) )
 		return false;
 
 	// Note: The GPU model keeps the old name, it is only a copy to draw
@@ -215,7 +217,7 @@ bool EditableModel::Export( std::string_view path )
 	}
 	if( extension == ".fbx" )
 	{
-		ModelAsset withLibraries = m_Asset;
+		ModelSource withLibraries = m_Source;
 		AddLibraryMaterials( withLibraries );
 		if( !FbxFile::Export( filePath.string(), withLibraries ) )
 			return false;
@@ -223,7 +225,7 @@ bool EditableModel::Export( std::string_view path )
 	else
 	{
 		WarnAboutObjLosses();
-		if( !ObjFile::Export( filePath.string(), m_Asset ) )
+		if( !ObjFile::Export( filePath.string(), m_Source ) )
 			return false;
 	}
 
@@ -232,12 +234,12 @@ bool EditableModel::Export( std::string_view path )
 	return true;
 }
 
-bool EditableModel::Apply( std::string_view label, const std::function<bool( EditableModelAsset& )>& edit )
+bool EditableModel::Apply( std::string_view label, const std::function<bool( EditableModelSource& )>& edit )
 {
 	EndLiveEdit();
 
-	EditableModelAsset before = m_Asset;
-	if( !edit( m_Asset ) )
+	EditableModelSource before = m_Source;
+	if( !edit( m_Source ) )
 		return false;
 
 	if( m_bGrouping && m_bGroupStarted )
@@ -255,14 +257,14 @@ bool EditableModel::ApplyToCollider( std::string_view label, const std::function
 {
 	EndLiveEdit();
 
-	EditableModelAsset before = m_Asset;
-	if( !edit( m_Asset.collider ) )
+	EditableModelSource before = m_Source;
+	if( !edit( m_Source.collider ) )
 		return false;
 
 	PushUndoStep( Step{ std::string( label ), std::move( before ) } );
 
 	// Note: Its first joint needs a skeleton to bend
-	if( !m_Asset.collider.joints.empty() && m_DrawData.skeletonData.IsEmpty() )
+	if( !m_Source.collider.joints.empty() && m_Definition.skeletonData.IsEmpty() )
 		return Rebuild( false );
 
 	return true;
@@ -272,7 +274,7 @@ void EditableModel::UpdateLiveCollider( const std::function<void( ColliderData& 
 {
 	if( m_bLiveEditing )
 	{
-		edit( m_Asset.collider );
+		edit( m_Source.collider );
 	}
 }
 
@@ -291,42 +293,42 @@ void EditableModel::EndGroup()
 
 void EditableModel::SetMeshHidden( u32 meshIndex, bool bHidden )
 {
-	if( meshIndex >= m_Asset.meshes.size() )
+	if( meshIndex >= m_Source.meshes.size() )
 		return;
 
 	// Note: The same mesh is the one at the index with the name, in a step from before it was added or deleted it isn't
-	const std::string name = m_Asset.meshes[meshIndex].name;
-	auto              hide = [&]( EditableModelAsset& asset ) {
-		if( meshIndex < asset.meshes.size() && asset.meshes[meshIndex].name == name )
+	const std::string name = m_Source.meshes[meshIndex].name;
+	auto              hide = [&]( EditableModelSource& source ) {
+		if( meshIndex < source.meshes.size() && source.meshes[meshIndex].name == name )
 		{
-			asset.meshStates[meshIndex].bHidden = bHidden;
+			source.meshStates[meshIndex].bHidden = bHidden;
 		}
 	};
 	for( Step& step : m_UndoSteps )
 	{
-		hide( step.asset );
+		hide( step.source );
 	}
 	for( Step& step : m_RedoSteps )
 	{
-		hide( step.asset );
+		hide( step.source );
 	}
-	hide( m_LiveEditStep.asset );
-	hide( m_Asset );
+	hide( m_LiveEditStep.source );
+	hide( m_Source );
 }
 
 void EditableModel::BeginLiveEdit( std::string_view label )
 {
 	EndLiveEdit();
-	m_LiveEditStep = Step{ std::string( label ), m_Asset };
+	m_LiveEditStep = Step{ std::string( label ), m_Source };
 	m_bLiveEditing = true;
 }
 
-bool EditableModel::UpdateLiveEdit( const std::function<void( EditableModelAsset& )>& edit )
+bool EditableModel::UpdateLiveEdit( const std::function<void( EditableModelSource& )>& edit )
 {
 	if( !m_bLiveEditing )
 		return false;
 
-	edit( m_Asset );
+	edit( m_Source );
 	return Rebuild( false );
 }
 
@@ -372,7 +374,7 @@ bool EditableModel::Undo()
 
 	Step step = std::move( m_UndoSteps.back() );
 	m_UndoSteps.pop_back();
-	std::swap( m_Asset, step.asset );
+	std::swap( m_Source, step.source );
 	m_RedoSteps.push_back( std::move( step ) );
 	m_bModified = true;
 	return Rebuild();
@@ -386,7 +388,7 @@ bool EditableModel::Redo()
 
 	Step step = std::move( m_RedoSteps.back() );
 	m_RedoSteps.pop_back();
-	std::swap( m_Asset, step.asset );
+	std::swap( m_Source, step.source );
 	m_UndoSteps.push_back( std::move( step ) );
 	m_bModified = true;
 	return Rebuild();
@@ -394,15 +396,15 @@ bool EditableModel::Redo()
 
 bool EditableModel::Rebuild( bool bCountEdges )
 {
-	// Note: An edit that adds or removes meshes through ModelOperations rather than EditableModelAsset leaves them behind
-	GAIA_ASSERT( m_Asset.meshStates.size() == m_Asset.meshes.size() );
+	// Note: An edit that adds or removes meshes through ModelOperations rather than EditableModelSource leaves them behind
+	GAIA_ASSERT( m_Source.meshStates.size() == m_Source.meshes.size() );
 
 	// Note: The joints of its collider can be bent, which moves its bones
-	m_Asset.BuildModelData( m_DrawData, &m_Lookups, !m_Asset.collider.joints.empty() );
+	m_Source.Build( m_Definition, m_DrawData, &m_Lookups, !m_Source.collider.joints.empty() );
 	++m_Revision;
 	if( bCountEdges )
 	{
-		m_EdgeCount = m_Asset.GetEdgeCount();
+		m_EdgeCount = ModelOperations::GetEdgeCount( m_Source );
 	}
 
 	if( m_GpuModel == nullptr )
@@ -411,12 +413,13 @@ bool EditableModel::Rebuild( bool bCountEdges )
 		m_GpuModel = new_shared<Model>( m_SourcePath, ResourceState::New );
 	}
 
-	return m_GpuModel->Build( m_DrawData );
+	m_GpuModel->Build( m_Definition, m_DrawData );
+	return App::GetSession().GetResourceManager().LinkResource( *m_GpuModel );
 }
 
 void EditableModel::ReleaseGpuModel()
 {
-	// Note: Built by hand, so its GPU buffers are freed by hand too
+	// Note: Now, as the preview still has it until it is given another one
 	if( m_GpuModel != nullptr )
 	{
 		m_GpuModel->UnloadInternal();
@@ -426,9 +429,9 @@ void EditableModel::ReleaseGpuModel()
 
 int EditableModel::GetBoneMesh( int bone ) const
 {
-	for( int meshIndex = 0; bone >= 0 && meshIndex < static_cast<int>( m_Asset.meshes.size() ); ++meshIndex )
+	for( int meshIndex = 0; bone >= 0 && meshIndex < static_cast<int>( m_Source.meshes.size() ); ++meshIndex )
 	{
-		if( m_Asset.meshes[meshIndex].bone == static_cast<u32>( bone ) )
+		if( m_Source.meshes[meshIndex].bone == static_cast<u32>( bone ) )
 			return meshIndex;
 	}
 	return -1;
@@ -437,5 +440,5 @@ int EditableModel::GetBoneMesh( int bone ) const
 const PolygonMesh* EditableModel::GetBoneGeometry( int bone ) const
 {
 	const int meshIndex = GetBoneMesh( bone );
-	return meshIndex >= 0 ? &m_Asset.meshes[meshIndex].geometry : nullptr;
+	return meshIndex >= 0 ? &m_Source.meshes[meshIndex].geometry : nullptr;
 }

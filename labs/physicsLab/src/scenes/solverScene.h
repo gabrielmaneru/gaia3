@@ -2,10 +2,10 @@
 
 #include "entityScene.h"
 
-#include <core/types.h>
-#include <editor/physicsDraw.h>
-#include <math/rigidTransform.h>
-#include <physics/solver/solver.h>
+#include <core/math/rigidTransform.h>
+#include <core/physics/physicsWorld.h>
+#include <core/physics/solver/solver.h>
+#include <core/system/types.h>
 
 // Entities that fall, stack, slide and bounce
 class SolverScene : public EntityScene

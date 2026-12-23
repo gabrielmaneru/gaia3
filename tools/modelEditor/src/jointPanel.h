@@ -1,12 +1,12 @@
 #pragma once
 
-#include <core/types.h>
-#include <editor/inspector.h>
-#include <math/matrix.h>
-#include <math/rasterizer.h>
-#include <math/rigidTransform.h>
-#include <math/vector.h>
-#include <physics/colliderData.h>
+#include <app/editor/inspector.h>
+#include <core/math/matrix.h>
+#include <core/math/rasterizer.h>
+#include <core/math/rigidTransform.h>
+#include <core/math/vector.h>
+#include <core/physics/colliderData.h>
+#include <core/system/types.h>
 
 #include <optional>
 #include <string>

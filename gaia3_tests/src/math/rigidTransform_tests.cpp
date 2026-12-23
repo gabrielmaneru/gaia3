@@ -1,18 +1,18 @@
 #include <gtest/gtest.h>
 
-#include <math/boundingBox.h>
-#include <math/conversions.h>
-#include <math/mathHelpers.h>
-#include <math/matrixTransforms.h>
-#include <math/quaternionTransforms.h>
-#include <math/rigidTransform.h>
-#include <math/scaledTransform.h>
-#include <math/shapes/capsule.h>
-#include <math/shapes/orientedBox.h>
-#include <math/shapes/ray.h>
-#include <math/shapes/sphere.h>
-#include <math/shapes/triangle.h>
-#include <math/vectorTransforms.h>
+#include <core/math/boundingBox.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/quaternionTransforms.h>
+#include <core/math/rigidTransform.h>
+#include <core/math/scaledTransform.h>
+#include <core/math/shapes/capsule.h>
+#include <core/math/shapes/orientedBox.h>
+#include <core/math/shapes/ray.h>
+#include <core/math/shapes/sphere.h>
+#include <core/math/shapes/triangle.h>
+#include <core/math/vectorTransforms.h>
 
 #include <math.h>
 
