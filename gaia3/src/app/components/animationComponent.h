@@ -11,7 +11,7 @@
 class Model;
 class ModelComponent;
 
-// Plays a clip of the model that the entity's ModelComponent has, and poses the entity's skeleton with it. Without a ModelComponent, or with
+// Plays a clip, or a blend space of several, of the model that the entity's ModelComponent has, and poses the entity's skeleton with it. Without a ModelComponent, or with
 // a model that nothing moves, it does nothing. While the bodies of a PhysicsComponent move the bones, the clip still advances but isn't
 // shown
 class AnimationComponent : public Component
@@ -34,6 +34,14 @@ public:
 	void SetAnimation( std::string_view clipName, float fadeSeconds );
 	void SetFadeSeconds( float seconds ) { m_FadeSeconds = seconds; }
 
+	// Note: Plays the clips of the space, mixed by the value, until SetAnimation. It fades like a clip. The space isn't saved, so a level that is
+	// loaded starts with its clip
+	void SetBlendSpace( const BlendSpace& space );
+	void SetBlendSpace( const BlendSpace& space, float fadeSeconds );
+
+	// Note: The speed of the entity, in m/s. It can be set before the space, and is kept while a clip plays
+	void SetBlendValue( float value );
+
 	// Note: For the clip that was set last. The ones that fade out keep what they had
 	void SetLoopAnimation( bool bLoop ) { m_bLoopAnimation = bLoop; }
 	void SetAnimationSpeed( float speed ) { m_AnimationSpeed = speed; }
@@ -41,8 +49,8 @@ public:
 	// Note: The seconds since the start of the clip
 	double GetAnimationTime() const { return m_Crossfade.GetTime(); }
 
-	// Note: Shows that moment at once, also in a fade or while the game is paused. Outside the clip, a loop goes around and the others stay at the nearest end.
-	// Without a clip it does nothing
+	// Note: Shows that moment at once, also in a fade or while the game is paused. Outside the clip, a loop goes around and
+	// the others stay at the nearest end. Without a clip, or with a blend space, there is no time to set
 	void SetAnimationTime( double seconds );
 
 	// Note: The clips that are playing now
@@ -73,6 +81,7 @@ private:
 	float       m_AnimationSpeed = 1.0f;
 	float       m_FadeSeconds    = 0.0f;
 
+	float     m_BlendValue = 0.0f;
 	Crossfade m_Crossfade;
 
 	unique<Skeleton> m_Skeleton;

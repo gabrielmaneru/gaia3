@@ -370,6 +370,8 @@ void LabEditor::DrawScenesWindow()
 			if( i != m_Current || setups.size() == 1 )
 				continue;
 
+			// Note: A setup can have the name of its scene
+			ImGui::PushID( "Setups" );
 			ImGui::Indent();
 			for( u32 j = 0; j < setups.size(); ++j )
 			{
@@ -379,6 +381,7 @@ void LabEditor::DrawScenesWindow()
 				}
 			}
 			ImGui::Unindent();
+			ImGui::PopID();
 		}
 
 		ImGui::Separator();

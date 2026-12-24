@@ -63,6 +63,11 @@ void AnimationComponent::Editor_DrawInspector()
 		Inspector::ShowNote( "The bodies of the PhysicsComponent move the bones, so the clip plays without being seen" );
 	}
 
+	if( m_Crossfade.GetBlendPlayer() != nullptr )
+	{
+		Inspector::ShowNote( "It plays a blend space now. Choosing an animation plays that one instead" );
+	}
+
 	std::vector<std::string> clipNames;
 	if( model != nullptr )
 	{
@@ -95,6 +100,22 @@ void AnimationComponent::SetAnimation( std::string_view clipName, float fadeSeco
 	// Note: Without a model the time doesn't advance, so a fade would never end
 	m_Animation = clipName;
 	m_Crossfade.Play( m_Animation, FindModelWithBones() != nullptr ? fadeSeconds : 0.0f );
+}
+
+void AnimationComponent::SetBlendSpace( const BlendSpace& space )
+{
+	SetBlendSpace( space, m_FadeSeconds );
+}
+
+void AnimationComponent::SetBlendSpace( const BlendSpace& space, float fadeSeconds )
+{
+	m_Crossfade.Play( space, m_BlendValue, FindModelWithBones() != nullptr ? fadeSeconds : 0.0f );
+}
+
+void AnimationComponent::SetBlendValue( float value )
+{
+	m_BlendValue = value;
+	m_Crossfade.SetBlendValue( value );
 }
 
 void AnimationComponent::SetAnimationTime( double seconds )
@@ -135,7 +156,8 @@ const Model* AnimationComponent::FindModelWithBones() const
 
 void AnimationComponent::UpdateCrossfade()
 {
-	if( m_Crossfade.GetClipCount() == 0 || m_Crossfade.GetClip() != m_Animation )
+	const bool bBlends = m_Crossfade.GetBlendPlayer() != nullptr;
+	if( m_Crossfade.GetClipCount() == 0 || ( !bBlends && m_Crossfade.GetClip() != m_Animation ) )
 	{
 		m_Crossfade.Play( m_Animation, 0.0f );
 	}

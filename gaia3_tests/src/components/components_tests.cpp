@@ -572,6 +572,12 @@ TEST( AnimationComponentTests, TheAnimationIsSaved )
 	EXPECT_FALSE( json[0]["m_Data"]["m_bLoopAnimation"].asBool() );
 	EXPECT_FLOAT_EQ( json[0]["m_Data"]["m_AnimationSpeed"].asFloat(), 2.0f );
 	EXPECT_FLOAT_EQ( json[0]["m_Data"]["m_FadeSeconds"].asFloat(), 0.25f );
+
+	// Note: A blend space isn't saved, and the clip stays as it was
+	animation->SetBlendSpace( BlendSpace{ { { "walk", 1.0f } } } );
+	Json::Value withSpace;
+	ASSERT_TRUE( entity->SerializeComponents( withSpace ) );
+	EXPECT_EQ( withSpace, json );
 }
 
 TEST( AnimationComponentTests, WithoutAModelComponentItDoesNothing )

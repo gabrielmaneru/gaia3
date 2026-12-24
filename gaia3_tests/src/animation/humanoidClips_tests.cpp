@@ -1,3 +1,5 @@
+#include "testHumanoid.h"
+
 #include <core/animation/clipSampling.h>
 #include <core/math/mathHelpers.h>
 #include <core/math/matrixTransforms.h>
@@ -42,40 +44,6 @@ protected:
 		return pose;
 	}
 
-	// Note: The points of the mesh that move with this foot or its toes. They are always the same ones, in the same order
-	std::vector<Vec3> GetFootPoints( const SkeletonPose& pose, const char* side ) const
-	{
-		Skeleton skeleton;
-		skeleton.SetData( m_Source.skeleton );
-		skeleton.SetPose( pose );
-
-		const PolygonMesh& mesh = m_Source.meshes[0].geometry;
-		std::vector<Vec3>  points;
-		for( const char* name : { "Foot", "Toes" } )
-		{
-			const u32      bone = m_Source.FindBone( std::string( name ) + side );
-			const Matrix44 move = skeleton.GetObjectMatrix( bone ) * Inverse( m_Source.GetBoneMatrix( bone ) );
-			for( u64 i = 0; i < mesh.positions.size(); ++i )
-			{
-				if( mesh.weights[i][0].bone == bone )
-				{
-					points.push_back( TransformPoint( move, mesh.positions[i] ) );
-				}
-			}
-		}
-		return points;
-	}
-
-	static u64 GetLowest( const std::vector<Vec3>& points )
-	{
-		u64 lowest = 0;
-		for( u64 i = 1; i < points.size(); ++i )
-		{
-			lowest = points[i].y < points[lowest].y ? i : lowest;
-		}
-		return lowest;
-	}
-
 	// Note: The feet go back under the body, as the clips don't move the humanoid. The left foot lands at 0 and leaves the ground at leaves, and
 	// the right one half a clip later
 	void ExpectFeetAtSpeed( const AnimationClip& clip, float speed, float leaves ) const
@@ -89,8 +57,8 @@ protected:
 			{
 				const float             part   = leaves * static_cast<float>( i ) / static_cast<float>( kSamples );
 				const float             next   = leaves * static_cast<float>( i + 1 ) / static_cast<float>( kSamples );
-				const std::vector<Vec3> before = GetFootPoints( GetPose( clip, start + part ), side );
-				const std::vector<Vec3> after  = GetFootPoints( GetPose( clip, start + next ), side );
+				const std::vector<Vec3> before = GetFootPoints( m_Source, GetPose( clip, start + part ), side );
+				const std::vector<Vec3> after  = GetFootPoints( m_Source, GetPose( clip, start + next ), side );
 				const u64               lowest = GetLowest( before );
 				const float             time   = ( next - part ) * static_cast<float>( clip.GetLength() );
 				EXPECT_NEAR( before[lowest].y, 0.0f, kGround ) << clip.name << side << " at " << part;
@@ -104,8 +72,8 @@ protected:
 
 TEST_F( HumanoidClipsTests, AllOfThemAreLoops )
 {
-	ASSERT_EQ( m_Source.animationLib.clips.size(), 5u );
-	for( const char* name : { "tpose", "idle", "walk", "run", "wave" } )
+	ASSERT_EQ( m_Source.animationLib.clips.size(), 6u );
+	for( const char* name : { "tpose", "idle", "walk", "jog", "run", "wave" } )
 	{
 		// Note: The end is sampled itself, without going back to the start
 		const AnimationClip& clip = GetClip( name );
@@ -167,7 +135,7 @@ TEST_F( HumanoidClipsTests, TheFeetDontGoIntoTheGround )
 			float              lowest = FLT_MAX;
 			for( const char* side : { ".L", ".R" } )
 			{
-				const std::vector<Vec3> points = GetFootPoints( pose, side );
+				const std::vector<Vec3> points = GetFootPoints( m_Source, pose, side );
 				lowest                         = Min( lowest, static_cast<float>( points[GetLowest( points )].y ) );
 			}
 			EXPECT_GT( lowest, -kGround ) << clip.name << " at " << i;
@@ -184,6 +152,7 @@ TEST_F( HumanoidClipsTests, TheFeetDontGoIntoTheGround )
 TEST_F( HumanoidClipsTests, APlantedFootGoesAtTheSpeedOfTheClip )
 {
 	ExpectFeetAtSpeed( GetClip( "walk" ), 1.4f, 0.6f );
+	ExpectFeetAtSpeed( GetClip( "jog" ), 2.5f, 0.42f );
 	ExpectFeetAtSpeed( GetClip( "run" ), 4.0f, 0.3f );
 }
 
@@ -191,7 +160,7 @@ TEST_F( HumanoidClipsTests, TheRightSideDoesTheSameHalfAClipLater )
 {
 	constexpr int kSamples = 40;
 
-	for( const char* name : { "walk", "run" } )
+	for( const char* name : { "walk", "jog", "run" } )
 	{
 		const AnimationClip& clip = GetClip( name );
 		for( int i = 0; i < kSamples; ++i )

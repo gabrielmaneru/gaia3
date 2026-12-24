@@ -1,14 +1,9 @@
 #include "testHelpers.h"
+#include "testHumanoid.h"
 
 #include <core/animation/crossfade.h>
 #include <core/math/mathHelpers.h>
-#include <core/math/matrixTransforms.h>
-#include <core/math/vectorTransforms.h>
 #include <core/model/formats/fbxFile.h>
-#include <core/model/modelSource.h>
-#include <core/model/skeleton.h>
-
-#include <math.h>
 
 namespace
 {
@@ -222,7 +217,44 @@ TEST( CrossfadeTests, ChangingAllTheTimeKeepsAFewClips )
 	EXPECT_FLOAT_EQ( bone.GetPlace( fade ), place );
 }
 
-// Note: A jump shows as a bone that changes its speed a lot in one frame, so this compares it with what the clips do by themselves
+TEST( CrossfadeTests, ABlendSpaceFadesLikeAClip )
+{
+	const OneBone    bone;
+	const BlendSpace space{ { { "hold", 0.0f, 1.0f, false }, { "far", 1.0f, 1.0f, false } }, 0.0f };
+	Crossfade        fade;
+	fade.SetBlendValue( 1.0f );
+	EXPECT_EQ( fade.GetBlendPlayer(), nullptr );
+
+	// Note: It starts at its value, and follows a new one
+	fade.Play( space, 0.5f, 0.0f );
+	ASSERT_NE( fade.GetBlendPlayer(), nullptr );
+	EXPECT_EQ( fade.GetClip(), "" );
+	EXPECT_EQ( fade.GetTime(), 0.0 );
+	EXPECT_FLOAT_EQ( bone.GetPlace( fade ), 3.0f );
+	fade.SetBlendValue( 1.0f );
+	fade.Advance( 0.1f, bone.library );
+	EXPECT_FLOAT_EQ( bone.GetPlace( fade ), 5.0f );
+
+	// Note: To a clip, and back to the space
+	fade.Play( "hold", 1.0f );
+	EXPECT_EQ( fade.GetBlendPlayer(), nullptr );
+	fade.SetBlendValue( 0.0f );
+	fade.Advance( 0.5f, bone.library );
+	EXPECT_FLOAT_EQ( bone.GetPlace( fade ), 3.0f );
+	fade.Advance( 0.5f, bone.library );
+	EXPECT_EQ( fade.GetClipCount(), 1u );
+	fade.Play( space, 1.0f, 1.0f );
+	fade.Advance( 0.5f, bone.library );
+	EXPECT_FLOAT_EQ( bone.GetPlace( fade ), 3.0f );
+
+	// Note: There is no time to set, so it only ends the fade
+	fade.SetTime( 2.0, bone.library );
+	EXPECT_EQ( fade.GetClipCount(), 1u );
+	EXPECT_NE( fade.GetBlendPlayer(), nullptr );
+	EXPECT_FLOAT_EQ( bone.GetPlace( fade ), 5.0f );
+}
+
+// Note: Compared with what the clips do by themselves
 TEST( CrossfadeTests, TheHumanoidChangesClipsAsSmoothlyAsItMoves )
 {
 	constexpr float kFrame  = 1.0f / 60.0f;
@@ -231,8 +263,6 @@ TEST( CrossfadeTests, TheHumanoidChangesClipsAsSmoothlyAsItMoves )
 
 	ModelSource source;
 	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) );
-	Skeleton skeleton;
-	skeleton.SetData( source.skeleton );
 
 	// Note: Plays the first clip from some moment, and changes to the others half a fade apart. Gives the largest change of speed in m/s
 	const auto getRoughestFn = [&]( const std::vector<const char*>& clips, float start ) {
@@ -240,10 +270,8 @@ TEST( CrossfadeTests, TheHumanoidChangesClipsAsSmoothlyAsItMoves )
 		fade.Play( clips[0], 0.0f );
 		fade.Advance( start, source.animationLib );
 
-		std::vector<Vec3> places;
-		std::vector<Vec3> velocities;
-		float             roughest = 0.0f;
-		size_t            next     = 1;
+		TestRoughness roughness( source.skeleton );
+		size_t        next = 1;
 		for( int frame = 0; frame < 60; ++frame )
 		{
 			if( next < clips.size() && frame == 5 + static_cast<int>( next - 1 ) * 9 )
@@ -253,26 +281,9 @@ TEST( CrossfadeTests, TheHumanoidChangesClipsAsSmoothlyAsItMoves )
 			fade.Advance( kFrame, source.animationLib );
 			SkeletonPose pose;
 			fade.GetPose( source.animationLib, source.skeleton, pose );
-			skeleton.SetPose( pose );
-
-			std::vector<Vec3> newPlaces;
-			std::vector<Vec3> newVelocities;
-			for( u32 bone = 0; bone < skeleton.GetBoneCount(); ++bone )
-			{
-				newPlaces.push_back( TransformPoint( skeleton.GetObjectMatrix( bone ), Vec3::V_Zero ) );
-				if( !places.empty() )
-				{
-					newVelocities.push_back( ( newPlaces[bone] - places[bone] ) / Scalar( kFrame ) );
-				}
-				if( !velocities.empty() )
-				{
-					roughest = Max( roughest, newVelocities[bone].Distance( velocities[bone] ) );
-				}
-			}
-			places     = newPlaces;
-			velocities = newVelocities;
+			roughness.AddPose( pose, kFrame );
 		}
-		return roughest;
+		return roughness.GetLargest();
 	};
 
 	const float                                 allowed = Max( getRoughestFn( { "walk" }, 0.0f ), getRoughestFn( { "run" }, 0.0f ) ) * 1.25f;

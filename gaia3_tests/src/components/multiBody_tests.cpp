@@ -963,6 +963,42 @@ TEST_F( MultiBodyTests, AnAnimationFadesToTheNextOne )
 	EXPECT_FLOAT_EQ( getPlaceFn(), 0.0f );
 }
 
+TEST_F( MultiBodyTests, AnAnimationFadesToABlendSpaceAndBack )
+{
+	m_Model.m_Definition.animationLib.clips = { MakeHoldClip( "still", Vec3::V_Zero ), MakeHoldClip( "fast", Vec3( 4.0f, 0.0f, 0.0f ) ), MakeHoldClip( "wave", Vec3( 8.0f, 0.0f, 0.0f ) ) };
+	const BlendSpace space{ { { "still", 0.0f, 1.0f, false }, { "fast", 2.0f, 1.0f, false } }, 0.0f };
+	Entity&          entity = *m_Level.CreateEntity( "Animated" );
+	entity.AddComponent<BonesComponent>()->SetModel( &m_Model );
+	AnimationComponent& animation  = *entity.AddComponent<AnimationComponent>();
+	const auto          getPlaceFn = [&entity]() { return entity.GetSkeleton()->GetPose().bones[0].position.x; };
+	animation.SetAnimation( "wave" );
+	m_Level.Update( 0.1f );
+	EXPECT_FLOAT_EQ( getPlaceFn(), 8.0f );
+
+	// Note: The value was set before the space
+	animation.SetBlendValue( 1.0f );
+	animation.SetBlendSpace( space, 0.5f );
+	m_Level.Update( 0.25f );
+	EXPECT_FLOAT_EQ( getPlaceFn(), ( 8.0f + 2.0f ) * 0.5f );
+	m_Level.Update( 0.25f );
+	EXPECT_FLOAT_EQ( getPlaceFn(), 2.0f );
+	animation.SetBlendValue( 2.0f );
+	m_Level.Update( 0.1f );
+	EXPECT_FLOAT_EQ( getPlaceFn(), 4.0f );
+
+	// Note: The same clip as before the space, and then the space again at the value set meanwhile
+	animation.SetFadeSeconds( 0.5f );
+	animation.SetAnimation( "wave" );
+	m_Level.Update( 0.25f );
+	EXPECT_FLOAT_EQ( getPlaceFn(), ( 4.0f + 8.0f ) * 0.5f );
+	animation.SetBlendValue( 0.0f );
+	m_Level.Update( 0.25f );
+	EXPECT_FLOAT_EQ( getPlaceFn(), 8.0f );
+	animation.SetBlendSpace( space );
+	m_Level.Update( 0.5f );
+	EXPECT_FLOAT_EQ( getPlaceFn(), 0.0f );
+}
+
 TEST_F( MultiBodyTests, SwappingTheModelStartsItsNewBonesAtRest )
 {
 	BonesModel other;

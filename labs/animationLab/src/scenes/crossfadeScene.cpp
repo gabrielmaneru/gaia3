@@ -2,7 +2,6 @@
 
 #include "labShapes.h"
 
-#include <app/app.h>
 #include <app/components/animationComponent.h>
 #include <app/components/modelComponent.h>
 #include <app/scene/level.h>
@@ -52,16 +51,15 @@ CrossfadeScene::CrossfadeScene()
 void CrossfadeScene::Build()
 {
 	Clear();
-
-	constexpr float kFloorSize = 20.0f;
-	Entity&         floor      = Keep( *App::GetSession().GetCurrentLevel()->CreateEntity( "Floor" ) );
-	floor.SetScale( Vec3( kFloorSize, 1.0f, kFloorSize ) );
-	const shared<ModelComponent> floorModel = floor.AddComponent<ModelComponent>();
-	floorModel->SetModel( "plane" );
-	floorModel->SetMaterialOverride( "lab_static" );
-
-	m_WithFade    = AddHumanoid( "With a fade", kHumanoidX );
-	m_WithoutFade = AddHumanoid( "Without it", -kHumanoidX );
+	AddFloor();
+	m_WithFade    = AddHumanoid( "With a fade", Vec3( kHumanoidX, 0.0f, 0.0f ) );
+	m_WithoutFade = AddHumanoid( "Without it", Vec3( -kHumanoidX, 0.0f, 0.0f ) );
+	for( AnimationComponent* animation : { m_WithFade, m_WithoutFade } )
+	{
+		// Note: Setting the time shows its first pose also while it is paused
+		animation->SetAnimation( m_Clips[0] );
+		animation->SetAnimationTime( 0.0 );
+	}
 }
 
 void CrossfadeScene::Clear()
@@ -73,19 +71,6 @@ void CrossfadeScene::Clear()
 	m_Samples.clear();
 	m_WithFade    = nullptr;
 	m_WithoutFade = nullptr;
-}
-
-AnimationComponent* CrossfadeScene::AddHumanoid( const char* name, float x )
-{
-	Entity& humanoid = Keep( *App::GetSession().GetCurrentLevel()->CreateEntity( name ) );
-	humanoid.SetPosition( Vec3( x, 0.0f, 0.0f ) );
-	humanoid.AddComponent<ModelComponent>()->SetModel( "humanoid" );
-	AnimationComponent* animation = humanoid.AddComponent<AnimationComponent>().get();
-	animation->SetAnimation( m_Clips[0] );
-
-	// Note: Shows its first pose also while it is paused
-	animation->SetAnimationTime( 0.0 );
-	return animation;
 }
 
 void CrossfadeScene::Update()
@@ -121,7 +106,7 @@ void CrossfadeScene::ChangeClips()
 
 void CrossfadeScene::RememberShares()
 {
-	if( IsPaused() )
+	if( GetFrameTime() == 0.0f )
 		return;
 
 	m_Time += GetFrameTime();

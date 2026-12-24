@@ -1,6 +1,6 @@
 #pragma once
 
-#include "entityScene.h"
+#include "animationScene.h"
 
 #include <core/math/shapes/segment.h>
 #include <core/system/types.h>
@@ -8,23 +8,18 @@
 #include <string>
 #include <vector>
 
-class AnimationComponent;
 class Model;
 
 // The engine's humanoid playing its clips, over a floor that moves back at the speed of the clip
-class ClipsScene : public EntityScene
+class ClipsScene : public AnimationScene
 {
 public:
 	ClipsScene();
 
 	const char* GetName() const override { return "Clips"; }
 
-	// Note: Nothing here has a collider, which is what the wireframe shows
-	bool HasModels() const override { return false; }
-
 	void Update() override;
 	void DrawWindow() override;
-	bool HasDetails() const override { return true; }
 	void DrawDetails() override;
 
 private:
@@ -38,7 +33,7 @@ private:
 	void Build() override;
 	void Clear() override;
 
-	void DrawFloorLines() const;
+	void DrawFloor() const;
 
 	// Note: Draws the bones, with the one under the mouse in another color and its name next to it
 	void                   DrawBones() const;

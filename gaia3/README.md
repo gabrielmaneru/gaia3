@@ -47,7 +47,7 @@ An entity has one component of each type, and only one light, one camera and one
 | Component | What it does |
 |---|---|
 | `ModelComponent` | Draws a model, with an optional material override. The other components ask it for the model |
-| `AnimationComponent` | Plays a clip of the entity's model, looping or once, at any speed and from any moment. **Fade** is how many seconds it takes to change to another clip, and 0 jumps |
+| `AnimationComponent` | Plays a clip of the entity's model, looping or once, at any speed and from any moment. **Fade** is how many seconds it takes to change to another clip, and 0 jumps. From code it can also play a `BlendSpace`, which mixes the clips of standing, walking and running by speed |
 | `FreeCameraComponent`, `OrbitCameraComponent` | The camera, flying or around a target |
 | `DirectionalLightComponent`, `PointLightComponent` | Lights. A directional one can cast shadows |
 | `PhysicsComponent` | Makes the entity solid, see [Physics](#physics) |
@@ -173,10 +173,11 @@ Its clips are loops that play in place:
 | `tpose` | 1 s | Stands with its arms straight out to the sides |
 | `idle` | 4 s | Stands and breathes |
 | `walk` | 1 s | Walks, for an entity that moves at 1.4 m/s |
+| `jog` | 0.8 s | Jogs, for one that moves at 2.5 m/s |
 | `run` | 0.67 s | Runs, for one that moves at 4 m/s |
 | `wave` | 2 s | Stands and waves with the right hand |
 
-In `walk` and `run` the left foot lands at the start, and the right one half way. The joints stay inside the limits of the ragdoll.
+In `walk`, `jog` and `run` the left foot lands at the start, and the right one half way. The joints stay inside the limits of the ragdoll.
 
 ## Materials
 
@@ -250,7 +251,7 @@ src/
 │   ├── editor/        EditorShell, LevelEditor, gizmo, Inspector widgets
 │   └── scene/         Session, Level, Entity, Component
 └── core/              What it is built on
-    ├── animation/     Poses a skeleton from a clip, or from several that fade
+    ├── animation/     Poses a skeleton from a clip, or from several that fade or mix by speed
     ├── editor/        Debug shapes, for anything to draw itself
     ├── gfx/           Model, Material, Shader, Texture, Framebuffer
     │   └── renderer/  Renderer, draw list, shadow map and picking

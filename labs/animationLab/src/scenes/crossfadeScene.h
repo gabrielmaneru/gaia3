@@ -1,26 +1,20 @@
 #pragma once
 
-#include "entityScene.h"
+#include "animationScene.h"
 
 #include <string>
 #include <vector>
 
-class AnimationComponent;
-
 // Two humanoids that change between the same clips at the same time, one with a fade and the other without it
-class CrossfadeScene : public EntityScene
+class CrossfadeScene : public AnimationScene
 {
 public:
 	CrossfadeScene();
 
 	const char* GetName() const override { return "Crossfade"; }
 
-	// Note: Nothing here has a collider, which is what the wireframe shows
-	bool HasModels() const override { return false; }
-
 	void Update() override;
 	void DrawWindow() override;
-	bool HasDetails() const override { return true; }
 	void DrawDetails() override;
 
 private:
@@ -34,10 +28,9 @@ private:
 	void Build() override;
 	void Clear() override;
 
-	AnimationComponent* AddHumanoid( const char* name, float x );
-	void                ChangeClips();
-	void                RememberShares();
-	void                DrawGraph() const;
+	void ChangeClips();
+	void RememberShares();
+	void DrawGraph() const;
 
 	std::string m_Clips[2]    = { "walk", "idle" };
 	float       m_FadeSeconds = 0.3f;

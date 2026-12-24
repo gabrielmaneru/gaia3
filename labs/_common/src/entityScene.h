@@ -30,7 +30,7 @@ protected:
 
 	bool IsPaused() const;
 
-	// Note: The time that this frame moves the bodies, 0 while paused
+	// Note: The time that this frame moves the level, 0 while paused except when it is stepped
 	float GetFrameTime() const;
 
 	// Note: True once every so many seconds, not counting the time paused. Call it once a frame. Clear starts it again
@@ -51,4 +51,7 @@ protected:
 private:
 	// Note: Since HasPassed was last true
 	float m_WaitedTime = 0.0f;
+
+	// Note: The Step button was pressed in the last frame, and the level does it in this one
+	bool m_bSteps = false;
 };

@@ -23,13 +23,13 @@
 
 namespace
 {
-constexpr float kFloorSize = 20.0f;
-
 // Note: The speed that the feet of each clip are made for, in m/s
 float GetGroundSpeed( std::string_view clip )
 {
 	if( clip == "walk" )
 		return 1.4f;
+	if( clip == "jog" )
+		return 2.5f;
 	if( clip == "run" )
 		return 4.0f;
 
@@ -85,23 +85,15 @@ ClipsScene::ClipsScene()
 	clips.view.yaw      = 130.0f;
 	clips.view.pitch    = -12.0f;
 	clips.shadowSize    = 8.0f;
-	SetHelp( "A clip moves the bones but not the entity, so the humanoid stays in place. The walk is made for 1.4 m/s and the run for 4 m/s." );
+	SetHelp( "A clip moves the bones but not the entity, so the humanoid stays in place. The walk is made for 1.4 m/s, the jog for 2.5 and the run for 4." );
 }
 
 void ClipsScene::Build()
 {
 	Clear();
-	Level& level = *App::GetSession().GetCurrentLevel();
-
-	Entity& floor = Keep( *level.CreateEntity( "Floor" ) );
-	floor.SetScale( Vec3( kFloorSize, 1.0f, kFloorSize ) );
-	const shared<ModelComponent> floorModel = floor.AddComponent<ModelComponent>();
-	floorModel->SetModel( "plane" );
-	floorModel->SetMaterialOverride( "lab_static" );
-
-	m_Humanoid = &Keep( *level.CreateEntity( "Humanoid" ) );
-	m_Humanoid->AddComponent<ModelComponent>()->SetModel( "humanoid" );
-	m_Animation = m_Humanoid->AddComponent<AnimationComponent>().get();
+	AddFloor();
+	m_Animation = AddHumanoid( "Humanoid", Vec3::V_Zero );
+	m_Humanoid  = m_Animation->GetOwner();
 	m_Animation->SetAnimation( m_Clip );
 	m_Animation->SetLoopAnimation( m_bLoop );
 	m_Animation->SetAnimationSpeed( m_Speed );
@@ -119,35 +111,22 @@ void ClipsScene::Clear()
 
 void ClipsScene::Update()
 {
-	DrawFloorLines();
+	DrawFloor();
 	if( ShowsDetails() )
 	{
 		DrawBones();
 	}
 }
 
-void ClipsScene::DrawFloorLines() const
+void ClipsScene::DrawFloor() const
 {
-	constexpr float kSpacing   = 0.5f;
-	constexpr float kHalfWidth = 0.02f;
-	constexpr float kHeight    = 0.002f;
-	constexpr float kHalfFloor = kFloorSize * 0.5f;
-	const Color     color      = Color::V_Black.WithAlpha( 0.35f );
+	constexpr float kSpacing = 0.5f;
 
 	// Note: In one clip the floor moves by a whole number of lines, so it doesn't jump when the clip starts again
-	const float speed    = GetGroundSpeed( m_Clip );
-	const float stride   = speed * static_cast<float>( GetClipLength() );
-	const float spacing  = stride > 0.0f ? stride / Max( roundf( stride / kSpacing ), 1.0f ) : kSpacing;
-	const float distance = fmodf( speed * static_cast<float>( m_Animation->GetAnimationTime() ), spacing );
-	for( float z = -kHalfFloor + distance; z < kHalfFloor - kHalfWidth; z += spacing )
-	{
-		const Vec3 a( -kHalfFloor, kHeight, z - kHalfWidth );
-		const Vec3 b( kHalfFloor, kHeight, z - kHalfWidth );
-		const Vec3 c( kHalfFloor, kHeight, z + kHalfWidth );
-		const Vec3 d( -kHalfFloor, kHeight, z + kHalfWidth );
-		debugDraw::DrawTriangle( a, c, b, color );
-		debugDraw::DrawTriangle( a, d, c, color );
-	}
+	const float speed   = GetGroundSpeed( m_Clip );
+	const float stride  = speed * static_cast<float>( GetClipLength() );
+	const float spacing = stride > 0.0f ? stride / Max( roundf( stride / kSpacing ), 1.0f ) : kSpacing;
+	DrawFloorLines( spacing, speed * static_cast<float>( m_Animation->GetAnimationTime() ) );
 }
 
 void ClipsScene::DrawBones() const
@@ -241,17 +220,23 @@ void ClipsScene::DrawWindow()
 	if( model == nullptr )
 		return;
 
+	const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
 	for( const AnimationClip& clip : model->GetAnimationLib().clips )
 	{
+		// Note: Goes to the next line when it doesn't fit after the last one
+		const ImGuiStyle& style = ImGui::GetStyle();
+		const float       width = ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize( clip.name.c_str() ).x;
+		if( &clip != &model->GetAnimationLib().clips.front() && ImGui::GetItemRectMax().x + style.ItemSpacing.x + width <= right )
+		{
+			ImGui::SameLine();
+		}
 		if( ImGui::RadioButton( clip.name.c_str(), clip.name == m_Clip ) )
 		{
 			m_Clip = clip.name;
 			m_Animation->SetAnimation( m_Clip );
 			m_Animation->SetAnimationTime( 0.0 );
 		}
-		ImGui::SameLine();
 	}
-	ImGui::NewLine();
 
 	float time = static_cast<float>( m_Animation->GetAnimationTime() );
 	if( ImGui::SliderFloat( "Time", &time, 0.0f, static_cast<float>( GetClipLength() ), "%.2f s", ImGuiSliderFlags_AlwaysClamp ) )

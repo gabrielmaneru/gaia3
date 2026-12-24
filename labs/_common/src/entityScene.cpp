@@ -2,10 +2,10 @@
 
 #include <app/app.h>
 #include <app/scene/level.h>
-#include <core/math/mathHelpers.h>
 #include <core/physics/physicsActor.h>
 #include <core/physics/physicsWorld.h>
 #include <core/physics/rigidBody.h>
+#include <core/system/time.h>
 
 #include <imgui.h>
 
@@ -46,9 +46,10 @@ bool EntityScene::IsPaused() const
 
 float EntityScene::GetFrameTime() const
 {
-	// Note: Without a limit, a frame that took long would do too much at once
-	constexpr float kLongestFrame = 0.1f;
-	return IsPaused() ? 0.0f : Min( ImGui::GetIO().DeltaTime, kLongestFrame );
+	if( IsPaused() )
+		return m_bSteps ? Session::kStepTime : 0.0f;
+
+	return Time::GetFrameTime();
 }
 
 bool EntityScene::HasPassed( float seconds )
@@ -89,7 +90,8 @@ void EntityScene::DrawPauseSettings()
 	}
 	ImGui::SameLine();
 	ImGui::BeginDisabled( !bPaused );
-	if( ImGui::Button( "Step" ) )
+	m_bSteps = ImGui::Button( "Step" );
+	if( m_bSteps )
 	{
 		session.Editor_Step();
 	}
