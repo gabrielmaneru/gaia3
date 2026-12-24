@@ -11,7 +11,7 @@
 class Model;
 struct MaterialEntry;
 
-// Note: ModelComponent finds models by name, an edited model isn't a named resource until saved
+// Note: Draws the edited model. ModelComponent can't, as it finds models by name and this one isn't a resource
 class PreviewModelComponent : public Component, public Renderable
 {
 	RTTI_DECLARE_COMP( PreviewModelComponent, Component )
@@ -30,14 +30,14 @@ public:
 
 	void SetModel( const shared<Model>& model ) { m_Model = model; }
 
-	// Note: The editor's own skeleton, null draws the model as built
+	// Note: The skeleton belongs to the editor. Without one, the model is drawn in its rest pose
 	void SetSkeleton( const Skeleton* skeleton ) { m_Skeleton = skeleton; }
 
-	// Note: One per sub-mesh of the model, in order, hidden ones aren't drawn, shadowed or picked
+	// Note: One value for each sub-mesh of the model, in order. Hidden sub-meshes aren't drawn, cast no shadow and can't be clicked
 	void SetHiddenSubMeshes( std::vector<bool> bHidden ) { m_bHiddenSubMeshes = std::move( bHidden ); }
 
 private:
-	// Note: Empty, the model's own materials, when nothing is hidden
+	// Note: Empty when nothing is hidden, and then the model uses its own materials
 	std::vector<const MaterialEntry*> GetShownMaterials() const;
 
 	void PrepareDraw() override;

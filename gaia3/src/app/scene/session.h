@@ -23,12 +23,11 @@ public:
 
 	bool OpenLevel( std::string_view levelName );
 
-	// Note: Play keeps the level as it is, and Editor_Stop goes back to it. Only the entities with a camera stay as they are, as
-	// the camera is the editor's
+	// Note: Starts the game. The level is kept as it is now, for Editor_Stop to go back to
 	bool Play();
 	void Pause();
 
-	// Note: Steps per second of every level's physics, whatever the frame rate
+	// Note: Physics steps per second for every level, for any frame rate
 	void SetPhysicsRate( u32 stepsPerSecond );
 
 	static constexpr float kStepTime = 1.0f / 60.0f;
@@ -42,17 +41,17 @@ public:
 	bool Editor_SaveCurrentLevel();
 	bool Editor_SaveCurrentLevelAs( std::string_view fileName );
 
-	// Note: Goes back to the level as it was before Play
+	// Note: Goes back to the level as it was before Play, except for the entities with a camera, which belong to the editor
 	bool Editor_Stop();
 
-	// Note: While paused, the next Update advances the game by kStepTime, as many physics steps as fit in it
+	// Note: While the game is paused, the next Update advances it by kStepTime, with the physics steps that fit in that time
 	void Editor_Step();
 
 private:
 	void Editor_KeepCameras( LevelSnapshot& snapshot );
 	bool Editor_CanSave() const;
 
-	// Note: Makes the level the one Editor_Stop goes back to when the game isn't stopped
+	// Note: When the game is playing or paused, Editor_Stop goes back to this level
 	void SetCurrentLevel( const shared<Level>& level );
 
 	ResourceManager m_ResourceManager;

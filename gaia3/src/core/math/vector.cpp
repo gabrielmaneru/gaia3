@@ -5,7 +5,7 @@
 
 #include <math.h>
 
-/// Vec2
+// Vec2
 Vec2 Vec2::operator-() const
 {
 	return Vec2( -x, -y );
@@ -132,7 +132,7 @@ bool Vec2::IsZero() const
 	return *this == V_Zero;
 }
 
-/// Vec3
+// Vec3
 Vec3::Vec3( const Vec2& _v, float _z )
     : x( _v.x ), y( _v.y ), z( _z )
 {
@@ -276,7 +276,7 @@ bool Vec3::IsZero() const
 	return *this == V_Zero;
 }
 
-/// Vec4
+// Vec4
 Vec4::Vec4( const Vec2& _v, float _z, float _w )
     : x( _v.x ), y( _v.y ), z( _z ), w( _w ) {}
 

@@ -361,7 +361,7 @@ TEST( VectorTests, DotAndCrossMembersMatchTheFreeFunctions )
 
 TEST( VectorTransformsTests, CrossOfVec2IsTheZOfTheCrossIn3D )
 {
-	// Note: The signed area of the parallelogram they make, negative when b turns clockwise from a
+	// Note: The area of the parallelogram between both vectors. It is negative when b is clockwise from a
 	const Vec2 a( 2.0f, 0.0f );
 	const Vec2 b( 1.0f, 3.0f );
 	EXPECT_FLOAT_EQ( Cross( a, b ), 6.0f );

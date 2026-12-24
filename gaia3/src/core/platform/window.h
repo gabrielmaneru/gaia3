@@ -18,7 +18,7 @@ public:
 	static ProcAddressFn GetProcAddressLoader();
 	GLFWwindow*          GetWindowHandle() const { return m_WindowHandle; }
 
-	// Note: 1.5 at 150%
+	// Note: The scale of the display, 1.5 for 150%
 	float GetContentScale() const;
 
 	rect GetCanvas() const { return m_Canvas; }

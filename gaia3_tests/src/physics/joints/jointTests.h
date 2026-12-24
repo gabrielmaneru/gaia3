@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-// What the tests of every joint share: a world with actors of one body each
+// Shared by the tests of all the joints: a world, and actors with one body each
 class JointTests : public testing::Test
 {
 protected:
@@ -18,7 +18,7 @@ protected:
 		return *m_Objects.back();
 	}
 
-	// Note: Also takes out their joints
+	// Note: Also removes their joints
 	void RemoveObjects()
 	{
 		for( PhysicsActor* object : m_Objects )
@@ -28,7 +28,7 @@ protected:
 		m_Objects.clear();
 	}
 
-	// Note: To the actor of its second body
+	// Note: The actor of the second body owns the joint
 	template <typename TJoint>
 	TJoint& AddJoint( unique<TJoint> joint )
 	{
@@ -46,7 +46,7 @@ protected:
 		}
 	}
 
-	// Note: How far apart the points it holds together are
+	// Note: The distance between the two points that the joint holds together
 	static float GetStretch( const Joint& joint )
 	{
 		return ( joint.GetSecondWorldFrame().position - joint.GetFirstWorldFrame().position ).Length();

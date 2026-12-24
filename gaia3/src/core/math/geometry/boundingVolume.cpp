@@ -17,7 +17,7 @@ Sphere MakeSphere( const Vec3& a, const Vec3& b )
 	return Sphere( ( a + b ) * Scalar( 0.5f ), a.Distance( b ) * 0.5f );
 }
 
-// Note: Moves the far side out to the point and keeps the near side, so it holds the point and the old sphere
+// Note: Grows just enough to hold the point and the old sphere, keeping its far side in place
 void GrowToHold( Sphere& sphere, const Vec3& point )
 {
 	const float distance = sphere.center.Distance( point );
@@ -38,7 +38,7 @@ Sphere GrowToHoldAll( Sphere sphere, const std::vector<Vec3>& points )
 	return sphere;
 }
 
-// Note: The lowest and highest point along direction
+// Note: The points that are lowest and highest along direction
 void GetExtremes( const std::vector<Vec3>& points, const Vec3& direction, Vec3& outLowest, Vec3& outHighest )
 {
 	float lowest  = FLT_MAX;
@@ -59,7 +59,7 @@ void GetExtremes( const std::vector<Vec3>& points, const Vec3& direction, Vec3& 
 	}
 }
 
-// Note: The box with these axes around the points, measured from origin along each
+// Note: The box with these axes around the points, measured from origin
 OrientedBox MeasureAlong( const std::vector<Vec3>& points, const Matrix33& axes, const Vec3& origin )
 {
 	const Matrix33 toAxes = Transpose( axes );
@@ -139,7 +139,7 @@ Sphere GetSphereIterative( const std::vector<Vec3>& points )
 	if( points.size() < 2 )
 		return best;
 
-	// Note: A fixed seed, so the same points always give the same sphere
+	// Note: Shuffled with a fixed seed, so the same points always give the same sphere
 	std::vector<Vec3> order = points;
 	std::mt19937      random( 1 );
 	Sphere            sphere = best;

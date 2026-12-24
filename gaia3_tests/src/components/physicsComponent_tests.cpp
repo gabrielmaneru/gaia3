@@ -17,7 +17,7 @@
 
 namespace
 {
-// Writes down what its entity's collider is told
+// Keeps a list of the collisions that its entity is told about
 class ZoneComponent : public Component
 {
 	RTTI_DECLARE_COMP( ZoneComponent, Component )
@@ -45,7 +45,7 @@ public:
 
 RTTI_DEFINE_COMP( ZoneComponent )
 
-// What a vehicle will be, with something more to save
+// A component that derives from PhysicsComponent and saves one more property
 class WheeledComponent : public PhysicsComponent
 {
 	RTTI_DECLARE_COMP( WheeledComponent, PhysicsComponent )
@@ -55,7 +55,7 @@ public:
 
 RTTI_DEFINE_COMP( WheeledComponent, RTTI_PROPERTY( m_WheelCount ) )
 
-// Note: Pushes nothing
+// Note: Flags that detect everything and don't push anything
 CollisionFlags MakeDetectFlags()
 {
 	CollisionFlags flags;
@@ -111,14 +111,14 @@ TEST_F( PhysicsComponentTests, TheBodyFollowsItsEntityMovedByTheGame )
 	EXPECT_TRUE( physics->GetOwner()->GetActor()->GetLinearVelocity() == Vec3( 0.0f, 0.0f, 4.0f ) );
 }
 
-// Note: It turns around the collider's center, so the entity goes around it
+// Note: The body turns around the center of the collider, so the entity moves around that center
 TEST_F( PhysicsComponentTests, TurnsAroundItsCollidersCenter )
 {
 	shared<PhysicsComponent> body = Add( m_Entity, BodyType::Kinematic );
 	body->SetLocalPose( RigidTransform( Vec3( 1.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
 	body->GetOwner()->GetActor()->SetAngularVelocity( Vec3( 0.0f, 0.0f, ToRadians( 180.0f ) ) );
 
-	// Note: The entity is drawn one step behind
+	// Note: One more step, as the entity is drawn one step behind
 	for( int i = 0; i < 61; ++i )
 	{
 		Step();
@@ -147,7 +147,7 @@ TEST_F( PhysicsComponentTests, MovingItsColliderDoesntMoveOrPushIt )
 	EXPECT_TRUE( IsClose( body->GetOwner()->GetActor()->GetVelocityAt( point ), velocity, 1e-5f ) );
 	EXPECT_TRUE( body->GetOwner()->GetActor()->GetCentroid() == body->GetOwner()->GetActor()->GetBodyPose( 0 ).position );
 
-	// Note: From a body ahead of its entity, so a step later it is where it would have been anyway
+	// Note: Starts at the body, which is ahead of its entity, so one step later it is at the same place as without the change
 	const RigidTransform entityPose = body->GetOwner()->GetActor()->GetBodyPose( 0 ) * Inverse( body->GetLocalPose() );
 	body->SetLocalPose( RigidTransform( Vec3( 0.0f, 2.0f, 0.0f ), GetQuatFromEuler( Vec3( 20.0f, 40.0f, 60.0f ) ) ) );
 	EXPECT_TRUE( m_Entity->GetPosition() == position );
@@ -157,7 +157,7 @@ TEST_F( PhysicsComponentTests, MovingItsColliderDoesntMoveOrPushIt )
 	EXPECT_NEAR( fabsf( turned.rotation.Dot( entityPose.rotation ) ), 1.0f, 1e-5f );
 }
 
-// Note: Where the collider is from its entity stays the same while it is simulated
+// Note: The place of the collider in its entity doesn't change during the simulation
 TEST_F( PhysicsComponentTests, ALeaningColliderLeavesItsEntityUpright )
 {
 	m_Entity->SetPosition( Vec3( 3.0f, 5.0f, 1.0f ) );
@@ -174,7 +174,7 @@ TEST_F( PhysicsComponentTests, ALeaningColliderLeavesItsEntityUpright )
 	EXPECT_NEAR( fabsf( m_Entity->GetRotation().Dot( Quat::V_Identity ) ), 1.0f, 1e-6f );
 	EXPECT_NEAR( fabsf( body->GetOwner()->GetActor()->GetBodyPose( 0 ).rotation.Dot( leans ) ), 1.0f, 1e-6f );
 
-	// Note: A turn of the body is one of the entity, around the middle of the capsule
+	// Note: When the body turns, the entity turns around the middle of the capsule
 	body->GetOwner()->GetActor()->SetAngularVelocity( Vec3( 0.0f, 2.0f, 0.0f ) );
 	for( int i = 0; i < 30; ++i )
 	{
@@ -207,7 +207,7 @@ TEST_F( PhysicsComponentTests, ItsLockedRotationIsSavedAndKeepsItsEntityUpright 
 	EXPECT_GT( entity.GetPosition().x, 1.0f );
 	EXPECT_NEAR( fabsf( entity.GetRotation().Dot( Quat::V_Identity ) ), 1.0f, 1e-6f );
 
-	// Note: Y was left free
+	// Note: Y isn't locked
 	restored.ApplyImpulseAt( Vec3( 1.0f, 0.0f, 0.0f ), restored.GetCentroid() + Vec3( 0.0f, 0.0f, 0.5f ) );
 	EXPECT_GT( fabsf( restored.GetAngularVelocity().y ), 0.1f );
 }
@@ -228,7 +228,7 @@ TEST_F( PhysicsComponentTests, ASnapshotKeepsWhereTheColliderIs )
 	EXPECT_TRUE( IsClose( m_Level.GetEntities()[0]->GetPosition(), Vec3::V_Zero, 1e-6f ) );
 }
 
-// Note: One box is placed by its collider and the other one by its entity
+// Note: The local pose moves one box and the entity's transform moves the other
 TEST_F( PhysicsComponentTests, OnlyWhereTheShapeIsCounts )
 {
 	const Quat turn  = GetQuatFromEuler( Vec3( 25.0f, 10.0f, 40.0f ) );
@@ -266,7 +266,7 @@ TEST_F( PhysicsComponentTests, ItIsInTheSamePlaceWhateverItsType )
 	physics->SetBodyType( BodyType::Dynamic );
 	EXPECT_TRUE( physics->GetOwner()->GetActor()->GetBodyPose( 0 ) == before );
 
-	// Note: Its scale stretches the center too
+	// Note: The scale of the entity also moves the center
 	m_Entity->SetScale( Vec3( 3.0f, 1.0f, 1.0f ) );
 	const Vec3 stretched = TransformPoint( RigidTransform( m_Entity->GetTransform() ), Vec3( 3.0f, 0.0f, 0.0f ) );
 	EXPECT_TRUE( IsClose( physics->GetOwner()->GetActor()->GetBodyPose( 0 ).position, stretched, 1e-5f ) );
@@ -274,7 +274,7 @@ TEST_F( PhysicsComponentTests, ItIsInTheSamePlaceWhateverItsType )
 	EXPECT_TRUE( IsClose( physics->GetOwner()->GetActor()->GetBodyPose( 0 ).position, stretched, 1e-5f ) );
 }
 
-// Note: The entity is a step behind its body, which must not be dragged back to it
+// Note: The entity is drawn one step behind its body, and turning it shouldn't take the body back there
 TEST_F( PhysicsComponentTests, TurningTheEntityEachFrameDoesntSlowItsBody )
 {
 	shared<PhysicsComponent> body = Add( m_Entity, BodyType::Kinematic );
@@ -382,7 +382,7 @@ TEST_F( PhysicsComponentTests, AnEntityHasOnlyOneWhateverItsType )
 	EXPECT_TRUE( log.Contains( "already has a PhysicsComponent" ) );
 	EXPECT_EQ( m_Level.GetPhysicsWorld().GetBodies().size(), 1u );
 
-	// Note: In the other order too, and again once it is removed
+	// Note: Adds them in the other order, and then again after removing the component
 	ASSERT_TRUE( m_Entity->RemoveComponent<PhysicsComponent>() );
 	ASSERT_NE( m_Entity->AddComponent<PhysicsComponent>(), nullptr );
 	EXPECT_EQ( m_Entity->AddComponent<WheeledComponent>(), nullptr );
@@ -408,7 +408,7 @@ TEST_F( PhysicsComponentTests, OneThatDerivesFromItIsSavedWhole )
 	EXPECT_EQ( physics.GetOwner()->GetActor()->GetCollider().GetRadius(), 0.25f );
 }
 
-// Note: As a level edited by hand could have
+// Note: A level that was edited by hand could have two
 TEST_F( PhysicsComponentTests, ASecondOneInALevelIsIgnored )
 {
 	m_Entity->AddComponent<PhysicsComponent>();
@@ -426,7 +426,7 @@ TEST_F( PhysicsComponentTests, ASecondOneInALevelIsIgnored )
 	EXPECT_EQ( m_Entity->GetComponents().size(), 1u );
 }
 
-// Note: What Play and Stop do
+// Note: Like Play and Stop do
 TEST_F( PhysicsComponentTests, ASnapshotBringsTheBodyBackAsItWas )
 {
 	m_Entity->SetPosition( Vec3( 0.0f, 5.0f, 0.0f ) );
@@ -452,7 +452,7 @@ TEST_F( PhysicsComponentTests, ASnapshotBringsTheBodyBackAsItWas )
 	EXPECT_TRUE( IsClose( restored->GetBody().GetInertia(), inertia, 1e-5f ) );
 	EXPECT_TRUE( IsClose( restored->GetCentroid(), Vec3( 0.0f, 5.0f, 0.0f ), 1e-5f ) );
 
-	// Note: It starts again with the ones it had
+	// Note: The body starts again with its initial velocities
 	const PhysicsWorld& world = m_Level.GetPhysicsWorld();
 	EXPECT_TRUE( restored->GetLinearVelocity() == Vec3::V_Zero );
 	Step();
@@ -469,7 +469,7 @@ TEST_F( PhysicsComponentTests, ItsInitialVelocityIsOnlyForTheFirstStep )
 	m_Level.Editor_Update( 1.0f );
 	EXPECT_TRUE( body->GetOwner()->GetActor()->GetLinearVelocity() == Vec3::V_Zero );
 
-	// Note: What pushed it before counts too, like a bullet just fired
+	// Note: An impulse before the first step also counts, like for a bullet that was just fired
 	body->GetOwner()->GetActor()->ApplyImpulse( Vec3::V_Back );
 	Step();
 	EXPECT_TRUE( IsClose( body->GetOwner()->GetActor()->GetLinearVelocity(), Vec3::V_Right + Vec3::V_Back, 1e-6f ) );
@@ -513,14 +513,14 @@ TEST_F( PhysicsComponentTests, ItsPairsFollowItsEntityAndItsType )
 	m_Entity->SetPosition( Vec3( 4.5f, 0.0f, 0.0f ) );
 	EXPECT_EQ( countPairs(), 1u );
 
-	// Note: A collider's center and its entity's scale move it too
+	// Note: The local pose and the scale of the entity also move a static body
 	wallPhysics->SetLocalPose( RigidTransform( Vec3( 2.0f, 0.0f, 0.0f ), Quat::V_Identity ) );
 	EXPECT_EQ( countPairs(), 0u );
 	wall->SetScale( Vec3( -1.0f, 1.0f, 1.0f ) );
 	m_Entity->SetPosition( Vec3( 3.0f, 0.0f, 0.0f ) );
 	EXPECT_EQ( countPairs(), 1u );
 
-	// Note: With both static nothing can push either
+	// Note: When both are static, they don't push each other
 	physics->SetBodyType( BodyType::Static );
 	EXPECT_EQ( countPairs(), 0u );
 	wallPhysics->SetBodyType( BodyType::Dynamic );
@@ -551,7 +551,7 @@ TEST_F( PhysicsComponentTests, ASnapshotKeepsTheFlagsAndPairs )
 	EXPECT_EQ( Max( pair.first->GetCollider().GetCollisionFlags().types, pair.second->GetCollider().GetCollisionFlags().types ), 1u << 4 );
 }
 
-// Note: The second box bounces as it is the only one with restitution
+// Note: Only the second box has restitution, so only that one bounces
 TEST_F( PhysicsComponentTests, EntitiesLandOnOthersAlsoAfterASnapshot )
 {
 	Entity* floor = m_Level.CreateEntity( "Floor" );
@@ -582,7 +582,7 @@ TEST_F( PhysicsComponentTests, EntitiesLandOnOthersAlsoAfterASnapshot )
 		}
 		EXPECT_EQ( bounced->GetActor()->GetCollider().GetFriction(), 0.25f );
 
-		// Note: Down in 33 steps, and up again in as many
+		// Note: It takes 33 steps to fall, and the same to go up again
 		for( int i = 0; i < 66; ++i )
 		{
 			Step();
@@ -611,7 +611,7 @@ TEST_F( PhysicsComponentTests, BothEntitiesAreToldOnceThePhysicsHasStepped )
 	Step();
 	EXPECT_EQ( events->ended, std::vector<u64>{ id } );
 
-	// Note: Removed inside it, it is told with the next frame's events, and the id finds nothing
+	// Note: The entity is removed while it is inside. The zone is told in the next frame, and the id doesn't find any entity
 	m_Entity->SetPosition( Vec3::V_Zero );
 	Step();
 	ASSERT_TRUE( m_Level.RemoveEntity( id ) );

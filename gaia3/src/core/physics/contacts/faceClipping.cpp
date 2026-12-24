@@ -6,14 +6,14 @@
 
 namespace
 {
-// Note: A side of either face, by the feature of the corner it starts from
+// Note: A side of either face, named by the feature of the corner where it starts
 struct ClipSide
 {
 	u32  start      = 0;
 	bool bReference = false;
 };
 
-// Note: With the two sides that meet at it, which stay the same while the faces slide on each other
+// Note: A corner and the two sides that meet there. The sides stay the same while the faces slide on each other
 struct ClipCorner
 {
 	Vec3     position;
@@ -21,7 +21,7 @@ struct ClipCorner
 	ClipSide after;
 };
 
-// Note: Sutherland-Hodgman, keeps what is behind the plane. Two corners are an edge, with a single side
+// Note: The Sutherland-Hodgman algorithm, which keeps what is behind the plane. Two corners make an edge, with a single side
 std::vector<ClipCorner> ClipPolygon( const std::vector<ClipCorner>& polygon, const Vec3& onPlane, const Vec3& normal, const ClipSide& side )
 {
 	std::vector<ClipCorner> clipped;
@@ -49,8 +49,8 @@ std::vector<ClipCorner> ClipPolygon( const std::vector<ClipCorner>& polygon, con
 	return clipped;
 }
 
-// Note: Two sides of the same face meet at one of its corners, and one of each where they cross. The faces look at each other, so
-// going around the incident's the reference's sides come backwards
+// Note: A corner is where two sides of the same face meet, or where a side of each face crosses. The faces look at each other, so around
+// the incident face the reference's sides go in the opposite order
 ContactFeature MakeClipFeature( const ClipCorner& corner, bool bReferenceIsFirst )
 {
 	u32 reference = ContactFeature::kWhole;
@@ -88,18 +88,18 @@ void AddClippedPoints( const ShapeFace& reference, const ShapeFace& incident, Ax
 		polygon.push_back( { corner.point, { previous.feature, false }, { corner.feature, false } } );
 	}
 
-	// Note: Room for rounding, or a point over the edge of two triangles could miss both
+	// Note: Some room for rounding, or a point over the edge between two triangles could miss both
 	const float outside = incidentSides < 3 ? 1e-4f : 0.0f;
 	for( u64 i = 0; i < reference.corners.size(); ++i )
 	{
-		// Note: An edge only ends at its two corners
+		// Note: An edge is only cut at its two ends
 		const SupportPointInfo& corner  = reference.corners[i];
 		const Vec3              along   = reference.GetCorner( i + 1 ) - corner.point;
 		const Vec3              outward = reference.corners.size() > 2 ? Cross( along, reference.normal ) : -along;
 		polygon                         = ClipPolygon( polygon, corner.point + NormalizeSafe( outward ) * Scalar( outside ), outward, { corner.feature, true } );
 	}
 
-	// Note: The two ends of an edge can be left nearly at the same place
+	// Note: After the cuts, both ends of an edge can be almost at the same place
 	constexpr float kSamePoint = 0.001f;
 	if( polygon.size() == 2 && polygon[0].position.DistanceSq( polygon[1].position ) < kSamePoint * kSamePoint )
 	{

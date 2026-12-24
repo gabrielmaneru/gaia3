@@ -11,7 +11,7 @@
 
 ShadowView FitShadowToBox( const Vec3& lightPosition, const Vec3& lightDirection, float size, float depth, u32 mapSize )
 {
-	// Note: A box with no width or depth can't be projected
+	// Note: A box without width or depth can't be projected
 	const float halfSize = Max( size, 0.01f ) * 0.5f;
 
 	const Quat     lightRotation = MakeLookAtQuat( lightDirection, Vec3::V_Up );

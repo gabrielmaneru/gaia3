@@ -21,17 +21,17 @@ struct TriangleContact
 {
 	ContactManifold manifold;
 
-	// Note: Straight against the triangle's face, not one of its edges
+	// Note: Whether it touches the triangle's face, and not one of its edges
 	bool bOnFace = false;
 };
 
-// Note: The point is halfway into the overlap, and this is on the surface
+// Note: The contact point is in the middle of the overlap, and this moves it to the surface
 Vec3 GetSurfacePoint( const ContactManifold& manifold, u32 point )
 {
 	return manifold.points[point].position - manifold.normal * Scalar( manifold.points[point].depth * 0.5f );
 }
 
-// Note: Whether every point is on the plane that the other one touches
+// Note: Whether all the points are on the plane of the other contact
 bool LiesOn( const ContactManifold& manifold, const ContactManifold& other )
 {
 	constexpr float kTolerance = 0.001f;
@@ -45,8 +45,8 @@ bool LiesOn( const ContactManifold& manifold, const ContactManifold& other )
 	return true;
 }
 
-// Note: An edge or a corner on a surface that is touched better elsewhere, as where the triangles of a curved floor
-// meet, would only push along it
+// Note: Whether a contact with an edge or a corner is already covered by a better one, like where the triangles of a curved floor meet. It
+// would only push sideways
 bool LiesOnBetter( const TriangleContact& contact, const std::vector<TriangleContact>& contacts )
 {
 	for( const TriangleContact& other : contacts )
@@ -71,11 +71,11 @@ void MergeContacts( const std::vector<TriangleContact>& contacts, std::vector<Co
 	AddMergedManifolds( manifolds, bCounted, outManifolds );
 }
 
-// Note: For one that is known to overlap the triangle, out of its front even when another way is shorter. False when nothing is
-// over it
+// Note: For a solid that overlaps the triangle. It always goes out of the front, even when another way is shorter. Returns false when
+// nothing is over the triangle
 bool GetFrontContact( const Collider& solid, const RigidTransform& solidPose, const Triangle& triangle, bool bLookWide, float margin, ContactManifold& outManifold )
 {
-	// Note: What goes in the deepest can be far from a small triangle, and then all that looks down at it counts
+	// Note: The deepest point can be far from a small triangle, so this wider tilt counts everything that faces down at it
 	constexpr float kWideTilt = 1.0f;
 
 	const ShapeFace front = MakeShapeFace( Polytope( triangle ), 0 );
@@ -102,15 +102,15 @@ bool GetRoundContact( const Collider& round, const RigidTransform& roundPose, co
 	if( !GetContact_ConvexConvex( round, roundPose, triangle, RigidTransform::V_Identity, outContact.manifold, margin ) )
 		return false;
 
-	// Note: The face gives its own normal but for rounding, anything else is an edge, however near
+	// Note: The normal of a face contact is the triangle's own, except for rounding. Any other normal is from an edge
 	constexpr float kFaceCos = 1.0f - 1e-6f;
 	outContact.bOnFace       = -outContact.manifold.normal.Dot( surface.triangle.GetNormal() ) > kFaceCos;
 
-	// Note: Past an edge that doesn't stick out, the triangle across it is nearer and gives its own contact
+	// Note: Past an edge that doesn't stick out, the triangle on the other side is closer and makes its own contact
 	return outContact.bOnFace || surface.GetFarthestEdge( -outContact.manifold.normal ) == SurfaceEdge::Convex;
 }
 
-// Note: For one with flat faces, by SAT when it is a box and by GJK without one
+// Note: For a solid with flat faces. Boxes use SAT and the rest use GJK
 bool GetSolidContact( const Collider& solid, const RigidTransform& solidPose, const Polytope* box, const SurfaceTriangle& surface, float margin, TriangleContact& outContact )
 {
 	const TriangleCollider triangle( surface.triangle );
@@ -120,21 +120,21 @@ bool GetSolidContact( const Collider& solid, const RigidTransform& solidPose, co
 	if( outContact.manifold.pointCount == 0 && !GetContact_ConvexConvex( solid, solidPose, triangle, RigidTransform::V_Identity, outContact.manifold, margin ) )
 		return false;
 
-	// Note: A triangle has no thickness, so for GJK the shortest way can be out of its back
+	// Note: A triangle has no thickness, so GJK's shortest way can go out of its back
 	const Vec3  toSolid    = -outContact.manifold.normal;
 	const float facing     = toSolid.Dot( surface.triangle.GetNormal() );
 	const bool  bOutOfBack = box == nullptr && facing < 0.0f;
 	outContact.bOnFace     = facing > ContactManifold::kSameNormalCos;
 
-	// Note: Around a curve GJK's normal is a bit off, so the points come from the face's own. A curve only beside the triangle
-	// rests on the one next to it
+	// Note: On a curve, GJK's normal is a bit off, so the points come from the triangle's own face. A curved solid that is only beside the
+	// triangle rests on the next one
 	if( outContact.bOnFace && solid.IsCurved() )
 		return GetFrontContact( solid, solidPose, surface.triangle, false, margin, outContact.manifold );
 
 	if( outContact.bOnFace || ( !bOutOfBack && surface.GetFarthestEdge( toSolid ) == SurfaceEdge::Convex ) )
 		return true;
 
-	// Note: Out of its back, or past an edge where the surface goes on, so out of its face instead
+	// Note: The way out was through the back, or past an edge where the surface goes on, so it goes out of the face instead
 	outContact.bOnFace = true;
 	return GetFrontContact( solid, solidPose, surface.triangle, true, margin, outContact.manifold );
 }

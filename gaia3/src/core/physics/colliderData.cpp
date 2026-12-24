@@ -21,7 +21,7 @@
 
 namespace
 {
-// Where the axes of a rotation go with a matrix, and how long each one is there
+// Where a matrix moves the axes of a rotation, and how long each axis ends up
 struct MovedAxes
 {
 	Quat rotation;
@@ -29,8 +29,8 @@ struct MovedAxes
 	bool bMirrored = false;
 };
 
-// Note: A matrix that stretches can leave them without right angles, so only Y stays along its own. A mirrored one turns X
-// around, so what turns around X still does it the same way
+// Note: A matrix that stretches can leave the axes without right angles, so only Y keeps its exact direction. A matrix that mirrors flips
+// X, so that angles around X keep their sign
 MovedAxes MoveAxes( const Matrix44& matrix, const Quat& rotation )
 {
 	const Vec3 right = TransformDirection( matrix, rotation.Rotate( Vec3::V_Right ) );
@@ -79,7 +79,7 @@ void ColliderJoint::Editor_Transform( const Matrix44& matrix )
 	place                 = RigidTransform( TransformPoint( matrix, place.position ), moved.rotation );
 	if( moved.bMirrored && type == JointType::Ball )
 	{
-		// Note: Around X it turns the same way, and around the others the other way
+		// Note: A mirror keeps the turn around X, and reverses the turns around Y and Z
 		middle             = Quat( middle.x, -middle.y, -middle.z, middle.w );
 		const float before = lowest;
 		lowest             = -highest;

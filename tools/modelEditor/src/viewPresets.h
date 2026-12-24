@@ -1,6 +1,6 @@
 #pragma once
 
-// Note: Front looks at the face of a model, which looks to -Z as everything in the engine. User is any other view
+// Note: Front looks at the front of a model, which faces -Z like everything in the engine. User is any other view
 enum class ViewPreset
 {
 	User,
@@ -18,9 +18,9 @@ namespace ViewPresets
 {
 const char* GetName( ViewPreset view );
 
-// Note: The orbit camera's yaw and pitch in degrees, 0 for User
+// Note: The yaw and pitch of the orbit camera, in degrees. Both are 0 for User
 void GetAngles( ViewPreset view, float& outYaw, float& outPitch );
 
-// Note: User when no preset looks that way
+// Note: Returns User when no preset has those angles
 ViewPreset Find( float yaw, float pitch );
 } // namespace ViewPresets

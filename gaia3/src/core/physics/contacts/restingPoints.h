@@ -9,11 +9,10 @@ struct RigidTransform;
 // Note: The tangent of 2 degrees
 constexpr float kRestingTilt = 0.035f;
 
-// Note: The points a collider would rest on if it was pressed along direction: one for a sphere, two for a capsule or an edge lying
-// across it, and all the corners of a face. Only from its support points, so a round one gives its middle's. They turn
-// counterclockwise seen from outside, and the normal is the direction. Straight along it every corner of a face is as far and only
-// one would be found, so the direction is tilted to all sides
+// Note: The points a collider would rest on if it was pressed along direction: one for a sphere, two for a capsule or an edge, and all the
+// corners of a face. All corners of a face are as far along direction, and a support point would only give one, so the direction is
+// tilted to every side. Round shapes give the points of their middle. The points go counterclockwise seen from outside
 void GetRestingPoints( const Collider& collider, const RigidTransform& pose, const Vec3& direction, ShapeFace& outPoints, float tilt = kRestingTilt );
 
-// Note: The face those points are on, with its own normal. False when it is an edge, a corner, or looks another way
+// Note: The face that has those points, with its own normal. Returns false for an edge or a corner, or a face that looks another way
 bool GetRestingFace( const Collider& collider, const RigidTransform& pose, const ShapeFace& points, ShapeFace& outFace );

@@ -5,7 +5,7 @@
 #include <core/physics/shapes/polytope.h>
 #include <core/system/types.h>
 
-// The direction along which two polytopes overlap the least, the shortest way to part them
+// The direction in which two polytopes overlap the least, which is the shortest way to separate them
 struct LeastOverlap
 {
 	AxisSource source = AxisSource::FirstFace;
@@ -14,16 +14,15 @@ struct LeastOverlap
 	Vec3  normal = Vec3::V_Up;
 	float depth  = 0.0f;
 
-	// Note: The face's number, or the direction of each one's edge
+	// Note: The index of the face, or of each polytope's edge direction
 	u32 firstIndex  = 0;
 	u32 secondIndex = 0;
 };
 
-// Note: By the separating axis theorem: two polytopes are apart when some direction has a gap between them, and only their faces'
-// and the ones across two of their edges have to be tested. False when they are farther apart than the margin, and a smaller gap is
-// a negative overlap
+// Note: The separating axis theorem: if two polytopes are apart, one of their face normals or a direction across an edge of each has a gap.
+// So testing those is enough. Returns false when they are farther apart than the margin. A smaller gap is a negative overlap
 bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOverlap& outOverlap, float margin = 0.0f );
 
-// Note: Where they touch, from their least overlap. False when they are farther apart than the margin. Apart and neither over the
-// other it leaves no points, as only their closest points say where they would touch, see GetContact_ConvexConvex
+// Note: Where two polytopes touch, from their least overlap. Returns false when they are farther apart than the margin. It leaves no points
+// when they are apart and not over each other, and then GetContact_ConvexConvex finds them
 bool GetContact_PolytopePolytope( const Polytope& first, const Polytope& second, ContactManifold& outManifold, float margin = 0.0f );

@@ -50,7 +50,7 @@ void JointConstraintSolver::StartSubstep( bool bWarmStart )
 
 void JointConstraintSolver::Solve( bool bPushBack )
 {
-	// Note: The friction first and what keeps them together last, as coming apart is worse than turning too much
+	// Note: What goes last holds best. So friction goes first and the shared point last, as coming apart is worse than turning too far
 	for( const JointConstraint& constraint : m_Constraints )
 	{
 		Joint&      joint    = *constraint.joint;
@@ -79,8 +79,8 @@ void JointConstraintSolver::Solve( bool bPushBack )
 
 ConstraintSpring JointConstraintSolver::MakeSpring( float distance ) const
 {
-	// Note: Stiffer than a contact, or a light hand under a heavy chest pulls its joint apart. Even stiffer, a heavy weight on a
-	// chain never comes to rest
+	// Note: Stiffer than contacts, or a light hand under a heavy chest would come off. If it was even stiffer, a heavy weight on a chain would
+	// never come to rest
 	constexpr float kMaxFrequency = 600.0f;
 	constexpr float kDamping      = 10.0f;
 	constexpr float kMaxSpeed     = 10.0f;
@@ -112,12 +112,12 @@ void JointConstraintSolver::SolveLimit( const JointConstraint& constraint, Joint
 	ConstraintSpring spring;
 	if( limit.bOnlyPushes && limit.distance < 0.0f )
 	{
-		// Note: It can still move by the room left
+		// Note: The limit isn't reached, so it can still move that far
 		spring.speed = limit.distance / m_SubstepTime;
 	}
 	else if( limit.frequency > 0.0f )
 	{
-		// Note: As soft in every pass, or the last ones would hold it still
+		// Note: Just as soft in every pass, or the last ones would hold the spring still
 		spring = ConstraintSpring( limit.distance, limit.frequency, limit.damping, m_SubstepTime );
 	}
 	else if( bPushBack )

@@ -10,7 +10,7 @@ float MaterialData::GetRoughness() const
 	if( !roughnessTexture.empty() )
 		return 1.0f;
 
-	// Note: The usual match between a Blinn-Phong exponent and GGX roughness
+	// Note: The usual conversion from a Blinn-Phong exponent to a GGX roughness
 	if( shininess > 0.0f )
 		return sqrtf( 2.0f / ( shininess + 2.0f ) );
 

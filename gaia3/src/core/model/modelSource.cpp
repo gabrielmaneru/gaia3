@@ -28,7 +28,7 @@ bool ModelSource::IsEmpty() const
 
 Matrix44 ModelSource::GetBoneMatrix( u32 bone ) const
 {
-	// Note: Parents first, the step limit stops a broken parent loop
+	// Note: Multiplies all the parents. The limit of steps stops a broken loop of parents
 	Matrix44 matrix;
 	u64      steps = 0;
 	while( bone < GetBoneCount() && steps++ <= GetBoneCount() )
@@ -95,7 +95,7 @@ void ModelSource::Build( ModelDefinition& outDefinition, ModelDrawData& outDrawD
 		*outLookups = Lookups();
 	}
 
-	// Note: Only models something can move get a skeleton, they need to know where each vertex came from
+	// Note: Only models that something can move get a skeleton, and those need to know where each vertex came from
 	const bool bMoves = bMovesBones || !animationLib.IsEmpty() || HasSkins();
 	Lookups    movingLookups;
 	if( bMoves )
@@ -113,7 +113,7 @@ void ModelSource::Build( ModelDefinition& outDefinition, ModelDrawData& outDrawD
 		const Mesh& mesh        = meshes[meshIndex];
 		const u64   firstVertex = outDrawData.positions.size();
 
-		// Note: A mesh on a bone at the model's origin needs no moved copy
+		// Note: The geometry isn't copied when its bone is at the model's origin
 		const Matrix44 matrix = GetMeshMatrix( meshIndex );
 		if( matrix.IsIdentity() )
 		{
@@ -143,8 +143,8 @@ void ModelSource::Build( ModelDefinition& outDefinition, ModelDrawData& outDrawD
 
 void ModelSource::AddVertexBones( u32 meshIndex, u64 firstVertex, const std::vector<u32>& vertexToPosition, ModelDefinition& outDefinition, ModelDrawData& outDrawData ) const
 {
-	// Note: Back into the mesh's bone's space, then into each skin bone's space as bound, which the bone moves from
-	// Note: A bone scaled to nothing has its vertices squashed flat, where they stay
+	// Note: Takes the vertices to the space of the mesh's bone, and then to the space of each skin bone when it was bound. If the mesh's bone has
+	// a scale of 0, the vertices stay where they are
 	const Mesh&    mesh       = meshes[meshIndex];
 	const Matrix44 meshMatrix = GetMeshMatrix( meshIndex );
 	const Matrix44 toMesh     = meshMatrix.IsInvertible() ? Inverse( meshMatrix ) : Matrix44();
@@ -160,7 +160,7 @@ void ModelSource::AddVertexBones( u32 meshIndex, u64 firstVertex, const std::vec
 	const PolygonMesh& geometry = mesh.geometry;
 	for( u64 vertex = firstVertex; vertex < outDrawData.positions.size(); ++vertex )
 	{
-		// Note: The four strongest bones, weighed again to add up to 1
+		// Note: Keeps the four largest weights, and makes them add up to 1
 		std::vector<VertexWeight> weights;
 		const u32                 position = vertex < vertexToPosition.size() ? vertexToPosition[vertex] : PolygonVertex::kNoIndex;
 		if( position < geometry.weights.size() )
@@ -185,7 +185,7 @@ void ModelSource::AddVertexBones( u32 meshIndex, u64 firstVertex, const std::vec
 			total += weight.weight;
 		}
 
-		// Note: A vertex no skin bone moves follows its mesh's bone
+		// Note: Vertices without weights follow the bone of the mesh
 		std::array<u32, 4> indices       = { meshEntry, meshEntry, meshEntry, meshEntry };
 		float              boneWeight[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
 		if( total > 0.0f )

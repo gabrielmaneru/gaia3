@@ -6,8 +6,8 @@
 
 namespace
 {
-// Note: Two triangles that share the edge from a to b, each with its own copy of both. The first faces up, and the
-// second's far corner is at height
+// Note: Two triangles that share the edge from a to b, each with its own copy of the corners. The first one faces up, and the far corner of
+// the second one is at height
 CollisionMesh MakePair( float height, const Vec3& scale = Vec3::V_One )
 {
 	const Vec3 a( 0.0f, 0.0f, 1.0f );
@@ -23,7 +23,7 @@ TEST( CollisionMeshTests, FindsHowTrianglesMeetThoughTheirVerticesRepeat )
 	EXPECT_EQ( MakePair( 1.0f ).GetSurfaceTriangle( 1 ).edges[0], SurfaceEdge::Concave );
 	EXPECT_EQ( MakePair( -1.0f ).GetSurfaceTriangle( 0 ).edges[0], SurfaceEdge::Convex );
 
-	// Note: Nothing across
+	// Note: There is no triangle on the other side
 	EXPECT_EQ( MakePair( 0.0f ).GetSurfaceTriangle( 0 ).edges[1], SurfaceEdge::Convex );
 	EXPECT_EQ( MakePair( 0.0f ).GetSurfaceTriangle( 1 ).edges[2], SurfaceEdge::Convex );
 }
@@ -34,7 +34,7 @@ TEST( CollisionMeshTests, FindsTheEdgeFarthestAlongADirection )
 	EXPECT_EQ( mesh.GetSurfaceTriangle( 0 ).GetFarthestEdge( Vec3::V_Right ), SurfaceEdge::Flat );
 	EXPECT_EQ( mesh.GetSurfaceTriangle( 0 ).GetFarthestEdge( Vec3( -1.0f, 0.0f, 0.5f ) ), SurfaceEdge::Convex );
 
-	// Note: The corner where a flat edge and an outer one meet
+	// Note: The corner between a flat edge and one that sticks out
 	EXPECT_EQ( mesh.GetSurfaceTriangle( 0 ).GetFarthestEdge( Vec3::V_Back ), SurfaceEdge::Convex );
 }
 

@@ -68,7 +68,7 @@ void HingeJoint::UpdateMotor( const SolverBody& first, const SolverBody& second 
 	motor.speed       = m_MotorSpeed;
 	motor.maxForce    = m_MotorTorque;
 
-	// Note: A motor that stays still
+	// Note: Friction is a motor whose speed is 0
 	JointLimit& friction = m_Limits[kFriction];
 	friction.axis        = motor.axis;
 	friction.maxForce    = GetFriction();
@@ -82,7 +82,7 @@ void HingeJoint::UpdateAlign( const SolverBody& first, const SolverBody& second 
 	const Vec3 acrossY    = rotation.Rotate( Vec3::V_Up );
 	const Vec3 acrossZ    = rotation.Rotate( Vec3::V_Back );
 
-	// Note: The turn that brings the second's axis back to the first's, also when it is the opposite way
+	// Note: The turn that takes the second's axis back to the first's. It also works when they are opposite
 	const Vec3  cross = Cross( secondAxis, firstAxis );
 	const float angle = atan2f( cross.Length(), firstAxis.Dot( secondAxis ) );
 	const Vec3  back  = NormalizeSafe( cross, acrossY ) * Scalar( angle );

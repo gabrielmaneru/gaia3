@@ -36,7 +36,7 @@ protected:
 
 	static constexpr float kStep = 1.0f / PhysicsWorld::kDefaultStepRate;
 
-	// Note: A body without a collider
+	// Note: The body has no collider
 	PhysicsWorld   m_World;
 	PhysicsActor&  m_Actor = *m_World.CreateActor();
 	PhysicsActor&  m_Body  = m_Actor;
@@ -63,7 +63,7 @@ TEST_F( PhysicsWorldTests, FallsAsGravitySays )
 	m_Body.SetLinearVelocity( Vec3( 2.0f, 0.0f, 0.0f ) );
 	RunFrames( kSteps, kStep );
 
-	// Note: The exact fall after a time, plus what moving at each substep's end velocity adds
+	// Note: The exact fall after a time, plus the extra from moving each substep with the velocity at its end
 	const float gravity = m_World.GetGravity().y;
 	const float time    = kSteps * kStep;
 	const float substep = kStep / static_cast<float>( m_World.GetSolverSettings().substeps );
@@ -101,7 +101,7 @@ TEST_F( PhysicsWorldTests, AStaticBodyStays )
 	EXPECT_EQ( m_Entity.changedCount, 0 );
 }
 
-// Note: What was left of a slower step is one or more of the new ones, in a frame that takes no time
+// Note: The time left from a slower step can be one or more of the new steps, so a frame without time can step
 TEST_F( PhysicsWorldTests, AFasterRateCanStepWithoutAnyTimePassing )
 {
 	m_World.SetStepRate( 60 );
@@ -118,7 +118,7 @@ TEST_F( PhysicsWorldTests, StepsTheSameWhateverTheFrames )
 	PhysicsWorld  otherWorld;
 	PhysicsActor& other = *otherWorld.CreateActor();
 
-	// Note: The same second in short and long frames, half a step over so rounding can't drop the last one
+	// Note: One second in short and in long frames. It is half a step longer, so rounding can't lose the last step
 	RunFrames( 240, 1.0f / 240.0f );
 	m_World.Update( kStep * 0.5f );
 	for( int i = 0; i < 20; ++i )
@@ -180,7 +180,7 @@ TEST_F( PhysicsWorldTests, FallsTheSameAtAnyStepRate )
 		world.SetStepRate( rate );
 		EXPECT_FLOAT_EQ( world.GetStepTime(), 1.0f / static_cast<float>( rate ) );
 
-		// Note: Half a step over so rounding can't drop the last one
+		// Note: Half a step longer, so rounding can't lose the last step
 		for( int i = 0; i < 60; ++i )
 		{
 			world.Update( 1.0f / 60.0f );
@@ -209,7 +209,7 @@ TEST_F( PhysicsWorldTests, IsDrawnMovingEvenlyWithUnevenFrames )
 	m_Body.SetLinearVelocity( Vec3::V_Right );
 	m_Body.SetAngularVelocity( Vec3::V_Up );
 
-	// Note: Always one step behind the time passed
+	// Note: It is always drawn one step behind the time that has passed
 	float time = 0.0f;
 	for( const float frameTime : { 0.018f, 0.004f, 0.021f, 0.016f, 0.007f, 0.007f, 0.033f, 0.001f, 0.016f } )
 	{
@@ -221,7 +221,7 @@ TEST_F( PhysicsWorldTests, IsDrawnMovingEvenlyWithUnevenFrames )
 		EXPECT_NEAR( drawn.rotation.Dot( GetQuatFromRotationVector( Vec3( 0.0f, time - kStep, 0.0f ) ) ), 1.0f, 1e-6f ) << time;
 	}
 
-	// Note: Once stopped it is drawn where it ended
+	// Note: Once the body stops, it is drawn where it is
 	m_Body.SetLinearVelocity( Vec3::V_Zero );
 	m_Body.SetAngularVelocity( Vec3::V_Zero );
 	m_World.Update( kStep );
@@ -282,13 +282,13 @@ TEST_F( PhysicsWorldTests, AnImpulseOffCenterMovesThePointItHits )
 	const Vec3 point( 7.0f, 0.0f, 0.0f );
 	m_Body.ApplyImpulseAt( Vec3( 0.0f, 4.0f, 0.0f ), point );
 
-	// Note: Turned a quarter, the world's Z is the body's X, the hardest to turn around
+	// Note: After a quarter turn, the world's Z is the body's X, which has the largest inertia
 	EXPECT_TRUE( IsClose( m_Body.GetLinearVelocity(), Vec3( 0.0f, 2.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( m_Body.GetAngularVelocity(), Vec3( 0.0f, 0.0f, 2.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( m_Body.GetVelocityAt( point ), Vec3( 0.0f, 6.0f, 0.0f ), 1e-5f ) );
 }
 
-// Note: Spun around its middle axis, which tips over again and again
+// Note: Spins around its middle axis, which makes it tip over again and again
 TEST_F( PhysicsWorldTests, TumblingKeepsTheAngularMomentumAndEnergy )
 {
 	m_World.SetGravity( Vec3::V_Zero );
@@ -309,7 +309,7 @@ TEST_F( PhysicsWorldTests, TumblingKeepsTheAngularMomentumAndEnergy )
 	EXPECT_NEAR( momentum.Dot( m_Body.GetAngularVelocity() ), energy, energy * 0.01f );
 }
 
-// Note: Thin ones turn very easily around one axis, where a small error is a lot of energy
+// Note: Thin bodies have very little inertia around one axis, so a small error there is a lot of energy
 TEST_F( PhysicsWorldTests, SpinningNeverGainsEnergyHoweverThinOrFast )
 {
 	const Vec3 halfSizes[]  = { Vec3( 0.5f, 0.01f, 0.01f ), Vec3( 0.5f, 0.05f, 0.01f ), Vec3( 0.5f, 0.5f, 0.01f ), Vec3( 0.35f, 0.12f, 0.02f ), Vec3( 0.3f, 0.2f, 0.1f ) };
@@ -344,7 +344,7 @@ TEST_F( PhysicsWorldTests, SpinningNeverGainsEnergyHoweverThinOrFast )
 	}
 }
 
-// Note: As hard to turn around two of its axes, so how it goes is known: its long axis goes around the momentum at an even speed
+// Note: A rod has the same inertia around two axes, so the exact motion is known: its long axis goes around the momentum at an even speed
 TEST_F( PhysicsWorldTests, ARodWobblesAroundItsMomentumAsItShould )
 {
 	const Vec3 inertia( 0.01f, 2.0f, 2.0f );
@@ -382,7 +382,7 @@ TEST_F( PhysicsWorldTests, NothingTurnsItAroundALockedAxis )
 		EXPECT_TRUE( turn == asForced );
 		for( u32 axis = 0; axis < 3; ++axis )
 		{
-			// Note: The turn it gets has all the momentum around the free axes
+			// Note: The turn that it gets has all the momentum around the axes that aren't locked
 			if( bLocked[axis] )
 			{
 				EXPECT_EQ( turn[axis], 0.0f );
@@ -394,7 +394,7 @@ TEST_F( PhysicsWorldTests, NothingTurnsItAroundALockedAxis )
 		}
 	}
 
-	// Note: An impulse off its center, a torque and a velocity
+	// Note: Tries an impulse away from the center, a torque and a velocity
 	const Quat orientation = m_Body.GetPose().rotation;
 	m_Body.ApplyImpulseAt( Vec3( 0.0f, 4.0f, 0.0f ), Vec3( 1.0f, 0.0f, 1.0f ) );
 	m_Body.AddTorque( momentum );
@@ -450,7 +450,7 @@ TEST_F( PhysicsWorldTests, LockingAnAxisStopsItsTurnButOnlyOfADynamicBody )
 	m_Body.SetLockedRotation( true, false, true );
 	EXPECT_TRUE( m_Body.GetAngularVelocity() == Vec3( 0.0f, 2.0f, 0.0f ) );
 
-	// Note: A Kinematic one turns as it is told
+	// Note: A Kinematic body turns with the velocity it is given
 	m_Body.SetBodyType( BodyType::Kinematic );
 	m_Body.SetAngularVelocity( Vec3( 1.0f, 0.0f, 0.0f ) );
 	RunFrames( 60, kStep );
@@ -458,7 +458,7 @@ TEST_F( PhysicsWorldTests, LockingAnAxisStopsItsTurnButOnlyOfADynamicBody )
 	m_Body.SetBodyType( BodyType::Dynamic );
 	EXPECT_TRUE( m_Body.GetAngularVelocity() == Vec3::V_Zero );
 
-	// Note: Placing it turns it
+	// Note: Placing the body can turn it
 	const Quat turned = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 40.0f ) );
 	m_Body.SetInterpolatedPose( RigidTransform( Vec3::V_Zero, turned ) );
 	EXPECT_NEAR( fabsf( m_Body.GetInterpolatedPose().rotation.Dot( turned ) ), 1.0f, 1e-6f );
@@ -478,7 +478,7 @@ TEST_F( PhysicsWorldTests, TurnsAroundACentroidAwayFromIt )
 	EXPECT_TRUE( IsClose( m_Body.GetPose().position, Vec3( 4.0f, 1.0f, 0.0f ), 1e-2f ) );
 }
 
-// Note: Gravity pulls at the centroid, so it falls without turning
+// Note: Gravity pulls from the centroid, so the body falls without turning
 TEST_F( PhysicsWorldTests, FallsStraightWithItsCentroidAside )
 {
 	MassProperties properties;
@@ -509,7 +509,7 @@ TEST_F( PhysicsWorldTests, ANewCentroidKeepsThePlaceAndTheMotion )
 	EXPECT_FALSE( IsClose( m_Body.GetLinearVelocity(), Vec3( 1.0f, 0.0f, -2.0f ), 0.1f ) );
 }
 
-// Note: A fast one, as its place goes around the centroid and not straight between two steps
+// Note: The body turns fast, as its position goes around the centroid and not straight between two steps
 TEST_F( PhysicsWorldTests, IsDrawnAndPlacedAroundItsCentroid )
 {
 	const Vec3     centroid( 2.0f, 0.0f, 0.0f );
@@ -527,7 +527,7 @@ TEST_F( PhysicsWorldTests, IsDrawnAndPlacedAroundItsCentroid )
 	EXPECT_TRUE( IsClose( m_Body.GetCentroid(), Vec3( 0.0f, 12.0f, 0.0f ), 1e-5f ) );
 }
 
-// Note: The same solid, described in a space that is turned and moved
+// Note: Compares the same solid in two spaces, one of them turned and moved
 TEST_F( PhysicsWorldTests, TumblesTheSameWhateverItsSpaceIs )
 {
 	const RigidTransform space( Vec3( 1.0f, -2.0f, 0.5f ), GetQuatFromEuler( Vec3( 20.0f, 40.0f, 60.0f ) ) );
@@ -558,7 +558,7 @@ TEST_F( PhysicsWorldTests, TumblesTheSameWhateverItsSpaceIs )
 
 TEST_F( PhysicsWorldTests, AForceKeepsItsDirectionWhileTheBodySpins )
 {
-	// Note: A frame of three steps, in which it turns more than half a turn
+	// Note: One frame of three steps, in which the body turns more than half a turn
 	m_World.SetGravity( Vec3::V_Zero );
 	m_Body.SetAngularVelocity( Vec3( 0.0f, 70.0f, 0.0f ) );
 	m_Body.AddForce( Vec3( 10.0f, 0.0f, 0.0f ) );

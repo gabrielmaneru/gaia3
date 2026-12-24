@@ -152,7 +152,7 @@ Matrix44 GetMatrix44FromEuler( const Vec3& degrees, EulerOrder order )
 
 Vec3 GetEulerFromMatrix44( const Matrix44& rotation, EulerOrder order )
 {
-	// Note: The matrix is Rk * Rj * Ri, odd shuffles of XYZ flip the signs
+	// Note: The matrix is Rk * Rj * Ri. Orders that are an odd shuffle of XYZ flip the signs
 	const int*  axes = GetOrderAxes( order );
 	const int   i    = axes[0];
 	const int   j    = axes[1];
@@ -177,7 +177,7 @@ Vec3 GetEulerFromMatrix44( const Matrix44& rotation, EulerOrder order )
 	angles[j]       = ToDegrees( asinf( sinMiddle ) );
 	angles[k]       = ToDegrees( last );
 
-	// Note: Adding zero turns -0 into 0, which an unturned axis would show
+	// Note: Adding zero turns -0 into 0, which an axis without any turn would show
 	return Vec3( angles[0] + 0.0f, angles[1] + 0.0f, angles[2] + 0.0f );
 }
 
@@ -185,7 +185,7 @@ Quat GetQuatFromRotationVector( const Vec3& radians )
 {
 	const float angle = radians.Length();
 
-	// Note: What sin( angle / 2 ) / angle tends to near 0
+	// Note: Near 0, sin( angle / 2 ) / angle tends to 0.5
 	const float scale = angle > eps_6 ? sinf( angle * 0.5f ) / angle : 0.5f;
 	return Quat( radians.x * scale, radians.y * scale, radians.z * scale, cosf( angle * 0.5f ) );
 }

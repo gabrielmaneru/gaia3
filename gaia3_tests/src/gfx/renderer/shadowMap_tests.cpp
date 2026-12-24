@@ -41,7 +41,7 @@ TEST( ShadowMapTests, TheBoxIsInsideTheMap )
 {
 	const ShadowView shadowView = FitShadowToBox( kLightPosition, kSunDirection, kSize, kDepth, kMapSize );
 
-	// Note: The box starts at the light
+	// Note: The box of the shadow map starts at the light
 	const Vec3 middle     = kLightPosition + kSunDirection * Scalar( kDepth * 0.5f );
 	const Vec3 middleClip = Project( shadowView, middle );
 	EXPECT_NEAR( middleClip.x, 0.0f, 1e-4f );
@@ -66,7 +66,7 @@ TEST( ShadowMapTests, OutsideTheBoxIsOutsideTheMap )
 	EXPECT_FALSE( IsInsideTheMap( Project( shadowView, middle + AcrossUp() * Scalar( kSize * 0.6f ) ) ) );
 	EXPECT_FALSE( IsInsideTheMap( Project( shadowView, kLightPosition + kSunDirection * Scalar( kDepth * 1.1f ) ) ) );
 
-	// Note: Behind the light only counts for casters, whose depth is clamped
+	// Note: A point behind the light is outside the map. Only casters count there, as their depth is clamped
 	EXPECT_FALSE( IsInsideTheMap( Project( shadowView, kLightPosition - kSunDirection * Scalar( 1.0f ) ) ) );
 }
 TEST( ShadowMapTests, TheMapLooksAlongTheLight )

@@ -11,7 +11,7 @@
 
 namespace
 {
-// Note: What the model assets measure, as a PhysicsComponent's shapes do by default
+// Note: The size of the model assets, which is also the default size of the shapes of a PhysicsComponent
 constexpr float kModelRadius = 0.5f;
 constexpr float kModelHeight = 2.0f;
 
@@ -20,14 +20,28 @@ bool IsAsleep( const Entity& entity )
 	return entity.GetActor()->GetBody().IsAsleep();
 }
 
-const char* GetMaterial( const Entity& entity, bool bTouched )
+const char* GetMaterial( const Entity& entity, LabTint tint )
 {
-	if( bTouched )
+	switch( tint )
+	{
+	case LabTint::Orange:
 		return "lab_touching";
+	case LabTint::Red:
+		return "lab_red";
+	case LabTint::Green:
+		return "lab_green";
+	case LabTint::None:
+		break;
+	}
 	if( entity.GetComponent<PhysicsComponent>()->GetBodyType() == BodyType::Static )
 		return "lab_static";
 
-	return IsAsleep( entity ) ? "lab_sleeping" : "lab_moving";
+	// Note: Two colors in turns, or a stack of boxes would look like a single one
+	const bool bSecond = entity.GetId() % 2 == 1;
+	if( IsAsleep( entity ) )
+		return bSecond ? "lab_sleeping_second" : "lab_sleeping";
+
+	return bSecond ? "lab_moving_second" : "lab_moving";
 }
 
 Entity& AddEntity( const char* modelName, const RigidTransform& pose, BodyType type )
@@ -53,7 +67,7 @@ void SetModelSize( Entity& entity, float size )
 	entity.SetScale( Vec3::V_One * Scalar( size / Max( modelSize.x, Max( modelSize.y, modelSize.z ) ) ) );
 }
 
-void ShowModel( Entity& entity, bool bVisible, bool bTouched )
+void ShowModel( Entity& entity, bool bVisible, LabTint tint )
 {
 	ModelComponent* model = entity.GetComponent<ModelComponent>();
 	if( model == nullptr )
@@ -61,7 +75,7 @@ void ShowModel( Entity& entity, bool bVisible, bool bTouched )
 
 	model->SetVisible( bVisible );
 
-	const char* material = GetMaterial( entity, bTouched );
+	const char* material = GetMaterial( entity, tint );
 	if( model->GetMaterialOverride() != material )
 	{
 		model->SetMaterialOverride( material );
@@ -145,19 +159,44 @@ Entity& AddLabRagdoll( const RigidTransform& pose )
 	return entity;
 }
 
-void DrawLabEntity( Entity& entity, bool bWireframe, bool bTouched )
+void DrawLabEntity( Entity& entity, LabLook look, LabTint tint )
 {
 	const PhysicsComponent& physics = *entity.GetComponent<PhysicsComponent>();
 	const bool              bMesh   = physics.GetColliderType() == ColliderType::Mesh;
 	const bool              bModel  = entity.GetComponent<ModelComponent>() != nullptr;
-	ShowModel( entity, bMesh || !bWireframe, bTouched );
-	if( bMesh || ( bModel && !bWireframe ) )
+	ShowModel( entity, bMesh || look != LabLook::Wireframe, tint );
+	if( bMesh || ( bModel && look == LabLook::Models ) )
 		return;
 
-	const bool   bStatic = physics.GetBodyType() == BodyType::Static;
-	const Color& moving  = IsAsleep( entity ) ? Color::V_SteelBlue : Color::V_LightBlue;
-	const Color& color   = bStatic ? Color::V_Gray : moving;
+	// Note: The floor and walls don't need lines over their models
+	const bool bStatic    = physics.GetBodyType() == BodyType::Static;
+	const bool bOverModel = bModel && look == LabLook::WireframeOverModels;
+	if( bOverModel && bStatic )
+		return;
 
-	// Note: Where the model is drawn, as the bodies can be a step ahead
-	entity.GetActor()->Editor_DebugDraw( bTouched ? Color::V_Orange : color );
+	const Color* color = IsAsleep( entity ) ? &Color::V_SteelBlue : &Color::V_LightBlue;
+	if( bOverModel )
+	{
+		// Note: The other colors are nearly the same as the model's
+		color = &Color::V_Black;
+	}
+	else if( tint == LabTint::Orange )
+	{
+		color = &Color::V_Orange;
+	}
+	else if( tint == LabTint::Red )
+	{
+		color = &Color::V_Red;
+	}
+	else if( tint == LabTint::Green )
+	{
+		color = &Color::V_Green;
+	}
+	else if( bStatic )
+	{
+		color = &Color::V_Gray;
+	}
+
+	// Note: Uses the pose that the model is drawn with, as the bodies can be one step ahead
+	entity.GetActor()->Editor_DebugDraw( *color );
 }

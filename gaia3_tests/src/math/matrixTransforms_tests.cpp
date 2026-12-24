@@ -47,7 +47,7 @@ TEST( MatrixTransformsTests, ATransformInTheWorldMovesPointsByTheSameAmount )
 
 TEST( MatrixTransformsTests, ATransformFollowsTheSpaceItIsSeenFrom )
 {
-	// Note: Shown twice as big, a move of 2 in the world is 1 inside
+	// Note: This space shows things twice as large, so moving 2 in the world is moving 1 in it
 	const Matrix44 space = GetMatrix44FromScaledTransform( ScaledTransform( Vec3( 5.0f, 0.0f, 0.0f ), Quat(), Vec3( 2.0f, 2.0f, 2.0f ) ) );
 	const Vec3     moved = TransformPoint( TransformInSpace( MakeTranslation( Vec3( 0.0f, 2.0f, 0.0f ) ), space ), Vec3::V_Zero );
 	EXPECT_TRUE( IsClose( moved, Vec3( 0.0f, 1.0f, 0.0f ), 1e-5f ) );
@@ -56,7 +56,7 @@ TEST( MatrixTransformsTests, ATransformFollowsTheSpaceItIsSeenFrom )
 
 TEST( MatrixTransformsTests, ATransformRotatesAroundItsPivot )
 {
-	// Note: A quarter turn around Y about 1, 0, 0 takes 2, 0, 0 to 1, 0, -1
+	// Note: A quarter turn around Y with its center at 1, 0, 0 takes 2, 0, 0 to 1, 0, -1
 	const Matrix44 start   = MakeTranslation( Vec3( 1.0f, 0.0f, 0.0f ) );
 	const Matrix44 current = start * GetMatrix44FromEuler( Vec3( 0.0f, 90.0f, 0.0f ), EulerOrder::XYZ );
 	const Matrix44 move    = TransformInSpace( current * Inverse( start ), Matrix44() );
@@ -66,7 +66,7 @@ TEST( MatrixTransformsTests, ATransformRotatesAroundItsPivot )
 
 TEST( MatrixTransformsTests, NormalsStayAtRightAnglesUnderStretching )
 {
-	// Note: Stretched along X, a slope's normal leans toward Y
+	// Note: When a slope is stretched along X, its normal leans toward Y
 	const Matrix44 stretch = MakeScale( Vec3( 2.0f, 1.0f, 1.0f ) );
 	Matrix33       normalMatrix;
 	ASSERT_TRUE( GetNormalMatrix( stretch, normalMatrix ) );
@@ -80,7 +80,7 @@ TEST( MatrixTransformsTests, NormalsStayAtRightAnglesUnderStretching )
 
 TEST( MatrixTransformsTests, NormalsStayAtRightAnglesWhenTurnedAndStretched )
 {
-	// Note: Turned then stretched the matrix isn't symmetric, so a missing transpose would tilt the normals
+	// Note: With a turn and then a stretch the matrix isn't symmetric, so without the transpose the normals would be wrong
 	const Matrix44 matrix = MakeScale( Vec3( 3.0f, 1.0f, 0.5f ) ) * GetMatrix44FromEuler( Vec3( 30.0f, 45.0f, 10.0f ), EulerOrder::XYZ );
 	Matrix33       normalMatrix;
 	ASSERT_TRUE( GetNormalMatrix( matrix, normalMatrix ) );
@@ -97,7 +97,7 @@ TEST( MatrixTransformsTests, TheMaxScaleIsTheLargestStretch )
 	EXPECT_NEAR( GetMaxScale( Matrix44() ), 1.0f, 1e-6f );
 	EXPECT_NEAR( GetMaxScale( MakeScale( Vec3( 2.0f, 2.0f, 2.0f ) ) ), 2.0f, 1e-6f );
 
-	// Note: Moving changes nothing, turning keeps the stretch, a mirror stretches by its size
+	// Note: A translation doesn't change it, a rotation keeps the scale, and a mirror counts by its size
 	const Matrix44 turned = MakeTranslation( Vec3( 5.0f, 6.0f, 7.0f ) ) * MakeRotation( GetQuatFromEuler( Vec3( 20.0f, 30.0f, 40.0f ) ) ) * MakeScale( Vec3( 1.0f, 3.0f, 2.0f ) );
 	EXPECT_NEAR( GetMaxScale( turned ), 3.0f, 1e-5f );
 	EXPECT_NEAR( GetMaxScale( MakeScale( Vec3( -4.0f, 1.0f, 1.0f ) ) ), 4.0f, 1e-6f );
@@ -106,7 +106,7 @@ TEST( MatrixTransformsTests, TheMaxScaleIsTheLargestStretch )
 
 TEST( MatrixTransformsTests, TheMaxScaleIsNeverLessThanAShearStretches )
 {
-	// Note: x + y along X stretches (1, 1.618) by the golden ratio, more than any column's length
+	// Note: Adding y to x stretches (1, 1.618) by the golden ratio, which is more than the length of any column
 	const Matrix44 shear( Vec4( 1.0f, 0.0f, 0.0f, 0.0f ), Vec4( 1.0f, 1.0f, 0.0f, 0.0f ), Vec4( 0.0f, 0.0f, 1.0f, 0.0f ), Vec4( 0.0f, 0.0f, 0.0f, 1.0f ) );
 	const float    maxScale = GetMaxScale( shear );
 	EXPECT_GE( maxScale, 1.618034f );
@@ -135,7 +135,7 @@ TEST( MatrixTransformsTests, SortingAxesMovesEachWithItsSize )
 
 TEST( MatrixTransformsTests, SortingAxesNeverMirrorsThem )
 {
-	// Note: Every order of three sizes, one swap or two, must still give a turn and never a mirror
+	// Note: For every order of three sizes, the result has to be a rotation and never a mirror
 	const Vec3 orders[] = { Vec3( 1.0f, 2.0f, 3.0f ), Vec3( 1.0f, 3.0f, 2.0f ), Vec3( 2.0f, 1.0f, 3.0f ), Vec3( 2.0f, 3.0f, 1.0f ), Vec3( 3.0f, 1.0f, 2.0f ), Vec3( 3.0f, 2.0f, 1.0f ) };
 	for( const Vec3& order : orders )
 	{
@@ -197,7 +197,7 @@ TEST( MatrixTransformsTests, TheMatrixOnlyStretchesItsEigenvectors )
 
 TEST( MatrixTransformsTests, RepeatedEigenvaluesStillGiveAxesAtRightAngles )
 {
-	// Note: Any two directions in the plane of the repeated value are right, only the third is fixed
+	// Note: Only the third direction is unique. Any two directions at right angles to it are right for the repeated value
 	const Matrix33 turn = GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) ) );
 	const Matrix33 stretch( Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 0.0f, 2.0f, 0.0f ), Vec3( 0.0f, 0.0f, 1.0f ) );
 	Matrix33       vectors;
@@ -209,7 +209,7 @@ TEST( MatrixTransformsTests, RepeatedEigenvaluesStillGiveAxesAtRightAngles )
 	EXPECT_NEAR( vectors.col[0].Dot( vectors.col[1] ), 0.0f, 1e-5f );
 	EXPECT_NEAR( vectors.Determinant(), 1.0f, 1e-5f );
 
-	// Note: With nothing to turn, the vectors are the world's axes
+	// Note: Without any spread, the vectors are the world's axes
 	GetEigenDecomposition( Matrix33( Vec3::V_Zero, Vec3::V_Zero, Vec3::V_Zero ), vectors, values );
 	EXPECT_TRUE( values == Vec3::V_Zero );
 	EXPECT_TRUE( IsClose( Matrix44( vectors ), Matrix44(), 0.0f ) );

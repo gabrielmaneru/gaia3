@@ -20,7 +20,7 @@ bool HasFeature( const std::vector<SupportPointInfo>& points, u32 feature )
 	return false;
 }
 
-// Note: By the area they cover, so all of them count
+// Note: The normal weighted by area, so that every point counts
 Vec3 GetAreaNormal( const std::vector<SupportPointInfo>& points )
 {
 	Vec3 area = Vec3::V_Zero;
@@ -31,7 +31,7 @@ Vec3 GetAreaNormal( const std::vector<SupportPointInfo>& points )
 	return NormalizeSafe( area );
 }
 
-// Note: With the normal of the points, which all have to be on it and nothing past them
+// Note: Makes the face with the normal of its points. Returns false when they aren't all on a plane, or something is past it
 bool MakeFace( const Collider& collider, const RigidTransform& pose, const ShapeFace& points, ShapeFace& outFace )
 {
 	outFace.corners = points.corners;
@@ -45,7 +45,7 @@ bool MakeFace( const Collider& collider, const RigidTransform& pose, const Shape
 		center += corner.point * Scalar( 1.0f / static_cast<float>( outFace.corners.size() ) );
 	}
 
-	// Note: Not less, as hulls join the faces that are nearly flat together
+	// Note: Can't be smaller, as hulls merge faces that are nearly flat
 	constexpr float kFlat = 0.001f;
 	for( const SupportPointInfo& corner : outFace.corners )
 	{
@@ -57,8 +57,8 @@ bool MakeFace( const Collider& collider, const RigidTransform& pose, const Shape
 	GetTransformedSupportPoint( collider, pose, outFace.normal, farthest );
 	return ( farthest.point - center ).Dot( outFace.normal ) <= kFlat;
 }
-// Note: The tilt moves the points around a curve, so an edge is only tilted along itself, which leaves them right under it. The one
-// they were on was crooked too, so twice
+// Note: On a curve, the tilt moves the points sideways. So the edge is found again tilting only along itself, twice, as the first result
+// is still a bit off
 void StraightenEdge( const Collider& collider, const RigidTransform& pose, float tilt, ShapeFace& edge )
 {
 	for( u32 i = 0; i < 2 && edge.corners.size() == 2; ++i )
@@ -72,7 +72,7 @@ void StraightenEdge( const Collider& collider, const RigidTransform& pose, float
 		}
 	}
 
-	// Note: On a rim it isn't an edge, as the curve goes past it, and only rests on one
+	// Note: On the rim of a cylinder the curve goes past the line between the points, so it isn't an edge and rests on a single point
 	constexpr float  kPastEdge = 1e-4f;
 	SupportPointInfo farthest;
 	GetTransformedSupportPoint( collider, pose, edge.normal, farthest );
@@ -86,7 +86,7 @@ void StraightenEdge( const Collider& collider, const RigidTransform& pose, float
 
 void GetRestingPoints( const Collider& collider, const RigidTransform& pose, const Vec3& direction, ShapeFace& outPoints, float tilt )
 {
-	// Note: Around something curved there is always another one
+	// Note: A limit, as on a curve there is always another point
 	constexpr u64 kMaxPoints = 32;
 
 	outPoints.normal = direction;
@@ -106,7 +106,7 @@ void GetRestingPoints( const Collider& collider, const RigidTransform& pose, con
 		}
 	}
 
-	// Note: Then out of each side they make, until nothing is past it
+	// Note: Then looks out of each side between two points, until there is nothing past any of them
 	u64 i = 0;
 	while( outPoints.corners.size() > 1 && outPoints.corners.size() < kMaxPoints && i < outPoints.corners.size() )
 	{
@@ -135,7 +135,7 @@ bool GetRestingFace( const Collider& collider, const RigidTransform& pose, const
 	if( MakeFace( collider, pose, points, outFace ) )
 		return true;
 
-	// Note: A face around it that is nearly as flat gave some of the points, and can hide its own. Looking straighter only finds its own
+	// Note: A nearby face that is nearly parallel can add its points and hide the real face. A smaller tilt only finds the real one
 	constexpr float kNarrowTilt = kRestingTilt * 0.1f;
 	ShapeFace       nearest;
 	GetRestingPoints( collider, pose, points.normal, nearest, kNarrowTilt );

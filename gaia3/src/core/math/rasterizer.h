@@ -7,38 +7,37 @@
 
 #include <vector>
 
-// A camera's projection to the pixels of a render target, from its top left, for the points of one space. modelView
-// takes them to the view, only for their depth along it
+// Projects points to the pixels of a render target, counted from the top left. modelView is only used for the depth of the points
 struct ScreenProjection
 {
 	Matrix44 modelViewProjection;
 	Matrix44 modelView;
 	rect     size = {};
 
-	// Note: False for a point behind the camera
+	// Note: Returns false for a point behind the camera
 	bool Project( const Vec3& point, Vec2& outPixel ) const;
 	bool Project( const Vec3& point, Vec2& outPixel, float& outDepth ) const;
 
-	// Note: From the near plane through the pixel, in the points' space, false for a projection that flattens
+	// Note: The ray from the near plane through the pixel, in the space of the points. Returns false when the projection has no inverse
 	bool GetPixelRay( const Vec2& pixel, Vec3& outOrigin, Vec3& outDirection ) const;
 };
 
-// The nearest triangle and its depth at each pixel of an area, rasterized on the CPU, to tell what is seen
+// The nearest triangle and its depth at each pixel of an area, rasterized on the CPU to know what can be seen
 class DepthMap
 {
 public:
-	// Note: Triangles reaching behind the camera are left out
+	// Note: Triangles that go behind the camera are left out
 	void Build( const std::vector<Vec3>& positions, const std::vector<u32>& indices, const ScreenProjection& projection, const BoundingBox2D& area );
 
-	// Note: Against the nearest triangle's depth at the exact point, so a vertex isn't hidden by its own faces. Seen
-	// where nothing covers the pixel or the point is within tolerance of the triangle
+	// Note: Compares with the nearest triangle's depth at the exact point, so a vertex isn't hidden by its own faces. It is visible when nothing
+	// covers the pixel, or when it is within tolerance of the triangle
 	bool IsVisible( const Vec2& pixel, float depth, float tolerance ) const;
 
-	// Note: The triangles nearest at some pixel, numbered as in the indices, a third of their first index
+	// Note: The index of every triangle that is the nearest one at some pixel
 	std::vector<u32> GetSeenTriangles() const;
 
 private:
-	// Note: Depth over w and one over w go straight across the screen, so their ratio follows perspective
+	// Note: depth / w and 1 / w change linearly over the screen, so dividing them gives the depth with perspective
 	struct ScreenTriangle
 	{
 		Vec2  pixels[3];

@@ -20,7 +20,7 @@
 
 namespace
 {
-// Note: With two bodies in the same place, as at rest
+// Note: The two bodies are at the same place, like in the rest pose
 PhysicsActor& AddTwoBodies( PhysicsWorld& world, const RigidTransform& place )
 {
 	unique<CompoundCollider> compound = new_unique<CompoundCollider>();
@@ -87,7 +87,7 @@ TEST( ColliderDataTests, AColliderTakesWhatItsShapeHasOfASize )
 		collider->SetShapeSize( size, scale );
 		ExpectSameBox( collider->GetBounds(), -halfSizes[i], halfSizes[i] );
 
-		// Note: With nothing left it still has an inertia
+		// Note: A shape without size still has an inertia
 		collider->SetShapeSize( size, Vec3::V_Zero );
 		EXPECT_GT( collider->GetMassProperties().inertia.x, 0.0f );
 	}
@@ -119,7 +119,7 @@ TEST( ColliderDataTests, ScalingTheEntityIsTheSameAsScalingTheShape )
 		EXPECT_TRUE( IsClose( scaled.GetCenter(), Vec3( 2.0f, 6.0f, -1.5f ), 1e-4f ) );
 	}
 
-	// Note: Its X goes along the world's Z, so it takes that scale
+	// Note: The X of the shape is along the world's Z, so that scale changes its X
 	ColliderShape box = MakeSolid( ColliderType::Box, pose );
 	box.Transform( MakeScale( scale ) );
 	EXPECT_TRUE( IsClose( box.size, Vec3( 0.5f, 6.0f, 6.0f ), 1e-4f ) );
@@ -174,7 +174,7 @@ TEST( ColliderDataTests, AJointOfEachTypeHasItsValues )
 	EXPECT_TRUE( spring->DoBodiesCollide() );
 }
 
-// Note: The same turn of the second body, seen in the mirror, is the same angle for the mirrored joint
+// Note: The mirrored joint has to give the same angle for the mirror of the same turn
 TEST( ColliderDataTests, AMirroredJointBendsTheMirroredWay )
 {
 	const Quat     turn = GetQuatFromRotationVector( Vec3( 0.2f, 0.3f, -0.1f ) );

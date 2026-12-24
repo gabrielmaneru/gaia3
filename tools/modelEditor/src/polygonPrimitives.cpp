@@ -18,7 +18,7 @@ void AddPolygon( PolygonMesh& mesh, std::initializer_list<PolygonVertex> vertice
 	mesh.polygons.push_back( polygon );
 }
 
-// Note: Around Y, 0 at +Z and a quarter turn at +X
+// Note: Turns around Y, from +Z at 0 toward +X
 Vec3 GetAroundY( u32 segment, u32 segments )
 {
 	const float angle = ToRadians( 360.0f * static_cast<float>( segment ) / static_cast<float>( segments ) );
@@ -53,7 +53,7 @@ PolygonMesh PolygonPrimitives::MakeBox( const Vec3& size )
 	mesh.uvs     = { Vec2( 0.0f, 0.0f ), Vec2( 1.0f, 0.0f ), Vec2( 1.0f, 1.0f ), Vec2( 0.0f, 1.0f ) };
 	mesh.normals = { Vec3::V_Front, Vec3::V_Back, Vec3::V_Left, Vec3::V_Right, Vec3::V_Down, Vec3::V_Up };
 
-	// Note: kQuads go round counter-clockwise like the UVs, so no face's texture is mirrored
+	// Note: kQuads goes counterclockwise like the UVs, so the texture isn't mirrored on any face
 	for( u32 face = 0; face < BoxTopology::kFaceCount; ++face )
 	{
 		const u32( &quad )[4] = BoxTopology::kQuads[face];
@@ -66,7 +66,7 @@ PolygonMesh PolygonPrimitives::MakeUVSphere( float radius, u32 segments, u32 rin
 {
 	GAIA_ASSERT( radius > 0.0f && segments >= 3 && rings >= 2 );
 
-	// Note: The top pole, the rings between the poles from the top down, then the bottom pole. A normal per position
+	// Note: The positions are the top pole, the rings from the top down, and the bottom pole. Each one has its normal
 	PolygonMesh mesh;
 	mesh.positions.push_back( Vec3( 0.0f, radius, 0.0f ) );
 	for( u32 ring = 1; ring < rings; ++ring )
@@ -84,8 +84,8 @@ PolygonMesh PolygonPrimitives::MakeUVSphere( float radius, u32 segments, u32 rin
 		mesh.normals.push_back( position * Scalar( 1.0f / radius ) );
 	}
 
-	// Note: A grid one column wider than the segments, for the seam. Each pole's triangle takes the middle of its column,
-	// the pole's last one is left over
+	// Note: The UVs are a grid with one more column than segments, for the seam. The triangles at a pole use the middle of their column, so the last
+	// UV of the pole isn't used
 	for( u32 ring = 0; ring <= rings; ++ring )
 	{
 		for( u32 column = 0; column <= segments; ++column )
@@ -109,7 +109,7 @@ PolygonMesh PolygonPrimitives::MakeUVSphere( float radius, u32 segments, u32 rin
 		return PolygonVertex{ position, ring * ( segments + 1 ) + column, position };
 	};
 
-	// Note: Each band's quads go down its left side and back up its right, counter-clockwise from outside
+	// Note: Each quad goes down its left side and up its right one, counterclockwise from outside
 	for( u32 ring = 0; ring < rings; ++ring )
 	{
 		for( u32 column = 0; column < segments; ++column )
@@ -135,7 +135,7 @@ PolygonMesh PolygonPrimitives::MakeCylinder( float radius, float depth, u32 segm
 {
 	GAIA_ASSERT( radius > 0.0f && depth > 0.0f && segments >= 3 && rings >= 1 );
 
-	// Note: The rings from the top down, a side normal per segment then the top's and the bottom's
+	// Note: The positions are the rings from the top down. The normals are one for each segment, then the top's and the bottom's
 	PolygonMesh mesh;
 	for( u32 ring = 0; ring <= rings; ++ring )
 	{
@@ -153,8 +153,8 @@ PolygonMesh PolygonPrimitives::MakeCylinder( float radius, float depth, u32 segm
 	mesh.normals.push_back( Vec3::V_Up );
 	mesh.normals.push_back( Vec3::V_Down );
 
-	// Note: The sides' rows from the bottom up, a column wider for the seam, then the top cap's and the bottom cap's,
-	// each seen from outside so neither is mirrored
+	// Note: The UVs are the rows of the sides from the bottom up, with one more column for the seam, and then the two caps. Each cap is seen from
+	// outside, so neither is mirrored
 	for( u32 row = 0; row <= rings; ++row )
 	{
 		for( u32 column = 0; column <= segments; ++column )
@@ -173,7 +173,7 @@ PolygonMesh PolygonPrimitives::MakeCylinder( float radius, float depth, u32 segm
 		}
 	}
 
-	// Note: Band by band from the top, its upper ring's UV row is the one above its lower ring's
+	// Note: Goes over the bands from the top. The rows of UVs go from the bottom, so the upper ring has the higher row
 	for( u32 ring = 0; ring < rings; ++ring )
 	{
 		const u32 upper   = ring * segments;
@@ -201,7 +201,7 @@ PolygonMesh PolygonPrimitives::MakeCylinder( float radius, float depth, u32 segm
 	}
 	mesh.polygons.push_back( top );
 
-	// Note: Seen from below, the bottom cap goes round the other way
+	// Note: The bottom cap is seen from below, so it goes in the opposite order
 	Polygon bottom;
 	bottom.firstVertex = static_cast<u32>( mesh.vertices.size() );
 	bottom.vertexCount = segments;

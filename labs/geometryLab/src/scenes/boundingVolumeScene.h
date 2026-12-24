@@ -12,15 +12,15 @@
 
 #include <vector>
 
-// A cloud of points and the volumes each method builds around it, side by side
+// A cloud of points, and the bounding volumes that each method makes for it
 class BoundingVolumeScene : public LabScene
 {
 public:
 	BoundingVolumeScene();
 
 	const char* GetName() const override { return "Bounding volumes"; }
-	const char* GetDescription() const override;
 
+	void Close() override { m_ModelView.Forget(); }
 	void Update() override;
 	void DrawWindow() override;
 
@@ -55,10 +55,13 @@ private:
 	static const char*  GetVolumeName( Volume volume );
 	static const Color& GetVolumeColor( Volume volume );
 
-	// Note: The cloud around the origin, before its handle moves it. A model's cloud is its vertices
+	// Note: Makes the cloud around the origin, before its handle moves it. The cloud of a model is its vertices
 	void MakeCloud();
 
-	// Note: The volumes around the moved points, only when the cloud or its handle changed, as a model has many
+	// Note: Turns the cloud slowly, unless it has too many points
+	void UpdatePath();
+
+	// Note: Computes the volumes of the moved points. Only when the cloud or its handle changed, as a model has many points
 	void Measure( const Matrix44& matrix );
 
 	u32               m_Handle = 0;
@@ -66,8 +69,9 @@ private:
 	int               m_Count  = 200;
 	u32               m_Seed   = 1;
 	std::vector<Vec3> m_Points;
+	LabModelView      m_ModelView;
 
-	// Note: The last measure, kept while nothing changes
+	// Note: The last results, which stay valid while nothing changes
 	bool              m_bMeasured = false;
 	Matrix44          m_Measured;
 	std::vector<Vec3> m_MovedPoints;
@@ -77,6 +81,6 @@ private:
 
 	bool m_bShown[static_cast<u32>( Volume::Count )] = { true, true, true, true, false, true };
 
-	// Note: A sphere's radius or a box's volume, for the window
+	// Note: The radius of a sphere or the volume of a box, to show in the window
 	float m_Sizes[static_cast<u32>( Volume::Count )] = {};
 };

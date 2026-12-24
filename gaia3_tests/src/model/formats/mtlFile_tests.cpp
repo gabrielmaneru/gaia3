@@ -83,7 +83,7 @@ TEST( MtlFileTests, ReadsNormalMapsFromEveryBumpKeyword )
 	EXPECT_EQ( result.materials[2].normalTexture, "c_ddn.tga" );
 	EXPECT_EQ( result.materials[3].normalTexture, "d_ddn.tga" );
 
-	// Note: map_Disp moves the surface rather than bending its lighting
+	// Note: map_Disp moves the surface and isn't a normal map
 	EXPECT_TRUE( result.materials[4].normalTexture.empty() );
 }
 
@@ -132,7 +132,7 @@ TEST( MtlFileTests, OldMaterialsGetRoughnessFromTheirShininess )
 	ASSERT_TRUE( result.bRead );
 	ASSERT_EQ( result.materials.size(), 3u );
 
-	// Note: sqrt( 2 / ( Ns + 2 ) ) for Sponza's 7.84
+	// Note: sqrt( 2 / ( Ns + 2 ) ) for the 7.84 of Sponza
 	EXPECT_NEAR( result.materials[0].GetRoughness(), 0.4508f, 1e-3f );
 	EXPECT_FLOAT_EQ( result.materials[0].GetMetallic(), 0.0f );
 
@@ -144,7 +144,7 @@ TEST( MtlFileTests, OldMaterialsGetRoughnessFromTheirShininess )
 
 TEST( MtlFileTests, AmbientAndShininessMapsAreNotPbr )
 {
-	// Note: map_Ka is ambient, often the color texture again as in the original Sponza
+	// Note: map_Ka is the ambient color, and often repeats the color texture, like in the original Sponza
 	const ReadResult result = ReadMtlText( "newmtl bricks\nmap_Ka bricks.tga\nmap_Ns bricks_spec.tga\n" );
 
 	ASSERT_TRUE( result.bRead );
@@ -173,7 +173,7 @@ TEST( MtlFileTests, ReadsTheTwoSidedLine )
 
 TEST( MtlFileTests, DissolveValuesAreIgnored )
 {
-	// Note: Exporters often write d 0 for opaque materials, like Sponza
+	// Note: Some programs write d 0 for opaque materials, like in Sponza
 	const ReadResult result = ReadMtlText( "newmtl glass\nd 0.000000\nTr 1.0\n" );
 
 	ASSERT_TRUE( result.bRead );

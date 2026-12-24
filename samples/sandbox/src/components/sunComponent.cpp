@@ -55,7 +55,7 @@ void SunComponent::Editor_DrawInspector()
 		ApplyToOwner();
 	}
 
-	// Note: The azimuth counts clockwise from north like a compass
+	// Note: The azimuth is the angle from north, clockwise like in a compass
 	const Vec3  toSun     = ComputeSunDirection( m_Latitude, m_DayOfYear, m_Time, m_NorthAngle );
 	const Vec3  north     = GetNorth( m_NorthAngle );
 	const Vec3  east      = Cross( north, Vec3::V_Up );
@@ -75,7 +75,7 @@ void SunComponent::Editor_DrawInspector()
 
 void SunComponent::OnTransformChanged( const TransformChanged& event )
 {
-	// Note: Moving the entity by hand doesn't stick
+	// Note: The time and the place set the transform, so this undoes any other change
 	ApplyToOwner();
 }
 
@@ -117,11 +117,11 @@ void SunComponent::SetNorthAngle( float northAngle )
 
 Vec3 SunComponent::ComputeSunDirection( float latitude, float dayOfYear, float time, float northAngle )
 {
-	// Note: The Earth's tilt moves the sun north and south over the year, furthest north around 21 June
+	// Note: The tilt of the Earth moves the sun north and south over the year. It is furthest north around June 21
 	constexpr float kEarthTilt  = 23.44f; // deg
 	const float     declination = ToRadians( -kEarthTilt * cosf( 2.0f * kPi / kDaysPerYear * ( dayOfYear + 10.0f ) ) );
 
-	// Note: The Earth turns 15 degrees an hour, the sun is due south (north of the equator) at noon
+	// Note: The Earth turns 15 degrees each hour. At noon, the sun is to the south for a place north of the equator
 	const float hourAngle   = ToRadians( 15.0f * ( time - 12.0f ) );
 	const float latitudeRad = ToRadians( latitude );
 

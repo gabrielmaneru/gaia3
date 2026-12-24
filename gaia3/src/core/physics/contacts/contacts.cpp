@@ -17,7 +17,7 @@
 
 namespace
 {
-// Note: The pairs with a simpler way have their own function, and any other goes through GJK and EPA
+// Note: Simple pairs have their own function. All the others use GJK and EPA
 bool GetSolidContact( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose, float margin, ContactManifold& outManifold )
 {
 	if( first.GetType() == ColliderType::Sphere && second.GetType() == ColliderType::Sphere )
@@ -57,13 +57,13 @@ bool GetSolidContact( const Collider& first, const RigidTransform& firstPose, co
 	return GetContact_ConvexConvex( first, firstPose, second, secondPose, outManifold, margin );
 }
 
-// Note: Neither is a compound
+// Note: Neither collider can be a compound
 void AddShapeContacts( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose, float margin, std::vector<ContactManifold>& outManifolds )
 {
 	if( first.IsEmpty() || second.IsEmpty() || ( first.IsSurface() && second.IsSurface() ) )
 		return;
 
-	// Note: A surface is compared in its own space, so its triangles are used as they are
+	// Note: Done in the surface's space, so its triangles are used as they are
 	if( first.IsSurface() || second.IsSurface() )
 	{
 		const Collider&              solid       = first.IsSurface() ? second : first;
@@ -90,7 +90,7 @@ void AddShapeContacts( const Collider& first, const RigidTransform& firstPose, c
 	}
 }
 
-// Where a shape of one collider touches one of the other
+// Where a shape of one collider touches a shape of the other
 struct ShapeContact
 {
 	const Collider* first = nullptr;
@@ -108,16 +108,15 @@ float GetReach( const Collider& shape, const RigidTransform& shapePose, const Ve
 	return farthest.point.Dot( direction ) + shape.GetRadius();
 }
 
-// Note: Whether what touches both shapes from outward is already held away from the first one by the second, as that one is at least
-// as far out
+// Note: Whether the other shape already keeps things as far out as the contact on this one
 bool IsBehind( const Collider& shape, const RigidTransform& shapePose, const Collider& other, const RigidTransform& otherPose, const Vec3& outward )
 {
 	constexpr float kTolerance = 0.001f;
 	return &shape != &other && GetReach( shape, shapePose, outward ) < GetReach( other, otherPose, outward ) + kTolerance;
 }
 
-// Note: Where two shapes meet, what moves over the line can touch the side of the next one, which is inside the compound. It would
-// trip on it
+// Note: Where two shapes of a compound meet, something sliding over them can touch the side of the next shape. That side is inside the
+// compound, so the contact would make it trip
 bool IsInside( const ShapeContact& contact, const std::vector<ShapeContact>& contacts )
 {
 	for( const ShapeContact& other : contacts )
@@ -127,7 +126,7 @@ bool IsInside( const ShapeContact& contact, const std::vector<ShapeContact>& con
 		if( bSameWay || other.manifold.GetDepth() <= contact.manifold.GetDepth() )
 			continue;
 
-		// Note: The one that touches both has to be convex, or it could go around
+		// Note: The shape that touches both has to be convex, as any other could reach around them
 		const bool bBehindFirst  = other.second == contact.second && !contact.second->IsSurface() && IsBehind( *contact.first, contact.firstPose, *other.first, other.firstPose, normal );
 		const bool bBehindSecond = other.first == contact.first && !contact.first->IsSurface() && IsBehind( *contact.second, contact.secondPose, *other.second, other.secondPose, -normal );
 		if( bBehindFirst || bBehindSecond )
@@ -136,7 +135,7 @@ bool IsInside( const ShapeContact& contact, const std::vector<ShapeContact>& con
 	return false;
 }
 
-// Note: All of them push the same two bodies
+// Note: All the contacts have to be between the same two bodies
 void AddMergedContacts( std::vector<ShapeContact>& contacts, std::vector<ContactManifold>& outManifolds )
 {
 	if( contacts.size() == 1 )
@@ -145,7 +144,7 @@ void AddMergedContacts( std::vector<ShapeContact>& contacts, std::vector<Contact
 		return;
 	}
 
-	// Note: The deepest first, as the ones pushing the same way take its normal
+	// Note: The deepest contact goes first, as the ones merged into it take its normal
 	std::stable_sort( contacts.begin(), contacts.end(), []( const ShapeContact& a, const ShapeContact& b ) { return a.manifold.GetDepth() > b.manifold.GetDepth(); } );
 	std::vector<ContactManifold> manifolds;
 	std::vector<bool>            bCounted;
@@ -157,7 +156,7 @@ void AddMergedContacts( std::vector<ShapeContact>& contacts, std::vector<Contact
 	AddMergedManifolds( manifolds, bCounted, outManifolds );
 }
 
-// Note: Each shape of one that is near the other, against each shape of that one. The pose is from the first one
+// Note: Compares each shape of one collider with the shapes of the other near it. secondPose is in the first collider's space
 void AddCompoundContacts( const Collider& first, const Collider& second, const RigidTransform& secondPose, float margin, const ShapePairFn& pairFn, std::vector<ContactManifold>& outManifolds )
 {
 	std::vector<RigidTransform> secondPoses;

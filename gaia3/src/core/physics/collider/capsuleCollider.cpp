@@ -16,11 +16,11 @@ BoundingBox CapsuleCollider::GetBounds() const
 	return BoundingBox{ -reach, reach };
 }
 
-// Note: A cylinder and the two halves of a sphere, sharing the mass by their volumes. The halves are moved out to the
-// cylinder's ends, where they are harder to turn around X and Z
+// Note: A cylinder and two half spheres that share the mass by their volumes. The half spheres are at the cylinder's ends, which
+// makes them harder to turn around X and Z
 MassProperties CapsuleCollider::GetMassProperties() const
 {
-	// Note: Both volumes over pi * radius^2
+	// Note: Both volumes divided by pi * radius^2
 	const float cylinderVolume = 2.0f * m_HalfHeight;
 	const float sphereVolume   = 4.0f / 3.0f * m_Radius;
 
@@ -55,9 +55,9 @@ Capsule CapsuleCollider::GetCapsule() const
 	return Capsule( Segment( -end, end ), m_Radius );
 }
 
-void CapsuleCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest ) const
+void CapsuleCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest, bool bSolid ) const
 {
-	debugDraw::DrawCapsule( GetCapsule().Transformed( pose ), pose.rotation, color, bDepthTest );
+	debugDraw::DrawCapsule( GetCapsule().Transformed( pose ), pose.rotation, color, bDepthTest, bSolid );
 }
 
 bool IsRound( const Collider& collider )

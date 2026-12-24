@@ -17,7 +17,7 @@
 #include <functional>
 #include <vector>
 
-// Boxes of one meter on a floor whose top is at 0
+// Boxes of one meter, on a floor with its top at 0
 class SleepingTests : public JointTests
 {
 protected:
@@ -31,7 +31,7 @@ protected:
 		return AddObject( new_unique<BoxCollider>( Vec3( 0.5f, 0.5f, 0.5f ) ), RigidTransform( position, Quat::V_Identity ), 1.0f, type );
 	}
 
-	// Note: Already asleep
+	// Note: The stack is already asleep
 	std::vector<PhysicsActor*> AddStack( float x, int count )
 	{
 		std::vector<PhysicsActor*> stack;
@@ -137,7 +137,7 @@ TEST_F( SleepingTests, AStackFallsWhenTheFloorMovesAway )
 {
 	const std::vector<PhysicsActor*> stack = AddStack( 0.0f, 3 );
 
-	// Note: Not far, as a stack that falls for long can tumble when it lands
+	// Note: Only moves the floor a bit, as a stack that falls from high can tumble when it lands
 	m_Floor->SetInterpolatedPose( RigidTransform( Vec3( 0.0f, -0.7f, 0.0f ), Quat::V_Identity ) );
 	RunSeconds( 3.0f );
 	EXPECT_NEAR( stack[0]->GetCentroid().y, 0.3f, 0.02f );
@@ -147,7 +147,7 @@ TEST_F( SleepingTests, AStackFallsWhenTheFloorMovesAway )
 
 TEST_F( SleepingTests, AStackFallsWithoutItsLowestBox )
 {
-	// Note: Taken away, and put somewhere else
+	// Note: The box under it is removed, or placed somewhere else
 	for( const bool bRemoved : { true, false } )
 	{
 		RemoveObjects();
@@ -166,7 +166,7 @@ TEST_F( SleepingTests, AStackFallsWithoutItsLowestBox )
 	}
 }
 
-// Note: When both have been still for long enough, but the world hasn't put them to sleep yet
+// Note: Both boxes have been still for long enough, but the world hasn't put them to sleep yet
 TEST_F( SleepingTests, LosingWhatIsUnderAtAnyMomentMakesItFall )
 {
 	for( int steps = 20; steps < 45; ++steps )
@@ -218,7 +218,7 @@ TEST_F( SleepingTests, WhatChangesABodyWakesIt )
 	PhysicsActor& body = *AddStack( 0.0f, 1 )[0];
 	const Vec3    side = body.GetCentroid() + Vec3::V_Right;
 
-	// Note: Still touching, but others than they had
+	// Note: The box and the floor would still touch with these flags, which are different from the ones they have
 	CollisionFlags flags;
 	flags.types = 3;
 	CollisionFlags otherFlags;
@@ -351,7 +351,7 @@ TEST_F( SleepingTests, AKinematicOneWakesWhatItCarriesOnceItMoves )
 	EXPECT_TRUE( lift.IsAsleep() );
 	EXPECT_TRUE( box.IsAsleep() );
 
-	// Note: Gone at once, as no velocity says
+	// Note: The lift is placed somewhere else, without any velocity that says so
 	lift.SetInterpolatedPose( RigidTransform( Vec3( 10.0f, 0.6f, 0.0f ), Quat::V_Identity ) );
 	RunSeconds( 2.0f );
 	EXPECT_NEAR( box.GetCentroid().y, 0.5f, 0.02f );
@@ -390,7 +390,7 @@ TEST_F( SleepingTests, QueriesFindThoseAsleep )
 	EXPECT_EQ( m_World.Overlap( SphereCollider( 0.9f ), between ).size(), 2u );
 }
 
-// Note: Counts what a zone is told
+// Note: Counts the collisions that a zone is told about
 class SleepingZoneTests : public SleepingTests, public TestPhysicsEntity
 {
 protected:
@@ -437,7 +437,7 @@ TEST_F( SleepingZoneTests, AZoneFindsThoseAlreadyAsleep )
 	Step();
 	EXPECT_EQ( m_Started, 2 );
 
-	// Note: And as it moves over others
+	// Note: Also while the zone moves over other bodies
 	AddStack( 5.0f, 1 );
 	zone.SetInterpolatedPose( RigidTransform( Vec3( 5.0f, 1.0f, 0.0f ), Quat::V_Identity ) );
 	Step();

@@ -13,7 +13,7 @@ struct ViewAngles
 	float       pitch;
 };
 
-// Note: In ViewPreset's order
+// Note: In the order of ViewPreset
 constexpr ViewAngles kViews[kViewPresetCount] = { { "User", 0.0f, 0.0f }, { "Front", 180.0f, 0.0f }, { "Back", 0.0f, 0.0f }, { "Right", 90.0f, 0.0f }, { "Left", -90.0f, 0.0f }, { "Top", 0.0f, -90.0f }, { "Bottom", 0.0f, 90.0f } };
 } // namespace
 

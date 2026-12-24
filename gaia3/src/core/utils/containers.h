@@ -16,7 +16,7 @@ bool Contains( const std::vector<T>& list, const TValue& value )
 	return false;
 }
 
-// Note: -1 when it isn't in the list
+// Note: Returns -1 when the value isn't in the list
 template <typename T, typename TValue>
 int IndexOf( const std::vector<T>& list, const TValue& value )
 {
@@ -28,7 +28,7 @@ int IndexOf( const std::vector<T>& list, const TValue& value )
 	return -1;
 }
 
-// Note: Sorts the list and leaves each value once
+// Note: Sorts the list and removes the repeated values
 template <typename T>
 void SortUnique( std::vector<T>& list )
 {

@@ -6,11 +6,11 @@
 
 class CollisionHull;
 
-// A convex solid, in the space its hull came in
+// A convex solid, in the space of its hull
 class HullCollider : public Collider
 {
 public:
-	// Note: Touches nothing without one
+	// Note: Touches nothing without a hull
 	explicit HullCollider( shared<const CollisionHull> hull = nullptr );
 
 	ColliderType GetType() const override { return ColliderType::Hull; }
@@ -24,10 +24,10 @@ public:
 	const CollisionHull* GetHull() const { return m_Hull.get(); }
 	void                 SetHull( shared<const CollisionHull> hull ) { m_Hull = std::move( hull ); }
 
-	// Note: Without a hull, a sphere's one unit across
+	// Note: Without a hull, those of a sphere of 1 unit across
 	MassProperties GetMassProperties() const override;
 
-	void Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest ) const override;
+	void Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest, bool bSolid = false ) const override;
 
 private:
 	shared<const CollisionHull> m_Hull;

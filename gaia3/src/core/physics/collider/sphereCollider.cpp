@@ -22,7 +22,7 @@ bool SphereCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHit 
 	return ::Raycast( ray, GetSphere(), outHit ) && outHit.distance <= maxDistance;
 }
 
-void SphereCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest ) const
+void SphereCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest, bool bSolid ) const
 {
-	debugDraw::DrawSphere( GetSphere().Transformed( pose ), pose.rotation, color, bDepthTest );
+	debugDraw::DrawSphere( GetSphere().Transformed( pose ), pose.rotation, color, bDepthTest, bSolid );
 }

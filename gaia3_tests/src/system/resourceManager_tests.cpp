@@ -7,7 +7,7 @@
 
 namespace
 {
-// Note: Files named "broken" fail to load
+// Note: A file whose name has "broken" fails to load
 class ManagedResource : public Resource
 {
 	RTTI_DECLARE_RESOURCE( ManagedResource )
@@ -39,8 +39,8 @@ RTTI_DEFINE_RESOURCE( OtherManagedResource,
                       RTTI_RESOURCE_FOLDER( "othermanaged" ),
                       RTTI_RESOURCE_EXTENSIONS( ".othermanaged" ) )
 
-// Note: Each word of its file names another one it needs, with a ? before it when it can do without. "fallback" is used for
-// those that can't be found
+// Note: Its file has the names of the resources that it needs. A ? before a name means that it can work without it. "fallback" replaces the
+// ones that can't be found
 class LinkedResource : public Resource
 {
 	RTTI_DECLARE_RESOURCE( LinkedResource )
@@ -59,7 +59,7 @@ public:
 	std::vector<Need> needs;
 	int               readCount = 0;
 
-	// Note: The names of those that were linked before it
+	// Note: The names of the resources that were linked before this one
 	std::vector<std::string> linkedBefore;
 
 protected:
@@ -390,7 +390,7 @@ TEST( ResourceManagerTests, ExtraFoldersAreBetweenCommonAndApp )
 	EXPECT_TRUE( std::filesystem::equivalent( manager.FindResource<ManagedResource>( "all" )->GetPath(), directory.PathTo( "app/managed/all.managed" ) ) );
 	EXPECT_TRUE( std::filesystem::equivalent( manager.FindResource<ManagedResource>( "extra" )->GetPath(), directory.PathTo( "second/managed/extra.managed" ) ) );
 
-	// Note: Saving only writes to the app's
+	// Note: Files are only saved in the app's folder
 	shared<ManagedResource> resource = manager.FindResource<ManagedResource>( "extra", true );
 	ASSERT_TRUE( manager.Editor_SaveResourceAs<ManagedResource>( resource, "extra.managed" ) );
 	EXPECT_EQ( manager.Editor_FindFolder( resource->GetPath() ), directory.PathTo( "app" ) );
@@ -425,7 +425,7 @@ TEST( ResourceManagerTests, EachFolderListsItsFilesEvenHiddenOnes )
 	EXPECT_EQ( manager.Editor_FindFile<ManagedResource>( "zebra", common ), "" );
 	EXPECT_EQ( manager.Editor_FindFile<ManagedResource>( "", extra ), "" );
 
-	// Note: A new one is listed in its folder though its name is taken, and once
+	// Note: A new file is listed once in its folder, even when another folder already has that name
 	const std::string added = directory.Write( "common/managed/zebra.managed", "" );
 	EXPECT_EQ( manager.Editor_AddFile( added ), "" );
 	EXPECT_EQ( manager.Editor_AddFile( added ), "" );
@@ -744,7 +744,7 @@ TEST( ResourceLinkTests, EachResourceDecidesWhetherItCanDoWithoutOne )
 	ASSERT_NE( tent, nullptr );
 	EXPECT_EQ( tent->needs[0].resource.Get(), nullptr );
 
-	// Note: One that needs one that fails is missing it too
+	// Note: A resource also fails when one that it needs is missing something
 	EXPECT_EQ( manager.FindResource<LinkedResource>( "house", true ), nullptr );
 	EXPECT_EQ( manager.FindResource<LinkedResource>( "street", true ), nullptr );
 }

@@ -6,25 +6,24 @@
 
 #include <vector>
 
-// Where something else than its parent puts a bone, in the model
+// The place of a bone in the model, for a bone that doesn't follow its parent
 struct BoneMatrix
 {
 	u32      bone = 0;
 	Matrix44 matrix;
 };
 
-// The bones of one entity in their pose, which its model is drawn with. It doesn't know who poses it
+// The pose of the bones of one entity, to draw its model with. It doesn't know what poses it
 class Skeleton
 {
 public:
-	// Note: Starts at rest with these bones. They have to outlive it, or be changed before it is posed again
+	// Note: Starts in the rest pose of these bones. The data has to outlive the skeleton, or be replaced before the next pose
 	void SetData( const SkeletonData& data );
 
-	// Note: Null without any bones
+	// Note: Null when it has no bones
 	const SkeletonData* GetData() const { return m_Data; }
 
-	// Note: A pose of other bones, or an empty one, is the one at rest. The bones with a matrix stay there, and those
-	// under them follow
+	// Note: A pose that doesn't fit the bones gives the rest pose. The bones in boneMatrices go there, and their children follow them
 	void                SetPose( const SkeletonPose& pose, const std::vector<BoneMatrix>& boneMatrices = {} );
 	const SkeletonPose& GetPose() const { return m_Pose; }
 
@@ -32,7 +31,7 @@ public:
 	bool IsEmpty() const { return m_Objects.empty(); }
 	u64  GetBoneCount() const { return m_Objects.size(); }
 
-	// Note: The bone's matrix in the model
+	// Note: The matrix of the bone in the model's space
 	const Matrix44& GetObjectMatrix( u32 bone ) const;
 
 private:

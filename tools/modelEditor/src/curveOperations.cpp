@@ -6,7 +6,7 @@
 
 namespace
 {
-// Note: A constant key keeps the bit kTangentAuto shares with kConstantNext
+// Note: A constant key keeps that bit, as kTangentAuto is the same one as kConstantNext
 void SetUserTangent( AnimationClip::Key& key )
 {
 	const i32 modes = ( key.flags & AnimationClip::Key::kConstant ) != 0 ? AnimationClip::Key::kTangentTCB : AnimationClip::Key::kTangentAuto | AnimationClip::Key::kTangentTCB;
@@ -19,7 +19,7 @@ void CurveOperations::SetSlopes( AnimationClip::Curve& curve, u64 index, double 
 	if( index >= curve.keys.size() )
 		return;
 
-	// Note: Read before anything changes
+	// Note: These are read before changing anything
 	const double previousLeaving = index > 0 ? curve.GetLeavingSlope( index - 1 ) : 0.0;
 	const double nextArriving    = index + 1 < curve.keys.size() ? curve.GetArrivingSlope( index + 1 ) : 0.0;
 	if( index > 0 )
@@ -53,7 +53,7 @@ void CurveOperations::SetInterpolation( AnimationClip::Curve& curve, u64 index, 
 	if( index >= curve.keys.size() )
 		return;
 
-	// Note: kConstantNext and kTangentAuto share a bit, so a constant key drops it to hold its own value
+	// Note: Cleared because kTangentAuto is the same bit as kConstantNext, which would make a constant key take the next value
 	i32& flags = curve.keys[index].flags;
 	flags      = ( flags & ~AnimationClip::Key::kInterpolation ) | interpolation;
 	if( interpolation == AnimationClip::Key::kConstant )
@@ -120,7 +120,7 @@ u64 CurveOperations::InsertKey( AnimationClip::Curve& curve, i64 time )
 		return index;
 	}
 
-	// Note: Auto slopes depend on the keys around, so both neighbors keep theirs as their own first, keeping the shape
+	// Note: Automatic slopes depend on the keys around, so both neighbors first get theirs as user slopes, to keep the shape of the curve
 	const i64    step  = Max<i64>( ( curve.keys[index].time - curve.keys[index - 1].time ) / 1000, 1 );
 	const double slope = static_cast<double>( curve.Sample( time + step ) - curve.Sample( time - step ) ) / ( 2.0 * static_cast<double>( step ) ) * static_cast<double>( AnimationClip::kTicksPerSecond );
 	SetSlopes( curve, index - 1, curve.GetArrivingSlope( index - 1 ), curve.GetLeavingSlope( index - 1 ) );

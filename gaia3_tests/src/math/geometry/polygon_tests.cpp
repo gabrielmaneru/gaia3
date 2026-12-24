@@ -36,7 +36,7 @@ TEST( PolygonTests, BarycentricWeightsGiveThePointBack )
 	ASSERT_TRUE( GetBarycentric( a, b, c, Vec2( 1.0f, 2.0f ), weights ) );
 	EXPECT_TRUE( IsClose( weights, Vec3( 0.25f, 0.25f, 0.5f ), 1e-6f ) );
 
-	// Note: Outside, one weight goes negative
+	// Note: For a point outside, one of the weights is negative
 	ASSERT_TRUE( GetBarycentric( a, b, c, Vec2( 4.0f, 4.0f ), weights ) );
 	EXPECT_LT( weights.x, 0.0f );
 
@@ -74,7 +74,7 @@ TEST( PolygonTests, AConvexPolygonTurnsOneWayRound )
 	const std::vector<Vec3> square = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) };
 	EXPECT_TRUE( IsConvexPolygon( square, up ) );
 
-	// Note: A dart, its third corner pushed in
+	// Note: The third corner is pushed in, so the polygon isn't convex
 	const std::vector<Vec3> dart = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.5f, 0.0f ), Vec3( 1.0f, 2.0f, 0.0f ) };
 	EXPECT_FALSE( IsConvexPolygon( dart, up ) );
 

@@ -1,7 +1,7 @@
 #include "box.h"
 
-// 0 to 3 go round the min z face from min, along x first, and 4 to 7 do the same on the max z face, so vertex i + 4
-// is in front of i. Seen with y up and z towards the viewer:
+// The vertices 0 to 3 go around the min z face, starting from min and along x first. The vertices 4 to 7 do the same on the max z face, so
+// i + 4 is in front of i. Seen with y up and z toward the viewer:
 //
 //         3 -------- 2
 //        /|         /|

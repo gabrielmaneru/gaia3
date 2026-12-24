@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-// Note: kNoIndex marks a vertex without a UV or a normal
+// Note: kNoIndex when the vertex has no UV or normal
 struct PolygonVertex
 {
 	static constexpr u32 kNoIndex = ~0u;
@@ -18,7 +18,7 @@ struct PolygonVertex
 	u32 normal   = kNoIndex;
 };
 
-// Note: Counter-clockwise seen from its front
+// Note: Counterclockwise seen from its front
 struct Polygon
 {
 	u32         firstVertex = 0;
@@ -26,7 +26,7 @@ struct Polygon
 	std::string materialSlot;
 };
 
-// Note: bone counts in its ModelSource::Skin's bones
+// Note: bone is an index into the bones of ModelSource::Skin
 struct VertexWeight
 {
 	u32   bone   = 0;
@@ -41,7 +41,7 @@ struct PolygonMeshLookups
 	std::vector<u32> vertexToPosition;
 };
 
-// One geometry as modeling tools keep it, polygons with any number of vertices and UVs and normals per vertex
+// A geometry as modeling tools have it: polygons with any number of vertices, each with its UV and normal
 struct PolygonMesh
 {
 	std::vector<Vec3> positions;
@@ -51,16 +51,16 @@ struct PolygonMesh
 	std::vector<PolygonVertex> vertices;
 	std::vector<Polygon>       polygons;
 
-	// Note: One list per position, empty for a geometry nothing skins
+	// Note: A list for each position. Empty when the geometry isn't skinned
 	std::vector<std::vector<VertexWeight>> weights;
 
-	// Note: One per sub-mesh, in the order they first appear
+	// Note: One for each sub-mesh, in the order they appear
 	std::vector<std::string> GetMaterialSlots() const;
 
-	// Note: A mirroring transform also reverses the vertices, so faces keep facing out
+	// Note: A matrix that mirrors also reverses the polygons, so they still face out
 	void Transform( const Matrix44& transform );
 
-	// Todo: Polygons are cut into a fan from their first vertex, a concave one would need ear clipping
+	// Todo: Polygons are cut in a fan from their first vertex, which is wrong for concave ones
 	void AppendDrawData( ModelDrawData& outData, const std::string& meshName, PolygonMeshLookups* outLookups = nullptr ) const;
 
 	void BuildDrawData( ModelDrawData& outData, PolygonMeshLookups* outLookups = nullptr ) const;

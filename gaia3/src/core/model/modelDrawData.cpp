@@ -8,14 +8,14 @@
 
 namespace
 {
-// Note: For vertices whose UVs don't give one
+// Note: For vertices whose UVs don't give a direction
 Vec3 AnyPerpendicular( const Vec3& normal )
 {
 	const Vec3 axis = fabsf( normal.x ) < 0.9f ? Vec3::V_Right : Vec3::V_Up;
 	return Cross( axis, normal );
 }
 
-// Note: Indices past the vertices are skipped, so a half-edited model still gives a bounding volume
+// Note: Ignores indices past the vertices, so a model in the middle of an edit still has bounds
 BoundingBox GetIndexRangeBoundingVolume( const ModelDrawData& data, u64 indexOffset, u64 indexCount )
 {
 	BoundingBox boundingVolume;
@@ -78,7 +78,7 @@ void ModelDrawData::ComputeTangents()
 		const float du2 = uvs[c].x - uvs[a].x;
 		const float dv2 = uvs[c].y - uvs[a].y;
 
-		// Note: Triangles whose UVs are squashed to a line or a point give no direction
+		// Note: Triangles whose UVs are on a line or a point give no direction
 		const float uvArea = du1 * dv2 - du2 * dv1;
 		if( fabsf( uvArea ) < eps_12 )
 			continue;
@@ -109,7 +109,7 @@ void ModelDrawData::ComputeTangents()
 		}
 		tangent.Normalize();
 
-		// Note: Mirrored UVs make V run the other way, the sign tells the shader to flip the bitangent
+		// Note: With mirrored UVs, V goes the other way. The sign tells the shader to flip the bitangent
 		const float handedness = Dot( Cross( unitNormal, tangent ), vDirections[i] ) < 0.0f ? -1.0f : 1.0f;
 		tangents[i]            = Vec4( tangent, handedness );
 	}

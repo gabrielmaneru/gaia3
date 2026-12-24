@@ -1,9 +1,9 @@
-// Draws depth only into the sun's shadow map, cut-out materials still drop their see-through pixels
+// Only draws depth, for the sun's shadow map. Cut-out materials still leave out their holes
 
 #type vertex
 #version 460 core
 
-// Note: Must match the attribute locations and the pose binding in gfx/model.cpp
+// Note: Must match the attribute locations in core/gfx/meshBuffers.cpp and the pose binding in core/gfx/poseBuffer.cpp
 layout( location = 0 ) in vec3 aPosition;
 layout( location = 2 ) in vec2 aUV;
 
@@ -52,7 +52,7 @@ uniform bool      u_UseOpacityTexture;
 uniform bool      u_OpacityFromAlpha;
 uniform sampler2D u_OpacityTexture;
 
-// Note: The same cut-out rule as shaders/default.glsl
+// Note: Uses the same cut-out rule as shaders/default.glsl
 void main()
 {
 	if( u_AlphaTest )

@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-// Note: Strings are kept as bytes, names like "Body\x00\x01Model" hold a separator
+// Note: Strings can have zeros inside, as names like "Body\x00\x01Model" use a separator
 struct FbxProperty
 {
 	enum class Type : char
@@ -55,7 +55,7 @@ struct FbxProperty
 	bool operator==( const FbxProperty& rhs ) const = default;
 };
 
-// Note: bEndsWithNullRecord keeps whether a node without children ended with an empty record, as some do
+// Note: bEndsWithNullRecord is for nodes without children, as some still end with an empty record
 struct FbxNode
 {
 	std::string              name;
@@ -79,11 +79,11 @@ struct FbxNode
 class FbxDocument
 {
 public:
-	// Note: 7400 is FBX 7.4
+	// Note: 7400 means version 7.4
 	u32                  version = 7400;
 	std::vector<FbxNode> nodes;
 
-	// Note: Made by the FBX SDK from the file's id, kept as read
+	// Note: The FBX SDK makes it from the file's id. It is kept as it was read
 	std::array<u8, 16> footerCode = {};
 
 	const FbxNode* FindNode( std::string_view nodeName ) const;

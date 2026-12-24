@@ -6,20 +6,19 @@
 #include <core/model/matrixPalette.h>
 #include <core/model/skeletonData.h>
 
-// What a model is once loaded, for whoever uses it without drawing it. Everything with the model shares the one of its
-// Model, and skeletons point to its bones
+// A loaded model without anything to draw it. There is one per Model, shared by everything that uses it. Skeletons point to its bones
 struct ModelDefinition
 {
-	// Note: In model space, as built
+	// Note: In the model's space, without a pose
 	BoundingBox bounds;
 	TriangleBvh triangles;
 
-	// Note: All empty for a model nothing moves
+	// Note: Both are empty for a model that nothing moves
 	SkeletonData      skeletonData;
 	MatrixPaletteData palette;
 	AnimationLibrary  animationLib;
 
-	// Note: One that doesn't, like an empty one, leaves the model as built
+	// Note: A pose that doesn't fit, like an empty one, isn't used
 	bool Fits( const MatrixPalette& pose ) const;
 
 	BoundingBox GetPosedBounds( const MatrixPalette& pose ) const;

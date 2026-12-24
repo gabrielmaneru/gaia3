@@ -47,7 +47,7 @@ TEST( AnimationClipTests, ConstantKeysHoldOrJumpToTheNext )
 
 TEST( AnimationClipTests, CubicKeysFollowTheirStoredSlopes )
 {
-	// Note: Flat slopes ease in and out, a quarter in is less than a quarter of the way
+	// Note: With flat slopes the curve starts and ends slowly, so at a quarter of the time it is less than a quarter of the way
 	const i32                  flags = AnimationClip::Key::kCubic | AnimationClip::Key::kTangentUser;
 	const AnimationClip::Curve flat  = MakeCurve( { AnimationClip::Key{ 0, 0.0f, flags }, AnimationClip::Key{ kSecond, 1.0f, flags } } );
 	EXPECT_NEAR( flat.Sample( kSecond / 2 ), 0.5f, 1e-6f );

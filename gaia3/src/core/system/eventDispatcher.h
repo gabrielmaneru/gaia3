@@ -6,7 +6,7 @@
 #include <functional>
 #include <vector>
 
-// Keeps a handler subscribed until it is destroyed or reset. Either it or the dispatcher can go first
+// Keeps a handler subscribed until it is destroyed or reset. It doesn't matter whether it or the dispatcher is destroyed first
 class Subscription
 {
 public:
@@ -37,8 +37,8 @@ private:
 	shared<Handler> m_Handler;
 };
 
-// Derive from it to send events to the member functions subscribed to them. An event is any struct, and the function's
-// parameter says which one it takes
+// The base of what sends events to the functions that subscribe to them. An event is any struct, and a function gets the events of the type
+// of its parameter
 class EventDispatcher
 {
 public:
@@ -47,11 +47,11 @@ public:
 	EventDispatcher( const EventDispatcher& )            = delete;
 	EventDispatcher& operator=( const EventDispatcher& ) = delete;
 
-	// Note: An EventListener calls it from Subscribe, and keeps the subscription
+	// Note: EventListener::Subscribe calls it and keeps the subscription
 	template <typename TListener, typename TClass, typename TEvent>
 	[[nodiscard]] Subscription AddHandler( TListener* listener, void ( TClass::*handlerFn )( const TEvent& ) );
 
-	// Note: Calls the handlers right away, in the order they subscribed. One subscribed meanwhile waits for the next event
+	// Note: Calls the handlers now, in the order they subscribed. The ones added by a handler only get the next event
 	template <typename TEvent>
 	void Trigger( const TEvent& event )
 	{
@@ -65,7 +65,7 @@ private:
 
 	std::vector<shared<Subscription::Handler>> m_Handlers;
 
-	// Note: Handlers can trigger more events, and none is removed until the outermost ends
+	// Note: Handlers can trigger other events. Removed ones are deleted once the first event ends
 	u32 m_TriggerDepth = 0;
 };
 
@@ -77,7 +77,7 @@ Subscription EventDispatcher::AddHandler( TListener* listener, void ( TClass::*h
 	} );
 }
 
-// Derive from it to hear events. It keeps the subscriptions, which end with the object
+// The base of what listens to events. Its subscriptions end when it is destroyed
 class EventListener
 {
 public:

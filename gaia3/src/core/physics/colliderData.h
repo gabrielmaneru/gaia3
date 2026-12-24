@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-// A flat end of a collider, across one of its axes
+// A flat end of a hull, across one of its axes
 struct ColliderCut
 {
 	static constexpr u32 kSideCount = 6;
@@ -25,11 +25,11 @@ struct ColliderCut
 	// Note: +X, -X, +Y, -Y, +Z, -Z
 	u32 side = 3;
 
-	// Note: How deep it goes from that side, as a share of the way to the other one
+	// Note: How deep the cut goes from that side, from 0 to 1 of the hull's length
 	float depth = 0.0f;
 };
 
-// What the Model Editor makes a hull with, kept to go on from there
+// The settings that the Model Editor made a hull with, so it can be made again
 struct ColliderSettings
 {
 	u32 maxCorners = 32;
@@ -37,44 +37,44 @@ struct ColliderSettings
 	// Note: 0 is inside the model and 1 around all of it
 	float fit = 0.5f;
 
-	// Note: Corners that stay when it is made again
+	// Note: Corners that stay when the hull is made again
 	std::vector<Vec3>        pinned;
 	std::vector<ColliderCut> cuts;
 
-	// Note: By name, empty for the whole model
+	// Note: The names of the meshes it is made from, empty for the whole model
 	std::vector<std::string> meshes;
 
-	// Note: Where it was cut from other shapes. It stays behind all of them
+	// Note: Where it was cut apart from other shapes. The hull stays behind all these planes
 	std::vector<Plane> planes;
 };
 
-// One convex solid of a body, in the model's space. A hull, a sphere, a box, a capsule or a cylinder
+// One convex shape of a body, in the model's space
 struct ColliderShape
 {
 	ColliderType type = ColliderType::Hull;
 
-	// Note: Only of a hull
+	// Note: Only for a hull
 	ConvexHull hull;
 
-	// Note: Only of the others. They stand along Y, and a capsule's height is the whole one, round ends included
+	// Note: For the other types. They stand along Y, and the height of a capsule counts its round ends
 	RigidTransform pose;
 	Vec3           size   = Vec3::V_One;
 	float          radius = 0.5f;
 	float          height = 2.0f;
 
-	// Note: How heavy it is for its size next to the other shapes, 0 for one that is only there to be touched
+	// Note: How heavy the shape is for its size, compared to the others. 0 is for a shape that only has to be touched
 	float density = 1.0f;
 
-	// Note: Without them it takes the PhysicsComponent's
+	// Note: Without flags, the shape uses those of the PhysicsComponent
 	std::optional<CollisionFlags> flags;
 
-	// Note: What the hull was made with. Transform leaves it as it is, the Model Editor moves it itself
+	// Note: Transform doesn't change the settings, the Model Editor moves them itself
 	ColliderSettings Editor_settings;
 
 	void Transform( const Matrix44& matrix );
 };
 
-// What moves as one solid, with all its shapes. The bone it moves is known by its index
+// A part of the collider that moves as one solid. It can move a bone of the model, given by its index
 struct ColliderBody
 {
 	static constexpr u32 kNoBone = ~0u;
@@ -82,37 +82,37 @@ struct ColliderBody
 	std::vector<ColliderShape> shapes;
 	u32                        bone = kNoBone;
 
-	// Note: Only for the Model Editor. It finds the bone again by its label when a model comes back with them in another order
+	// Note: Only for the Model Editor, which finds the bone by name when the model's bones change order
 	std::string Editor_label;
 	std::string Editor_boneLabel;
 };
 
-// How two bodies hold each other, known by their index. See the class of each type for what its values are
+// A joint between two bodies, given by their index. BallJoint, HingeJoint and SpringJoint explain the values of each type
 struct ColliderJoint
 {
 	JointType type   = JointType::Ball;
 	u32       first  = 0;
 	u32       second = 1;
 
-	// Note: In the model's space as it is at rest. A ball's axis is its Y and a hinge's its X, and a spring starts there
+	// Note: In the space of the model at rest. A ball's axis is Y and a hinge's is X. A spring starts here
 	RigidTransform place;
 
-	// Note: In radians. The range is a ball's twist or a hinge's angle
+	// Note: In radians. The range is the twist of a ball or the angle of a hinge
 	float cone    = kPi;
 	float lowest  = -kPi;
 	float highest = kPi;
 
-	// Note: Where the middle of a ball's cone is from how the model is at rest
+	// Note: Turns the middle of a ball's cone away from the model's rest pose
 	Quat middle;
 
 	float friction       = 0.0f;
 	bool  bBodiesCollide = false;
 
-	// Note: Of a hinge
+	// Note: Only for a hinge
 	float motorSpeed  = 0.0f;
 	float motorTorque = 0.0f;
 
-	// Note: Of a spring, where it ends in the model's space
+	// Note: Only for a spring. Where it ends, in the model's space
 	Vec3  end;
 	float length    = 0.0f;
 	float frequency = 1.0f;
@@ -123,7 +123,7 @@ struct ColliderJoint
 	void Editor_Transform( const Matrix44& matrix );
 };
 
-// What a .collider has. The first body is the main one, that goes with the entity
+// The contents of a .collider. The entity goes with the first body
 struct ColliderData
 {
 	std::vector<ColliderBody>  bodies;
@@ -131,18 +131,18 @@ struct ColliderData
 
 	bool IsEmpty() const { return bodies.empty(); }
 
-	// Note: Of every body, in order
+	// Note: The shapes of every body, in order
 	std::vector<const ColliderShape*> GetShapes() const;
 };
 
-// Note: Without a size, mesh or shapes yet
+// Note: The collider still needs a size, a mesh or shapes
 unique<Collider> MakeCollider( ColliderType type );
 
-// Note: The pose is where to put it in a compound
+// Note: outPose is where the shape goes in a compound
 unique<Collider> MakeCollider( const ColliderShape& shape, const Vec3& scale, RigidTransform& outPose );
 
-// Note: A compound with the shapes of every body, in order, and the number of the body that each one is on
+// Note: Makes a compound with the shapes of every body, in order. outBodies has the body of each shape
 unique<Collider> MakeCollider( const ColliderData& data, const Vec3& scale, std::vector<u32>& outBodies );
 
-// Note: Model is where the model is in the space of the first body's actor, with both bodies in their place for it
+// Note: model is the model's pose in the space of the first body's actor. Both bodies have to be at rest
 unique<Joint> MakeJoint( const ColliderJoint& joint, PhysicsActor* first, u32 firstBody, PhysicsActor* second, u32 secondBody, const RigidTransform& model );

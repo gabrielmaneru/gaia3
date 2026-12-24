@@ -14,7 +14,7 @@
 
 #include <vector>
 
-// Note: Where a ray first meets a shape. The normal is unit length and faces back toward the ray's origin
+// Where a ray first meets a shape. The normal has length 1 and points to the side the ray came from
 struct RayHit
 {
 	float distance = 0.0f;
@@ -22,28 +22,28 @@ struct RayHit
 	Vec3  normal;
 };
 
-// Note: The first point along the ray on the shape, false when it misses. A ray starting inside a solid shape hits
-// at its origin, with the normal back along the ray. A plane and a triangle are hit from either side
+// Note: The first point of the shape along the ray. Returns false when there is none. A ray that starts inside a solid shape hits at its
+// origin, and the normal is opposite to the ray. Planes and triangles are hit from both sides
 bool Raycast( const Ray& ray, const Plane& plane, RayHit& outHit );
 bool Raycast( const Ray& ray, const Sphere& sphere, RayHit& outHit );
 
-// Note: Slabs, the ray is inside each pair of opposite faces between the times it crosses them
+// Note: The slab method: between two opposite faces, the ray is inside from the time it crosses one to the time it crosses the other
 bool Raycast( const Ray& ray, const AxisAlignedBox& box, RayHit& outHit );
 bool Raycast( const Ray& ray, const OrientedBox& box, RayHit& outHit );
 
-// Note: The nearest hit of its side and of the spheres at its ends
+// Note: The nearest hit between its side and the spheres at its ends
 bool Raycast( const Ray& ray, const Capsule& capsule, RayHit& outHit );
 
-// Note: Its side or the cap that faces the ray
+// Note: Hits its side or one of its caps
 bool Raycast( const Ray& ray, const Cylinder& cylinder, RayHit& outHit );
 
-// Note: Möller–Trumbore, edges and corners included. A triangle with no area is never hit
+// Note: The Möller-Trumbore method, which counts edges and corners. A triangle without area is never hit
 bool Raycast( const Ray& ray, const Triangle& triangle, RayHit& outHit );
 
-// Note: The nearest of a mesh's triangles, three indices each into positions, like ModelDrawData's. outTriangle is the
-// hit one's number, its indices start at 3 times it. Tests every triangle
+// Note: The nearest hit with a mesh. Each triangle is three indices into positions, like in ModelDrawData. outTriangle is the index of the
+// triangle, so its indices start at outTriangle * 3. It tests every triangle
 bool Raycast( const Ray& ray, const std::vector<Vec3>& positions, const std::vector<u32>& indices, RayHit& outHit, u32& outTriangle );
 
-// Note: From the near plane through a pixel, counted from the top left of a target of size pixels. False for a
-// projection that flattens space or an empty target
+// Note: A ray from the near plane through a pixel, counted from the top left of a target of that size. Returns false for an empty target
+// or a projection without an inverse
 bool MakeScreenRay( const Matrix44& viewProjection, const Vec2& pixel, const Vec2& size, Ray& outRay );

@@ -29,7 +29,7 @@ MeshCollider MakeBoxMesh( const Vec3& halfSize )
 	return MeshCollider( new_shared<CollisionMesh>( positions, std::vector<u32>{ 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5, 0, 1, 5, 0, 5, 4, 2, 6, 7, 2, 7, 3, 0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6 } ) );
 }
 
-// Note: Facing up at height 0, of squares one unit across, with a wall facing back along X at its end
+// Note: A floor at height 0 made of squares of one unit, with a wall at its end that faces back along X
 MeshCollider MakeFloorAndWall()
 {
 	std::vector<Vec3> positions;
@@ -66,7 +66,7 @@ public:
 
 	RigidTransform MakePose( float reach ) { return RigidTransform( MakeVector() * Scalar( reach ), GetQuatFromEuler( MakeVector() * Scalar( 180.0f ) ) ); }
 
-	// Note: At about the origin from a place, so many hit and many pass by
+	// Note: From a position toward somewhere near the origin, so many rays hit and many miss
 	Vec3 MakeDirection( const Vec3& from ) { return Normalize( MakeVector() * Scalar( 1.5f ) - from ); }
 
 private:
@@ -106,7 +106,7 @@ TEST( ColliderRaycastTests, ARayHitsABoxsTrianglesAsTheBox )
 		const RigidTransform pose  = random.MakePose( 0.3f );
 		const Ray            ray( start.position, random.MakeDirection( start.position ) );
 
-		// Note: From inside, only the box is hit
+		// Note: When the ray starts inside, it only hits the box
 		if( AreTouching( SphereCollider( 0.01f ), start, box, pose ) )
 			continue;
 

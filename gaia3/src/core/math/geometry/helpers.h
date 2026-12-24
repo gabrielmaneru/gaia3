@@ -5,8 +5,8 @@
 
 #include <vector>
 
-// Note: The average point, the origin for no points
+// Note: The average of the points, or the origin when there are none
 Vec3 GetMean( const std::vector<Vec3>& points );
 
-// Note: How the points spread around mean, symmetric. Its eigenvectors are the directions of most to least spread
+// Note: A symmetric matrix of how the points spread around mean. Its eigenvectors are the directions from most to least spread
 Matrix33 GetCovariance( const std::vector<Vec3>& points, const Vec3& mean );

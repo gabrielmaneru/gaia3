@@ -22,7 +22,7 @@ u32 GetCallbackTexture( const ImDrawCmd* command )
 	return static_cast<u32>( reinterpret_cast<intptr_t>( command->UserCallbackData ) );
 }
 
-// Note: Depth textures only compare with shadow samplers, and only fill red, so it is spread to gray
+// Note: Depth textures are set to compare and only have a red channel, so this shows their depth as gray
 void ShowDepthAsGray( const ImDrawList*, const ImDrawCmd* command )
 {
 	const GLint gray[] = { GL_RED, GL_RED, GL_RED, GL_ONE };
@@ -39,7 +39,7 @@ void RestoreDepthCompare( const ImDrawList*, const ImDrawCmd* command )
 	glTexParameteriv( GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_RGBA, channels );
 }
 
-// Note: m_Health is shown as Health
+// Note: Shows m_Health as Health
 std::string GetDisplayName( std::string_view propertyName )
 {
 	return std::string( propertyName.starts_with( "m_" ) ? propertyName.substr( 2 ) : propertyName );
@@ -97,7 +97,7 @@ bool IsColor( const Json::Value& value )
 	return true;
 }
 
-// Note: Values above 1, like a light's, stay editable as numbers
+// Note: Values above 1, like the ones of a light, can be edited as numbers
 bool EditColor( const char* label, Json::Value& value )
 {
 	float components[4] = { value["r"].asFloat(), value["g"].asFloat(), value["b"].asFloat(), value["a"].asFloat() };
@@ -224,7 +224,7 @@ bool EditResourceValue( const std::string& label, u64 resourceTypeId, Json::Valu
 
 void Inspector::PropertyLabel( const char* label )
 {
-	// Note: A window sized by its contents has no width to share, filling it would grow it every frame
+	// Note: A window that sizes itself to its contents would grow every frame if a widget filled its width
 	const bool  bAutoSize   = ( ImGui::GetCurrentWindow()->Flags & ImGuiWindowFlags_AlwaysAutoResize ) != 0;
 	const float itemWidth   = ImGui::CalcItemWidth();
 	const float startX      = ImGui::GetCursorPosX();
@@ -468,11 +468,11 @@ void Inspector::ShowDepthTexture( u32 textureId, float maxSize )
 
 	const float size = Min( ImGui::GetContentRegionAvail().x, maxSize );
 
-	// Note: The callbacks run while ImGui renders, around the one image they surround
+	// Note: ImGui calls the callbacks while it renders, before and after this image
 	ImDrawList* drawList = ImGui::GetWindowDrawList();
 	drawList->AddCallback( ShowDepthAsGray, reinterpret_cast<void*>( static_cast<intptr_t>( textureId ) ) );
 
-	// Note: OpenGL textures start at the bottom left
+	// Note: OpenGL textures start at the bottom left, so V is flipped
 	ImGui::Image( static_cast<ImTextureID>( textureId ), ImVec2( size, size ), ImVec2( 0.0f, 1.0f ), ImVec2( 1.0f, 0.0f ) );
 
 	drawList->AddCallback( RestoreDepthCompare, reinterpret_cast<void*>( static_cast<intptr_t>( textureId ) ) );

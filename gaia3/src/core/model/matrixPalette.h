@@ -8,7 +8,7 @@
 
 #include <vector>
 
-// The palette's matrices for one instance in its pose, which its skinned model is drawn with
+// The matrices of a skinned model in a pose, to draw one instance of it
 struct MatrixPalette
 {
 	std::vector<Matrix44> matrices;
@@ -16,8 +16,8 @@ struct MatrixPalette
 	bool IsEmpty() const { return matrices.empty(); }
 	void Clear() { matrices.clear(); }
 
-	// Note: Holds every vertex of bounds once posed. Each matrix moves a vertex inside the box around its moved
-	// bounds, and a blend of points inside a box stays inside it
+	// Note: Holds every vertex of bounds in this pose. A blend of points inside a box is also inside it, so the box around the corners moved by
+	// every matrix is enough
 	BoundingBox GetPosedBounds( const BoundingBox& bounds ) const
 	{
 		BoundingBox posed;
@@ -28,7 +28,7 @@ struct MatrixPalette
 		return posed;
 	}
 
-	// Note: As built, so nothing has to be moved
+	// Note: Whether the pose doesn't move anything
 	bool IsIdentity( float tolerance ) const
 	{
 		for( const Matrix44& matrix : matrices )
@@ -40,9 +40,8 @@ struct MatrixPalette
 	}
 };
 
-// Which bone moves each group of a model's vertices, one per model resource: an entry's matrix is its bone's object
-// matrix in the pose times its offset. A skin's bones each get an entry, and every drawn node one for its unskinned
-// vertices, so a rigid mesh under a bone moves too
+// Which bone moves each group of vertices of a model. The matrix of an entry is the object matrix of its bone multiplied by its offset. There
+// is an entry for each bone of a skin, and one for the vertices of each mesh that aren't skinned, so a rigid mesh on a bone also moves
 struct MatrixPaletteData
 {
 	static constexpr u32 kNoBone = ~0u;

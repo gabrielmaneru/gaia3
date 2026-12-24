@@ -60,7 +60,7 @@ TEST( RestingPointsTests, ABoxRestsOnAFaceAnEdgeOrACorner )
 	EXPECT_EQ( FindFeatures( collider, boxPose, rotation.Rotate( Normalize( Vec3( 1.0f, 1.0f, 0.0f ) ) ) ), ( Features{ 2, 6 } ) );
 	EXPECT_EQ( FindFeatures( collider, boxPose, rotation.Rotate( Normalize( Vec3( 1.0f, 1.0f, 1.0f ) ) ) ), ( Features{ 6 } ) );
 
-	// Note: One degree off is still its face, and four aren't
+	// Note: At one degree it still rests on the face, and at four degrees it doesn't
 	EXPECT_EQ( FindFeatures( collider, boxPose, rotation.Rotate( Normalize( Vec3( 0.0f, 1.0f, 0.017f ) ) ) ).size(), 4u );
 	EXPECT_EQ( FindFeatures( collider, boxPose, rotation.Rotate( Normalize( Vec3( 0.0f, 1.0f, 0.07f ) ) ) ).size(), 2u );
 }
@@ -124,7 +124,7 @@ TEST( RestingPointsTests, AHullRestsOnAnyOfItsFaces )
 
 			EXPECT_TRUE( IsClose( face.normal, normal, 0.03f ) );
 
-			// Note: Every corner the face has, and none of the ones around it
+			// Note: Has every corner of the face, and none of the other ones
 			const std::vector<u32> corners = hull.GetMesh().GetFaceCorners( j );
 			exact += GetFeatures( face ) == std::set<u32>( corners.begin(), corners.end() ) ? 1 : 0;
 			++faces;
@@ -132,13 +132,13 @@ TEST( RestingPointsTests, AHullRestsOnAnyOfItsFaces )
 	}
 	EXPECT_GT( faces, 1000u );
 
-	// Note: The rest are nearly flat with one around them, less than a millimeter apart
+	// Note: The other faces are almost flat with the one next to them, less than a millimeter apart
 	EXPECT_GT( exact, faces * 95 / 100 );
 }
 
 TEST( RestingPointsTests, ACapsuleAlongAnEdgeTouchesAtBothEnds )
 {
-	// Note: The box stands on an edge, with another one up along Z
+	// Note: The box stands on an edge, with the other box on its top edge along Z
 	const BoxCollider     boxCollider( Vec3( 0.5f, 0.5f, 2.0f ) );
 	const CapsuleCollider capsuleCollider( 0.25f, 0.5f );
 	const float           top         = sqrtf( 0.5f );
@@ -167,7 +167,7 @@ TEST( RestingPointsTests, ACapsuleAlongAnEdgeTouchesAtBothEnds )
 		}
 	}
 
-	// Note: Across it they only cross at one
+	// Note: When the capsule goes across the edge, they only touch at one point
 	capsulePose = MakePose( Vec3( 0.0f, top + 0.24f, 0.0f ), Vec3( 0.0f, 0.0f, 90.0f ) );
 	std::vector<ContactManifold> manifolds;
 	AddWorldContacts( capsuleCollider, capsulePose, boxCollider, boxPose, manifolds );
@@ -185,7 +185,7 @@ TEST( RestingPointsTests, ACylinderRestsRightUnderItsAxis )
 	{
 		SCOPED_TRACE( i );
 
-		// Note: Lying on the floor, turned and rolled any way
+		// Note: The cylinder lies on the floor, with any turn and roll
 		const RigidTransform cylinderPose( Vec3( 0.3f, 0.99f, 0.2f ), GetQuatFromEuler( Vec3( 0.0f, angle( random ), 0.0f ) ) * GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) * GetQuatFromEuler( Vec3( 0.0f, angle( random ), 0.0f ) ) );
 		const Vec3           axis = cylinderPose.rotation.Rotate( Vec3::V_Up );
 
@@ -226,7 +226,7 @@ TEST( RestingPointsTests, ACylinderStandsOnTheSamePointsOfItsRim )
 	EXPECT_GE( standing.size(), 4u );
 	EXPECT_LE( standing.size(), 16u );
 
-	// Note: Rocking less than the tilt doesn't change them, and the other cap has its own
+	// Note: Leaning less than the limit doesn't change the features. The other cap has features of its own
 	EXPECT_EQ( findFeatures( Vec3( 0.01f, 0.0f, 0.0f ) ), standing );
 	EXPECT_EQ( findFeatures( Vec3( 0.0f, 0.0f, -0.01f ) ), standing );
 	for( const u32 feature : findFeatures( Vec3( 180.0f, 0.0f, 0.0f ) ) )
@@ -241,7 +241,7 @@ TEST( RestingPointsTests, ACylinderStandsOnTheSamePointsOfItsRim )
 	ASSERT_TRUE( GetRestingFace( collider, cylinderPose, points, face ) );
 	EXPECT_TRUE( IsClose( face.normal, Vec3::V_Down, 1e-5f ) );
 
-	// Note: Leaning it only touches at one, right under the rest
+	// Note: When the cylinder leans it only touches at one point, right under it
 	for( int i = 0; i < 40; ++i )
 	{
 		const Quat lean = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 20.0f ) );

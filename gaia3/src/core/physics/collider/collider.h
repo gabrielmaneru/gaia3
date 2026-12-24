@@ -15,7 +15,7 @@
 
 struct Color;
 
-// Note: Levels save its number, so a new one goes before Triangle
+// Note: Levels save these numbers, so add new types before Triangle
 enum class ColliderType : u8
 {
 	Sphere,
@@ -24,24 +24,24 @@ enum class ColliderType : u8
 	Mesh,
 	Compound,
 	Cylinder,
-	Hull,    // Only a shape, or made by code
-	Triangle // Only for the contacts of a surface
+	Hull,    // Only as a shape of a compound, or made from code
+	Triangle // Only to find the contacts of a surface
 };
 
-// How big a simple shape is. Each one only takes what it has
+// The size of a simple shape. Each type only uses the values it needs
 struct ShapeSize
 {
-	// Note: The whole box
+	// Note: The full size of a box
 	Vec3 size = Vec3::V_One;
 
 	float radius = 0.5f;
 
-	// Note: The whole one along Y, round ends included
+	// Note: The full height along Y, with the round ends of a capsule
 	float height = 2.0f;
 };
 
-// Something solid in the PhysicsWorld that others touch, with a class for each shape. It doesn't know where it is, so
-// all it takes and gives is in its own space
+// A solid shape in the PhysicsWorld, with a class for each type. It doesn't know where it is, so everything it takes and gives is in
+// its own space
 class Collider
 {
 public:
@@ -49,41 +49,41 @@ public:
 
 	virtual ColliderType GetType() const = 0;
 
-	// Note: The scale can't be negative. What is round stays round, growing with the largest one across. It does nothing to a shape made of
-	// something else, like a hull
+	// Note: The scale can't be negative. Round shapes stay round, with the largest scale across them. It does nothing to hulls, meshes and
+	// compounds
 	virtual void SetShapeSize( const ShapeSize& size, const Vec3& scale ) {}
 
-	// Note: Its farthest point along direction. A round one gives its middle's, with its surface at GetRadius from there
+	// Note: The farthest point along direction. Round shapes give a point of their middle, and their surface is GetRadius away from it
 	virtual void  GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const = 0;
 	virtual float GetRadius() const { return 0.0f; }
 
-	// Note: Without counting what GetRadius puts around it. Its farthest point moves with the direction instead of staying on a corner
+	// Note: Whether the farthest point slides along a curve instead of jumping between corners. GetRadius doesn't count
 	virtual bool IsCurved() const { return false; }
 
-	// Note: A surface isn't solid and can have any shape, so its contacts are found triangle by triangle. It never moves
+	// Note: A surface isn't solid and never moves. Its contacts are found one triangle at a time
 	virtual bool IsSurface() const { return false; }
 
-	// Note: Only a surface has them. The ones that bounds may touch, by their number
+	// Note: Only for surfaces. Adds the triangles that bounds may touch
 	virtual void AddTriangles( const BoundingBox& bounds, std::vector<SurfaceTriangle>& outTriangles ) const {}
 
-	// Note: Touches nothing, like one without its file
+	// Note: Whether it touches nothing, like a hull without its file
 	virtual bool IsEmpty() const { return false; }
 
 	virtual BoundingBox GetBounds() const;
 
-	// Note: Of a solid one
+	// Note: Only for solid colliders
 	virtual MassProperties GetMassProperties() const = 0;
 
-	// Note: Its center of mass
+	// Note: The center of mass
 	virtual Vec3 GetCentroid() const { return Vec3::V_Zero; }
 
-	// Note: One that starts inside hits at its origin, unless it is a mesh, which is hollow and only has a front
+	// Note: A ray that starts inside hits at its origin. A mesh is hollow, and only its front is hit
 	virtual bool Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const = 0;
 
-	// Note: Where one of its shapes is when it is at pose
+	// Note: Where a shape is when the collider is at pose
 	RigidTransform FindShapePose( const RigidTransform& pose, u32 index ) const;
 
-	// Note: Only a compound has others, the rest are their only shape. The pose is from this one's
+	// Note: Only a compound has several shapes. GetShapePose is in the collider's space
 	virtual u32                   GetShapeCount() const { return 1; }
 	virtual const Collider&       GetShape( u32 index ) const { return *this; }
 	virtual const RigidTransform& GetShapePose( u32 index ) const { return RigidTransform::V_Identity; }
@@ -92,25 +92,25 @@ public:
 	const CollisionFlags& GetCollisionFlags() const { return m_CollisionFlags; }
 	virtual void          SetCollisionFlags( const CollisionFlags& flags ) { m_CollisionFlags = flags; }
 
-	// Note: Once an actor has it, change these three and the flags through the actor, for bodies asleep to notice
-	// Note: 0 slides like ice and 1 holds on a slope of up to 45 degrees, with another the same
+	// Note: Once an actor has the collider, change these three and the flags through the actor, so that sleeping bodies wake
+	// Note: Two colliders with 0 slide like on ice, and with 1 they hold on slopes of up to 45 degrees
 	float GetFriction() const { return m_Friction; }
 	void  SetFriction( float friction ) { m_Friction = friction; }
 
-	// Note: The share of the speed of a hit it bounces back with. Of two colliders the bouncier counts
+	// Note: The part of a hit's speed that bounces back. The larger of the two colliders counts
 	float GetRestitution() const { return m_Restitution; }
 	void  SetRestitution( float restitution ) { m_Restitution = restitution; }
 
-	// Note: How hard it is to roll or to spin in place, in meters, as how far ahead of its middle a real wheel presses the ground.
-	// Of two colliders the largest counts
+	// Note: How hard it is to roll or to spin in place, in meters. It is how far ahead of its middle a real wheel presses the ground.
+	// The larger of the two colliders counts
 	float GetRollingFriction() const { return m_RollingFriction; }
 	void  SetRollingFriction( float friction ) { m_RollingFriction = friction; }
 
-	// Note: Where pose is, a compound with all its shapes in the same color
-	virtual void Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest ) const {}
+	// Note: Draws every shape in the same color, with the collider at pose. Solid draws its triangles instead of its lines
+	virtual void Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest, bool bSolid = false ) const {}
 
 protected:
-	// Note: One of no size has no inertia
+	// Note: A shape without size would have no inertia
 	static constexpr float kMinSize = 0.001f;
 
 private:
@@ -120,10 +120,10 @@ private:
 	float          m_RollingFriction = 0.01f;
 };
 
-// Note: The same as its functions for one that is at pose, with everything in the space the pose is in
+// Note: The same as the collider's functions, for a collider at pose. Everything is in the space of the pose
 void GetTransformedSupportPoint( const Collider& collider, const RigidTransform& pose, const Vec3& direction, SupportPointInfo& outSupport );
 
-// Note: By its farthest points, so tighter than turning GetBounds, and slower
+// Note: Made from the farthest points, so it is tighter than turning GetBounds, but slower
 BoundingBox GetTransformedBounds( const Collider& collider, const RigidTransform& pose );
 
 bool RaycastTransformed( const Collider& collider, const RigidTransform& pose, const Ray& ray, float maxDistance, RayHit& outHit );

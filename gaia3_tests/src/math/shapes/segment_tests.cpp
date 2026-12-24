@@ -14,7 +14,7 @@ TEST( SegmentTests, PointsGoFromAToB )
 	EXPECT_FLOAT_EQ( segment.GetLength(), 5.0f );
 	EXPECT_FLOAT_EQ( segment.GetLengthSq(), 25.0f );
 
-	// Note: Past either end is still on the line
+	// Note: Past an end, the point is still on the same line
 	EXPECT_TRUE( IsClose( segment.GetPoint( 2.0f ), Vec3( 1.0f, 8.0f, 6.0f ), 1e-6f ) );
 }
 

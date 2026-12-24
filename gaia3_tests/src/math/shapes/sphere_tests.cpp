@@ -26,7 +26,7 @@ TEST( SphereTests, AnUnevenScaleGrowsItToTheLargestAxis )
 	const Sphere   moved = sphere.Transformed( matrix );
 	EXPECT_NEAR( moved.radius, 1.5f, 1e-5f );
 
-	// Note: Every point of the stretched sphere is inside
+	// Note: Every point of the original sphere is inside once it is stretched
 	for( float yaw = 0.0f; yaw < 360.0f; yaw += 30.0f )
 	{
 		for( float pitch = -90.0f; pitch <= 90.0f; pitch += 30.0f )

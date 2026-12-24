@@ -47,7 +47,7 @@ float SpringJoint::GetDistance() const
 
 void SpringJoint::UpdateLimits( const SolverBody& first, const SolverBody& second )
 {
-	// Note: Both are pushed along the line between their points, so any place on it turns them the same
+	// Note: Both bodies are pushed along the line between their points, so any point of the line gives the same turn
 	const Vec3  fromFirst  = GetFromFirst( first );
 	const Vec3  fromSecond = GetFromSecond( second );
 	const Vec3  stretch    = GetStretch( first, second );
@@ -83,7 +83,7 @@ void SpringJoint::Editor_DebugDrawOwn( const RigidTransform& first, const RigidT
 	Vec3 last = from;
 	for( int i = 1; i <= kPoints; ++i )
 	{
-		// Note: Starts and ends at the points themselves
+		// Note: The first and last turns end at the points
 		const float along  = static_cast<float>( i ) / static_cast<float>( kPoints );
 		const float around = along * static_cast<float>( kTurns ) * 2.0f * kPi;
 		const float radius = i < kPoints ? kRadius : 0.0f;

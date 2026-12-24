@@ -18,7 +18,7 @@ struct Triangle
 	Vec3 b;
 	Vec3 c;
 
-	// Note: Unit length, facing the side its corners turn counterclockwise from, zero for a triangle with no area
+	// Note: Has length 1 and points to the side from which the corners go counterclockwise. Zero for a triangle without area
 	Vec3  GetNormal() const;
 	float GetArea() const;
 

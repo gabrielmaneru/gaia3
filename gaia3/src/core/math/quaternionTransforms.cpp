@@ -6,7 +6,7 @@
 
 Quat Lerp( const Quat& a, const Quat& b, float t )
 {
-	// Note: A rotation and its negation are the same, the nearer one gives the shorter way
+	// Note: A quaternion and its negation are the same rotation, and the nearer one gives the shorter way
 	const Quat to = Dot( a, b ) < 0.0f ? -b : b;
 	return Normalize( Quat( a.x + ( to.x - a.x ) * t, a.y + ( to.y - a.y ) * t, a.z + ( to.z - a.z ) * t, a.w + ( to.w - a.w ) * t ) );
 }

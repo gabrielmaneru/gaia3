@@ -5,7 +5,7 @@
 #include <core/model/matrixPalette.h>
 #include <core/model/skeleton.h>
 
-// Note: With a clip at seconds, or at rest without one, for tests that have no Model to draw
+// Note: Poses the skeleton with the clip at that time, or at rest without a clip. For the tests without a Model
 inline Skeleton PoseTestSkeleton( const AnimationClip* clip, double seconds, const SkeletonData& data )
 {
 	SkeletonPose pose;

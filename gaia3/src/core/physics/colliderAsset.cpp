@@ -18,13 +18,13 @@ RTTI_DEFINE_RESOURCE( ColliderAsset,
 
 namespace
 {
-// Note: In the first one there was only a list of shapes, called pieces
+// Note: Version 1 only had a list of shapes, called pieces
 constexpr u32 kVersion = 2;
 
 // Note: In the order of JointType
 const std::vector<std::string> kJointNames = { "Ball", "Hinge", "Spring" };
 
-// Note: The ones that a shape can be
+// Note: The types that a ColliderShape can have
 const std::vector<std::pair<std::string, ColliderType>> kShapeNames = {
     { "Hull", ColliderType::Hull },
     { "Sphere", ColliderType::Sphere },
@@ -53,7 +53,7 @@ Json::Value MakeQuat( const Quat& q )
 	return MakeNumbers( { q.x, q.y, q.z, q.w } );
 }
 
-// Note: These leave what they read as it was when it is missing
+// Note: These leave the output as it was when the value is missing
 bool ReadNumber( const Json::Value& value, float& outNumber )
 {
 	if( value.isNull() )
@@ -278,7 +278,7 @@ Json::Value MakeJointValue( const ColliderJoint& joint )
 	return value;
 }
 
-// Note: A normal and its distance each
+// Note: Each plane is a normal and a distance
 bool ReadPlanes( const Json::Value& array, std::vector<Plane>& outPlanes )
 {
 	if( !array.isArray() )
@@ -293,7 +293,7 @@ bool ReadPlanes( const Json::Value& array, std::vector<Plane>& outPlanes )
 		if( fabsf( normal.Length() - 1.0f ) > 1e-3f )
 			return false;
 
-		// Note: As it was written, as making its length 1 again could change it a little
+		// Note: Kept as written, as normalizing it again could change it a little
 		Plane& plane   = outPlanes.emplace_back();
 		plane.normal   = normal;
 		plane.distance = value[3].asFloat();
@@ -301,7 +301,7 @@ bool ReadPlanes( const Json::Value& array, std::vector<Plane>& outPlanes )
 	return true;
 }
 
-// Note: Without its settings, as from another program, it keeps the default ones
+// Note: A file from another program may have no settings, and then the default ones stay
 bool ReadSettings( const Json::Value& value, ColliderSettings& outSettings )
 {
 	const Json::Value& maxCorners = value["maxCorners"];
@@ -342,7 +342,7 @@ bool ReadSettings( const Json::Value& value, ColliderSettings& outSettings )
 	return true;
 }
 
-// Note: Both can be missing
+// Note: The density and the flags can both be missing
 bool ReadPhysics( const Json::Value& value, ColliderShape& outShape )
 {
 	const Json::Value& density = value["density"];
@@ -371,7 +371,7 @@ bool ReadSizes( const Json::Value& value, ColliderShape& outShape )
 	return bRead && outShape.size.x > 0.0f && outShape.size.y > 0.0f && outShape.size.z > 0.0f && outShape.radius > 0.0f && outShape.height > 0.0f;
 }
 
-// Note: Without a type it is a hull
+// Note: A shape without a type is a hull
 bool ReadShape( const Json::Value& value, ColliderShape& outShape )
 {
 	std::string typeName = kShapeNames[0].first;
@@ -580,7 +580,7 @@ std::string ColliderAsset::Editor_WriteText( const ColliderData& data )
 	json["bodies"]  = std::move( bodies );
 	json["joints"]  = std::move( joints );
 
-	// Note: Enough digits for a float to come back the same
+	// Note: Enough digits to read back exactly the same float
 	Json::StreamWriterBuilder builder;
 	builder["indentation"] = "\t";
 	builder["precision"]   = 9;

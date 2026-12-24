@@ -146,7 +146,7 @@ bool Texture::LoadInternal()
 	if( settings.bFlipGreen )
 		image.FlipGreen();
 
-	// Note: stb_image counts gray with alpha as 2 channels and RGBA as 4
+	// Note: stb_image gives 2 channels for gray with alpha, and 4 for RGBA
 	m_bHasAlphaChannel = image.fileChannels == 2 || image.fileChannels == 4;
 
 	if( !Create( rect{ static_cast<int>( image.width ), static_cast<int>( image.height ) }, settings.properties, image.pixels.data() ) )

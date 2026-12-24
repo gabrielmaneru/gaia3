@@ -38,8 +38,8 @@ OrientedBox OrientedBox::Transformed( const Matrix44& matrix ) const
 	if( !matrix.IsInvertible() )
 		return *this;
 
-	// Note: The new axes follow the moved x and y, set at right angles again, and the size is measured around the
-	// moved corners, which stay even around the moved center
+	// Note: The new axes follow the moved x and y, put back at right angles. The size is measured around the moved corners, and the center stays
+	// in the middle
 	const Vec3 x = Normalize( TransformDirection( matrix, axes.col[0] ) );
 	const Vec3 y = Normalize( TransformDirection( matrix, axes.col[1] ) - x * Scalar( x.Dot( TransformDirection( matrix, axes.col[1] ) ) ) );
 

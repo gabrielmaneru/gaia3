@@ -14,7 +14,7 @@ TEST( AxisAlignedBoxTests, ItReachesItsHalfSizeEachWayFromItsCenter )
 	EXPECT_TRUE( box.GetMin() == Vec3( 0.5f, 1.0f, 1.0f ) );
 	EXPECT_TRUE( box.GetMax() == Vec3( 1.5f, 3.0f, 5.0f ) );
 
-	// Note: The same corners as a BoundingBox's, in the same order
+	// Note: Has the same corners as a BoundingBox, in the same order
 	Vec3 expected[BoxTopology::kVertexCount];
 	BoxTopology::GetVertices( box.GetMin(), box.GetMax(), expected );
 	Vec3 corners[AxisAlignedBox::kCornerCount];
@@ -71,7 +71,7 @@ TEST( AxisAlignedBoxTests, MovingAndScalingKeepTheBoxExactly )
 	const AxisAlignedBox box( Vec3( 1.0f, 1.0f, 1.0f ), Vec3( 1.0f, 2.0f, 4.0f ) );
 	const AxisAlignedBox moved = box.Transformed( matrix );
 
-	// Note: A mirror swaps min and max, the box stays the same
+	// Note: A mirror swaps min and max, but the box is the same
 	EXPECT_TRUE( IsClose( moved.center, Vec3( 7.0f, -4.0f, 2.5f ), 1e-6f ) );
 	EXPECT_TRUE( IsClose( moved.halfSize, Vec3( 2.0f, 6.0f, 2.0f ), 1e-6f ) );
 }
@@ -82,7 +82,7 @@ TEST( AxisAlignedBoxTests, ATurnedBoxIsHeldByTheSmallestBoxAroundIt )
 	const AxisAlignedBox box( Vec3( 0.5f, -1.0f, 0.0f ), Vec3( 1.0f, 0.5f, 2.0f ) );
 	const AxisAlignedBox moved = box.Transformed( matrix );
 
-	// Note: The same as the bounding box of the moved corners
+	// Note: Gives the same as the bounding box of the transformed corners
 	Vec3 corners[AxisAlignedBox::kCornerCount];
 	box.GetCorners( corners );
 	BoundingBox expected;

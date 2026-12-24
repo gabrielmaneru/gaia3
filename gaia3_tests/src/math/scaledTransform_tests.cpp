@@ -11,7 +11,7 @@
 
 #include <math.h>
 
-// Note: Known when compiling, or a global built before them would copy zeros
+// Note: Known at compile time. Otherwise a global that is made before them would copy zeros
 static_assert( Vec2::V_One.y == 1.0f && Vec3::V_Up.y == 1.0f && Vec4::V_One.w == 1.0f );
 static_assert( Quat::V_Identity.w == 1.0f );
 static_assert( RigidTransform::V_Identity.rotation.w == 1.0f );
@@ -166,7 +166,7 @@ TEST( ScaledTransformTests, InverseCancelsRotationAndTranslationForUniformScale 
 
 TEST( ScaledTransformTests, UnTransformGivesBackWhatWasTransformed )
 {
-	// Note: Also with a different scale on each axis or mirrored, where multiplying by the inverse doesn't
+	// Note: Also works with an uneven or negative scale, where multiplying by the inverse doesn't
 	const Quat            rotation = GetQuatFromEuler( Vec3( 20.0f, 60.0f, -35.0f ) );
 	const ScaledTransform other( Vec3( -4.0f, 0.5f, 2.0f ), GetQuatFromEuler( Vec3( -70.0f, 10.0f, 5.0f ) ), Vec3( 0.5f, 3.0f, 1.5f ) );
 	for( const Vec3& scale : { Vec3( 2.0f, 2.0f, 2.0f ), Vec3( 2.0f, 0.5f, 3.0f ), Vec3( -1.0f, 2.0f, 0.25f ) } )

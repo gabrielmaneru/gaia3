@@ -17,7 +17,7 @@ void TurnFriction::WarmStart( SolverBody& first, SolverBody& second, const Vec3&
 
 void TurnFriction::Solve( SolverBody& first, SolverBody& second, float maxImpulse, Vec3& impulse ) const
 {
-	// Note: One axis after the other, as a long body that leans turns around the others too
+	// Note: One axis at a time, as a long body that leans also turns around the other axes
 	for( const ConstraintAxis& axis : m_Axes )
 	{
 		const float push = -axis.GetSpeed( first, second ) * axis.mass;
@@ -25,7 +25,7 @@ void TurnFriction::Solve( SolverBody& first, SolverBody& second, float maxImpuls
 		impulse += axis.secondTorque * Scalar( push );
 	}
 
-	// Note: Takes back what is over the limit
+	// Note: Gives back what is over the limit
 	const float length = impulse.Length();
 	if( length <= maxImpulse )
 		return;

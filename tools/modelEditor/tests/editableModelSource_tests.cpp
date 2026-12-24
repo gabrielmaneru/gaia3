@@ -27,7 +27,7 @@ BoundingBox GetBounds( const PolygonMesh& mesh )
 	return bounds;
 }
 
-// Note: A cube, then a cylinder, both primitives
+// Note: A cube and a cylinder, both primitives
 EditableModelSource MakeTwoPrimitives()
 {
 	EditableModelSource source;
@@ -63,7 +63,7 @@ TEST( EditableModelSourceTests, ChangingAPrimitivesSizesMakesItAgainWithItsMater
 	EXPECT_TRUE( source.meshes[0].geometry.GetMaterialSlots() == std::vector<std::string>{ "wood" } );
 	EXPECT_TRUE( source.meshStates[0].primitive.size == parameters.size );
 
-	// Note: Sizes it can't be made with change nothing
+	// Note: Sizes that aren't valid don't change anything
 	PrimitiveParameters flat = parameters;
 	flat.size.y              = 0.0f;
 	EXPECT_FALSE( source.SetPrimitive( 0, flat ) );
@@ -87,14 +87,14 @@ TEST( EditableModelSourceTests, MeshStatesFollowTheirMeshesWhenMeshesComeAndGo )
 	EditableModelSource source   = MakeTwoPrimitives();
 	source.meshStates[1].bHidden = true;
 
-	// Note: Deleting the cube's bone moves the cylinder first, its state with it
+	// Note: Deleting the bone of the cube makes the cylinder the first mesh, and its state moves with it
 	ASSERT_TRUE( source.DeleteBone( source.meshes[0].bone ) );
 	ASSERT_EQ( source.meshes.size(), 1u );
 	ASSERT_EQ( source.meshStates.size(), 1u );
 	EXPECT_TRUE( source.meshStates[0].bHidden );
 	EXPECT_EQ( source.meshStates[0].primitive.shape, PrimitiveShape::Cylinder );
 
-	// Note: Splitting changes the mesh it leaves, so neither is a primitive any more
+	// Note: Splitting also changes the original mesh, so none of the two is a primitive
 	ASSERT_TRUE( ModelOperations::SetMaterialSlot( source.meshes[0].geometry, 0, "wood" ) );
 	source.meshes[0].geometry.polygons[0].materialSlot = "metal";
 	ASSERT_NE( source.SplitSubMesh( 0, 1 ), ModelSource::kNoIndex );
@@ -152,7 +152,7 @@ TEST( EditableModelSourceTests, TurningAroundTakesTheBonesTheSkinAndTheCollider 
 		ASSERT_TRUE( IsClose( model.positions[i], turned( modelBefore.positions[i] ), 1e-5f ) );
 	}
 
-	// Note: At rest its skin has to leave each vertex where the model has it
+	// Note: At rest, the skin has to leave each vertex where the model has it
 	MatrixPalette pose;
 	for( const MatrixPaletteData::Entry& entry : definition.palette.entries )
 	{
@@ -174,7 +174,7 @@ TEST( EditableModelSourceTests, TurningAroundTakesTheBonesTheSkinAndTheCollider 
 		EXPECT_FLOAT_EQ( joint.lowest, before.joints[i].lowest );
 	}
 
-	// Note: Twice is as it was
+	// Note: Turning twice gives the original back
 	source.TurnAround();
 	EXPECT_TRUE( Vec3( source.GetBoneMatrix( hand ).col[3] ) == handBefore );
 }

@@ -37,13 +37,13 @@ TEST( BvhTests, ARayEntersABoxWhereItCrossesTheLastFace )
 	EXPECT_TRUE( TestBvh::RaycastBounds( Vec3::V_Zero, TestBvh::GetInverseDirection( Vec3::V_Right ), box, 10.0f, entry ) );
 	EXPECT_FLOAT_EQ( entry, 2.0f );
 
-	// Note: Starting inside enters at once, a box past the end or behind the ray is missed
+	// Note: A ray that starts inside enters at 0. A box past the end of the ray or behind it isn't hit
 	EXPECT_TRUE( TestBvh::RaycastBounds( Vec3( 3.0f, 0.0f, 0.0f ), TestBvh::GetInverseDirection( Vec3::V_Right ), box, 10.0f, entry ) );
 	EXPECT_FLOAT_EQ( entry, 0.0f );
 	EXPECT_FALSE( TestBvh::RaycastBounds( Vec3::V_Zero, TestBvh::GetInverseDirection( Vec3::V_Right ), box, 1.5f, entry ) );
 	EXPECT_FALSE( TestBvh::RaycastBounds( Vec3( 5.0f, 0.0f, 0.0f ), TestBvh::GetInverseDirection( Vec3::V_Right ), box, 10.0f, entry ) );
 
-	// Note: Along a face's plane, inside the slab it hits, outside it misses
+	// Note: The ray goes along the plane of a face. It hits when it is inside the other faces, and misses when it is outside
 	EXPECT_TRUE( TestBvh::RaycastBounds( Vec3( 0.0f, 1.0f, 0.0f ), TestBvh::GetInverseDirection( Vec3::V_Right ), box, 10.0f, entry ) );
 	EXPECT_FALSE( TestBvh::RaycastBounds( Vec3( 0.0f, 1.5f, 0.0f ), TestBvh::GetInverseDirection( Vec3::V_Right ), box, 10.0f, entry ) );
 }

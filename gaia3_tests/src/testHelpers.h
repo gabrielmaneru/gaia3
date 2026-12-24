@@ -13,7 +13,7 @@
 #include <string>
 #include <string_view>
 
-// Note: As "level: message", a line each. Only one at a time
+// Note: Keeps each message as a line with "level: message". Only one can exist at a time
 class LogCapture
 {
 public:
@@ -38,7 +38,7 @@ private:
 	static inline std::string s_Output;
 };
 
-// Note: Named after the running test, so parallel tests never share a directory
+// Note: The folder has the name of the running test, so tests that run at the same time never share one
 class ScopedTempDir
 {
 public:

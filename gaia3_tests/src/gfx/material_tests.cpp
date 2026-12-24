@@ -49,7 +49,7 @@ TEST( MaterialTests, AnEntryNamesTheShaderAndTexturesOfItsData )
 	}
 	EXPECT_EQ( names, std::vector<std::string>( { "water", "sea.png", "waves.png" } ) );
 
-	// Note: Any other would only draw a checker pattern
+	// Note: A missing color texture shows the checker pattern, and a missing normal map isn't used
 	EXPECT_EQ( entry.diffuseTexture.GetFallbackName(), Texture::kErrorName );
 	EXPECT_TRUE( entry.normalTexture.GetFallbackName().empty() );
 }

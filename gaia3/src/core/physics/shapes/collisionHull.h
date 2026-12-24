@@ -4,11 +4,11 @@
 #include <core/math/vector.h>
 #include <core/physics/massProperties.h>
 
-// A convex solid to collide with, in the space the hull came in
+// A convex solid to collide with, in the space of its hull
 class CollisionHull
 {
 public:
-	// Note: The scale is for good, as a pose only moves and turns it
+	// Note: The scale is applied to the corners, as a pose can only move and turn the hull
 	explicit CollisionHull( const ConvexHull& hull, const Vec3& scale = Vec3::V_One );
 
 	const ConvexHull& GetHull() const { return m_Hull; }

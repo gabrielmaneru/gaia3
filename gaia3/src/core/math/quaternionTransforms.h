@@ -19,13 +19,13 @@ inline Quat Normalize( const Quat& q )
 	return normalized;
 }
 
-// Note: error when it is too short to have a direction
+// Note: Gives error when the length is too close to 0
 inline Quat NormalizeSafe( const Quat& q, const Quat& error = Quat::V_Identity )
 {
 	return q.LengthSq() > eps_12 ? Normalize( q ) : error;
 }
 
-// Note: a at 0 and b at 1, the shorter way around. Turns at an uneven speed when they are far apart
+// Note: Goes from a at 0 to b at 1 by the shorter way. When they are far apart, the speed isn't even
 Quat           Lerp( const Quat& a, const Quat& b, float t );
 RigidTransform Lerp( const RigidTransform& a, const RigidTransform& b, float t );
 

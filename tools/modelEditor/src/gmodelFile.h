@@ -6,8 +6,8 @@
 
 #include <string_view>
 
-// Note: A .gmodel of the project, found by the ResourceManager beside the models. Only the Model Editor registers it,
-// and reads it with GModelFile, so loading it here does nothing
+// Note: A .gmodel in the project, for the ResourceManager to find. Loading it here does nothing, as only the Model Editor uses these files and
+// reads them with GModelFile
 class GModel : public Resource
 {
 	RTTI_DECLARE_RESOURCE( GModel )
@@ -18,18 +18,18 @@ public:
 	}
 };
 
-// The Model Editor's own file, .gmodel, like a Blender .blend or a 3ds Max scene: the binary FBX document FbxFile writes
-// for the model, with one more top-level node, ModelEditor, for what FBX can't hold or only the editor keeps:
+// The Model Editor's own file, like a .blend or a 3ds Max scene. It is the binary FBX document that FbxFile writes for the model, with one more
+// node at the top, ModelEditor, for what FBX can't store and what only the editor uses:
 //
 //   ModelEditor: version (int32, 1)
-//     Materials: the model's materials as .mtl text, FBX keeps only their Phong part
+//     Materials: the model's materials as .mtl text, as FBX only keeps their Phong values
 //     MaterialLibraries: one string per library
 //     NoDeform: the bones that don't deform (int32 each)
 //     Mesh: its bone (int32), hidden (int32), then its primitive: shape (int32), size x y z, radius and depth
 //           (doubles), segments and rings (int32)
-//     Collider: what its .collider would have, left out without shapes
+//     Collider: the text of its .collider, only when it has shapes
 //
-// Meshes are matched by bone, FBX keeps the bones' order
+// Each Mesh is found by its bone, as FBX keeps the order of the bones
 class GModelFile
 {
 public:

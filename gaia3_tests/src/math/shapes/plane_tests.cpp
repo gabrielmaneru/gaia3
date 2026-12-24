@@ -17,7 +17,7 @@ TEST( PlaneTests, TheNormalIsMadeUnitLengthWithItsDistance )
 	EXPECT_FLOAT_EQ( plane.distance, 2.0f );
 	EXPECT_FLOAT_EQ( plane.GetSignedDistance( Vec3( 5.0f, 2.0f, -3.0f ) ), 0.0f );
 
-	// Note: A default plane is the ground, facing up
+	// Note: The default plane is the ground, facing up
 	EXPECT_TRUE( Plane().normal == Vec3::V_Up );
 	EXPECT_FLOAT_EQ( Plane().distance, 0.0f );
 }
@@ -30,7 +30,7 @@ TEST( PlaneTests, DistancesArePositiveInFrontAndNegativeBehind )
 	EXPECT_FLOAT_EQ( plane.GetSignedDistance( Vec3( 1.0f, 3.0f, 7.0f ) ), 0.0f );
 	EXPECT_FLOAT_EQ( plane.GetSignedDistance( Vec3::V_Zero ), -3.0f );
 
-	// Note: Any direction, not only along the axes
+	// Note: The normal can have any direction, not only the ones of the axes
 	const Plane tilted = Plane::FromPointAndNormal( Vec3( 1.0f, 1.0f, 0.0f ), Vec3( 1.0f, 1.0f, 0.0f ) );
 	EXPECT_NEAR( tilted.GetSignedDistance( Vec3::V_Zero ), -sqrtf( 2.0f ), 1e-6f );
 	EXPECT_NEAR( tilted.GetSignedDistance( Vec3( 2.0f, 0.0f, 5.0f ) ), 0.0f, 1e-6f );
@@ -64,14 +64,14 @@ TEST( PlaneTests, ATransformedPlaneHoldsTheMovedPoints )
 	const Plane    plane = Plane::FromPoints( a, b, c );
 	const Plane    moved = plane.Transformed( matrix );
 
-	// Note: Under an uneven scale too, as the normal turns with the inverse transpose
+	// Note: Also with an uneven scale, as the normal uses the inverse transpose
 	EXPECT_NEAR( moved.normal.Length(), 1.0f, 1e-6f );
 	for( const Vec3& point : { a, b, c } )
 	{
 		EXPECT_NEAR( moved.GetSignedDistance( TransformPoint( matrix, point ) ), 0.0f, 1e-4f );
 	}
 
-	// Note: What was in front stays in front, at the moved distance
+	// Note: What was in front of the plane is still in front, at the distance after the transform
 	const Plane expected = Plane::FromPoints( TransformPoint( matrix, a ), TransformPoint( matrix, b ), TransformPoint( matrix, c ) );
 	EXPECT_TRUE( IsClose( moved.normal, expected.normal, 1e-5f ) );
 	EXPECT_NEAR( moved.distance, expected.distance, 1e-4f );

@@ -10,14 +10,14 @@
 
 namespace
 {
-// Note: Points spread round a 6 wide cube about the origin, near and far from the shapes
+// Note: Points in a cube of 6 units around the origin, some near the shapes and some far
 Vec3 GetSamplePoint( int i )
 {
 	const float step = static_cast<float>( i );
 	return Vec3( 3.0f * sinf( step * 1.7f ), 3.0f * cosf( step * 0.9f ), 3.0f * sinf( step * 2.3f + 1.0f ) );
 }
 
-// Note: The point of a triangle at weights u and v of b and c, sampled over its whole face
+// Note: The smallest squared distance to many points spread over the whole triangle
 float GetSampledDistanceSq( const Triangle& triangle, const Vec3& point )
 {
 	constexpr int kSteps = 60;
@@ -44,7 +44,7 @@ TEST( ClosestPointTests, ASegmentClampsToItsEnds )
 	EXPECT_TRUE( GetClosestPoint( segment, Vec3( 9.0f, -1.0f, 0.0f ) ) == segment.b );
 	EXPECT_TRUE( IsClose( GetClosestPoint( segment, Vec3( 2.0f, 0.0f, 0.0f ) ), Vec3( 2.0f, 0.0f, 0.0f ), 1e-6f ) );
 
-	// Note: With its ends together it is a point
+	// Note: With both ends at the same place, the segment is a point
 	const Segment point( Vec3::V_One, Vec3::V_One );
 	EXPECT_TRUE( GetClosestPoint( point, Vec3( 5.0f, 0.0f, 0.0f ) ) == Vec3::V_One );
 }
@@ -77,13 +77,13 @@ TEST( ClosestPointTests, AnAxisAlignedBoxClampsEachAxis )
 	EXPECT_TRUE( GetClosestPoint( box, Vec3( 5.0f, -5.0f, 5.0f ) ) == Vec3( 1.0f, -2.0f, 3.0f ) );
 	EXPECT_TRUE( GetClosestPoint( box, Vec3( 0.5f, 0.5f, 0.5f ) ) == Vec3( 0.5f, 0.5f, 0.5f ) );
 
-	// Note: A box of no size is a point
+	// Note: A box without size is a point
 	EXPECT_TRUE( GetClosestPoint( AxisAlignedBox( Vec3::V_One, Vec3::V_Zero ), Vec3( 4.0f, 4.0f, 4.0f ) ) == Vec3::V_One );
 }
 
 TEST( ClosestPointTests, AnOrientedBoxClampsAlongItsOwnAxes )
 {
-	// Note: The same as the axis aligned box once both are turned into the box's space
+	// Note: Gives the same as an axis aligned box when both are moved to the space of the box
 	const Matrix33       turn = GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 30.0f, 45.0f, 10.0f ) ) );
 	const OrientedBox    box( Vec3( 1.0f, 2.0f, 3.0f ), turn, Vec3( 1.0f, 0.5f, 2.0f ) );
 	const AxisAlignedBox local( Vec3::V_Zero, box.halfSize );
@@ -108,7 +108,7 @@ TEST( ClosestPointTests, ATriangleGivesItsNearestCornerEdgeOrFace )
 {
 	const Triangle triangle( Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 4.0f, 0.0f, 0.0f ), Vec3( 0.0f, 4.0f, 0.0f ) );
 
-	// Note: The face, then each corner, then each edge
+	// Note: Tests the face, then each corner and then each edge
 	EXPECT_TRUE( IsClose( GetClosestPoint( triangle, Vec3( 1.0f, 1.0f, 5.0f ) ), Vec3( 1.0f, 1.0f, 0.0f ), 1e-6f ) );
 	EXPECT_TRUE( GetClosestPoint( triangle, Vec3( -1.0f, -1.0f, 2.0f ) ) == triangle.a );
 	EXPECT_TRUE( GetClosestPoint( triangle, Vec3( 6.0f, -1.0f, 0.0f ) ) == triangle.b );
@@ -127,7 +127,7 @@ TEST( ClosestPointTests, NoSampleOfATriangleIsNearerThanItsClosestPoint )
 		const float closest = point.DistanceSq( GetClosestPoint( triangle, point ) );
 		EXPECT_LE( closest, GetSampledDistanceSq( triangle, point ) + 1e-5f ) << i;
 
-		// Note: And the sampling finds a point nearly as near, so the closest point is on the triangle
+		// Note: Some sample is almost as near, so the closest point is really on the triangle
 		EXPECT_NEAR( sqrtf( closest ), sqrtf( GetSampledDistanceSq( triangle, point ) ), 0.06f ) << i;
 	}
 }
@@ -144,7 +144,7 @@ TEST( ClosestPointTests, ATriangleWithNoAreaIsItsEdges )
 
 TEST( ClosestPointTests, TwoSegmentsMeetAtRightAnglesToBoth )
 {
-	// Note: Skew lines, one above the other
+	// Note: The lines aren't parallel and don't cross, as one is above the other
 	const Segment first( Vec3( -2.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ) );
 	const Segment second( Vec3( 1.0f, 3.0f, -2.0f ), Vec3( 1.0f, 3.0f, 2.0f ) );
 	Vec3          onFirst;
@@ -153,12 +153,12 @@ TEST( ClosestPointTests, TwoSegmentsMeetAtRightAnglesToBoth )
 	EXPECT_TRUE( IsClose( onFirst, Vec3( 1.0f, 0.0f, 0.0f ), 1e-6f ) );
 	EXPECT_TRUE( IsClose( onSecond, Vec3( 1.0f, 3.0f, 0.0f ), 1e-6f ) );
 
-	// Note: Crossing segments meet at the crossing
+	// Note: For segments that cross, both points are where they do
 	GetClosestPoints( first, Segment( Vec3( 0.0f, -1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ) ), onFirst, onSecond );
 	EXPECT_TRUE( IsClose( onFirst, Vec3::V_Zero, 1e-6f ) );
 	EXPECT_TRUE( IsClose( onSecond, Vec3::V_Zero, 1e-6f ) );
 
-	// Note: Beyond the end of one, its end is the closest
+	// Note: One segment is past the end of the other, so that end is the closest point
 	GetClosestPoints( first, Segment( Vec3( 5.0f, 1.0f, -1.0f ), Vec3( 5.0f, 1.0f, 1.0f ) ), onFirst, onSecond );
 	EXPECT_TRUE( IsClose( onFirst, first.b, 1e-6f ) );
 	EXPECT_TRUE( IsClose( onSecond, Vec3( 5.0f, 1.0f, 0.0f ), 1e-6f ) );
@@ -170,12 +170,12 @@ TEST( ClosestPointTests, ParallelSegmentsGiveAPairAtTheirGap )
 	Vec3          onFirst;
 	Vec3          onSecond;
 
-	// Note: Side by side, any pair across the overlap is right
+	// Note: The segments are parallel, and any pair of points where they overlap is right
 	GetClosestPoints( first, Segment( Vec3( 2.0f, 1.0f, 0.0f ), Vec3( 6.0f, 1.0f, 0.0f ) ), onFirst, onSecond );
 	EXPECT_NEAR( onFirst.Distance( onSecond ), 1.0f, 1e-6f );
 	EXPECT_GE( onFirst.x, 2.0f - 1e-6f );
 
-	// Note: One after the other in a line, the facing ends
+	// Note: The segments are on the same line, so the closest points are the ends that face each other
 	GetClosestPoints( first, Segment( Vec3( 7.0f, 0.0f, 0.0f ), Vec3( 9.0f, 0.0f, 0.0f ) ), onFirst, onSecond );
 	EXPECT_TRUE( IsClose( onFirst, first.b, 1e-6f ) );
 	EXPECT_TRUE( IsClose( onSecond, Vec3( 7.0f, 0.0f, 0.0f ), 1e-6f ) );
@@ -230,7 +230,7 @@ TEST( ClosestPointTests, ASegmentThroughATriangleMeetsItWhereItCrosses )
 	EXPECT_TRUE( IsClose( onSegment, Vec3( 1.0f, 1.0f, 0.0f ), 1e-6f ) );
 	EXPECT_TRUE( IsClose( onTriangle, Vec3( 1.0f, 1.0f, 0.0f ), 1e-6f ) );
 
-	// Note: Through the plane beside the triangle is not through it
+	// Note: This segment crosses the plane of the triangle, but outside the triangle
 	GetClosestPoints( Segment( Vec3( 6.0f, 1.0f, -2.0f ), Vec3( 6.0f, 1.0f, 2.0f ) ), triangle, onSegment, onTriangle );
 	EXPECT_TRUE( IsClose( onSegment, Vec3( 6.0f, 1.0f, 0.0f ), 1e-6f ) );
 	EXPECT_TRUE( IsClose( onTriangle, triangle.b, 1e-6f ) );
@@ -242,17 +242,17 @@ TEST( ClosestPointTests, ASegmentBesideATriangleIsNearestAtAnEndOrAnEdge )
 	Vec3           onSegment;
 	Vec3           onTriangle;
 
-	// Note: Flat above the face, an end is nearest
+	// Note: The segment is above the face and at a right angle to it, so its lower end is the nearest
 	GetClosestPoints( Segment( Vec3( 1.0f, 1.0f, 2.0f ), Vec3( 1.0f, 1.0f, 5.0f ) ), triangle, onSegment, onTriangle );
 	EXPECT_TRUE( IsClose( onSegment, Vec3( 1.0f, 1.0f, 2.0f ), 1e-6f ) );
 	EXPECT_TRUE( IsClose( onTriangle, Vec3( 1.0f, 1.0f, 0.0f ), 1e-6f ) );
 
-	// Note: Across an edge, below and beyond it, the edge is nearest
+	// Note: The segment passes next to an edge, so the nearest point is on that edge
 	GetClosestPoints( Segment( Vec3( 2.0f, -1.0f, -3.0f ), Vec3( 2.0f, -1.0f, 3.0f ) ), triangle, onSegment, onTriangle );
 	EXPECT_TRUE( IsClose( onSegment, Vec3( 2.0f, -1.0f, 0.0f ), 1e-6f ) );
 	EXPECT_TRUE( IsClose( onTriangle, Vec3( 2.0f, 0.0f, 0.0f ), 1e-6f ) );
 
-	// Note: In its plane and inside it, they touch
+	// Note: The segment is inside the triangle, so they touch
 	GetClosestPoints( Segment( Vec3( 0.5f, 0.5f, 0.0f ), Vec3( 1.0f, 1.0f, 0.0f ) ), triangle, onSegment, onTriangle );
 	EXPECT_NEAR( onSegment.Distance( onTriangle ), 0.0f, 1e-6f );
 }
@@ -309,14 +309,14 @@ TEST( ClosestPointTests, ASegmentThroughABoxGivesItsFirstPointInside )
 	EXPECT_TRUE( IsClose( onSegment, Vec3( -1.0f, 0.5f, 0.0f ), 1e-6f ) );
 	EXPECT_TRUE( IsClose( onBox, onSegment, 1e-6f ) );
 
-	// Note: Starting inside, the start is the answer
+	// Note: The segment starts inside the box, so the start is the answer
 	GetClosestPoints( Segment( Vec3( 0.2f, 0.0f, 0.0f ), Vec3( 3.0f, 0.0f, 0.0f ) ), box, onSegment, onBox );
 	EXPECT_TRUE( IsClose( onSegment, Vec3( 0.2f, 0.0f, 0.0f ), 1e-6f ) );
 }
 
 TEST( ClosestPointTests, ASegmentBesideABoxFindsTheNearestEdge )
 {
-	// Note: Crossing over the box's top front edge, a little above and in front of it
+	// Note: Passes over the top front edge of the box, a bit above it and in front of it
 	const AxisAlignedBox box( Vec3::V_Zero, Vec3::V_One );
 	Vec3                 onSegment;
 	Vec3                 onBox;
@@ -325,7 +325,7 @@ TEST( ClosestPointTests, ASegmentBesideABoxFindsTheNearestEdge )
 	EXPECT_NEAR( onBox.y, 1.0f, 1e-6f );
 	EXPECT_NEAR( onBox.z, 1.0f, 1e-6f );
 
-	// Note: A segment that is a point, and one parallel to a face
+	// Note: A segment without length, and one that is parallel to a face
 	GetClosestPoints( Segment( Vec3( 3.0f, 0.0f, 0.0f ), Vec3( 3.0f, 0.0f, 0.0f ) ), box, onSegment, onBox );
 	EXPECT_TRUE( IsClose( onBox, Vec3( 1.0f, 0.0f, 0.0f ), 1e-6f ) );
 	GetClosestPoints( Segment( Vec3( -0.5f, 3.0f, 0.0f ), Vec3( 0.5f, 3.0f, 0.0f ) ), box, onSegment, onBox );

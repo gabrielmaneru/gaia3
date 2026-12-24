@@ -1,0 +1,5 @@
+# Note: What is too close to the scanner in the labs
+newmtl lab_red
+Kd 0.75 0.1 0.08
+Pr 0.6
+Pm 0

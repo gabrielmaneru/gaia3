@@ -12,12 +12,12 @@
 
 class Model;
 
-// Sent by an entity when the model of its ModelComponent changes, or it no longer has one
+// An entity sends it when the model of its ModelComponent changes, or when it is removed
 struct ModelChanged
 {
 };
 
-// Draws a model. The only one of its entity that holds it, the others ask for it with GetModel each time
+// Draws a model. It is the only component that holds the entity's model, and the others ask for it with GetModel each time
 class ModelComponent : public Component, public Renderable
 {
 	RTTI_DECLARE_COMP( ModelComponent, Component )
@@ -32,23 +32,23 @@ public:
 
 	Matrix44    GetModelMatrix() const override;
 	BoundingBox GetWorldBoundingBox() const override;
-	// Note: As built, not in its pose
+	// Note: Tests the model without its pose
 	bool RaycastWorld( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle ) const override;
 
-	// Note: A hidden one keeps its model and pose, but nothing draws it, picks it or hits it
+	// Note: A hidden component keeps its model and pose, but it isn't drawn, and clicks and rays ignore it
 	bool IsVisible() const { return m_bVisible; }
 	void SetVisible( bool bVisible ) { m_bVisible = bVisible; }
 
 	void SetModel( std::string_view modelName );
 
-	// Note: An empty name goes back to the model's own material libraries
+	// Note: An empty name goes back to the material libraries of the model
 	bool               SetMaterialOverride( std::string_view libraryName );
 	const std::string& GetMaterialOverride() const { return m_MaterialOverride.GetName(); }
 
-	// Note: Null until a model is set and loaded. Tests have their own
+	// Note: Null when there is no model or it isn't loaded. Virtual so the tests can give their own model
 	virtual const Model* GetModel() const;
 
-	// Note: Of the entity's skeleton, worked out once a frame for the draws. At rest without one
+	// Note: The palette of the entity's skeleton, computed once a frame. Without a skeleton it is the one of the rest pose
 	const MatrixPalette& GetPalette() const;
 
 private:
@@ -64,10 +64,10 @@ private:
 
 	ResourceRef<Model> m_Model;
 
-	// Note: Empty uses the model's own libraries
+	// Note: When it is empty, the model uses its own libraries
 	ResourceRef<Material> m_MaterialOverride{ "", Material::kErrorName };
 
-	// Note: Looked up once when the override or the model changes, so drawing doesn't search by name
+	// Note: Found when the override or the model changes, so drawing doesn't search by name
 	std::vector<const MaterialEntry*> m_SubMeshOverrides;
 
 	bool m_bVisible = true;

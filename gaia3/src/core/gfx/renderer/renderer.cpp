@@ -77,7 +77,7 @@ const char* GetDebugTypeName( GLenum type )
 	}
 }
 
-// Note: Each message id is logged once, a mistake made every frame would fill the log otherwise
+// Note: Each message is only logged once, or one that repeats every frame would fill the log
 void APIENTRY OnOpenGLDebugMessage( GLenum source, GLenum type, GLuint id, GLenum severity, GLsizei length, const GLchar* message, const void* userParam )
 {
 	static std::set<GLuint> reportedIds;
@@ -104,7 +104,7 @@ void EnableDebugOutput()
 {
 	glEnable( GL_DEBUG_OUTPUT );
 
-	// Note: Messages arrive inside the call that caused them, so a breakpoint shows who made it
+	// Note: Messages arrive inside the call that causes them, so a breakpoint shows which one it is
 	int contextFlags = 0;
 	glGetIntegerv( GL_CONTEXT_FLAGS, &contextFlags );
 	const bool bDebugContext = ( contextFlags & GL_CONTEXT_FLAG_DEBUG_BIT ) != 0;
@@ -148,7 +148,7 @@ bool Renderer::Init( ProcAddressFn procAddressLoaderFn, rect canvas )
 
 	glEnable( GL_DEPTH_TEST );
 
-	// Note: Two-sided materials turn culling off while they draw, see MaterialEntry::Bind
+	// Note: Two-sided materials turn culling off when they are bound, see MaterialEntry::BindMaterial
 	glEnable( GL_CULL_FACE );
 	glCullFace( GL_BACK );
 	glFrontFace( GL_CCW );
@@ -187,7 +187,7 @@ void Renderer::Render( rect renderSize )
 	context.drawMode   = GetDrawMode();
 	context.bAlphaTest = IsAlphaTestEnabled();
 
-	// Note: One list a frame, every pass draws from it
+	// Note: Every pass of the frame draws from this list
 	Frustum    shadowFrustum;
 	const bool bShadow = PrepareShadow( context, shadowFrustum );
 	DrawList   drawList;
@@ -204,7 +204,7 @@ void Renderer::Render( rect renderSize )
 	m_RenderTarget.Bind();
 	glViewport( 0, 0, renderSize.x, renderSize.y );
 
-	// Clear buffer
+	// Note: What the scene doesn't cover keeps this color
 	const Color clearColor = Color::V_Charcoal;
 	glClearColor( clearColor.r, clearColor.g, clearColor.b, clearColor.a );
 	glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
@@ -230,7 +230,7 @@ bool Renderer::PrepareShadow( DrawContext& context, Frustum& outFrustum )
 	const LightParameters& light      = context.lights[shadowLight];
 	const ShadowView       shadowView = FitShadowToBox( light.position, light.direction, light.shadowSize, light.shadowDepth, GetShadowSettings().mapSize );
 
-	// Note: GatherLights keeps the registration order, so the index is the same in m_Lights
+	// Note: GatherLights keeps the order of the lights, so the index is the same in m_Lights
 	m_ShadowCaster = m_Lights[shadowLight];
 
 	context.shadowLight        = shadowLight;
@@ -239,7 +239,7 @@ bool Renderer::PrepareShadow( DrawContext& context, Frustum& outFrustum )
 	context.shadowDepthBias    = GetShadowSettings().depthBias;
 	context.shadowNormalOffset = GetShadowSettings().normalBias * shadowView.texelWorldSize;
 
-	// Note: Without a near side, as depth clamp keeps the casters before it
+	// Note: The near side is left out, as depth clamp keeps the casters in front of it
 	outFrustum                    = Frustum( shadowView.viewProjection );
 	outFrustum.planes[4].distance = -FLT_MAX;
 	return true;
@@ -247,8 +247,7 @@ bool Renderer::PrepareShadow( DrawContext& context, Frustum& outFrustum )
 
 void Renderer::BuildDrawList( const DrawContext& context, const Frustum* shadowFrustum, DrawList& outList )
 {
-	// Note: Each renderable is gathered once with every pass that sees it, in handle order so the list is the same
-	// every frame for the same scene
+	// Note: Each renderable is gathered once, with all the passes that see it. They go by handle, so the same scene always gives the same list
 	std::vector<u32>               passMasks( m_Renderables.size(), 0 );
 	std::vector<const Renderable*> visible;
 	GatherVisible( Frustum( context.projection * context.view ), visible, m_Editor_CullStats.culled );
@@ -287,13 +286,13 @@ void Renderer::BuildDrawList( const DrawContext& context, const Frustum* shadowF
 
 void Renderer::DrawShadowPass( DrawContext& context, const DrawList& list )
 {
-	// Note: The last frame's color program samples the shadow map, which is now the target
+	// Note: Unbinds the last program, as it samples the shadow map that is about to be drawn
 	glUseProgram( 0 );
 	m_ShadowMap.Bind();
 	glViewport( 0, 0, static_cast<int>( GetShadowSettings().mapSize ), static_cast<int>( GetShadowSettings().mapSize ) );
 	glClear( GL_DEPTH_BUFFER_BIT );
 
-	// Note: Casters between the light and the box are flattened onto its near side instead of cut away
+	// Note: Casters between the light and the box are flattened on its near side instead of cut away
 	glEnable( GL_DEPTH_CLAMP );
 
 	context.shadowShader = m_ShadowShader.GetPointer();
@@ -307,8 +306,7 @@ void Renderer::DrawShadowPass( DrawContext& context, const DrawList& list )
 
 void Renderer::DrawQueues( DrawContext& context, const DrawList& list, DrawPass pass )
 {
-	// Note: In the order the list sorted them, so each shader and material is bound once per run of drawables using it,
-	// as the list's stats count
+	// Note: Drawables with the same shader and material are next to each other, so each one is only bound when it changes
 	const bool           bShadow          = pass == DrawPass::Shadow;
 	const Shader*        previousShader   = nullptr;
 	const MaterialEntry* previousMaterial = nullptr;
@@ -434,7 +432,7 @@ PickResult Renderer::Editor_Pick( Vec2 pixel, int radius )
 	context.projection = camera->GetProjectionMatrix( size );
 	context.bAlphaTest = IsAlphaTestEnabled();
 
-	// Note: Or the color program would be recompiled for the pick pass's whole-number target
+	// Note: Unbinds the last program, or the driver would recompile it for the integer target of the pick pass
 	glUseProgram( 0 );
 	m_Editor_PickBuffer.BindAndClear();
 	for( const Renderable* renderable : m_Renderables )
@@ -442,7 +440,7 @@ PickResult Renderer::Editor_Pick( Vec2 pixel, int radius )
 		if( renderable == nullptr )
 			continue;
 
-		// Note: 0 is left for nothing, so the handle is one less
+		// Note: 0 means no object, so each id is the handle plus one
 		pickShader->Use();
 		pickShader->SetUInt( "u_ObjectId", renderable->m_RenderHandle + 1 );
 
@@ -477,7 +475,7 @@ int Renderer::FindShadowLight( const std::vector<LightParameters>& lights )
 
 std::vector<LightParameters> Renderer::GatherLights()
 {
-	// Note: Warns once each time the limit is passed, not every frame
+	// Note: Only warns when the limit is first passed, not every frame
 	const bool bOverLimit = m_Lights.size() > kMaxLights;
 	if( bOverLimit && !m_bWarnedLightLimit )
 	{
@@ -525,7 +523,7 @@ void Renderer::Shutdown()
 	m_Editor_PickBuffer.Destroy();
 	m_RenderTarget.Destroy();
 
-	// Note: Their names stay, so another start finds them again
+	// Note: Their names stay, so starting again finds them
 	m_ShadowShader.Release();
 	m_Editor_PickShader.Release();
 }

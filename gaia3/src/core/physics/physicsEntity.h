@@ -5,18 +5,18 @@
 
 class PhysicsActor;
 
-// All that physics knows of an entity. Only an Entity is one in a level, where it is cast back to it. Some of it is
-// told in the middle of a step, so it can't add or remove anything there
+// What the physics knows about an entity. In a level it is always an Entity. The collision functions are called in the middle of a step,
+// so they can't create or destroy anything in the world
 class PhysicsEntity
 {
 public:
 	virtual ~PhysicsEntity() = default;
 
-	// Note: Where to draw it, at most once a frame, after all its steps. It doesn't have to move the actor, which is already there
+	// Note: Where to draw the entity, called at most once a frame, after all the steps. The actor is already there
 	virtual void SetPoseFromPhysics( const RigidTransform& pose ) = 0;
 
-	// Note: When it starts and stops touching another one that it detects, also when that one is removed. Those that are pushed apart
-	// tell nothing
+	// Note: Called when it starts and stops touching an actor that it detects, also when that actor is destroyed. Actors that push each other
+	// aren't told
 	virtual void OnCollisionStarted( PhysicsActor& other ) = 0;
 	virtual void OnCollisionEnded( PhysicsActor& other )   = 0;
 };

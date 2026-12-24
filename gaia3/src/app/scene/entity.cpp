@@ -29,7 +29,7 @@ Entity::~Entity()
 
 void Entity::Update( float deltaTime )
 {
-	// Note: By index and keeping it, as a component can add others or remove itself
+	// Note: Goes by index and holds each component, as a component can add others or remove itself
 	for( size_t i = 0; i < m_Components.size(); ++i )
 	{
 		const shared<Component> component = m_Components[i];
@@ -126,7 +126,7 @@ void Entity::GiveSkeleton( unique<Skeleton> skeleton )
 	{
 		skeleton->SetData( *data );
 
-		// Note: This frame's is of the old bones
+		// Note: The pose of this frame is for the old bones
 		if( m_Actor != nullptr )
 		{
 			m_Actor->SetAnimationPose( SkeletonPose() );
@@ -253,7 +253,7 @@ bool Entity::DeserializeComponents( const Json::Value& inComponents )
 
 void Entity::Editor_Update( float deltaTime )
 {
-	// Note: By index and keeping it, as a component can add others or remove itself
+	// Note: Goes by index and holds each component, as a component can add others or remove itself
 	for( size_t i = 0; i < m_Components.size(); ++i )
 	{
 		const shared<Component> component = m_Components[i];
@@ -337,7 +337,7 @@ bool Entity::RemoveComponentInternal( Component* component )
 
 	shared<Component> componentToRemove = *it;
 
-	// Note: First of all, so what it does when removed doesn't find it in the entity
+	// Note: Taken out of the list first, so the entity doesn't find it while OnRemoveComponent runs
 	m_Components.erase( it );
 
 	if( m_Level != nullptr )

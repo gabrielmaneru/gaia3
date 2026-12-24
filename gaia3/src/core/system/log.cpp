@@ -5,7 +5,7 @@
 
 namespace
 {
-// Note: Created on first use so logging works before App::Init and in the tests
+// Note: Created by the first message, so the log also works before App::Init and in the tests
 spdlog::logger& GetLogger()
 {
 	static shared<spdlog::logger> logger = []() {

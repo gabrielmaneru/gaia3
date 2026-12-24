@@ -19,19 +19,19 @@ struct AppConfig
 	std::string appPath    = "";
 	std::string commonPath = R"(..\..\gaia3\assets\)";
 
-	// Note: More folders to find assets in, in order. They win over the common ones and the app's win over them. Saving only
-	// writes to the app's
+	// Note: More folders with assets, in order. When a name is repeated, they win over the common folder, and the app's own folder wins over
+	// them. New files are only saved in the app's folder
 	std::vector<std::string> extraPaths;
 
 	EditorConfig editor;
 
-	// Note: Empty builds the LevelEditor
+	// Note: When it is empty, the app makes a LevelEditor
 	std::function<unique<EditorShell>( const EditorConfig& )> createEditorFn;
 
-	// Note: Physics steps per second, whatever the frame rate
+	// Note: Physics steps per second, for any frame rate
 	u32 physicsRate = PhysicsWorld::kDefaultStepRate;
 
-	// Note: Zero runs until the window closes
+	// Note: With 0 the app runs until its window closes
 	u64 maxFrames = 0;
 };
 
@@ -50,7 +50,7 @@ public:
 	static EditorShell* GetEditor() { return m_Editor.get(); }
 
 private:
-	// Note: Finds the shaders that the renderer names
+	// Note: Finds and loads the shaders that the renderer names
 	static void LinkRenderer();
 
 	static Window              m_Window;

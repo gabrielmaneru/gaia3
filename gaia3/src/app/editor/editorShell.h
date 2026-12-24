@@ -17,15 +17,15 @@ struct EditorConfig
 {
 	bool enabled = false;
 
-	// Note: Floating shows the game in the whole window, with the menu bar and the editor's windows over it
+	// Note: When it is false, the game covers the whole window, with the menu bar and the editor's windows over it
 	bool docked = false;
 
 	GizmoMode  gizmoMode  = GizmoMode::Selection;
 	GizmoSpace gizmoSpace = GizmoSpace::World;
 };
 
-// What every editor shares: ImGui with the editor style, the menu bar, the dock space, the Viewport showing the render
-// target, the gizmo and the Settings menu. Editors derive from it and fill in the virtual hooks below
+// The parts that all the editors share: ImGui with the editor's style, the menu bar, the dock space, the Viewport with the render target, the
+// gizmo and the Settings menu. An editor derives from it and overrides the virtual functions
 class EditorShell
 {
 public:
@@ -38,66 +38,66 @@ public:
 	void Draw();
 	void Shutdown();
 
-	// Note: While true, Input stops reporting the mouse or keyboard to the game
+	// Note: While it is true, Input doesn't give the mouse or the keyboard to the game
 	bool WantsMouse() const;
 	bool WantsKeyboard() const;
 
-	// Note: When true, the game shows inside the Viewport window instead of the full window
+	// Note: When it is true, the game is shown in the Viewport panel instead of the whole window
 	bool DisplaysRenderTarget() const { return m_Config.docked; }
 	rect GetViewportSize() const { return m_ViewportSize; }
 
-	// False for editors where the game waits until the user plays it
+	// False for editors where the game waits until the user presses Play
 	virtual bool StartsPlaying() const { return true; }
 
 	EditorGizmo&       GetGizmo() { return m_Gizmo; }
 	const EditorGizmo& GetGizmo() const { return m_Gizmo; }
 
-	// Note: The name's field and buttons, inside a popup. True once the name is confirmed
+	// Note: Draws a text field and its buttons, inside a popup. Returns true when the name is confirmed
 	static bool DrawNamePrompt( const char* confirmLabel, char* name, u64 nameSize );
 
 protected:
-	// The menus of the menu bar, in order. An editor that overrides it draws the ones it wants, these two included
+	// Draws the menus of the menu bar, in order. An editor that overrides it has to draw these ones too if it wants them
 	virtual void DrawMenus();
 	void         DrawGizmoMenu() { m_Gizmo.DrawMenu(); }
 	void         DrawSettingsMenu();
 
-	// The editor's own windows, drawn after the Viewport. Debug shapes logged here are drawn this frame
+	// Draws the editor's own windows, after the Viewport. Debug shapes added here are drawn in this frame
 	virtual void DrawPanels() {}
 
-	// Docks the editor's windows once, when the layout is built. viewportNode starts as the whole dock space, an
-	// editor splits panels off it and the Viewport takes what remains. Node ids are ImGuiID values
+	// Docks the editor's windows, once when the layout is made. viewportNode starts as the whole dock space. An editor splits parts of it for
+	// its panels, and the Viewport gets what is left. The ids of the nodes are ImGuiID values
 	virtual void BuildDockLayout( u32& viewportNode ) {}
 
-	// The transform the gizmo moves, false when there is nothing to move
+	// Gives the transform that the gizmo moves. Returns false when there is nothing to move
 	virtual bool GetGizmoTarget( ScaledTransform& outTransform ) const { return false; }
 	virtual void SetGizmoTarget( const ScaledTransform& transform ) {}
 
-	// A left click in the Viewport, away from the gizmo's handles, landed on result, which holds no renderable
-	// for empty space. pixel is where, in the render target's pixels from its top left
+	// Called for a left click in the Viewport that isn't on the gizmo. result has no renderable when the click was on empty space. pixel is in
+	// the render target, from its top left
 	virtual void OnViewportPicked( const PickResult& result, Vec2 pixel ) {}
 
-	// True for editors that select with a rectangle dragged in the Viewport. Clicks are then picked when the
-	// button is released without dragging, so a drag never picks first
+	// True for editors that select with a rectangle dragged in the Viewport. Then a click only selects when the button is released without
+	// dragging
 	virtual bool AllowsBoxSelect() const { return false; }
 
-	// A rectangle was dragged in the Viewport, from and to in the render target's pixels from its top left
+	// Called when a rectangle was dragged in the Viewport. from and to are pixels in the render target, from its top left
 	virtual void OnViewportBoxSelected( Vec2 from, Vec2 to ) {}
 
-	// A right click in the Viewport, released without turning the camera, like for a context menu. pixel is where in
-	// the render target's pixels from its top left, screen where on screen
+	// Called for a right click in the Viewport that didn't turn the camera, like to open a context menu. pixel is in the render target, from its
+	// top left, and screen is on the screen
 	virtual void OnViewportContextClicked( Vec2 pixel, Vec2 screen ) {}
 
-	// Draws ImGui widgets floating over the Viewport's image, at position and size in screen pixels, like toolbar
-	// buttons. Returns true while the mouse is over them, so a click there neither picks nor reaches the game
+	// Draws ImGui widgets over the image of the Viewport, like the buttons of a toolbar. position and size are in pixels of the screen. Returns
+	// true while the mouse is over them, so a click there doesn't select anything or reach the game
 	virtual bool DrawViewportOverlay( Vec2 position, Vec2 size ) { return false; }
 
-	// Draws marks over the scene but under the gizmo and any window, at position and size in screen pixels. The whole
-	// window without a Viewport
+	// Draws marks over the scene, but under the gizmo and the windows. position and size are in pixels of the screen, and cover the whole window
+	// when there is no Viewport panel
 	virtual void DrawViewportMarks( ImDrawList* drawList, Vec2 position, Vec2 size ) {}
 
 	float GetDisplayScale() const { return m_DisplayScale; }
 
-	// Note: Where floating windows start, below the menu bar
+	// Note: Floating windows start below the menu bar
 	float GetMenuBarHeight() const { return m_MenuBarHeight; }
 
 private:
@@ -109,14 +109,14 @@ private:
 	void DrawViewport();
 	void DrawGizmo( Vec2 position, Vec2 size );
 
-	// Note: position and size are the Viewport's image on screen, screen a point there
+	// Note: position and size are the image of the Viewport on the screen, and screen is a point on the screen
 	Vec2 ToTargetPixel( Vec2 position, Vec2 size, Vec2 screen ) const;
 	void PickAt( Vec2 position, Vec2 size, Vec2 screen );
 
-	// Note: Follows a press that may become a rectangle
+	// Note: Follows a left press that can become a rectangle
 	void UpdateBoxSelect( Vec2 position, Vec2 size );
 
-	// Note: Follows a right press that may stay a click
+	// Note: Follows a right press that can end as a click
 	void UpdateContextClick( Vec2 position, Vec2 size );
 
 	void RenderDebugDraw();

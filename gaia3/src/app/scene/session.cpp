@@ -13,7 +13,7 @@ bool Session::Init( std::string_view startLevel, std::string_view commonPath, st
 	m_PlayState             = PlayState::Stopped;
 	m_Editor_bStepRequested = false;
 
-	// Note: An empty start level means starting from a new level
+	// Note: Without a start level, begins with a new one
 	if( startLevel.empty() )
 	{
 		m_CurrentLevel = new_shared<Level>();
@@ -174,7 +174,7 @@ void Session::Shutdown()
 
 bool Session::OpenLevel( std::string_view levelName )
 {
-	// Note: The new level loads first, so a failed load keeps the current level running
+	// Note: Loads the new level first, so the current one stays when that fails
 	shared<Level> level = m_ResourceManager.FindResource<Level>( levelName, true );
 	if( level == nullptr )
 	{
@@ -185,7 +185,7 @@ bool Session::OpenLevel( std::string_view levelName )
 	if( level == m_CurrentLevel )
 		return true;
 
-	// Note: A level loaded from disk stays in the ResourceManager, so unloading is what removes it from the scene
+	// Note: The ResourceManager keeps the levels that come from a file, so this one is unloaded to remove its entities
 	if( m_CurrentLevel != nullptr )
 	{
 		m_CurrentLevel->Unload();

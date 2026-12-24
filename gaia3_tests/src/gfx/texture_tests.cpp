@@ -6,7 +6,7 @@
 
 namespace
 {
-// Note: One row with a red then a green pixel, padded to 4 bytes
+// Note: One row with a red pixel and a green one, padded to 4 bytes
 std::string MakeTwoPixelBmp()
 {
 	// clang-format off

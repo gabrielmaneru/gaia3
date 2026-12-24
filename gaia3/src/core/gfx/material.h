@@ -17,14 +17,14 @@ struct MaterialEntry
 {
 	MaterialEntry() = default;
 
-	// Note: Names the shader and textures of the data, for the ResourceManager to find
+	// Note: Takes the names of the shader and textures from the data, for the ResourceManager to find
 	explicit MaterialEntry( MaterialData materialData );
 
 	MaterialData         data;
 	ResourceRef<Shader>  shader;
 	ResourceRef<Texture> diffuseTexture;
 
-	// Note: Its alpha, or its red channel for a gray mask. Null when it can't be found
+	// Note: Uses its alpha, or its red channel when the mask is gray. Null when it can't be found
 	ResourceRef<Texture> opacityTexture;
 
 	ResourceRef<Texture> normalTexture;
@@ -36,31 +36,30 @@ struct MaterialEntry
 
 	void GetReferences( std::vector<ResourceRefBase*>& outReferences );
 
-	// Note: Reports those that weren't found. False without its shader, a missing texture only warns
+	// Note: Logs the references that weren't found. Returns false only when the shader is missing
 	bool CheckReferences( std::string_view owner ) const;
 
 	bool IsAlphaTested() const { return !data.opacityTexture.empty(); }
 
-	// Note: Split by how often each part changes, so a sorted pass binds a part only when it differs from the last.
-	// The model matrix is the drawable's, set as u_Model by whoever draws it
+	// Note: Binding is split in parts by how often they change, so a sorted pass only binds what is different from the last drawable. The
+	// drawable sets its own u_Model
 
-	// Note: What every material drawn with the shader shares in a pass: camera, lights, draw mode and shadow. Makes it
-	// the current program
+	// Note: What every material with this shader shares in a pass: the camera, the lights, the draw mode and the shadow. Makes the shader
+	// current
 	static void BindShader( const DrawContext& context, const Shader& shader );
 
-	// Note: Its own values, textures and culling, into its shader once BindShader made it current
+	// Note: The material's own values, textures and culling. The shader has to be current
 	void BindMaterial( const DrawContext& context ) const;
 
-	// Note: For passes that only need the shape, like shadow and pick, one shader for every material with the pass's
-	// own viewProjection
+	// Note: For passes that only need the shape, like shadow and pick, which use one shader for every material and their own viewProjection
 	static void BindSurfaceShader( const Shader& shader, const Matrix44& viewProjection );
 	void        BindSurfaceMaterial( const DrawContext& context, const Shader& shader ) const;
 
-	// Note: Both surface parts and context.model, for a pass drawn unsorted like pick
+	// Note: Binds both surface parts and context.model, for a pass that isn't sorted, like pick
 	void BindSurface( const DrawContext& context, const Matrix44& viewProjection, const Shader& shader ) const;
 };
 
-// Note: Named after its .mtl file, so material names in different libraries never clash
+// A library of materials, named after its .mtl file, so two libraries can use the same material name
 class Material : public Resource
 {
 	RTTI_DECLARE_RESOURCE( Material )
@@ -73,12 +72,12 @@ public:
 	bool LoadInternal() override;
 	bool UnloadInternal() override;
 
-	// Note: The first one for an empty name
+	// Note: An empty name gives the first material
 	const MaterialEntry* FindEntry( std::string_view materialName ) const;
 
 	const std::vector<MaterialEntry>& GetEntries() const { return m_Entries; }
 
-	// Note: Replaces the one with its name, its references already found. Models drawing with it keep their pointers
+	// Note: Replaces the material with the same name. Its references have to be found already. Models that use it keep their pointers
 	bool Editor_UpdateEntry( MaterialEntry updated );
 
 	bool Editor_SaveEntries() const;

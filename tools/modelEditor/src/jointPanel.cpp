@@ -38,7 +38,7 @@ bool EditAngle( const char* label, float& radians, float lowest, float highest )
 	return true;
 }
 
-// Note: The end that isn't edited follows when they would cross
+// Note: When one end goes past the other, the other end moves with it
 bool EditRange( float& lowest, float& highest )
 {
 	constexpr float kMost = 180.0f;
@@ -57,7 +57,7 @@ bool EditRange( float& lowest, float& highest )
 	return false;
 }
 
-// Note: How a ball is bent while the model is at rest
+// Note: The bend that a ball joint has while the model is at rest
 Vec3 GetBallAtRest( const ColliderJoint& joint )
 {
 	const Quat  rest  = joint.middle.Inverse();
@@ -115,7 +115,7 @@ void JointPanel::ApplyLive( const char* label, const ColliderJoint& joint )
 
 void JointPanel::MoveSelected( const RigidTransform& place )
 {
-	// Note: A spring moves whole
+	// Note: Moving a spring moves both of its ends
 	ColliderJoint joint = *GetSelected();
 	joint.end += place.position - joint.place.position;
 	joint.place = place;
@@ -226,7 +226,7 @@ void JointPanel::DrawBodies()
 	int           type  = static_cast<int>( joint.type );
 	if( Inspector::EditOption( "Type", type, kTypeNames ) )
 	{
-		// Note: As each one starts in the engine
+		// Note: The new type starts with the default values of the engine
 		joint.type           = static_cast<JointType>( type );
 		joint.bBodiesCollide = joint.type == JointType::Spring;
 		Apply( "Change Joint Type", joint );
@@ -397,7 +397,7 @@ void JointPanel::DrawBend()
 		bChanged |= EditAngle( "Turn", bend.y, ToDegrees( joint.lowest ), ToDegrees( joint.highest ) );
 		if( bChanged )
 		{
-			// Note: Both leans together stay in the cone
+			// Note: The two leans together can't go out of the cone
 			const float lean = Vec2( bend.x, bend.z ).Length();
 			const float kept = lean > joint.cone ? joint.cone / lean : 1.0f;
 			m_Bend           = Vec3( bend.x * kept, bend.y, bend.z * kept );
@@ -442,7 +442,7 @@ std::vector<std::pair<u32, RigidTransform>> JointPanel::GetBentBones() const
 	if( GetSelected() == nullptr || !m_Bend.has_value() )
 		return bent;
 
-	// Note: Also those that stay, as they could hang from a bone that doesn't
+	// Note: Includes the bodies that don't move, as their bones can hang from a bone that does
 	const EditableModelSource& source = m_Model.GetSource();
 	for( u32 i = 0; i < GetData().bodies.size(); ++i )
 	{
@@ -469,7 +469,7 @@ void JointPanel::DrawInViewport( const Matrix44& toWorld ) const
 		}
 		joint.Editor_Transform( toWorld );
 
-		// Note: Two actors only to draw it with, each in the middle of the shapes of its body
+		// Note: Makes two actors only to draw the joint, each one in the middle of the shapes of its body
 		PhysicsWorld  world;
 		PhysicsActor& first  = *world.CreateActor();
 		PhysicsActor& second = *world.CreateActor();

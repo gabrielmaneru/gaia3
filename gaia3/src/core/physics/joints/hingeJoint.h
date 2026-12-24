@@ -4,8 +4,8 @@
 #include <core/physics/joints/joint.h>
 #include <core/system/types.h>
 
-// Holds a point and an axis of two bodies together, so one only turns around it from the other, like a knee or a door. Its axis
-// is the frames' X, across the limb when their Y is along it
+// Holds a point and an axis of two bodies together, so they only turn around that axis, like a knee or a door. The axis is the X of its
+// frames, across the limb when Y goes along it
 class HingeJoint : public Joint
 {
 public:
@@ -13,29 +13,29 @@ public:
 
 	JointType GetType() const override { return JointType::Hinge; }
 
-	// Note: In radians, how far the second can turn, with 0 for how they were joined. From -pi to pi for any way
+	// Note: In radians, how far the second can turn. It is 0 as they were joined, and from -pi to pi has no limit
 	float GetLowestAngle() const { return m_LowestAngle; }
 	float GetHighestAngle() const { return m_HighestAngle; }
 	void  SetRange( float lowest, float highest );
 
-	// Note: Turns the second at a speed, in radians per second, with at most that torque. Without any torque it is off
+	// Note: The speed the motor turns the second at, in radians per second, and the most torque it uses. With no torque it is off
 	float GetMotorSpeed() const { return m_MotorSpeed; }
 	float GetMotorTorque() const { return m_MotorTorque; }
 	void  SetMotor( float speed, float torque );
 
-	// Note: As the bodies are now
+	// Note: Measured now, in radians
 	float GetAngle() const;
 
 protected:
-	// Note: Only around its axis, so holding the axes together doesn't use any of it
+	// Note: The friction is only around the axis, and has its own limit
 	float GetTurnFriction() const override { return 0.0f; }
 	void  UpdateLimits( const SolverBody& first, const SolverBody& second ) override;
 
-	// Note: Its axis in cyan, and its range
+	// Note: The axis in cyan, and the range of angles
 	void Editor_DebugDrawOwn( const RigidTransform& first, const RigidTransform& second ) const override;
 
 private:
-	// Note: The place of each in the limits. The last ones hold best, and the axes are the worst to lose
+	// Note: The index of each limit. The last ones are solved last and hold best, so they are the axes
 	static constexpr u32 kMotor      = 0;
 	static constexpr u32 kFriction   = 1;
 	static constexpr u32 kLowAngle   = 2;
@@ -44,7 +44,7 @@ private:
 	static constexpr u32 kAlignZ     = 5;
 	static constexpr u32 kLimitCount = 6;
 
-	// Note: As the frames are turned
+	// Note: From the rotation of each frame
 	float GetAngle( const Quat& firstTurn, const Quat& secondTurn ) const;
 
 	void UpdateMotor( const SolverBody& first, const SolverBody& second );

@@ -13,14 +13,14 @@ public:
 	MeshBuffers& operator=( const MeshBuffers& ) = delete;
 	~MeshBuffers();
 
-	// Note: In place of what it had. Every stream has to have one entry per vertex, but the bones can be missing
+	// Note: Replaces what it had. Every stream needs one entry per vertex, except the bones, which can be missing
 	void Create( const ModelDrawData& data );
 	void Destroy();
 
 	bool IsEmpty() const { return m_VertexArray == 0; }
 	bool HasBones() const { return m_BoneIndexBuffer != 0; }
 
-	// Note: Before any DrawRange
+	// Note: Call it before any DrawRange
 	void Bind() const;
 	void Unbind() const;
 
@@ -34,7 +34,7 @@ private:
 	u32 m_TangentBuffer  = 0;
 	u32 m_IndexBuffer    = 0;
 
-	// Note: Only made for a model something moves
+	// Note: Only made when the model has bones
 	u32 m_BoneIndexBuffer  = 0;
 	u32 m_BoneWeightBuffer = 0;
 };

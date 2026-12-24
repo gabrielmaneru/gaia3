@@ -43,7 +43,7 @@ unique<Collider> MakeCollider( ColliderType type, const Vec3& sizes )
 		return new_unique<HullCollider>( new_shared<CollisionHull>( MakeBoxHull( Vec3::V_Zero, sizes ) ) );
 	if( type == ColliderType::Mesh )
 	{
-		// Note: A bent floor of many triangles, so some of its edges stick out and some don't
+		// Note: A bent floor with many triangles, where some of the edges stick out and some don't
 		constexpr int     kSide = 12;
 		std::vector<Vec3> positions;
 		std::vector<u32>  indices;
@@ -137,11 +137,11 @@ TEST( HullContactsTests, ABoxMadeAsAHullTouchesAsABox )
 			ASSERT_EQ( contacts.size(), expected.size() );
 			++touching;
 
-			// Note: SAT can keep a face that is a bit deeper
+			// Note: SAT can choose a face that is a bit deeper
 			EXPECT_LE( contacts[0].GetDepth(), expected[0].GetDepth() * 1.06f + 0.002f );
 			EXPECT_GE( contacts[0].GetDepth(), expected[0].GetDepth() * 0.94f - 0.002f );
 
-			// Note: The points as they rest. Deeper, SAT also cuts faces that look well away from each other
+			// Note: Moves the hulls to a small overlap, like the one of shapes at rest. With a deep one, SAT also clips faces that aren't aligned
 			secondPose.position += expected[0].normal * Scalar( expected[0].GetDepth() - 0.005f );
 			expected = GetContacts( box, firstPose, secondAsBox, secondPose );
 			contacts = GetContacts( hull, firstPose, second, secondPose );
@@ -166,7 +166,7 @@ TEST( HullContactsTests, ABoxMadeAsAHullTouchesAsABox )
 		}
 		EXPECT_GT( touching, 1000u );
 
-		// Note: When more than 4 points are as good, which ones stay depends on their order
+		// Note: When more than 4 points are equally good, the ones that are kept depend on their order
 		EXPECT_GT( compared, touching * 3 / 4 );
 		EXPECT_GT( matching, compared * 98 / 100 );
 	}
@@ -185,7 +185,7 @@ TEST( HullContactsTests, ABoxMadeAsAHullTouchesAMeshAsABox )
 		const RigidTransform               pose     = RigidTransform( Vec3( random.MakeUnit(), 0.5f + random.MakeUnit() * 0.5f, random.MakeUnit() ), random.MakePose( 1.0f ).rotation );
 		const std::vector<ContactManifold> expected = GetContacts( MakeCollider( ColliderType::Box, sizes ), pose, mesh, RigidTransform::V_Identity );
 		const std::vector<ContactManifold> contacts = GetContacts( MakeCollider( ColliderType::Hull, sizes ), pose, mesh, RigidTransform::V_Identity );
-		// Note: Deeper ones have several ways out that are as good
+		// Note: Deep overlaps aren't compared, as several directions are equally good
 		const float depth = GetDepth( expected );
 		if( depth < 0.002f || depth > 0.05f )
 			continue;
@@ -234,7 +234,7 @@ TEST( HullContactsTests, ARayHitsABoxMadeAsAHullAsABox )
 	EXPECT_GT( hits, 500u );
 }
 
-// Note: Its origin is far below the mesh, but all of it is above
+// Note: The origin of the hull is far below the mesh, but the whole hull is above it
 TEST( HullContactsTests, AHullAwayFromItsOriginTouchesAsACenteredOne )
 {
 	constexpr float kTolerance = 2e-3f;

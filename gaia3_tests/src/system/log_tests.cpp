@@ -70,8 +70,8 @@ TEST( LogTests, NobodyListensOnceItIsRemoved )
 
 TEST( LogDeathTests, FailedAssertLogsACriticalMessageAndStops )
 {
-	// Note: Death tests only read stderr, the engine logger writes to stdout
-	// Note: The tests' own handler never stops, the default one does
+	// Note: Death tests only read stderr, and the engine's logger writes to stdout
+	// Note: The handler of the tests never stops the program, so this uses the default one
 	auto failAssert = []() {
 		Log::SetAssertHandler( nullptr );
 		Log::SetListener( []( LogLevel, std::string_view message ) { std::cerr << message << std::endl; } );

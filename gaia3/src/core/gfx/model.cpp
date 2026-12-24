@@ -73,7 +73,7 @@ void Model::Build( ModelDefinition definition, ModelDrawData drawData )
 	m_Buffers.Create( drawData );
 	BuildRestPalette();
 
-	// Note: Libraries are found by file name, wherever the .mtl file is
+	// Note: Libraries are found by file name, in any folder
 	for( const std::string& libraryFile : drawData.materialLibraries )
 	{
 		m_Libraries.emplace_back( std::filesystem::path( libraryFile ).filename().string() );
@@ -120,7 +120,7 @@ void Model::GetReferences( std::vector<ResourceRefBase*>& outReferences )
 
 bool Model::LinkInternal()
 {
-	// Note: Nothing it is missing makes it fail, what is left still draws
+	// Note: Missing references don't make the model fail, as the rest can still be drawn
 	const std::string requester = "Model " + std::string( GetName() );
 	std::erase_if( m_Libraries, [&requester]( const ResourceRef<Material>& library ) {
 		if( library.GetPointer() == nullptr )
@@ -130,10 +130,10 @@ bool Model::LinkInternal()
 		return library.GetPointer() == nullptr;
 	} );
 
-	// Note: Before the sub-meshes point into the list, so it never moves
+	// Note: Done before the sub-meshes point into the list, so it never changes afterwards
 	std::erase_if( m_OwnMaterials, [&requester]( const MaterialEntry& material ) { return !material.CheckReferences( requester ); } );
 
-	// Note: Many meshes share a material, so each slot is looked up once
+	// Note: Many sub-meshes share a material, so each slot is looked up once
 	std::unordered_map<std::string, const MaterialEntry*> slotMaterials;
 	for( SubMesh& subMesh : m_SubMeshes )
 	{
@@ -145,7 +145,7 @@ bool Model::LinkInternal()
 		subMesh.material = slotIt->second;
 	}
 
-	// Note: The default library only counts as the model's own when some faces have no material
+	// Note: The default library only belongs to the model when some faces have no material
 	if( m_DefaultLibrary.GetPointer() != nullptr && slotMaterials.contains( "" ) )
 	{
 		m_Libraries.push_back( m_DefaultLibrary );
@@ -292,7 +292,7 @@ void Model::Draw( const DrawContext& context, const Drawable& drawable, DrawPass
 
 	const bool bPosed = BindPose( poseBuffer );
 
-	// Note: The renderer bound the shader and material, only what is this drawable's own is left
+	// Note: The renderer already bound the shader and the material, so only the drawable's own values are left
 	const Shader* shader = pass == DrawPass::Shadow ? context.shadowShader : drawable.material->shader.GetPointer();
 	if( shader == nullptr )
 		return;
@@ -323,7 +323,7 @@ void Model::Editor_DrawPick( const DrawContext& context, const std::vector<const
 		material->BindSurface( context, viewProjection, pickShader );
 		pickShader.SetInt( "u_Posed", bPosed ? 1 : 0 );
 
-		// Note: Where the sub-mesh starts, so the pick pass counts triangles like the ModelDrawData
+		// Note: The index where the sub-mesh starts, so the pick pass counts triangles over the whole model
 		pickShader.SetUInt( "u_FirstTriangle", subMesh.indexOffset / 3 );
 		m_Buffers.DrawRange( subMesh.indexOffset, subMesh.indexCount );
 	}

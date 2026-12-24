@@ -22,7 +22,7 @@ ScaledTransform MakePlace( const Vec3& position )
 	return ScaledTransform( position, Quat::V_Identity, Vec3::V_One );
 }
 
-// Note: Bodies labeled by a letter each, joined in pairs of letters
+// Note: Makes a body for each letter of labels, and a joint for each pair of letters
 ColliderData MakeBodies( const std::string& labels, const std::vector<std::string>& pairs )
 {
 	ColliderData data;
@@ -51,7 +51,7 @@ std::vector<std::string> GetPairs( const ColliderData& data )
 	return pairs;
 }
 
-// Note: An arm hanging down, with a twist bone halfway that nothing needs a body for
+// Note: An arm that hangs down, with a twist bone halfway that doesn't need a body
 ModelSource MakeArm()
 {
 	ModelSource source;
@@ -135,7 +135,7 @@ TEST( BodyOperationsTests, BonesInAnotherOrderAreFoundAgain )
 	EXPECT_EQ( data.bodies[1].bone, 0u );
 	EXPECT_EQ( data.bodies[2].bone, ColliderBody::kNoBone );
 
-	// Note: And back, once the model has it again
+	// Note: Finds the bone again once the model has it
 	EXPECT_TRUE( BodyOperations::FindBones( data, source ).empty() );
 	EXPECT_EQ( data.bodies[0].bone, 0u );
 	EXPECT_EQ( data.bodies[1].bone, 2u );
@@ -151,7 +151,7 @@ TEST( BodyOperationsTests, BodiesFromBonesAreAroundWhatEachMoves )
 	EXPECT_EQ( data.bodies[0].bone, 0u );
 	EXPECT_EQ( data.bodies[1].bone, 2u );
 
-	// Note: The upper one also has what its twist bone moves
+	// Note: The upper body also has the part that its twist bone moves
 	const float middles[] = { 9.0f, 6.5f };
 	const float lengths[] = { 2.0f, 3.0f };
 	for( u32 i = 0; i < 2; ++i )
@@ -165,11 +165,11 @@ TEST( BodyOperationsTests, BodiesFromBonesAreAroundWhatEachMoves )
 		EXPECT_NEAR( capsule.radius, sqrtf( 0.08f ), 1e-4f );
 	}
 
-	// Note: As a hull it is around the same meshes
+	// Note: As a hull, it is made around the same meshes
 	EXPECT_EQ( data.bodies[0].shapes[0].Editor_settings.meshes, ( std::vector<std::string>{ "Shoulder", "Twist" } ) );
 	EXPECT_EQ( data.bodies[1].shapes[0].Editor_settings.meshes, std::vector<std::string>{ "Elbow" } );
 
-	// Note: Not twice, and the twist bone can still have its own
+	// Note: The bones with a body don't get another one, but the twist bone can still get its own
 	EXPECT_EQ( BodyOperations::AddBodiesFromBones( data, source, { 0, 1, 2 } ), 1u );
 	EXPECT_NEAR( data.bodies[2].shapes[0].pose.position.y, 8.5f, 1e-4f );
 }
@@ -187,19 +187,19 @@ TEST( BodyOperationsTests, JointsFromBonesSkipTheBonesWithoutABody )
 	EXPECT_TRUE( IsClose( data.joints[0].place.position, Vec3( 0.0f, 8.0f, 0.0f ), 1e-4f ) );
 	EXPECT_TRUE( IsClose( data.joints[0].place.rotation.Rotate( Vec3::V_Up ), Vec3::V_Up, 1e-4f ) );
 
-	// Note: With the one between them it is the nearest
+	// Note: The twist bone is the nearest one above when it has a body
 	ColliderData all;
 	BodyOperations::AddBodiesFromBones( all, source, { 0, 1, 2 } );
 	EXPECT_EQ( BodyOperations::AddJointsFromBones( all, source ), 2u );
 	EXPECT_EQ( all.joints[1].first, 1u );
 	EXPECT_EQ( all.joints[1].second, 2u );
 
-	// Note: A body without a bone is nobody's
+	// Note: A body without a bone doesn't get joints
 	ColliderData loose = MakeBodies( "AB", {} );
 	EXPECT_EQ( BodyOperations::AddJointsFromBones( loose, source ), 0u );
 }
 
-// Note: Its bodies were made by hand, so the ones from its bones have to be about the same
+// Note: This model's bodies were made by hand, so the ones made from its bones should be about the same
 TEST( BodyOperationsTests, BonesOfASkinnedModelGiveItsBodiesAndJoints )
 {
 	ModelSource  source;
@@ -261,7 +261,7 @@ TEST( BodyOperationsTests, WhatHangsFromAJointMovesWithIt )
 	EXPECT_EQ( BodyOperations::GetMovedBodies( data, 1 ), ( std::vector<u32>{ 2, 3 } ) );
 	EXPECT_EQ( BodyOperations::GetMovedBodies( data, 3 ), std::vector<u32>{ 4 } );
 
-	// Note: In a loop the first one still stays
+	// Note: In a loop, the first body doesn't move either
 	ColliderData loop = MakeBodies( "ABC", { "AB", "BC", "CA" } );
 	EXPECT_EQ( BodyOperations::GetMovedBodies( loop, 0 ), ( std::vector<u32>{ 1, 2 } ) );
 }

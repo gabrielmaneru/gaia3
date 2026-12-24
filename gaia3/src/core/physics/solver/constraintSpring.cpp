@@ -2,7 +2,7 @@
 
 ConstraintSpring::ConstraintSpring( float distance, float frequency, float damping, float stepTime )
 {
-	// Note: Worked out by where the spring will be at the end of the step, which keeps it steady however stiff
+	// Note: Uses where the spring will be at the end of the step, which keeps even stiff springs stable
 	const float resistance = 2.0f * damping + stepTime * frequency;
 	const float hold       = stepTime * frequency * resistance;
 

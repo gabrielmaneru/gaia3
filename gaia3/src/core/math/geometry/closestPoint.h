@@ -9,8 +9,8 @@
 #include <core/math/shapes/triangle.h>
 #include <core/math/vector.h>
 
-// Note: The nearest point of each shape to point. Solid shapes give point itself when it is inside, a plane and a
-// triangle are only their surface. Distances are the distance to the closest point
+// Note: The point of each shape that is nearest to point. A point inside a solid shape is its own closest point. Planes and triangles are
+// only a surface
 Vec3 GetClosestPoint( const Segment& segment, const Vec3& point );
 Vec3 GetClosestPoint( const Plane& plane, const Vec3& point );
 Vec3 GetClosestPoint( const Sphere& sphere, const Vec3& point );
@@ -19,12 +19,12 @@ Vec3 GetClosestPoint( const OrientedBox& box, const Vec3& point );
 Vec3 GetClosestPoint( const Capsule& capsule, const Vec3& point );
 Vec3 GetClosestPoint( const Triangle& triangle, const Vec3& point );
 
-// Note: The pair of points, one on each, nearest each other. Parallel segments have many such pairs, this gives one
+// Note: The nearest pair of points, one on each. Parallel segments have many such pairs, and it gives one of them
 void GetClosestPoints( const Segment& first, const Segment& second, Vec3& outOnFirst, Vec3& outOnSecond );
 
-// Note: A segment through the triangle gives the point where it crosses, on both
+// Note: When the segment goes through the triangle, both are the point where it crosses
 void GetClosestPoints( const Segment& segment, const Triangle& triangle, Vec3& outOnSegment, Vec3& outOnTriangle );
 
-// Note: A segment through the box gives its first point inside the box, on both
+// Note: When the segment goes through the box, both are its first point inside
 void GetClosestPoints( const Segment& segment, const AxisAlignedBox& box, Vec3& outOnSegment, Vec3& outOnBox );
 void GetClosestPoints( const Segment& segment, const OrientedBox& box, Vec3& outOnSegment, Vec3& outOnBox );

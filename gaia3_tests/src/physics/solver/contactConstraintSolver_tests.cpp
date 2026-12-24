@@ -34,7 +34,7 @@ unique<Collider> MakeSphere( float radius )
 	return new_unique<SphereCollider>( radius );
 }
 
-// Note: A dome of a few corners over a flat base
+// Note: A dome with a few corners, over a flat base
 shared<CollisionHull> MakeDome()
 {
 	constexpr int     kSides = 8;
@@ -48,7 +48,7 @@ shared<CollisionHull> MakeDome()
 	return new_shared<CollisionHull>( ConvexHull( points ) );
 }
 
-// Note: Flat, its top at zero, of many triangles
+// Note: A flat mesh with many triangles, with its top at 0
 unique<Collider> MakeMeshFloor()
 {
 	std::vector<Vec3> positions;
@@ -91,7 +91,7 @@ protected:
 
 	PhysicsActor& AddStatic( unique<Collider> collider, const Vec3& position, const Vec3& euler = Vec3::V_Zero ) { return AddObject( std::move( collider ), position, euler, BodyType::Static ); }
 
-	// Note: Its top at zero
+	// Note: The top of the floor is at 0
 	PhysicsActor& AddFloor() { return AddStatic( MakeBox( Vec3( 50.0f, 1.0f, 50.0f ) ), Vec3( 0.0f, -0.5f, 0.0f ) ); }
 
 	void RemoveObjects()
@@ -177,7 +177,7 @@ TEST_F( ContactConstraintSolverTests, EveryShapeRestsOnABoxAndOnAMesh )
 		}
 		for( int i = 0; i < 5; ++i )
 		{
-			// Note: Landing they can slide a bit
+			// Note: They can slide a bit when they land
 			EXPECT_NEAR( bodies[i]->GetCentroid().y, heights[i], 0.001f ) << i;
 			EXPECT_TRUE( IsClose( bodies[i]->GetCentroid(), Vec3( i * 3.0f - 6.0f, heights[i], 0.3f ), 0.02f ) ) << i;
 			EXPECT_LT( bodies[i]->GetLinearVelocity().Length(), 0.01f ) << i;
@@ -202,7 +202,7 @@ TEST_F( ContactConstraintSolverTests, ABounceKeepsItsRestitution )
 			const float height = ball.GetCentroid().y - 0.5f;
 			const float up     = ball.GetLinearVelocity().y;
 
-			// Note: Up to the top of the first bounce
+			// Note: Stops at the top of the first bounce
 			if( bHit && up < 0.0f )
 				break;
 
@@ -214,7 +214,7 @@ TEST_F( ContactConstraintSolverTests, ABounceKeepsItsRestitution )
 	}
 }
 
-// Note: Half the weight holds a box on a slope of up to 26.6 degrees
+// Note: Friction can hold half of the weight, which is enough for a box on a slope of up to 26.6 degrees
 TEST_F( ContactConstraintSolverTests, FrictionHoldsABoxOnASlopeUntilItIsTooSteep )
 {
 	constexpr float kFriction = 0.5f;
@@ -274,7 +274,7 @@ TEST_F( ContactConstraintSolverTests, AHitOffTheCenterOfALockedBoxMovesItAsMuch 
 	float speeds[3];
 	for( u32 i = 0; i < 3; ++i )
 	{
-		// Note: At its center, off it, and off it without locking
+		// Note: Hit at its center, away from it, and away from it without locked axes
 		const Vec3    place( 0.0f, static_cast<float>( i ) * 10.0f, 0.0f );
 		PhysicsActor& box = AddObject( MakeBox( Vec3::V_One ), place );
 		box.SetLockedRotation( i < 2, i < 2, i < 2 );
@@ -289,7 +289,7 @@ TEST_F( ContactConstraintSolverTests, AHitOffTheCenterOfALockedBoxMovesItAsMuch 
 
 TEST_F( ContactConstraintSolverTests, LockedBoxesStillSlideRestAndStack )
 {
-	// Note: As much as the angle and its friction say
+	// Note: The distance depends on the angle and the friction
 	constexpr float kDegrees = 30.0f;
 	const Quat      slope    = GetQuatFromEuler( Vec3( 0.0f, 0.0f, kDegrees ) );
 	const Vec3      up       = slope.Rotate( Vec3::V_Up );
@@ -353,7 +353,7 @@ TEST_F( ContactConstraintSolverTests, AStackFarFromTheOriginStaysStanding )
 	EXPECT_TRUE( m_Objects.back()->IsAsleep() );
 }
 
-// Note: Whichever way the slope looks, what holds the box is the same for the slope
+// Note: The slope can face any direction, and the friction that holds the box is the same in the space of the slope
 TEST_F( ContactConstraintSolverTests, FrictionIsInTheSpaceOfTheFirstBody )
 {
 	constexpr float kDegrees = 20.0f;
@@ -377,7 +377,7 @@ TEST_F( ContactConstraintSolverTests, FrictionIsInTheSpaceOfTheFirstBody )
 			friction += contact.impulses[i].friction;
 		}
 
-		// Note: Up along it, as much as its weight pulls down
+		// Note: The impulse goes up along the slope, and is equal to the part of the weight that pulls down
 		const float weight = -m_World.GetGravity().y * kStep / static_cast<float>( m_World.GetSolverSettings().substeps );
 		EXPECT_TRUE( IsClose( friction, Vec3( weight * sinf( ToRadians( kDegrees ) ), 0.0f, 0.0f ), weight * 0.01f ) ) << heading;
 	}
@@ -403,7 +403,7 @@ TEST_F( ContactConstraintSolverTests, WarmStartingHoldsAStack )
 	EXPECT_LT( deepest[true], deepest[false] * 0.5f );
 }
 
-// Note: One edge over another, which balance for a while. The contact has to keep its feature and what it pushed with
+// Note: One edge rests on another one and they balance for a while. The contact has to keep its feature and its impulse
 TEST_F( ContactConstraintSolverTests, EdgesThatCrossKeepTheirContactBetweenSteps )
 {
 	const float top = sqrtf( 0.5f );
@@ -421,7 +421,7 @@ TEST_F( ContactConstraintSolverTests, EdgesThatCrossKeepTheirContactBetweenSteps
 		ASSERT_EQ( contact.manifold.pointCount, 1u ) << i;
 		EXPECT_EQ( contact.manifold.points[0].feature, feature ) << i;
 
-		// Note: Just its weight, every substep
+		// Note: In every substep, the impulse is the weight of the box
 		EXPECT_NEAR( contact.impulses[0].normal, -m_World.GetGravity().y * kStep / static_cast<float>( m_World.GetSolverSettings().substeps ), 0.002f ) << i;
 	}
 	EXPECT_NEAR( box.GetCentroid().y, top, 0.002f );
@@ -488,8 +488,8 @@ TEST_F( ContactConstraintSolverTests, AStaticBodyPushesNothingWithItsVelocity )
 	EXPECT_TRUE( IsClose( box.GetCentroid(), Vec3( 0.0f, 0.5f, 0.0f ), 0.01f ) );
 }
 
-// Note: Its contact is found the step before it gets there, however fast it falls, where it used to go in as far as it fell in a
-// step, up to 16 cm here
+// Note: The contact is found one step before the box arrives, at any speed. Before, the box went into the floor by what it fell in a step, up
+// to 16 cm here
 TEST_F( ContactConstraintSolverTests, ADroppedBoxLandsWithoutSinkingIn )
 {
 	for( const bool bMesh : { false, true } )
@@ -550,7 +550,7 @@ TEST_F( ContactConstraintSolverTests, NothingTripsOnTheEdgesInsideAFloor )
 	}
 }
 
-// Note: Rolling, a ball ends at five sevenths of the speed it started sliding at
+// Note: A ball that starts sliding ends up rolling at five sevenths of its speed
 TEST_F( ContactConstraintSolverTests, FrictionTurnsASlidingBallIntoARollingOne )
 {
 	AddFloor();
@@ -576,7 +576,7 @@ TEST_F( ContactConstraintSolverTests, ACylinderStaysLyingAndRollsStraight )
 		EXPECT_TRUE( IsClose( still.GetCentroid(), place, 0.002f ) ) << i;
 	}
 
-	// Note: Out of the way of the others
+	// Note: The balls are apart from each other
 	for( int i = 0; i < 6; ++i )
 	{
 		SCOPED_TRACE( i );
@@ -595,7 +595,7 @@ TEST_F( ContactConstraintSolverTests, ACylinderStaysLyingAndRollsStraight )
 	}
 }
 
-// Note: The energy of a solid ball that rolls, spent by a torque of the lever times its weight
+// Note: All the energy of the ball is used by the rolling friction, whose torque is its lever multiplied by the weight
 TEST_F( ContactConstraintSolverTests, ARollingBallStopsWhereItsRollingFrictionSays )
 {
 	constexpr float kSpeed  = 2.0f;
@@ -641,7 +641,7 @@ TEST_F( ContactConstraintSolverTests, ABallSpinningInPlaceStops )
 	EXPECT_NEAR( goes.GetAngularVelocity().y, kSpin, 1e-3f );
 }
 
-// Note: It rolls from the angle whose tangent is the lever over the radius, 5.7 degrees here
+// Note: The ball starts to roll when the tangent of the slope is the lever divided by the radius, at 5.7 degrees here
 TEST_F( ContactConstraintSolverTests, RollingFrictionHoldsABallOnAGentleSlope )
 {
 	constexpr float kFriction = 0.05f;
@@ -678,7 +678,7 @@ TEST_F( ContactConstraintSolverTests, RollingFrictionDoesNotSlowASlidingBox )
 	EXPECT_NEAR( m_Objects[1]->GetCentroid().x, m_Objects[2]->GetCentroid().x, 0.01f );
 }
 
-// Note: A long one that leans, as turning it around one axis also turns it around the others
+// Note: A long body that leans, where a turn around one axis also turns it around the others
 TEST_F( ContactConstraintSolverTests, RollingFrictionKeepsTheAngularMomentum )
 {
 	m_World.SetGravity( Vec3::V_Zero );
@@ -702,12 +702,12 @@ TEST_F( ContactConstraintSolverTests, ALockedBallSlidesWithRollingFriction )
 	ball.SetLinearVelocity( Vec3( 3.0f, 0.0f, 0.0f ) );
 	RunSeconds( 2.0f );
 
-	// Note: Only its friction stops it
+	// Note: Only the friction stops the ball
 	EXPECT_NEAR( ball.GetCentroid().x, 3.0f * 3.0f / ( 2.0f * 0.5f * 9.81f ), 0.05f );
 	EXPECT_EQ( ball.GetAngularVelocity(), Vec3::V_Zero );
 }
 
-// Note: The triangles beside the one it is on would slow it down
+// Note: The triangles next to the one under the cylinder would slow it down
 TEST_F( ContactConstraintSolverTests, ACylinderKeepsRollingOverAMesh )
 {
 	constexpr float kSpeed = 2.0f;
@@ -753,7 +753,7 @@ TEST_F( ContactConstraintSolverTests, APileSettlesOnTheFloorTheSameEveryTime )
 		RemoveObjects();
 		m_World.Reset();
 
-		// Note: So large that no ball rolls off it, as nothing stops them yet
+		// Note: The floor is large enough for all the balls, as they have no rolling friction to stop them
 		AddStatic( MakeBox( Vec3( 200.0f, 1.0f, 200.0f ) ), Vec3( 0.0f, -0.5f, 0.0f ) );
 		for( int i = 0; i < 60; ++i )
 		{

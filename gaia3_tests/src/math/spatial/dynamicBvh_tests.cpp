@@ -15,7 +15,7 @@
 
 namespace
 {
-// Note: Spread values from -1 to 1, the same for the same i
+// Note: A value from -1 to 1, which is always the same for the same i
 float GetSample( int i )
 {
 	return sinf( static_cast<float>( i ) * 12.9898f + 78.233f );
@@ -40,8 +40,7 @@ bool Holds( const BoundingBox& outer, const BoundingBox& inner )
 	       && inner.max.y <= outer.max.y && inner.max.z <= outer.max.z;
 }
 
-// Note: Parents and children point at each other, heights and boxes match the children, and the leaves are the
-// expected ones, each once
+// Note: Parents and children have each other's index, the heights and boxes fit the children, and each expected leaf is there once
 void ExpectValid( const DynamicBvh& bvh, const std::set<u32>& leaves )
 {
 	ASSERT_EQ( bvh.GetLeafCount(), leaves.size() );
@@ -100,7 +99,7 @@ TEST( DynamicBvhTests, AddingAndRemovingKeepsTheTreeWhole )
 	}
 	ExpectValid( bvh, leaves );
 
-	// Note: Every third one out, then new ones in, reusing the freed nodes
+	// Note: Removes every third one, and then adds new ones, which use the free nodes
 	for( auto it = leaves.begin(); it != leaves.end(); )
 	{
 		if( *it % 3 == 0 )
@@ -129,7 +128,7 @@ TEST( DynamicBvhTests, AddingAndRemovingKeepsTheTreeWhole )
 
 TEST( DynamicBvhTests, ItemsAddedInALineStayBalanced )
 {
-	// Note: Without rotations each new item would go one level deeper
+	// Note: Without balancing the tree, each new item would go one level deeper
 	DynamicBvh    bvh;
 	std::set<u32> leaves;
 	for( int i = 0; i < 1024; ++i )
@@ -150,7 +149,7 @@ TEST( DynamicBvhTests, ASmallMoveKeepsTheLeafAndALargeOneReinsertsIt )
 	EXPECT_FALSE( bvh.Move( leaf, MakeBox( Vec3( 0.1f, 0.0f, 0.0f ), 0.5f ), Vec3( 0.1f, 0.0f, 0.0f ) ) );
 	EXPECT_TRUE( IsClose( bvh.GetNodeBounds( leaf ).min, fat.min, 0.0f ) );
 
-	// Note: Twice the move ahead on the side it went, the margin on the others
+	// Note: The box grows by twice the move on the side it went to, and by the margin on the others
 	EXPECT_TRUE( bvh.Move( leaf, MakeBox( Vec3( 1.0f, 0.0f, 0.0f ), 0.5f ), Vec3( 1.0f, 0.0f, 0.0f ) ) );
 	EXPECT_TRUE( IsClose( bvh.GetNodeBounds( leaf ).min, Vec3( 0.3f, -0.7f, -0.7f ), 1e-6f ) );
 	EXPECT_TRUE( IsClose( bvh.GetNodeBounds( leaf ).max, Vec3( 3.7f, 0.7f, 0.7f ), 1e-6f ) );
@@ -167,7 +166,7 @@ TEST( DynamicBvhTests, QueriesAfterManyMovesFindWhatTestingEveryFatBoxFinds )
 		leaves.push_back( bvh.Add( MakeBox( centers.back(), 0.3f ), static_cast<u32>( i ) ) );
 	}
 
-	// Note: Each item drifts a little every step, now and then far enough to be reinserted
+	// Note: Each item moves a bit in every step, and only sometimes enough to go to another place of the tree
 	int reinserted = 0;
 	for( int step = 0; step < 20; ++step )
 	{

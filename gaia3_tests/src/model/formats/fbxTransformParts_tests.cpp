@@ -7,7 +7,7 @@
 
 TEST( FbxTransformPartsTests, PartsFollowTheFbxFormula )
 {
-	// Note: The origin goes round the pivot to 1, -1, then up 2 to 1, 1
+	// Note: The rotation around the pivot takes the origin to 1, -1, and the translation takes it 2 up to 1, 1
 	TransformParts parts;
 	parts.rotation      = Vec3( 0.0f, 0.0f, 90.0f );
 	parts.rotationPivot = Vec3( 1.0f, 0.0f, 0.0f );
@@ -19,7 +19,7 @@ TEST( FbxTransformPartsTests, PartsFollowTheFbxFormula )
 	scaled.scalingPivot = Vec3( 1.0f, 0.0f, 0.0f );
 	EXPECT_TRUE( IsClose( TransformPoint( scaled.ToMatrix44(), Vec3::V_Zero ), Vec3( -1.0f, 0.0f, 0.0f ), 1e-5f ) );
 
-	// Note: The pre-rotation turns after the rotation
+	// Note: The pre-rotation is applied after the rotation
 	TransformParts preRotated;
 	preRotated.rotation    = Vec3( 90.0f, 0.0f, 0.0f );
 	preRotated.preRotation = Vec3( 0.0f, 0.0f, 90.0f );

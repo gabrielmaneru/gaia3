@@ -9,7 +9,7 @@
 
 namespace
 {
-// Note: At the next corner of the same triangle
+// Note: The next corner of the same triangle
 u32 GetNextIndex( const std::vector<u32>& indices, u32 i )
 {
 	return indices[i % 3 == 2 ? i - 2 : i + 1];
@@ -20,7 +20,7 @@ u64 MakeEdgeKey( u32 from, u32 to )
 	return static_cast<u64>( from ) << 32 | to;
 }
 
-// Note: Any order does, for a map to find the same position again
+// Note: Any order works, as long as the map finds the same position again
 struct PositionOrder
 {
 	bool operator()( const Vec3& a, const Vec3& b ) const
@@ -37,7 +37,7 @@ struct PositionOrder
 
 CollisionMesh::CollisionMesh( const std::vector<Vec3>& positions, const std::vector<u32>& indices, const Vec3& scale )
 {
-	// Note: Models repeat a position for each normal and UV, and triangles only share an edge once those are one
+	// Note: Models repeat a position for each normal and UV. They are merged so that triangles share their edges
 	std::map<Vec3, u32, PositionOrder> merged;
 	std::vector<Vec3>                  mergedPositions;
 	std::vector<u32>                   mergedIndices;
@@ -53,7 +53,7 @@ CollisionMesh::CollisionMesh( const std::vector<Vec3>& positions, const std::vec
 		mergedIndices.push_back( entry->second );
 	}
 
-	// Note: A mirroring scale would leave the triangles facing in
+	// Note: A scale that mirrors would turn the triangles inside out
 	const bool       bMirrored = scale.x * scale.y * scale.z < 0.0f;
 	std::vector<u32> kept;
 	for( u64 i = 0; i + 2 < indices.size(); i += 3 )
@@ -73,7 +73,7 @@ CollisionMesh::CollisionMesh( const std::vector<Vec3>& positions, const std::vec
 
 void CollisionMesh::FindEdges( const std::vector<u32>& indices )
 {
-	// Note: Neighbors that face the same side go along their edge in opposite directions
+	// Note: Two neighbors that face the same way go along their shared edge in opposite directions
 	std::unordered_map<u64, u32> triangles;
 	for( u32 i = 0; i < indices.size(); ++i )
 	{

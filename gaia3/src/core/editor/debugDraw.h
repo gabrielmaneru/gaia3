@@ -5,6 +5,7 @@
 #include <core/math/quaternion.h>
 #include <core/math/shapes/axisAlignedBox.h>
 #include <core/math/shapes/capsule.h>
+#include <core/math/shapes/convexHull.h>
 #include <core/math/shapes/cylinder.h>
 #include <core/math/shapes/frustum.h>
 #include <core/math/shapes/orientedBox.h>
@@ -19,9 +20,8 @@
 
 class Shader;
 
-// Shapes logged during a frame and drawn once over the scene, then forgotten. Shapes that test depth hide
-// behind surfaces, the others show through everything. Triangles are drawn before lines, so outlines stay on
-// top, and colors blend in the order the shapes were added
+// The shapes added during a frame, which are drawn over the scene once and then forgotten. Shapes that test depth hide behind surfaces, and
+// the others show through everything. Triangles are drawn before lines, so that outlines stay on top
 class EditorDebugDraw
 {
 public:
@@ -43,45 +43,49 @@ public:
 	void AddLine( const Vec3& from, const Vec3& to, const Color& color, bool bDepthTest = true );
 	void AddTriangle( const Vec3& a, const Vec3& b, const Vec3& c, const Color& color, bool bDepthTest = true );
 
+	// Note: A solid shape is only its triangles, without lines
 	void AddBox( const BoundingBox& box, const Matrix44& transform, const Color& color, bool bDepthTest = true, bool bSolid = false );
 	void AddAxisAlignedBox( const AxisAlignedBox& box, const Color& color, bool bDepthTest = true, bool bSolid = false );
 	void AddOrientedBox( const OrientedBox& box, const Color& color, bool bDepthTest = true, bool bSolid = false );
 
-	// Note: Its outline from the camera and, fainter, a circle round each of its axes, which show it turning
-	void AddSphere( const Sphere& sphere, const Quat& rotation, const Color& color, bool bDepthTest = true );
-	void AddSphere( const Sphere& sphere, const Color& color, bool bDepthTest = true ) { AddSphere( sphere, Quat::V_Identity, color, bDepthTest ); }
+	// Note: Its outline and, fainter, a circle around each of its axes, which shows how it turns
+	void AddSphere( const Sphere& sphere, const Quat& rotation, const Color& color, bool bDepthTest = true, bool bSolid = false );
+	void AddSphere( const Sphere& sphere, const Color& color, bool bDepthTest = true, bool bSolid = false ) { AddSphere( sphere, Quat::V_Identity, color, bDepthTest, bSolid ); }
 
-	// Note: Its outline from the camera and, fainter, a circle at each end, the four lines between them and the half circles
-	// over each end. The rotation only turns them round its segment
-	void AddCapsule( const Capsule& capsule, const Quat& rotation, const Color& color, bool bDepthTest = true );
-	void AddCapsule( const Capsule& capsule, const Color& color, bool bDepthTest = true ) { AddCapsule( capsule, Quat::V_Identity, color, bDepthTest ); }
+	// Note: Its outline and, fainter, a circle at each end, four lines between them and two half circles over each end. rotation only turns those
+	// around the segment
+	void AddCapsule( const Capsule& capsule, const Quat& rotation, const Color& color, bool bDepthTest = true, bool bSolid = false );
+	void AddCapsule( const Capsule& capsule, const Color& color, bool bDepthTest = true, bool bSolid = false ) { AddCapsule( capsule, Quat::V_Identity, color, bDepthTest, bSolid ); }
 
-	// Note: Its caps, its outline from the camera along its side and, fainter, four lines along its side that turn with the rotation
-	void AddCylinder( const Cylinder& cylinder, const Quat& rotation, const Color& color, bool bDepthTest = true );
+	// Note: Its caps, its outline and, fainter, four lines along its side that turn with the rotation
+	void AddCylinder( const Cylinder& cylinder, const Quat& rotation, const Color& color, bool bDepthTest = true, bool bSolid = false );
+
+	void AddConvexHull( const ConvexHull& hull, const Matrix44& transform, const Color& color, bool bDepthTest = true, bool bSolid = false );
 
 	// Note: The twelve edges between its corners
 	void AddFrustum( const Frustum& frustum, const Color& color, bool bDepthTest = true );
 
-	// Note: From the origin for length, with an arrowhead
+	// Note: From its origin, with an arrowhead at the end
 	void AddRay( const Ray& ray, float length, const Color& color, bool bDepthTest = true );
 
-	// Note: A square of size around the point of the plane nearest center, with its normal from the middle
+	// Note: A square around the point of the plane that is nearest to center, with the normal in its middle. Its sides go on as fading dashes, as
+	// the plane has no end
 	void AddPlane( const Plane& plane, const Vec3& center, float size, const Color& color, bool bDepthTest = true );
 
 	const std::vector<Line>&     GetLines( bool bDepthTest ) const { return bDepthTest ? m_DepthTestedLines : m_OverlayLines; }
 	const std::vector<Triangle>& GetTriangles( bool bDepthTest ) const { return bDepthTest ? m_DepthTestedTriangles : m_OverlayTriangles; }
 	void                         Clear();
 
-	// Note: The lines of the outlines that wait for the camera. Render does it
+	// Note: Adds the lines of the outlines, which depend on the camera. Render calls it
 	void AddOutlines( const Matrix44& viewProjection );
 
-	// Note: Needs the OpenGL context, the bound framebuffer holds the scene's depth. Without a shader nothing is drawn, and it is forgotten
+	// Note: Needs the OpenGL context, and a framebuffer with the depth of the scene. Without a shader it draws nothing, but still forgets the shapes
 	void Render( const Matrix44& viewProjection, const Shader* shader );
 
 	void Destroy();
 
 private:
-	// What is seen edge-on from the camera. A sphere is a capsule with its ends together, and a cylinder only has its sides
+	// A shape whose outline depends on the camera. A sphere is a capsule with both ends together, and a cylinder only has its sides
 	struct Outline
 	{
 		Capsule capsule;
@@ -103,10 +107,10 @@ private:
 	u32 m_VertexBuffer = 0;
 };
 
-// Draws debug shapes from anywhere for one frame, nothing without an editor
+// Draws debug shapes for one frame from any code. Does nothing without an editor
 namespace debugDraw
 {
-// Note: Where the shapes go, null for nowhere. The editor sets its own while it is open
+// Note: The editor sets its own while it is open. Null draws nothing
 void SetTarget( EditorDebugDraw* target );
 
 void DrawLine( const Vec3& from, const Vec3& to, const Color& color, bool bDepthTest = true );
@@ -115,11 +119,12 @@ void DrawTriangle( const Vec3& a, const Vec3& b, const Vec3& c, const Color& col
 void DrawBox( const BoundingBox& box, const Matrix44& transform, const Color& color, bool bDepthTest = true, bool bSolid = false );
 void DrawAxisAlignedBox( const AxisAlignedBox& box, const Color& color, bool bDepthTest = true, bool bSolid = false );
 void DrawOrientedBox( const OrientedBox& box, const Color& color, bool bDepthTest = true, bool bSolid = false );
-void DrawSphere( const Sphere& sphere, const Color& color, bool bDepthTest = true );
-void DrawSphere( const Sphere& sphere, const Quat& rotation, const Color& color, bool bDepthTest = true );
-void DrawCapsule( const Capsule& capsule, const Color& color, bool bDepthTest = true );
-void DrawCapsule( const Capsule& capsule, const Quat& rotation, const Color& color, bool bDepthTest = true );
-void DrawCylinder( const Cylinder& cylinder, const Quat& rotation, const Color& color, bool bDepthTest = true );
+void DrawSphere( const Sphere& sphere, const Color& color, bool bDepthTest = true, bool bSolid = false );
+void DrawSphere( const Sphere& sphere, const Quat& rotation, const Color& color, bool bDepthTest = true, bool bSolid = false );
+void DrawCapsule( const Capsule& capsule, const Color& color, bool bDepthTest = true, bool bSolid = false );
+void DrawCapsule( const Capsule& capsule, const Quat& rotation, const Color& color, bool bDepthTest = true, bool bSolid = false );
+void DrawCylinder( const Cylinder& cylinder, const Quat& rotation, const Color& color, bool bDepthTest = true, bool bSolid = false );
+void DrawConvexHull( const ConvexHull& hull, const Matrix44& transform, const Color& color, bool bDepthTest = true, bool bSolid = false );
 void DrawFrustum( const Frustum& frustum, const Color& color, bool bDepthTest = true );
 void DrawRay( const Ray& ray, float length, const Color& color, bool bDepthTest = true );
 void DrawPlane( const Plane& plane, const Vec3& center, float size, const Color& color, bool bDepthTest = true );

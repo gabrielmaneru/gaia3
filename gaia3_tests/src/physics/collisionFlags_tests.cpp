@@ -30,7 +30,7 @@ TEST( CollisionFlagsTests, TheWeakerResponseOfTheTwoCounts )
 	{
 		for( CollisionResponse secondResponse : kResponses )
 		{
-			// Note: What they do with other types makes no difference
+			// Note: What each one does with other types doesn't matter
 			CollisionFlags first  = MakeFlags( kFirst, kFirst );
 			CollisionFlags second = MakeFlags( kSecond, kSecond );
 			first.SetResponse( kSecond, firstResponse );

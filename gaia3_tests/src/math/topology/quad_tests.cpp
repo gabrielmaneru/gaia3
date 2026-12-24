@@ -11,7 +11,7 @@
 
 namespace
 {
-// Note: 2 wide and 3 tall, numbered as quad.cpp draws them
+// Note: Is 2 wide and 3 tall, with the vertices in the order of the drawing in quad.cpp
 const Vec3 kVertices[QuadTopology::kVertexCount] = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 2.0f, 3.0f, 0.0f ), Vec3( 0.0f, 3.0f, 0.0f ) };
 } // namespace
 

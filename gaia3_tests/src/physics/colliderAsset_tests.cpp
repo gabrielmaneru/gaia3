@@ -43,7 +43,7 @@ std::vector<ColliderShape> MakeShapes()
 	return { first, second };
 }
 
-// Note: One body, as there were before
+// Note: All the shapes are in one body
 ColliderData MakeData( const std::vector<ColliderShape>& shapes )
 {
 	ColliderData data;
@@ -51,7 +51,7 @@ ColliderData MakeData( const std::vector<ColliderShape>& shapes )
 	return data;
 }
 
-// Note: A door with a round handle on a wall, a ball that hangs from it, and one of each type of joint
+// Note: A door with a round handle on a wall, a ball that hangs from it, and a joint of each type
 ColliderData MakeDoor()
 {
 	ColliderData  data;
@@ -127,14 +127,14 @@ protected:
 	}
 	void TearDown() override { App::GetSession().Shutdown(); }
 
-	// Note: Of a shape, null without it
+	// Note: The hull of a shape, or null when it has none
 	const CollisionHull* GetHull( u32 shape = 0 ) const
 	{
 		const Collider& compound = m_Collider->GetOwner()->GetActor()->GetCollider();
 		return shape < compound.GetShapeCount() ? static_cast<const HullCollider&>( compound.GetShape( shape ) ).GetHull() : nullptr;
 	}
 
-	// Note: Every corner is where the entity puts the box's
+	// Note: Every corner is where the entity puts the corner of the box
 	void ExpectAtEntity() const
 	{
 		const Matrix44 toWorld = GetMatrix44FromScaledTransform( m_Entity->GetTransform() );
@@ -367,7 +367,7 @@ TEST_F( CompoundComponentTests, ABodyTurnsAroundItsCenterOfMass )
 	body->SetBodyType( BodyType::Dynamic );
 	EXPECT_TRUE( IsClose( body->GetOwner()->GetActor()->GetCentroid(), Vec3( 1.0f, 3.0f, -1.5f ), 1e-4f ) );
 
-	// Note: A box of 1, 6 and 2, around the axes of the mass
+	// Note: A box of 1 by 6 by 2, along the axes of its mass
 	body->SetMass( 12.0f );
 	const Vec3 inertia = body->GetOwner()->GetActor()->GetBody().GetInertia();
 	EXPECT_NEAR( inertia.x + inertia.y + inertia.z, 2.0f * ( 1.0f + 36.0f + 4.0f ), 1e-2f );
@@ -381,7 +381,7 @@ TEST_F( CompoundComponentTests, ABodyTurnsAroundItsCenterOfMass )
 	}
 	EXPECT_TRUE( IsClose( body->GetOwner()->GetActor()->GetCentroid(), Vec3( 1.0f, 3.0f, -1.5f ), 1e-3f ) );
 
-	// Note: The entity is a step behind, and goes around the center with the body
+	// Note: The entity is drawn one step behind, and moves with the body around the center
 	const Vec3 center = TransformPoint( GetMatrix44FromScaledTransform( m_Entity->GetTransform() ), Vec3( 1.5f, 1.5f, 1.0f ) );
 	EXPECT_TRUE( IsClose( center, body->GetOwner()->GetActor()->GetCentroid(), 1e-3f ) );
 	EXPECT_TRUE( IsClose( m_Entity->GetScale(), Vec3( 1.0f, 2.0f, 1.0f ), 1e-5f ) );
@@ -421,14 +421,14 @@ TEST_F( CompoundComponentTests, EveryShapeOfItsFileIsThere )
 	}
 	EXPECT_FALSE( log.Contains( "error" ) );
 
-	// Note: The center of mass counts their densities
+	// Note: The center of mass depends on the density of each shape
 	const float         firstMass  = shapes[0].hull.GetVolume();
 	const float         secondMass = shapes[1].hull.GetVolume() * shapes[1].density;
 	const Vec3          expected   = ( CollisionHull( shapes[0].hull ).GetMass().centroid * Scalar( firstMass ) + CollisionHull( shapes[1].hull ).GetMass().centroid * Scalar( secondMass ) ) * Scalar( 1.0f / ( firstMass + secondMass ) );
 	const PhysicsActor& actor      = *m_Collider->GetOwner()->GetActor();
 	EXPECT_TRUE( IsClose( TransformPoint( actor.GetPose(), actor.GetCollider().GetCentroid() ), expected, 1e-4f ) );
 
-	// Note: Again with fewer, when its file changes
+	// Note: Another .collider, which has a single shape
 	m_Collider->Editor_SetCompound( "block" );
 	EXPECT_EQ( m_Collider->GetOwner()->GetActor()->GetCollider().GetShapeCount(), 1u );
 }
@@ -447,14 +447,14 @@ TEST_F( CompoundComponentTests, AShapeWithoutFlagsTakesTheComponents )
 	EXPECT_EQ( compound.GetShape( 1 ).GetCollisionFlags().resolve, 8u );
 	EXPECT_EQ( compound.GetCollisionFlags().types, 6u );
 
-	// Note: Also after another scale, which makes another collider
+	// Note: Also after changing the scale, which makes another collider
 	m_Entity->SetScale( Vec3( 2.0f, 2.0f, 2.0f ) );
 	const Collider& scaled = m_Collider->GetOwner()->GetActor()->GetCollider();
 	EXPECT_EQ( scaled.GetShape( 0 ).GetCollisionFlags().types, 2u );
 	EXPECT_EQ( scaled.GetShape( 1 ).GetCollisionFlags().types, 4u );
 }
 
-// Note: Levels save the number
+// Note: Levels save the number of the type
 TEST_F( CompoundComponentTests, ALevelSavedWithAHullHasACompound )
 {
 	EXPECT_EQ( static_cast<int>( ColliderType::Compound ), 4 );
@@ -466,7 +466,7 @@ TEST_F( CompoundComponentTests, FallsOnAFloorOfItsLevel )
 	m_Entity->SetPosition( Vec3( 0.0f, 0.5f, 0.0f ) );
 	m_Collider->SetBodyType( BodyType::Dynamic );
 
-	// Note: Its box is one unit across before the scale
+	// Note: The box is one unit in size before the scale
 	Entity* floor = m_Level.CreateEntity( "Floor" );
 	floor->AddComponent<PhysicsComponent>();
 	floor->SetPosition( Vec3( 0.0f, -0.5f, 0.0f ) );
@@ -480,7 +480,7 @@ TEST_F( CompoundComponentTests, FallsOnAFloorOfItsLevel )
 	EXPECT_TRUE( IsClose( m_Entity->GetPosition(), Vec3::V_Zero, 0.01f ) );
 	ExpectAtEntity();
 
-	// Note: The block goes from 1 to 2 along X and up to 3
+	// Note: The block goes from 1 to 2 along X, and up to 3
 	QueryHit hit;
 	ASSERT_TRUE( world.Raycast( Ray( Vec3( 1.5f, 10.0f, 1.0f ), Vec3::V_Down ), 20.0f, hit ) );
 	EXPECT_EQ( hit.actor, m_Collider->GetOwner()->GetActor() );

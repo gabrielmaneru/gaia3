@@ -11,7 +11,7 @@
 
 TEST( ConversionsTests, RotationOrdersTurnTheirFirstAxisFirst )
 {
-	// Note: XYZ takes Y to Z then Z to X, ZYX leaves Y then takes it to Z
+	// Note: XYZ takes Y to Z and then Z to X. ZYX leaves Y in place and then takes it to Z
 	const Vec3 degrees( 90.0f, 90.0f, 0.0f );
 	EXPECT_TRUE( IsClose( TransformPoint( GetMatrix44FromEuler( degrees, EulerOrder::XYZ ), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( TransformPoint( GetMatrix44FromEuler( degrees, EulerOrder::ZYX ), Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 0.0f, 0.0f, 1.0f ), 1e-5f ) );
@@ -19,7 +19,7 @@ TEST( ConversionsTests, RotationOrdersTurnTheirFirstAxisFirst )
 
 TEST( ConversionsTests, EulerAnglesComeBackInEveryRotationOrder )
 {
-	// Note: A quarter middle turn has many angles for the same rotation, so matrices are compared
+	// Note: With a quarter turn in the middle, many angles give the same rotation, so this compares the matrices
 	static constexpr int kAxesByOrder[6][3] = { { 0, 1, 2 }, { 0, 2, 1 }, { 1, 2, 0 }, { 1, 0, 2 }, { 2, 0, 1 }, { 2, 1, 0 } };
 	const float          turns[][3]         = { { 30.0f, -50.0f, 70.0f }, { -120.0f, 10.0f, 160.0f }, { 20.0f, 90.0f, 40.0f }, { 20.0f, -90.0f, 40.0f }, { 0.0f, 0.0f, 0.0f } };
 	for( int index = 0; index < 6; ++index )
@@ -112,7 +112,7 @@ TEST( ConversionsTests, AQuaternionsMatrixTurnsLikeIt )
 		EXPECT_TRUE( IsClose( Matrix44( matrix ), MakeRotation( rotation ), 0.0f ) );
 	}
 
-	// Note: A quaternion that isn't unit length still gives a rotation
+	// Note: A quaternion whose length isn't 1 also gives a rotation
 	EXPECT_TRUE( IsClose( Matrix44( GetMatrix33FromQuat( Quat( 0.0f, 0.0f, 0.0f, 3.0f ) ) ), Matrix44(), 1e-6f ) );
 }
 
@@ -249,7 +249,7 @@ TEST( ConversionsTests, AMatrixSplitsIntoPositionRotationAndScale )
 
 TEST( ConversionsTests, AMirroringMatrixFlipsTheXScale )
 {
-	// Note: Mirrored along any axis, the X scale takes the flip and the rotation makes up the rest
+	// Note: For a mirror along any axis, the X scale is negative and the rotation makes up for the rest
 	const Quat rotation = GetQuatFromEuler( Vec3( 0.0f, 40.0f, 0.0f ) );
 	for( const Vec3& scale : { Vec3( -2.0f, 3.0f, 4.0f ), Vec3( 2.0f, -3.0f, 4.0f ), Vec3( 2.0f, 3.0f, -4.0f ) } )
 	{
@@ -274,7 +274,7 @@ TEST( ConversionsTests, AQuaternionAndAMatrixTurnTheSameInEveryOrder )
 
 TEST( ConversionsTests, EulerAnglesTurnAroundZThenXThenYByDefault )
 {
-	// Note: Z takes X to Y, X takes it to Z and Y takes it back to X
+	// Note: Z takes X to Y, X takes that to Z, and Y takes that back to X
 	const Vec3 quarters( 90.0f, 90.0f, 90.0f );
 	EXPECT_TRUE( IsClose( GetQuatFromEuler( quarters ).Rotate( Vec3::V_Right ), Vec3::V_Right, 1e-5f ) );
 	EXPECT_TRUE( IsClose( TransformPoint( GetMatrix44FromEuler( quarters ), Vec3::V_Right ), Vec3::V_Right, 1e-5f ) );

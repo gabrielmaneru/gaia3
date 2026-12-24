@@ -24,7 +24,7 @@ bool ParseFloat( std::istringstream& stream, float& outValue )
 	return static_cast<bool>( stream >> outValue );
 }
 
-// Note: Options like "-s 1 1 1" come before the file name
+// Note: There can be options before the file name, like "-s 1 1 1"
 std::string ReadTextureName( std::istringstream& stream )
 {
 	std::string word;
@@ -36,7 +36,7 @@ std::string ReadTextureName( std::istringstream& stream )
 	return fileName;
 }
 
-// Note: The bump keywords all set the normal map, empty for lines writing keeps as they are
+// Note: All the bump keywords are the normal map. Empty for a line that Write leaves as it is
 std::string GetValueKey( std::string_view keyword )
 {
 	if( keyword == "map_Bump" || keyword == "map_bump" || keyword == "bump" || keyword == "norm" )
@@ -79,7 +79,7 @@ bool HaveSameValue( std::string_view key, const MaterialData& a, const MaterialD
 	return a.bTwoSided == b.bTwoSided;
 }
 
-// Note: The shortest text that reads back as exactly the same number
+// Note: The shortest text that reads back as the same number
 std::string FormatNumber( float value )
 {
 	char buffer[32];
@@ -92,7 +92,7 @@ std::string FormatColor( const char* keyword, const Color& color )
 	return std::string( keyword ) + " " + FormatNumber( color.r ) + " " + FormatNumber( color.g ) + " " + FormatNumber( color.b );
 }
 
-// Note: Values at their defaults have no line
+// Note: Values that are the default have no line
 std::vector<std::pair<std::string, std::string>> GetValueLines( const MaterialData& material )
 {
 	std::vector<std::pair<std::string, std::string>> lines = { { "Kd", FormatColor( "Kd", material.diffuseColor ) } };
@@ -127,14 +127,14 @@ const MaterialData* FindData( const std::vector<MaterialData>& materials, std::s
 	return nullptr;
 }
 
-// The lines of a .mtl file, those before its first material and those of each one
+// The lines of a .mtl file: those before the first material, and those of each material
 struct MtlLines
 {
 	std::vector<std::string>              header;
 	std::vector<std::vector<std::string>> blocks;
 };
 
-// Note: Empty past the last one
+// Note: Empty when the line has fewer words
 std::string GetWord( const std::string& line, u32 index )
 {
 	std::istringstream stream( line );
@@ -178,7 +178,7 @@ std::string JoinLines( const std::vector<std::string>& lines )
 	return text;
 }
 
-// Note: A material's lines with its new values. Those of unchanged values stay word for word
+// Note: Changes the lines of a material to its new values. The lines of values that are the same don't change
 std::vector<std::string> UpdateLines( const std::vector<std::string>& block, const MaterialData& original, const MaterialData& after )
 {
 	const std::vector<std::pair<std::string, std::string>> valueLines = GetValueLines( after );
@@ -206,7 +206,7 @@ std::vector<std::string> UpdateLines( const std::vector<std::string>& block, con
 		}
 	}
 
-	// Note: After the material's last line, before any blank ones
+	// Note: Goes after the last line of the material, before its blank ones
 	u64 insertAt = lines.size();
 	while( insertAt > 1 && lines[insertAt - 1].find_first_not_of( " \t" ) == std::string::npos )
 	{
@@ -262,7 +262,7 @@ bool MtlFile::ReadText( std::string_view text, std::vector<MaterialData>& outMat
 	outMaterials.clear();
 	std::istringstream file{ std::string( text ) };
 
-	// Note: Lines before the first newmtl start an unnamed material
+	// Note: Values before the first newmtl go to a material without a name
 	auto currentMaterial = [&outMaterials]() -> MaterialData& {
 		if( outMaterials.empty() )
 		{

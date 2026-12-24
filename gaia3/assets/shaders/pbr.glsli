@@ -1,12 +1,12 @@
-// Note: Metallic-roughness PBR lighting, the model glTF, Unity and Unreal use. Roughness goes from mirror-like at 0 to
-// matte at 1, metallic from stone, wood or cloth at 0 to bare metal at 1
+// Metallic-roughness PBR lighting, the same model as glTF, Unity and Unreal. Roughness goes from 0, a mirror, to 1, matte. Metallic goes from
+// 0, for stone, wood or cloth, to 1, for bare metal
 
 const float kPi = 3.14159265;
 
-// Note: A perfectly smooth surface would focus each light into a single point, so roughness keeps a small minimum
+// Note: A perfectly smooth surface would reflect each light as a single point, so roughness has a minimum
 const float kMinRoughness = 0.045;
 
-// Note: How many tiny facets of the surface face halfway between the light and the eye, GGX
+// Note: GGX, how many of the surface's tiny facets face halfway between the light and the eye
 float DistributionGGX( float normalDotHalf, float roughness )
 {
 	float alpha        = roughness * roughness;
@@ -15,24 +15,23 @@ float DistributionGGX( float normalDotHalf, float roughness )
 	return alphaSquared / ( kPi * denominator * denominator );
 }
 
-// Note: How many of those facets aren't hidden by others from the light or the eye, Smith with Schlick-GGX
+// Note: Smith with Schlick-GGX, how many of those facets aren't hidden by others from the light or the eye
 float GeometrySmith( float normalDotView, float normalDotLight, float roughness )
 {
 	float k = ( roughness + 1.0 ) * ( roughness + 1.0 ) / 8.0;
 	return ( normalDotView / ( normalDotView * ( 1.0 - k ) + k ) ) * ( normalDotLight / ( normalDotLight * ( 1.0 - k ) + k ) );
 }
 
-// Note: How much light the surface reflects rather than takes in, more at grazing angles, Schlick
+// Note: Schlick, how much of the light is reflected. It is more at grazing angles
 vec3 FresnelSchlick( float cosine, vec3 reflectanceAtNormal )
 {
 	return reflectanceAtNormal + ( 1.0 - reflectanceAtNormal ) * pow( 1.0 - cosine, 5.0 );
 }
 
-// Note: The light one light sends towards the eye, before its color, distance and shadow. Light that isn't reflected
-// enters the surface and comes back out colored, except in metals. Non-metals reflect about 4% of light head-on
-// whatever their color, metals reflect their color. Light colors are such that a white matte surface facing a
-// light of intensity 1 shows 1, so the diffuse part is the albedo rather than albedo / pi, and the specular part is
-// multiplied by pi to match
+// Note: How much of a light goes toward the eye, before its color, distance and shadow. The light that isn't reflected enters the surface and
+// comes back with its color, except in metals. Non-metals reflect about 4% of the light seen from the front, and metals reflect their
+// color. A white matte surface facing a light of intensity 1 has to look 1, so the diffuse part isn't divided by pi, and the specular
+// part is multiplied by pi to match
 vec3 GetPbrLighting( vec3 normal, vec3 toEye, vec3 toLight, vec3 albedo, float roughness, float metallic )
 {
 	float normalDotLight = dot( normal, toLight );

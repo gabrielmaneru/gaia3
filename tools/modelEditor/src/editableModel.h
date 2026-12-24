@@ -13,11 +13,11 @@
 
 class Model;
 
-// The model being edited, its definition, draw data and GPU model rebuilt after every change, with undo
+// The model that is being edited, with undo. Its definition, draw data and GPU model are made again after every change
 class EditableModel
 {
 public:
-	// Note: Each keeps a whole copy of the source, a few MB for Sponza
+	// Note: Each step has a whole copy of the source, which is a few MB for Sponza
 	static constexpr u64 kMaxUndoSteps = 16;
 
 	EditableModel() = default;
@@ -26,38 +26,38 @@ public:
 	EditableModel( const EditableModel& )            = delete;
 	EditableModel& operator=( const EditableModel& ) = delete;
 
-	// Note: A .gmodel, the editor's own file. Keeps the current model when it fails, starts a new undo history
+	// Note: Loads a .gmodel, the editor's own file, and starts a new undo history. When it fails, the current model stays
 	bool Load( std::string_view path );
 
-	// Note: An .obj or .fbx, which has no .gmodel until it is saved. Like Load otherwise
+	// Note: Like Load, for an .obj or .fbx. The model has no .gmodel until it is saved
 	bool Import( std::string_view path );
 
 	void Clear();
 
-	// Note: To the .gmodel it was loaded from or last saved as, SaveAs gives the path .gmodel when it has no extension
+	// Note: Save writes to the .gmodel that was last loaded or saved. SaveAs adds .gmodel to a path without extension
 	bool Save();
 	bool SaveAs( std::string_view path );
 
-	// Note: An .obj or .fbx by the path's extension, .fbx without one. The model stays unsaved
+	// Note: Writes an .obj or .fbx by the extension of the path, and an .fbx without one. It doesn't count as saving the model
 	bool Export( std::string_view path );
 
 	bool IsModified() const { return m_bModified; }
 
-	// Note: edit returns false when it changed nothing, then no undo step is kept
+	// Note: edit returns false when it didn't change anything, and then there is no undo step
 	bool Apply( std::string_view label, const std::function<bool( EditableModelSource& )>& edit );
 
-	// Note: Not an edit, so it isn't undone and doesn't need saving. The undo steps' same mesh changes too
+	// Note: It isn't an edit, so it can't be undone and doesn't need saving. The same mesh in the undo steps changes too
 	void SetMeshHidden( u32 meshIndex, bool bHidden );
 
-	// Note: Like Apply and UpdateLiveEdit, without making the drawn model again, as only the first joint changes it
+	// Note: Like Apply and UpdateLiveEdit, but they don't make the drawn model again, as only the first joint changes it
 	bool ApplyToCollider( std::string_view label, const std::function<bool( ColliderData& )>& edit );
 	void UpdateLiveCollider( const std::function<void( ColliderData& )>& edit );
 
-	// Note: The edits in between are one undo step, under the first one's label
+	// Note: All the edits until EndGroup are one undo step, with the label of the first one
 	void BeginGroup();
 	void EndGroup();
 
-	// Note: Many frames of an edit, like a gizmo drag, kept as one undo step
+	// Note: For an edit of many frames, like a drag of the gizmo, which is one undo step
 	void BeginLiveEdit( std::string_view label );
 	bool UpdateLiveEdit( const std::function<void( EditableModelSource& )>& edit );
 	void EndLiveEdit();
@@ -75,16 +75,16 @@ public:
 	const EditableModelSource& GetSource() const { return m_Source; }
 	const ModelDrawData&       GetDrawData() const { return m_DrawData; }
 
-	// Note: As it is drawn, empty for a model nothing moves
+	// Note: The bones that the model is drawn with. Empty when nothing moves the model
 	const SkeletonData& GetSkeletonData() const { return m_Definition.skeletonData; }
 
 	const ModelSource::Lookups& GetLookups() const { return m_Lookups; }
 	u64                         GetEdgeCount() const { return m_EdgeCount; }
 
-	// Note: Another one each time the model changes, for what is worked out from it
+	// Note: Changes each time the model does, to know when to compute again what depends on it
 	u64 GetRevision() const { return m_Revision; }
 
-	// Note: The editor shows a bone and the mesh it carries as one row, so it keeps at most one mesh per bone, -1 for none
+	// Note: The mesh on a bone, or -1. The editor shows both as one row, so a bone has one mesh at most
 	int                GetBoneMesh( int bone ) const;
 	const PolygonMesh* GetBoneGeometry( int bone ) const;
 
@@ -92,7 +92,7 @@ public:
 	const std::string& GetSourcePath() const { return m_SourcePath; }
 	const std::string& GetExportPath() const { return m_ExportPath; }
 
-	// Note: The assets folder its file is in, the project's for a new one
+	// Note: The assets folder that has the file of the model, or the project's one for a new model
 	std::string GetFolder() const;
 
 	const shared<Model>& GetGpuModel() const { return m_GpuModel; }
@@ -110,7 +110,7 @@ private:
 
 	void WarnAboutObjLosses() const;
 
-	// Note: A new model, without undo history or a GPU model yet
+	// Note: Sets a new model, without undo history. Rebuild has to make its GPU model after it
 	void Replace( EditableModelSource source, const std::string& path );
 	void PushUndoStep( Step step );
 
@@ -123,7 +123,7 @@ private:
 
 	std::string   m_Name;
 	std::string   m_SourcePath;
-	std::string   m_ExportPath; // Note: The file imported or last exported, where Export starts
+	std::string   m_ExportPath; // Note: The file that was imported or last exported, which Export starts with
 	shared<Model> m_GpuModel;
 
 	std::vector<Step> m_UndoSteps;

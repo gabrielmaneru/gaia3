@@ -1,0 +1,5 @@
+# Note: One of the pairs of capsules in the labs
+newmtl lab_green
+Kd 0.15 0.55 0.2
+Pr 0.6
+Pm 0

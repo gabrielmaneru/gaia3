@@ -3,21 +3,32 @@
 #include "labShapes.h"
 
 #include <core/editor/debugDraw.h>
+#include <core/math/conversions.h>
 #include <core/math/geometry/closestPoint.h>
+#include <core/math/rigidTransform.h>
 #include <core/utils/color.h>
 
 #include <imgui.h>
 
+#include <math.h>
+
 ClosestPointScene::ClosestPointScene()
 {
+	AddSetup( GetName(), "The nearest point of the shape, in yellow, to the one in white." ).view.distance = 6.0f;
+	SetHelp( "Solid shapes keep a point that is inside them, so the distance is zero there. The last two tests use a segment instead "
+	         "of a point." );
+
 	m_Query = AddHandle( "Query", Vec3( 1.5f, 1.0f, 0.5f ) );
 	m_Shape = AddHandle( "Shape", Vec3::V_Zero );
-}
 
-const char* ClosestPointScene::GetDescription() const
-{
-	return "The nearest point of the shape to the query, in yellow. Move either with the gizmo. Solid shapes keep a "
-	       "query inside them, so their distance is zero there. The last two tests use a segment as the query.";
+	// Note: Turned, so an oriented box isn't the same as an axis aligned one
+	GetHandle( m_Shape ).transform.rotation = GetQuatFromEuler( Vec3( 20.0f, 35.0f, 15.0f ) );
+
+	// Note: Goes around the shape, and through it at times. The rotation is for the tests with a segment
+	SetPath( m_Query, []( float time ) {
+		const Vec3 place( 1.6f * sinf( time * 0.6f ), 0.8f * sinf( time * 0.9f ), 1.2f * cosf( time * 0.45f ) );
+		return ScaledTransform( RigidTransform( place, GetQuatFromEuler( Vec3( 0.0f, time * 40.0f, time * 25.0f ) ) ), Vec3::V_One );
+	} );
 }
 
 const char* ClosestPointScene::GetTestName( Test test )
@@ -155,7 +166,10 @@ void ClosestPointScene::DrawWindow()
 		}
 		ImGui::EndCombo();
 	}
+}
 
+void ClosestPointScene::DrawDetails()
+{
 	ImGui::Text( "Distance %.4f", m_OnQuery.Distance( m_OnShape ) );
 	ImGui::Text( "On the shape %.3f %.3f %.3f", m_OnShape.x, m_OnShape.y, m_OnShape.z );
 	if( IsSegmentQuery() )

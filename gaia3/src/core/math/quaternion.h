@@ -11,7 +11,7 @@ struct Quat
 	{
 	}
 
-	// Note: Exactly, a rotation and its negation compare different
+	// Note: Compares exactly. A quaternion and its negation are the same rotation, but they aren't equal here
 	bool operator==( const Quat& rhs ) const = default;
 
 	Quat  operator-() const;

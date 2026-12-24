@@ -47,7 +47,7 @@ CollisionFlags MakeFlags( u32 types, u32 resolve, u32 detect = 0 )
 	return flags;
 }
 
-// Note: As wide as two boxes side by side along X, its top at 0
+// Note: Two boxes next to each other along X, with their top at 0
 unique<CompoundCollider> MakeTwoBoxes( const Vec3& halfSize )
 {
 	const float              half     = halfSize.x * 0.5f;
@@ -57,7 +57,7 @@ unique<CompoundCollider> MakeTwoBoxes( const Vec3& halfSize )
 	return compound;
 }
 
-// Note: One unit tall from its feet, with its top first
+// Note: Goes from its feet up to one unit. Its top is the first shape
 unique<CompoundCollider> MakeTable()
 {
 	unique<CompoundCollider> table = new_unique<CompoundCollider>();
@@ -111,7 +111,7 @@ float GetDeepest( const std::vector<ContactManifold>& manifolds )
 class CompoundContactsTests : public testing::Test
 {
 protected:
-	// Note: Counts what its actor is told
+	// Note: Counts the collisions that its actor is told about
 	struct Counter : public TestPhysicsEntity
 	{
 		void OnCollisionStarted( PhysicsActor& other ) override { ++started; }
@@ -273,7 +273,7 @@ TEST_F( CompoundContactsTests, EachPointIsOneOfItsShapes )
 		if( ofShapes.empty() )
 			continue;
 
-		// Note: What is left out is always shallower than something that stays
+		// Note: The points that are left out are never the deepest ones
 		++touchingCount;
 		EXPECT_NEAR( GetDeepest( contacts ), GetDeepest( ofShapes ), 2e-3f );
 		EXPECT_NEAR( GetDeepest( flipped ), GetDeepest( ofShapesFlipped ), 2e-3f );
@@ -287,7 +287,7 @@ TEST_F( CompoundContactsTests, EachPointIsOneOfItsShapes )
 				EXPECT_LT( point.feature.secondShape, other->GetShapeCount() );
 				features.insert( point.feature );
 
-				// Note: Each one is found in the space of its first collider. The rounding can move a point along a curve
+				// Note: Each contact is found in the space of its first collider. The rounding can move a point along a curve
 				constexpr float kMaxAlong = 3e-3f;
 				constexpr float kMaxDepth = 1e-4f;
 				bool            bFound    = false;
@@ -305,8 +305,8 @@ TEST_F( CompoundContactsTests, EachPointIsOneOfItsShapes )
 	}
 	EXPECT_GT( touchingCount, 400 );
 
-	// Note: The rounding can choose between two ways to touch that are as good. And the points of a rim are looked for along the axes of
-	// the first collider, which are the compound's or its shape's, so one can have a point more
+	// Note: When there are two equally good ways to touch, the rounding can choose either. The points of a rim are looked for along the axes of the
+	// first collider, which can be the compound's or its shape's, so one of them can have one more point
 	EXPECT_LT( missingCount, pointCount / 200 );
 }
 
@@ -324,7 +324,7 @@ TEST_F( CompoundContactsTests, NothingTouchesItsGap )
 
 TEST_F( CompoundContactsTests, ABoxFallsBetweenTheLegsOfATable )
 {
-	// Note: Upside down, with its legs up
+	// Note: The table is upside down, with its legs up
 	AddFloor();
 	Add( MakeTable(), RigidTransform( Vec3( 0.0f, 1.0f, 0.0f ), GetQuatFromEuler( Vec3( 180.0f, 0.0f, 0.0f ) ) ), BodyType::Static );
 	PhysicsActor& box = Add( new_unique<BoxCollider>( Vec3( 0.3f, 0.2f, 0.3f ) ), MakePlace( Vec3( 0.0f, 2.0f, 0.0f ) ) );
@@ -367,7 +367,7 @@ TEST_F( CompoundContactsTests, ATableRestsOnItsFourLegs )
 	EXPECT_NEAR( pose.position.y, 0.0f, 2e-3f );
 }
 
-// Note: As if the table lost two of its legs
+// Note: Like a table that loses two of its legs
 TEST_F( CompoundContactsTests, WithoutAShapeItFallsToThatSide )
 {
 	AddFloor();
@@ -381,12 +381,12 @@ TEST_F( CompoundContactsTests, WithoutAShapeItFallsToThatSide )
 	EXPECT_EQ( table.GetPose(), pose );
 	Step( 120 );
 
-	// Note: Its legs on that side were the ones at positive X
+	// Note: The legs that it lost were at positive X
 	EXPECT_LT( TransformPoint( table.GetPose(), Vec3( 1.0f, 0.9f, 0.0f ) ).y, 0.2f );
 	EXPECT_LT( GetDeepest( GetContacts( table.GetCollider(), table.GetPose(), m_Objects[0]->GetCollider(), m_Objects[0]->GetPose() ) ), 5e-3f );
 }
 
-// Note: Over the line between two shapes, like on the whole box
+// Note: Sliding over the line between two shapes has to be like sliding on a single box
 TEST_F( CompoundContactsTests, NothingTripsWhereTwoShapesMeet )
 {
 	const Vec3                              floorSize( 10.0f, 0.5f, 2.0f );
@@ -430,7 +430,7 @@ TEST_F( CompoundContactsTests, NothingTripsWhereTwoShapesMeet )
 				velocities[bShapes] = body.GetLinearVelocity();
 			}
 
-			// Note: A capsule wobbles to its sides on both
+			// Note: A capsule moves a bit to the sides on both floors
 			EXPECT_TRUE( IsClose( ends[1], ends[0], 0.05f ) ) << ends[0].x << " " << ends[0].y << " " << ends[0].z << " and " << ends[1].x << " " << ends[1].y << " " << ends[1].z;
 			EXPECT_TRUE( IsClose( velocities[1], velocities[0], 0.05f ) );
 			EXPECT_NEAR( highest[1], highest[0], 1e-3f );
@@ -438,7 +438,7 @@ TEST_F( CompoundContactsTests, NothingTripsWhereTwoShapesMeet )
 	}
 }
 
-// Note: A step as high as one of its shapes still stops what hits it
+// Note: One of the shapes is higher than the others, and still stops what hits it
 TEST_F( CompoundContactsTests, AShapeThatSticksOutStillStopsABox )
 {
 	unique<CompoundCollider> floor = MakeTwoBoxes( Vec3( 10.0f, 0.5f, 2.0f ) );
@@ -453,7 +453,7 @@ TEST_F( CompoundContactsTests, AShapeThatSticksOutStillStopsABox )
 
 TEST_F( CompoundContactsTests, AShapeOnlyTouchesWhatItsFlagsSay )
 {
-	// Note: The box is for the world, and the ball inside it for bullets
+	// Note: The box collides with the world, and the ball inside it with bullets
 	unique<CompoundCollider> character = new_unique<CompoundCollider>();
 	character->AddShape( new_unique<BoxCollider>( Vec3( 1.0f, 1.0f, 1.0f ) ) );
 	character->AddShape( new_unique<SphereCollider>( 0.5f ), MakePlace( Vec3( 0.0f, 0.4f, 0.0f ) ), 0.0f );
@@ -489,7 +489,7 @@ TEST_F( CompoundContactsTests, AShapeOnlyTouchesWhatItsFlagsSay )
 	filter.ignored = &body;
 	EXPECT_FALSE( m_World.Raycast( ray, 10.0f, hit, filter ) );
 
-	// Note: On the corner of the box, away from the ball
+	// Note: Hits the corner of the box, away from the ball
 	filter = QueryFilter();
 	const SphereCollider ball( 0.2f );
 	const RigidTransform cornerPose = MakePlace( Vec3( 0.9f, 1.9f, 0.9f ) );
@@ -513,7 +513,7 @@ TEST_F( CompoundContactsTests, OneShapeCanPushWhileAnotherDetects )
 	EXPECT_EQ( m_World.GetDetectedPairs().size(), 1u );
 	EXPECT_EQ( counter.started, 1 );
 
-	// Note: Near enough for its zone, and not for the rest
+	// Note: The ball is near enough to touch the zone, but not the other shapes
 	PhysicsActor& ball = Add( new_unique<SphereCollider>( 0.5f ), MakePlace( Vec3( 2.0f, 0.5f, 0.0f ) ) );
 	Step( 30 );
 	EXPECT_NEAR( object.GetCentroid().y, 0.5f, 1e-2f );
@@ -534,7 +534,7 @@ TEST_F( CompoundContactsTests, ManyShapesAreOneCollision )
 	EXPECT_EQ( counter.started, 1 );
 	EXPECT_EQ( counter.ended, 0 );
 
-	// Note: Still by two of its legs, and then by none
+	// Note: First only two of its legs touch, and then none
 	m_Objects[0]->SetInterpolatedPose( MakePlace( Vec3( 20.0f, -0.05f, 0.0f ) ) );
 	Step( 5 );
 	EXPECT_EQ( counter.ended, 0 );

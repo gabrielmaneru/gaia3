@@ -11,7 +11,7 @@ class Joint;
 class SolverBody;
 struct JointLimit;
 
-// One of an island, with its bodies there
+// A joint of an island, with its two solver bodies
 struct SolverJoint
 {
 	Joint*      joint  = nullptr;
@@ -19,17 +19,17 @@ struct SolverJoint
 	SolverBody* second = nullptr;
 };
 
-// The Solver's part that holds joined bodies together. It only knows the limits of each joint
+// The part of the Solver that holds joined bodies together. It only uses the limits of each joint
 class JointConstraintSolver
 {
 public:
-	// Note: They have to stay where they are until the step ends
+	// Note: The joints can't move in memory until the step ends
 	void Prepare( const std::vector<SolverJoint>& joints, float substepTime );
 
-	// Note: Starts a substep, for where the bodies are now and from the impulses of the last one or from none
+	// Note: Updates the limits for where the bodies are, and starts from the last impulses or from none
 	void StartSubstep( bool bWarmStart );
 
-	// Note: Once over every joint. bPushBack also takes them back to where they should be
+	// Note: One pass over all the joints. With bPushBack it also moves the bodies back to where they should be
 	void Solve( bool bPushBack );
 
 private:
@@ -42,7 +42,7 @@ private:
 		TurnFriction friction;
 	};
 
-	// Note: The distance is how far something is from where it should be
+	// Note: distance is how far something is from where it should be
 	ConstraintSpring MakeSpring( float distance ) const;
 
 	void SolvePoint( const JointConstraint& constraint, bool bPushBack ) const;

@@ -349,13 +349,13 @@ void PhysicsActor::SetBodyType( BodyType type )
 {
 	for( u32 i = 0; i < GetBodyCount(); ++i )
 	{
-		// Note: A Kinematic body can be turning around a locked axis
+		// Note: Updates the angular velocity, as a Kinematic body can turn around a locked axis
 		GetMutableBody( i ).m_Mass.type = type;
 		SetBodyAngularVelocity( i, GetBodyAngularVelocity( i ) );
 	}
 	WakeUp();
 
-	// Note: Those that can move are in another tree of the world
+	// Note: Static actors and those that can move are in different trees of the world
 	m_World.UpdateColliderAndWake( *this );
 }
 
@@ -406,7 +406,7 @@ void PhysicsActor::UpdateMass()
 
 BodyMass PhysicsActor::GetWholeMass() const
 {
-	// Note: Exactly the one of a single body, that rounds nothing
+	// Note: With a single body, uses its mass as it is, to avoid rounding
 	BodyMass whole = GetBody().m_Mass;
 	if( GetBodyCount() == 1 )
 	{
@@ -415,7 +415,7 @@ BodyMass PhysicsActor::GetWholeMass() const
 		return whole;
 	}
 
-	// Note: With their mass as the volume, to count each one by it
+	// Note: The mass is used as the volume, so that heavier bodies count more
 	std::vector<MassProperties> properties;
 	whole.mass = 0.0f;
 	for( const unique<RigidBody>& body : m_Bodies )
@@ -453,7 +453,7 @@ void PhysicsActor::SetInterpolatedPose( const RigidTransform& pose )
 	RigidTransform       moved[2] = { m_Pose, m_PrevPose };
 	for( RigidTransform& other : moved )
 	{
-		// Note: One that isn't ahead goes exactly there, without rounding
+		// Note: When the two poses are the same, goes exactly to the new one, without rounding
 		if( other == previous )
 		{
 			other = placed;
@@ -474,7 +474,7 @@ void PhysicsActor::SetInterpolatedPose( const RigidTransform& pose )
 	m_PrevPose         = moved[1];
 	m_InterpolatedPose = placed;
 
-	// Note: Only when it really moves, or setting the same pose many times would add up the rounding
+	// Note: Only when the actor really moves, or setting the same pose many times would add up rounding errors
 	if( placed != previous )
 	{
 		MoveJointsToWorld( previous );
@@ -578,7 +578,7 @@ void PhysicsActor::AddTorque( const Vec3& torque )
 		return;
 	}
 
-	// Note: What makes each of them speed up as the whole would
+	// Note: The force on each body gives it the acceleration of the whole actor
 	const BodyMass whole        = GetWholeMass();
 	const Vec3     acceleration = whole.ApplyInverseInertia( m_Pose.rotation * whole.inertiaAxes, torque );
 	for( u32 i = 0; i < GetBodyCount(); ++i )
@@ -653,11 +653,11 @@ Vec3 PhysicsActor::GetBodyLinearVelocity( u32 body ) const
 
 Vec3 PhysicsActor::GetBodyAngularVelocity( u32 body ) const
 {
-	// Note: Without what the rounding gives it around a locked axis
+	// Note: Removes what rounding adds around the locked axes
 	return GetBody( body ).m_Mass.RemoveLocked( GetBodyPose( body ).rotation.Rotate( GetBody( body ).m_AngularVelocity ) );
 }
 
-// Note: The same one again doesn't wake it, so it can be set every frame
+// Note: Setting the same velocity again doesn't wake the actor, so it can be done every frame
 void PhysicsActor::SetBodyLinearVelocity( u32 body, const Vec3& velocity )
 {
 	const Vec3 own = GetBodyPose( body ).rotation.Inverse().Rotate( velocity );
@@ -727,7 +727,7 @@ void PhysicsActor::WakeAround()
 
 Vec3 PhysicsActor::GetLocalCentroid() const
 {
-	// Note: From the first one, so without others it is exactly its own
+	// Note: Measured from the first centroid, so with a single body the result is exact
 	const Vec3 first  = GetBody().GetLocalCentroid();
 	Vec3       offset = Vec3::V_Zero;
 	float      mass   = 0.0f;
@@ -773,7 +773,7 @@ void PhysicsActor::StartSimulating()
 
 void PhysicsActor::UpdateColliderPosesFromBodies()
 {
-	// Note: With a single body its shapes never move from each other
+	// Note: With a single body, its shapes never move relative to each other
 	if( GetBodyCount() == 1 )
 		return;
 
@@ -817,8 +817,8 @@ void PhysicsActor::InterpolatePoses( float stepFraction )
 		bMoved = bMoved || body->m_LocalPose != body->m_PrevLocalPose;
 	}
 
-	// Note: The centroid of each body goes straight in the world, which between its poses in a turning actor it wouldn't. From where the
-	// actor was, as exact wherever it is
+	// Note: The centroid of each body has to move straight in the world, which interpolating its local pose wouldn't do when the actor turns.
+	// Everything is measured from the actor's previous position, so it is as exact far from the origin
 	auto interpolateFn = [this, stepFraction]( const RigidBody& body ) {
 		const RigidTransform from     = RigidTransform( Vec3::V_Zero, m_PrevPose.rotation ) * body.m_PrevLocalPose;
 		const RigidTransform to       = GetBodyPoseFrom( body.GetIndex(), m_PrevPose.position );
@@ -828,7 +828,7 @@ void PhysicsActor::InterpolatePoses( float stepFraction )
 		return RigidTransform( place - rotation.Rotate( centroid ), rotation );
 	};
 
-	// Note: One at rest stays exactly where it is, without rounding
+	// Note: An actor at rest stays exactly where it is, without rounding
 	const RigidTransform first = bMoved ? interpolateFn( GetBody() ) : RigidTransform();
 	RigidTransform       pose  = m_Pose;
 	if( bMoved )
@@ -870,7 +870,7 @@ void PhysicsActor::TakeFromSolver( const SolverBody* solved, const Vec3& origin 
 	if( !bMoved )
 		return;
 
-	// Note: Its place in the world is the only one that is rounded by how far it is, and all its bodies go along
+	// Note: Only the actor's pose loses precision far from the origin, and all its bodies move with it
 	const RigidTransform& first = solved[0].GetPose();
 	RigidTransform        pose  = GetPoseAroundBody( first );
 	if( first.rotation == previous )
@@ -951,7 +951,7 @@ void PhysicsActor::UpdateSkeletonPose()
 
 void PhysicsActor::UpdateBonePosesFromBodies()
 {
-	// Note: A bone without a body stays as it is at rest from the one above it
+	// Note: A bone without a body keeps its rest pose, relative to its parent bone
 	if( m_bBodiesMoved )
 	{
 		m_Skeleton->SetPose( m_Skeleton->GetData()->GetRestPose(), GetBoneMatricesFromBodies() );
@@ -975,7 +975,7 @@ std::vector<BoneMatrix> PhysicsActor::GetBoneMatricesFromBodies() const
 	Skeleton rest;
 	rest.SetData( *m_Skeleton->GetData() );
 
-	// Note: How far each body is from its place at rest, where the first one always is, in the model's space
+	// Note: How far each body has moved from its rest place, in the model's space. The first body is always at its rest place
 	const Matrix44          unscale = Inverse( scale );
 	const RigidTransform    toRest  = Inverse( GetLocalPose() );
 	std::vector<BoneMatrix> boneMatrices;

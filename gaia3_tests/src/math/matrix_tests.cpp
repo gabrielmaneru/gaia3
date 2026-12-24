@@ -304,7 +304,7 @@ TEST( MatrixTests, Matrix33InverseProducesIdentityWhenMultiplied )
 
 TEST( MatrixTests, SmallScalesStillInvert )
 {
-	// Note: Millimeters scale by a thousandth, a determinant of a billionth
+	// Note: From millimeters to meters the scale is a thousandth, and the determinant is a billionth
 	Matrix44 m;
 	m.SetRow( 0, Vec4( 0.001f, 0.0f, 0.0f, 2.0f ) );
 	m.SetRow( 1, Vec4( 0.0f, 0.0f, -0.001f, 0.0f ) );
@@ -332,7 +332,7 @@ TEST( MatrixTests, FlatMatricesAreNotInvertible )
 	EXPECT_TRUE( Matrix33().IsInvertible() );
 	EXPECT_TRUE( Matrix44().IsInvertible() );
 
-	// Note: Their determinant is above eps_18, at a millionth it is the limit
+	// Note: This determinant is above eps_18. With a scale of a millionth it would be exactly the limit
 	const Matrix33 tiny( Vec3( 2e-6f, 0.0f, 0.0f ), Vec3( 0.0f, 2e-6f, 0.0f ), Vec3( 0.0f, 0.0f, 2e-6f ) );
 	EXPECT_TRUE( tiny.IsInvertible() );
 	EXPECT_NEAR( Inverse( tiny ).GetRow( 2 ).z, 5e5f, 1.0f );
@@ -497,7 +497,7 @@ TEST( MatrixTransformsTests, LookAtHandlesZeroAndParallelDirections )
 	EXPECT_TRUE( IsClose( MakeLookAtMatrix33( Vec3::V_Zero, Vec3::V_Up ) * Vec3::V_Front, Vec3::V_Front, 1e-5f ) );
 	EXPECT_TRUE( IsClose( MakeLookAtMatrix33( Vec3::V_Front, Vec3::V_Zero ) * Vec3::V_Up, Vec3::V_Up, 1e-5f ) );
 
-	// Note: Looking straight up, the up axis can't give the right
+	// Note: When it looks straight up, the up axis can't give the right
 	const Matrix33 up = MakeLookAtMatrix33( Vec3::V_Up, Vec3::V_Up );
 	EXPECT_TRUE( IsClose( up * Vec3::V_Front, Vec3::V_Up, 1e-5f ) );
 	EXPECT_NEAR( Dot( up * Vec3::V_Right, Vec3::V_Up ), 0.0f, 1e-5f );
@@ -585,7 +585,7 @@ TEST( MatrixTests, AScalarScalesEveryElement )
 	m33 *= Scalar( 2.0f );
 	EXPECT_TRUE( IsClose( Matrix44( m33 ), Matrix44( scaled33 ), 0.0f ) );
 
-	// Note: The whole matrix, the last row and column too
+	// Note: Compares the whole matrix, with the last row and column
 	Matrix44       m44( Vec4( 1.0f, 2.0f, 3.0f, 4.0f ), Vec4( 5.0f, 6.0f, 7.0f, 8.0f ), Vec4( 9.0f, 10.0f, 11.0f, 12.0f ), Vec4( 13.0f, 14.0f, 15.0f, 16.0f ) );
 	const Matrix44 scaled44 = m44 * Scalar( -0.5f );
 	for( int column = 0; column < 4; ++column )
@@ -598,7 +598,7 @@ TEST( MatrixTests, AScalarScalesEveryElement )
 
 TEST( MatrixTests, DeterminantsOfKnownMatrices )
 {
-	// Note: Rows 1 2 3, 0 1 4 and 5 6 0, a determinant of 1
+	// Note: The rows are 1 2 3, 0 1 4 and 5 6 0, with a determinant of 1
 	Matrix33 m33;
 	m33.SetRow( 0, Vec3( 1.0f, 2.0f, 3.0f ) );
 	m33.SetRow( 1, Vec3( 0.0f, 1.0f, 4.0f ) );
@@ -606,7 +606,7 @@ TEST( MatrixTests, DeterminantsOfKnownMatrices )
 	EXPECT_FLOAT_EQ( m33.Determinant(), 1.0f );
 	EXPECT_FLOAT_EQ( Matrix33().Determinant(), 1.0f );
 
-	// Note: Swapping two rows flips the sign, scaling one scales it
+	// Note: Swapping two rows changes the sign, and scaling a row scales the determinant
 	Matrix33 swapped = m33;
 	swapped.SetRow( 0, m33.GetRow( 1 ) );
 	swapped.SetRow( 1, m33.GetRow( 0 ) );
@@ -616,7 +616,7 @@ TEST( MatrixTests, DeterminantsOfKnownMatrices )
 	EXPECT_FLOAT_EQ( ( MakeTranslation( Vec3( 5.0f, -3.0f, 2.0f ) ) * MakeScale( Vec3( 2.0f, 3.0f, 4.0f ) ) ).Determinant(), 24.0f );
 	EXPECT_FLOAT_EQ( MakeScale( Vec3( -1.0f, 1.0f, 1.0f ) ).Determinant(), -1.0f );
 
-	// Note: A matrix with every element used, worked out by cofactors along the first row
+	// Note: Every element of this matrix is used. The expected value comes from the cofactors of the first row
 	Matrix44 full;
 	full.SetRow( 0, Vec4( 2.0f, 0.0f, 1.0f, 3.0f ) );
 	full.SetRow( 1, Vec4( 1.0f, 1.0f, 0.0f, 2.0f ) );
@@ -654,7 +654,7 @@ TEST( MatrixTests, ARotationsTransposeIsItsInverse )
 	const Matrix44 rotation = GetMatrix44FromEuler( Vec3( 10.0f, 20.0f, 30.0f ), EulerOrder::XYZ );
 	EXPECT_TRUE( IsClose( Transpose( rotation ), Inverse( rotation ), 1e-5f ) );
 
-	// Note: Not for a scale that stretches, where the normal matrix needs the inverse too
+	// Note: It isn't enough when the scale is uneven, as the normal matrix then needs the inverse too
 	const Matrix44 stretched = MakeScale( Vec3( 2.0f, 1.0f, 1.0f ) );
 	EXPECT_FALSE( IsClose( Transpose( stretched ), Inverse( stretched ), 1e-5f ) );
 }
@@ -677,7 +677,7 @@ TEST( MatrixTests, IndexingGivesAColumnThenARow )
 	EXPECT_FLOAT_EQ( constant[0][0], 1.0f );
 }
 
-// Note: The identities are built through the named entries, and the columns share their memory
+// Note: The identity is made with the named members, which share their memory with the columns
 TEST( MatrixTests, TheIdentityReadsTheSameByColumns )
 {
 	for( int column = 0; column < 4; ++column )

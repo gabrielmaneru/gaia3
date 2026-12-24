@@ -19,7 +19,7 @@ TEST( CapsuleTests, TheSegmentMovesAndTheRadiusGrowsToTheLargestAxis )
 	EXPECT_TRUE( IsClose( moved.segment.b, TransformPoint( matrix, capsule.segment.b ), 1e-5f ) );
 	EXPECT_NEAR( moved.radius, 2.0f, 1e-5f );
 
-	// Note: Every point of the stretched capsule is inside
+	// Note: Every point of the original capsule is inside once it is stretched
 	for( float yaw = 0.0f; yaw < 360.0f; yaw += 30.0f )
 	{
 		for( float pitch = -90.0f; pitch <= 90.0f; pitch += 30.0f )

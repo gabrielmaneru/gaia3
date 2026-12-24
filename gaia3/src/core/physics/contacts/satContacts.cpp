@@ -11,13 +11,13 @@
 
 namespace
 {
-// Note: How much they overlap along the normal, from the first to the second. Negative when it has them apart
+// Note: The overlap along the normal, which goes from the first to the second. Negative when there is a gap
 float GetDepth( const Polytope& first, const Polytope& second, const Vec3& normal )
 {
 	return first.GetReach( normal ) + second.GetReach( -normal );
 }
 
-// Note: Into the back of a triangle, with some room for what comes straight from the side
+// Note: Whether the normal pushes out of the back of a triangle. Pushing straight from the side is allowed, with room for rounding
 bool IsFromBehind( const Polytope& second, const Vec3& normal )
 {
 	constexpr float kBehindCos = 0.05f;
@@ -55,7 +55,7 @@ void AddEdgePoint( const Polytope& first, const Polytope& second, const LeastOve
 	Vec3 onSecond;
 	GetClosestPoints( firstSegment, secondSegment, onFirst, onSecond );
 
-	// Note: Apart, two edges that don't cross are nearest some other way than along the normal
+	// Note: When the edges are apart and don't cross, their closest points aren't along the normal, so this isn't their contact
 	constexpr float kMaxAside = 0.001f;
 	const Vec3      between   = onFirst - onSecond;
 	const Vec3      aside     = between - overlap.normal * Scalar( between.Dot( overlap.normal ) );
@@ -67,7 +67,7 @@ void AddEdgePoint( const Polytope& first, const Polytope& second, const LeastOve
 	outManifold.AddPoint( middle + halfDepth, middle - halfDepth, { first.GetEdgeFeature( firstEdge ), second.GetEdgeFeature( secondEdge ) } );
 }
 
-// Note: Where they touch, from their least overlap
+// Note: Makes the contact points from the least overlap
 void MakeManifoldSAT( const Polytope& first, const Polytope& second, const LeastOverlap& overlap, float margin, ContactManifold& outManifold )
 {
 	outManifold        = ContactManifold();
@@ -78,7 +78,7 @@ void MakeManifoldSAT( const Polytope& first, const Polytope& second, const Least
 		return;
 	}
 
-	// Note: The reference is the one whose face gave the normal, and cuts the face of the other that looks back at it
+	// Note: The face that gave the normal is the reference. It cuts the other polytope's face that looks back at it
 	const bool      bFirstIsReference = overlap.source == AxisSource::FirstFace;
 	const Polytope& incident          = bFirstIsReference ? second : first;
 	const ShapeFace referenceFace     = bFirstIsReference ? MakeShapeFace( first, overlap.firstIndex ) : MakeShapeFace( second, overlap.secondIndex );
@@ -87,7 +87,7 @@ void MakeManifoldSAT( const Polytope& first, const Polytope& second, const Least
 	if( outManifold.pointCount > 0 || overlap.depth < 0.0f )
 		return;
 
-	// Note: Nothing is left of the incident's face, so its deepest corner
+	// Note: When the cut leaves nothing, uses the deepest corner of the incident
 	const Vec3 inward = bFirstIsReference ? -overlap.normal : overlap.normal;
 	u32        corner = 0;
 	for( u32 i = 1; i < incident.vertexCount; ++i )
@@ -110,7 +110,7 @@ void MakeManifoldSAT( const Polytope& first, const Polytope& second, const Least
 
 bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOverlap& outOverlap, float margin )
 {
-	// Note: The least of the first's faces
+	// Note: The least overlap along the first's face normals
 	LeastOverlap firstFace{ AxisSource::FirstFace, Vec3::V_Up, FLT_MAX };
 	for( u32 i = 0; i < first.faceCount; ++i )
 	{
@@ -127,7 +127,7 @@ bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOve
 		}
 	}
 
-	// Note: The least of the second's, which look at the first
+	// Note: The least overlap along the second's face normals, which look at the first
 	LeastOverlap secondFace{ AxisSource::SecondFace, Vec3::V_Up, FLT_MAX };
 	for( u32 i = 0; i < second.faceCount; ++i )
 	{
@@ -144,13 +144,13 @@ bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOve
 		}
 	}
 
-	// Note: The least across an edge of each one
+	// Note: The least overlap across one edge of each
 	LeastOverlap edges{ AxisSource::Edges, Vec3::V_Up, FLT_MAX };
 	for( u32 i = 0; i < first.directionCount; ++i )
 	{
 		for( u32 j = 0; j < second.directionCount; ++j )
 		{
-			// Note: The faces already cover parallel edges
+			// Note: Parallel edges are skipped, as the faces already cover them
 			const Vec3 across = Cross( first.directions[i], second.directions[j] );
 			if( across.LengthSq() < eps_6 )
 				continue;
@@ -174,8 +174,8 @@ bool GetLeastOverlapSAT( const Polytope& first, const Polytope& second, LeastOve
 		}
 	}
 
-	// Note: Another kind has to win by more than rounding, or a box lying flat would change between them every step. Also by
-	// the size of a gap, while they are still apart
+	// Note: Edges and the second's faces have to win by more than rounding, or a box lying flat would change its contact every step. The room
+	// grows with the overlap, or with the gap when they are apart
 	constexpr float kRelativeGain = 0.05f;
 	constexpr float kGain         = 0.001f;
 	outOverlap                    = firstFace;

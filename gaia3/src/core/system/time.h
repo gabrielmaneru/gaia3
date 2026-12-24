@@ -4,7 +4,7 @@
 
 #include <chrono>
 
-// The app's frame clock, App starts it and updates it once at the start of every frame
+// The app's clock. App starts it, and updates it at the start of every frame
 class Time
 {
 public:
@@ -13,22 +13,22 @@ public:
 	static void Start();
 	static void Update();
 
-	// Note: Moves the clock on by seconds, at most kMaxFrameTime, as Update does with the time measured
+	// Note: Adds seconds to the clock, up to kMaxFrameTime. Update calls it with the time that has passed
 	static void Advance( float seconds );
 
-	// Note: At most kMaxFrameTime so a stall doesn't jump animation ahead
+	// Note: Longer frames are cut to this, so a stall doesn't make the animation jump
 	static constexpr float kMaxFrameTime = 0.1f;
 
 	// Note: Seconds since the previous frame
 	static float GetFrameTime() { return m_FrameTime; }
 
-	// Note: Frames per second over the last second, 0 until a second has passed
+	// Note: The frames of the last second. It is 0 during the first one
 	static float GetFrameRate() { return m_FrameRate; }
 
-	// Note: Frames since Start, the current one included
+	// Note: The frames since Start, with the current one
 	static u64 GetFrameCount() { return m_FrameCount; }
 
-	// Note: Seconds since Start, adding up the frame times
+	// Note: The seconds since Start, as the sum of the frame times
 	static double GetTime() { return m_Time; }
 
 private:

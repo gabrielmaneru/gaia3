@@ -16,7 +16,7 @@ namespace
 {
 ModelDrawData MakeSphereMesh()
 {
-	// Note: Of radius 1
+	// Note: A sphere of radius 1
 	ModelDefinition definition;
 	ModelDrawData   mesh;
 	EXPECT_TRUE( ObjFile::Import( GAIA3_ASSETS_PATH "models/sphere.obj", definition, mesh ) );
@@ -27,7 +27,7 @@ ModelDrawData MakeSphereMesh()
 	return mesh;
 }
 
-// Note: From around a sphere of radius 3 toward a point near the center, a few of them missing
+// Note: The rays start on a sphere of radius 3 and go to a point near the center. A few of them miss
 std::vector<Ray> MakeRays( u32 count )
 {
 	std::mt19937                          random( 5 );

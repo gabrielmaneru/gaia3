@@ -57,7 +57,7 @@ void PhysicsComponent::OnAddComponent()
 
 void PhysicsComponent::OnRemoveComponent()
 {
-	// Note: Before it is destroyed, for the entity to take its skeleton back
+	// Note: Done before the actor is destroyed, so the entity can take its skeleton back
 	PhysicsActor* actor = GetActor();
 	GetOwner()->SetActor( nullptr );
 	GetWorld().DestroyActor( actor );
@@ -274,7 +274,7 @@ void PhysicsComponent::Editor_DrawShapeInspector()
 
 void PhysicsComponent::Editor_DrawSurfaceInspector()
 {
-	// Note: Some shape can resolve with its own flags
+	// Note: Includes the flags of each shape, so these are shown when any shape can push others apart
 	bool bChanged = false;
 	if( GetActor()->GetCollider().GetCollisionFlags().resolve != 0 )
 	{
@@ -315,7 +315,7 @@ void PhysicsComponent::Editor_DrawBodyInspector()
 		UpdateBodySettings();
 	}
 
-	// Note: The ones it starts with, and once it is simulated the ones it has
+	// Note: Before the first step it shows the initial velocities, and after it the current ones
 	const bool bSimulated      = GetActor()->HasSimulated();
 	Vec3       linearVelocity  = bSimulated ? GetActor()->GetLinearVelocity() : m_InitialLinearVelocity;
 	Vec3       angularVelocity = bSimulated ? GetActor()->GetAngularVelocity() : m_InitialAngularVelocity;
@@ -352,7 +352,7 @@ PhysicsWorld& PhysicsComponent::GetWorld() const
 
 void PhysicsComponent::UpdateShape()
 {
-	// Note: Before the component is on an entity, OnAddComponent does it instead
+	// Note: Without an entity yet, OnAddComponent does it later
 	if( GetActor() == nullptr )
 		return;
 
@@ -426,7 +426,7 @@ void PhysicsComponent::UpdateLocalPose()
 
 	GetActor()->SetLocalPose( localPose );
 
-	// Note: Again from the entity, so many small changes don't add up their rounding
+	// Note: Starts again from the entity, so that many small changes don't add up rounding errors
 	UpdateActorPoseFromEntity();
 }
 

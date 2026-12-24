@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-// Names a resource, and holds it once ResourceManager::Resolve finds it
+// The name of a resource, and the resource itself once ResourceManager::Resolve finds it
 class ResourceRefBase
 {
 public:
@@ -20,11 +20,11 @@ public:
 		Release();
 	}
 
-	// Note: Used when the one named can't be, empty without one. It isn't saved
+	// Note: Used when the resource can't be found. It is empty when there is none, and isn't saved
 	const std::string& GetFallbackName() const { return m_FallbackName; }
 	bool               UsesFallback() const { return m_bUsesFallback; }
 
-	// Note: The name is kept
+	// Note: Keeps the name
 	void Release()
 	{
 		m_Resource.reset();
@@ -46,7 +46,7 @@ protected:
 	friend class ResourceManager;
 };
 
-// Note: Saved as the resource's name
+// Note: Saved only as the name of the resource
 template <typename TResource>
 class ResourceRef : public ResourceRefBase
 {
@@ -60,10 +60,10 @@ public:
 
 	shared<TResource> Get() const { return std::static_pointer_cast<TResource>( m_Resource ); }
 
-	// Note: Without sharing it, for what draws every frame
+	// Note: Doesn't share ownership, for what draws every frame
 	TResource* GetPointer() const { return static_cast<TResource*>( m_Resource.get() ); }
 
-	// Note: For one that isn't found by name
+	// Note: For a resource that isn't found by name
 	void Set( const shared<TResource>& resource )
 	{
 		SetName( resource != nullptr ? resource->GetName() : "" );

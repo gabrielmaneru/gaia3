@@ -34,7 +34,7 @@ Vec3 BodyMass::RemoveLocked( const Vec3& vector ) const
 
 Vec3 BodyMass::ApplyLockedInverseInertia( const Quat& axes, const Vec3& angularMomentum ) const
 {
-	// Note: The inertia around the axes of the world, a symmetric matrix by its columns
+	// Note: The inertia matrix along the world's axes. It is symmetric, so its columns are also its rows
 	Vec3 columns[3];
 	for( u32 i = 0; i < 3; ++i )
 	{
@@ -43,8 +43,7 @@ Vec3 BodyMass::ApplyLockedInverseInertia( const Quat& axes, const Vec3& angularM
 		columns[i] = axes.Rotate( axes.Inverse().Rotate( axis ) * inertia );
 	}
 
-	// Note: Only the rows and columns of the free axes count, so a locked one turns nothing, whatever the others do. Its own
-	// inertia is any that isn't 0
+	// Note: Locked axes are left out of the matrix, so nothing turns the body around them. Any value above 0 works as their inertia
 	const float largest    = Max( Max( inertia.x, inertia.y ), inertia.z );
 	const bool  bLocked[3] = { bLockedX, bLockedY, bLockedZ };
 	for( u32 i = 0; i < 3; ++i )

@@ -19,7 +19,7 @@ constexpr float kLength  = 2.0f;
 class SpringJointTests : public JointTests
 {
 protected:
-	// Note: Hanging from the origin at its resting length
+	// Note: Hangs from the origin at the resting length of the spring
 	SpringJoint& AddWeight( float mass = 1.0f )
 	{
 		const Vec3 place( 0.0f, -kLength, 0.0f );
@@ -28,14 +28,14 @@ protected:
 		return *m_Spring;
 	}
 
-	// Note: How far under its resting length it is
+	// Note: How far the weight is under the resting length
 	float GetSink() const { return m_Spring->GetDistance() - kLength; }
 
 	PhysicsActor* m_Weight = nullptr;
 	SpringJoint*  m_Spring = nullptr;
 };
 
-// Note: How far a weight sinks a spring of that frequency, whatever the weight is
+// Note: How far a weight stretches a spring of that frequency. It is the same for any weight
 float GetRestingSink( float frequency )
 {
 	const float speed = frequency * 2.0f * kPi;
@@ -61,7 +61,7 @@ TEST_F( SpringJointTests, AWeightSinksAsFarAsItShould )
 
 TEST_F( SpringJointTests, SwingsAtItsFrequency )
 {
-	// Note: The last swings are slower than what counts as still
+	// Note: Can't sleep, as the last swings are so slow that they count as still
 	m_World.SetCanSleep( false );
 	for( const float frequency : { 0.5f, 1.0f, 2.0f } )
 	{
@@ -77,7 +77,7 @@ TEST_F( SpringJointTests, SwingsAtItsFrequency )
 			passes += ( GetSink() > middle ) != ( last > middle ) ? 1 : 0;
 			last = GetSink();
 
-			// Note: It never gains energy, so it never goes over where it was let go
+			// Note: The spring never gains energy, so the weight never goes above where it was released
 			EXPECT_GT( GetSink(), -0.001f );
 		}
 		EXPECT_NEAR( static_cast<float>( passes ), 10.0f * frequency * 2.0f, 1.0f );
@@ -94,7 +94,7 @@ TEST_F( SpringJointTests, StopsAsSoonAsItsDampingSays )
 		SCOPED_TRACE( damping );
 		AddWeight().SetSpring( kFrequency, damping );
 
-		// Note: How far past the middle its first swing goes, as a share of where it started
+		// Note: How far the first swing goes past the middle, compared to where it started
 		float lowest = 0.0f;
 		for( int i = 0; i < 60; ++i )
 		{
@@ -153,7 +153,7 @@ TEST_F( SpringJointTests, WithoutAFrequencyItIsARope )
 	RunSeconds( 1.0f );
 	EXPECT_NEAR( GetSink(), 0.0f, 0.001f );
 
-	// Note: It doesn't push, so it falls freely when thrown up
+	// Note: The rope doesn't push, so a weight that is thrown up falls freely
 	m_Weight->SetLinearVelocity( Vec3( 0.0f, 4.0f, 0.0f ) );
 	RunSeconds( 0.5f );
 	EXPECT_NEAR( m_Weight->GetLinearVelocity().y, 4.0f - kGravity * 0.5f, 0.01f );
@@ -187,7 +187,7 @@ TEST_F( SpringJointTests, APlatformRestsLevelOnFourOfThem )
 		}
 	}
 
-	// Note: They only push, so without anything that holds it sideways it has to start without leaning
+	// Note: The springs only push along themselves. Nothing holds it sideways, so it has to start straight
 	RunSeconds( 2.0f );
 	EXPECT_TRUE( IsClose( platform.GetPose().rotation.Rotate( Vec3::V_Up ), Vec3::V_Up, 0.01f ) );
 	EXPECT_GT( platform.GetCentroid().y, 0.9f );

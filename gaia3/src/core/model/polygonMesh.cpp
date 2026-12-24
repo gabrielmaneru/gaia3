@@ -53,7 +53,7 @@ void PolygonMesh::Transform( const Matrix44& transform )
 		position = Vec3( transform * Vec4( position, 1.0f ) );
 	}
 
-	// Note: A flattening transform has no inverse, the normals are left as they were
+	// Note: A matrix without an inverse leaves the normals as they are
 	Matrix33 normalMatrix;
 	if( GetNormalMatrix( transform, normalMatrix ) )
 	{
@@ -102,7 +102,7 @@ void PolygonMesh::AppendDrawData( ModelDrawData& outData, const std::string& mes
 		outData.indices.push_back( lookupIt->second );
 	};
 
-	// Note: A mesh even without polygons, so mesh and node indices line up
+	// Note: Adds the mesh even without polygons, so the indices of the meshes match
 	MeshData meshData;
 	meshData.name = meshName;
 	for( u64 slot = 0; slot < slots.size(); ++slot )

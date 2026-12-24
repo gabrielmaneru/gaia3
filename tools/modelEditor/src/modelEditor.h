@@ -33,17 +33,18 @@ enum class CameraMode
 	Free
 };
 
-// An editor for one model at a time, drawn in a hidden preview level with a camera, a sun and a ground
+// An editor for one model at a time. It draws the model in a preview level with a camera, a sun and a ground
 class ModelEditor : public EditorShell
 {
 public:
 	explicit ModelEditor( const EditorConfig& config );
 	~ModelEditor() override;
 
-	// Note: The .gmodel of that name, or else the .obj or .fbx imported. The project's, or else the last extra folder's with one
+	// Note: Opens the .gmodel with that name, or imports the .obj or .fbx. When several folders have it, uses the project's, and then the last
+	// extra folder's
 	bool OpenModel( std::string_view modelName );
 
-	// Note: Into the models of that assets folder. Export takes .obj or .fbx from the name, .fbx without one
+	// Note: Both write in the models folder of that assets folder. Export uses the extension of the name, .obj or .fbx, and .fbx without one
 	bool SaveModelAs( std::string_view name, const std::string& folder );
 	bool ExportModel( std::string_view name, const std::string& folder );
 
@@ -51,25 +52,25 @@ public:
 
 	void FrameModel();
 
-	// Note: Orbit is the start
+	// Note: The editor starts with the orbit camera
 	CameraMode GetCameraMode() const { return m_CameraMode; }
 	void       SetCameraMode( CameraMode mode );
 
-	// Note: Turns the orbit camera to look along an axis, orthographic until it is turned away, like Blender's
-	// numpad views. The free camera gives way to the orbit one
+	// Note: Turns the orbit camera to look along an axis, like the views of Blender's numpad. The view is orthographic until the camera is turned.
+	// The free camera changes to the orbit one
 	void       SetView( ViewPreset view );
 	ViewPreset GetView() const { return m_View; }
 
 	void ToggleOrthographic();
 	bool IsOrthographic() const;
 
-	// Note: Selection that no longer exists is cleared
+	// Note: Also clears the parts of the selection that don't exist anymore
 	bool ApplyEdit( std::string_view label, const std::function<bool( EditableModelSource& )>& edit );
 
-	// Note: edit runs on each mesh's geometry and returns whether it changed it, then false when it changed none
+	// Note: Calls edit with the geometry of each mesh. edit returns whether it changed it. Returns false when no mesh changed
 	bool ApplyToEveryGeometry( std::string_view label, const std::function<bool( PolygonMesh& )>& edit );
 
-	// Note: False for a bone without a mesh
+	// Note: Returns false for a bone without a mesh
 	bool ApplyGeometryEdit( std::string_view label, int bone, const std::function<bool( PolygonMesh& )>& edit );
 	bool Undo();
 	bool Redo();
@@ -94,35 +95,35 @@ protected:
 public:
 	SelectionMode GetSelectionMode() const { return m_SelectionMode; }
 
-	// Note: Drops a vertex, edge or face, which the new mode doesn't pick, and goes to Edit mode
+	// Note: Goes to Edit mode, and clears the selected vertices, edges and faces, which another mode can't select
 	void SetSelectionMode( SelectionMode mode );
 
 	EditorMode GetEditorMode() const { return m_EditorMode; }
 
-	// Note: Drops a vertex, edge or face, which Object mode doesn't pick
+	// Note: Object mode clears the selected vertices, edges and faces, as it can't select them
 	void SetEditorMode( EditorMode mode );
 
-	// Note: Shift adds to the selection, or takes off what is already in it, like Blender
+	// Note: Selects every mesh, and in Edit mode every element of the meshes that are shown
 	void SelectAll();
 	void ClearSelection();
 
 private:
-	// Note: The gizmo moves the selected bones, with the meshes they carry, rather than vertices
+	// Note: Whether the gizmo moves the selected bones with their meshes, and not vertices
 	bool MovesSelectedBone() const;
 
-	// Note: Makes the bone the only one selected, -1 for none
+	// Note: Selects only this bone, or nothing with -1
 	void SelectBone( int bone );
 
-	// Note: With nothing else, a sub-mesh of it when it is not -1
+	// Note: Selects only this bone, and one sub-mesh of its mesh when subMeshIndex isn't -1
 	void SelectOnly( int bone, int subMeshIndex = -1 );
 	void ToggleBone( int bone );
 	bool IsBoneSelected( int bone ) const;
 
-	// Note: The selected bones without a selected parent, which move their children along
+	// Note: The selected bones that aren't under another selected bone. The ones under them move with them
 	std::vector<u32> GetMovedBones() const;
 
-	// Note: Each joint's bone as drawn, in the model's posed space, from its parent joint to it. A joint without one is
-	// only a place, from and to both at it
+	// Note: The line of each bone as it is drawn, from its parent joint to its own, in the space of the posed model. For a joint without a parent
+	// joint both ends are the same
 	struct BoneSegment
 	{
 		u32  bone;
@@ -131,17 +132,17 @@ private:
 	};
 	std::vector<BoneSegment> GetBoneSegments() const;
 
-	// Note: The drawn bone within a few pixels, -1 for none or while bones aren't drawn
+	// Note: The bone within a few pixels. Returns -1 when there is none or bones aren't drawn
 	int FindBoneAt( Vec2 pixel ) const;
 
-	// Note: The camera's, for points placed in the world by matrix
+	// Note: The projection of the camera, for points that matrix places in the world
 	ScreenProjection GetModelProjection( const Matrix44& matrix ) const;
 
-	// Note: Of the whole model as drawn at rest, to tell what a rectangle sees
+	// Note: The depth of the whole model at rest, to know what can be seen in a rectangle
 	DepthMap         BuildViewDepthMap( const BoundingBox2D& area ) const;
 	std::vector<u32> FindSeenPolygons( const DepthMap& depthMap ) const;
 
-	// Note: A hidden mesh isn't drawn or selectable, its row's eye shows it again
+	// Note: A hidden mesh isn't drawn and can't be selected. The eye in its row shows it again
 	bool IsMeshHidden( int bone ) const;
 	void SetMeshHidden( int bone, bool bHidden );
 
@@ -152,24 +153,24 @@ private:
 
 	void FitFreeCamera( FreeCameraComponent& free ) const;
 
-	// Note: nullptr while the free camera is used
+	// Note: Null while the free camera is used
 	OrbitCameraComponent* GetOrbitCamera() const;
 
-	// Note: A view turned away from its preset becomes User, and perspective again when the preset made it orthographic
+	// Note: When the camera turns away from a preset, the view becomes User. It is perspective again if the preset made it orthographic
 	void UpdateView();
 
-	// Note: In the view's plane through the origin while orthographic, the floor's for User
+	// Note: In orthographic views the grid is on the plane through the origin that faces the camera. In User it is on the floor
 	void DrawGrid();
 
-	// Note: Identity once applied
+	// Note: The identity once it is applied
 	ScaledTransform GetPendingTransform() const;
 	void            SetPendingTransform( const ScaledTransform& transform );
 
-	// Note: After the pending transform
+	// Note: Includes the pending transform
 	BoundingBox GetShownBoundingVolume() const;
 	void        ClampSelection();
 
-	// Note: The selection kept on what is left, and the edited model shown
+	// Note: Clears the selection of what doesn't exist anymore, and shows the edited model
 	void OnModelEdited();
 
 	struct ElementSelection
@@ -181,20 +182,20 @@ private:
 		bool IsEmpty() const { return vertices.empty() && edges.empty() && faces.empty(); }
 	};
 
-	// Note: Of every mesh
+	// Note: Clears the selected elements of every mesh
 	void ClearElementSelection();
 	bool HasElementSelection() const;
 
 	ElementSelection TakeActiveElements();
 	void             SetActiveElements( ElementSelection elements );
 
-	// Note: Makes bone's mesh the active one, keeping the other meshes' elements
+	// Note: Makes the mesh of the bone the active one. The other meshes keep their selected elements
 	void ActivateElementMesh( int bone );
 
-	// Note: When the active mesh has no elements selected and another has, that one becomes active
+	// Note: When the active mesh has no selected elements but another one does, that one becomes the active one
 	void PickActiveElementMesh();
 
-	// Note: Whether the mesh on the bone has selected elements, active or not
+	// Note: Whether the mesh of the bone has selected elements, also when it isn't the active one
 	bool HasElementsIn( int bone ) const;
 
 	enum class RowClick
@@ -205,48 +206,48 @@ private:
 	};
 	void SelectWholeMesh( int bone, RowClick click );
 
-	// Note: Runs fn with each mesh in turn as the active one, its elements the selected ones, so fn sees only that mesh.
-	// bAllShown takes every shown mesh, otherwise the meshes with elements selected. The active one goes last and stays
+	// Note: Calls fn once for each mesh, which is the active one during the call, so fn only has to handle one mesh. With bAllShown it uses every
+	// mesh that is shown, and otherwise the ones with selected elements. The active mesh goes last and is still the active one
 	void ForEachEditedMesh( bool bAllShown, const std::function<void()>& fn );
 
-	// Note: As one undo step
+	// Note: All the edits are one undo step
 	void ApplyToEachMesh( const std::function<void()>& edit );
 
-	// Note: Each mesh with elements selected and those elements, the active one last
+	// Note: The meshes with selected elements, and those elements. The active mesh goes last
 	std::vector<std::pair<int, ElementSelection>> GetElementMeshes() const;
 	std::vector<u32>                              GetElementPositions( int bone, const ElementSelection& elements ) const;
 	u64                                           CountSelectedPositions() const;
 
-	// Note: What the gizmo moves in Edit mode, each mesh's positions by bone
+	// Note: The positions that the gizmo moves in Edit mode, for the mesh of each bone
 	std::vector<std::pair<int, std::vector<u32>>> GetMovedPositions() const;
 
-	// Note: Every element of the active mesh, as the selection mode picks them
+	// Note: Selects every element of the active mesh, as vertices, edges or faces
 	void SelectAllInMesh();
 
-	// Note: Where a bone's mesh is drawn, with the pending transform
+	// Note: The matrix that draws the mesh of the bone, with the pending transform
 	Matrix44 GetBoneDrawMatrix( int bone ) const;
 
 	const PolygonMesh* GetSelectedGeometry() const;
 
-	// Note: The draw data's copy of the mesh the bone carries, nullptr for none
+	// Note: The mesh of the bone in the draw data, or null when it has none
 	const MeshData* GetDrawMesh( int bone ) const;
 
-	// Note: Its place in the model, then the pending transform
+	// Note: The place of the bone in the model, with the pending transform
 	Matrix44 GetSelectedBoneMatrix() const;
 
 	ScreenProjection GetScreenProjection() const;
 
-	// Note: The shared positions the gizmo moves
+	// Note: The indices of the positions that the gizmo moves
 	std::vector<u32> GetSelectedPositions() const;
 
-	// Note: Keeps the selection on what the edit leaves
+	// Note: Keeps the selection of what still exists after the edit
 	bool RenameBone( int bone, const std::string& name );
 	bool DeleteBone( int bone );
 	bool SetSubMeshMaterial( int bone, int subMeshIndex, const std::string& materialSlot );
 	bool SplitSubMesh( int bone, int subMeshIndex );
 	void RequestRename( int bone );
 
-	// Note: True once one of them made an edit
+	// Note: Returns true when a choice made an edit
 	bool DrawMaterialChoices( int bone, int subMeshIndex );
 	bool DrawBoneContextMenu( int bone );
 	bool DrawSubMeshContextMenu( int bone, int subMeshIndex );
@@ -255,7 +256,7 @@ private:
 	void DrawModelContents();
 	void DrawSkeletonButtons();
 
-	// Note: The meshes', or the skeleton's. True once an edit was made, then the rest wait for the next frame
+	// Note: Draws the rows of the meshes, or the ones of the skeleton. Returns true when one made an edit, and the rest wait for the next frame
 	bool DrawRows( bool bSkeleton );
 	bool DrawBoneRow( int bone, bool bSkeleton );
 	bool DrawSubMeshRows( int bone );
@@ -264,63 +265,63 @@ private:
 	std::string      GetRowName( int bone ) const;
 	std::string      GetRowLabel( int bone ) const;
 
-	// Note: Empty for anything but a primitive whose sizes can still change
+	// Note: Empty when the mesh isn't a primitive anymore
 	const char* GetShapeName( int bone ) const;
 
 	bool IsRowSelected( int bone ) const;
 	bool IsSelectionInside( int bone ) const;
 
-	// Note: Like Explorer, Ctrl adds the row or takes it off and Shift selects the rows from the last one clicked
+	// Note: Like in Windows Explorer, Ctrl adds or removes the row, and Shift selects the rows from the last one that was clicked
 	void OnRowClicked( int bone );
 
-	// Note: While Shift is held, the rows from the last one clicked as shown last frame, bone last as it becomes active
+	// Note: The rows from the last one clicked to this one, in the order of the last frame. bone goes last, as it becomes the active one
 	std::vector<int> GetRowRange( int bone ) const;
 
-	// Note: Around the shape's name in the row just drawn, like a tag
+	// Note: Draws a frame around the name of the shape in the last row, like a tag
 	void DrawShapeFrame( int bone ) const;
 	void DrawRowEye( int bone );
 
 	void DrawStatistics();
 	void DrawCounts() const;
 
-	// Note: Save As and Export share it, each asking for a name
+	// Note: Save As and Export share this popup, as both ask for a name
 	void DrawNamePopup();
 
-	// Note: Those the exported file needs and its folder doesn't have
+	// Note: Shows the files that the exported file needs and that its folder doesn't have
 	void ShowMissingFiles( const std::string& path );
 	bool OpenFile( std::string_view path );
-	// Note: On the face when it has corners, else at position
+	// Note: Places the new shape on the face when it has corners, and otherwise at position
 	void DrawAddMenuItems( const Vec3& position, const std::vector<Vec3>& face = {} );
 	void DrawContextMenu();
 
-	// Note: The shown face under the pixel, -1 for none
+	// Note: Finds the face under the pixel, in the meshes that are shown. It is -1 when there is none
 	void FindContextFace( Vec2 pixel );
 
-	// Note: In the shown model's space, empty without one
+	// Note: In the space of the shown model. Empty when there is no face
 	std::vector<Vec3> GetContextFaceCorners() const;
 	void              DrawContextFace( const Matrix44& transform );
 	void              DrawHelpMenu();
 	void              DrawShortcuts();
 
-	// Note: On the plane through the origin facing the view most, like the grid in an orthographic view, in the shown
-	// model's space. The origin when the plane is behind the camera or seen edge on
+	// Note: The point under the pixel on the plane through the origin that faces the camera the most, in the space of the shown model. The origin
+	// when the plane is behind the camera or seen from its side
 	Vec3 GetAddPosition( Vec2 pixel ) const;
 
-	// Note: What Delete removes: the selected vertices, edges, faces or sub-mesh in Edit mode, the selected meshes and
-	// bones in Object mode
+	// Note: Whether Delete has something to remove. In Edit mode it is the selected vertices, edges, faces or sub-mesh, and in Object mode the
+	// selected meshes and bones
 	bool CanDeleteSelection() const;
 	void DeleteSelection();
 
-	// Note: The selected positions, all into one or each linked group into its own
+	// Note: Merges the selected vertices into one. With bCollapse, each group joined by edges becomes one
 	void MergeSelection( bool bCollapse );
 
-	// Note: The selected vertices on the same spot into one, and the faces left doubled on them out
+	// Note: Merges the selected vertices that are at the same place, and removes the faces that end up repeated
 	void WeldSelection();
 
-	// Note: The selected faces, left selected with the gizmo on Translate to move them out
+	// Note: Extrudes the selected faces. They stay selected, with the gizmo in Translate to move them out
 	void ExtrudeSelection( bool bIndividual );
 
-	// Note: The selected quads cut into bands, which stay selected
+	// Note: Cuts the selected quads into bands, which stay selected
 	void SubdivideSelection();
 	void DrawRenamePopup();
 
@@ -340,34 +341,34 @@ private:
 	void DrawBoneOperations( int bone );
 	void DrawFlatAngle();
 
-	// Note: The active mesh's selected faces, what they become stays selected
+	// Note: Only the selected faces of the active mesh. The merged faces stay selected
 	void MergeFlatFacesInMesh();
 	void TriangulateInMesh();
 
 	void DrawAssetPanel();
 	void DrawColliderPanel();
 
-	// Note: The model's place under the pixel, in its own space
+	// Note: The point of the model under the pixel, in the space of the model
 	std::optional<Vec3> GetSurfacePoint( const PickResult& result, Vec2 pixel ) const;
 
 	void DrawAssetTools();
 
-	// Note: Plays the shown clip and gives the preview its pose
+	// Note: Advances the clip and gives its pose to the preview
 	void UpdateAnimation();
 
-	// Note: The Timeline and the material popups, which edit the model themselves
+	// Note: Draws the Timeline and the popups for materials, which make their own edits
 	void DrawEditingPanels();
 
 	bool IsTestPosing() const;
 	void SetTestPose( bool bOn );
 
-	// Note: Each bone to its matrix in the model, keyed at the current frame while a clip is shown
+	// Note: Moves each bone to its matrix in the model. While a clip is shown, sets keys at the current frame
 	void MoveBones( const std::vector<u32>& bones, const std::vector<Matrix44>& modelMatrices, const char* verb );
 
-	// Note: "Mesh", "Bone" or "Group"
+	// Note: Returns "Mesh", "Bone" or "Group"
 	const char* GetBoneKind( int bone ) const;
 
-	// Note: For the undo step, like "Bones"
+	// Note: For the name of the undo step, like "Bones"
 	std::string GetMovedName( const std::vector<u32>& bones ) const;
 
 	void DrawBoneTransformTools();
@@ -376,25 +377,25 @@ private:
 
 	void DrawWeights( const Matrix44& transform );
 
-	// Note: kNoIndex for a root at rootPosition, in the shown model's space
+	// Note: With kNoIndex it adds a root bone at rootPosition, in the space of the shown model
 	void AddBoneUnder( u32 parent, const Vec3& rootPosition = Vec3::V_Zero );
 
-	// Note: Object mode's armature tools, like Blender's. The active bone is the selected one, the others are the rest
-	// of the selection
+	// Note: The tools for bones of Object mode, like Blender's. The active bone is the last one that was selected, and the others are the rest of
+	// the selection
 	void ExtrudeBone();
 	bool CanParentToActive() const;
 	void ParentToActive();
 	bool CanClearParent() const;
 	void ClearParent();
 
-	// Note: Besides the active one
+	// Note: Whether another mesh is selected besides the active one
 	bool IsOtherMeshSelected() const;
 
-	// Note: The other selected meshes into the active one. Weld also merges the vertices they share and takes out the
-	// faces left doubled on them, like two caps where cylinders meet
+	// Note: Joins the other selected meshes into the active one. Weld also merges the vertices at the same place, and removes the faces that end up
+	// repeated, like two caps where two cylinders meet
 	bool CanJoin() const;
 
-	// Note: The active mesh's pivot, its bone, moved while the mesh stays. Only for a mesh that isn't skinned
+	// Note: The pivot of the active mesh is its bone. These move it while the mesh stays in place, and only work when the mesh isn't skinned
 	bool CanMovePivot() const;
 	void SetPivot( const char* label, const std::function<Matrix44( const ModelSource&, u32 )>& getPivot );
 	void PivotToSelection();
@@ -407,20 +408,19 @@ private:
 	void SymmetrizeBones();
 	void DrawParentMenuItems();
 
-	// Note: Edit mode's selected vertices, or the selected mesh's or sub-mesh's, all on one bone
+	// Note: Gives the whole weight of the selected vertices to one bone, or of the selected mesh or sub-mesh when no vertex is selected
 	void BindSelectionToBone( u32 bone );
 
-	// Note: With Blender's sizes, as a new mesh at position or sitting on the face, selected. The Inspector changes its
-	// sizes afterwards
+	// Note: Adds a new mesh with Blender's default sizes, at position or on the face, and selects it. The Inspector can change its sizes
 	void AddPrimitive( PrimitiveShape shape, const Vec3& position, const std::vector<Vec3>& face = {} );
 
-	// Note: The selected mesh's sizes while it is still a primitive
+	// Note: The sizes of the selected mesh, while it is still a primitive
 	void DrawPrimitiveProperties( int bone );
 
 	void DrawDebugShapes();
 	void DrawMeshDebug( const Matrix44& transform );
 
-	// Note: The selected mesh's polygon sides over its surface, hidden behind it, so Edit mode shows what can be picked
+	// Note: Draws the sides of the polygons of the selected mesh to show what can be picked. The surface hides the ones behind it
 	void DrawWireframe( const Matrix44& transform );
 
 	void DrawSkeleton( const Matrix44& transform );
@@ -433,7 +433,7 @@ private:
 	ColliderPanel  m_ColliderPanel{ m_Model };
 	MaterialPanel  m_MaterialPanel{ m_Model };
 
-	// Note: The orbit's distance is kept while flying
+	// Note: The distance of the orbit camera doesn't change while flying
 	CameraMode m_CameraMode        = CameraMode::Orbit;
 	float      m_OrbitDistance     = 5.0f;
 	ViewPreset m_View              = ViewPreset::User;
@@ -444,27 +444,27 @@ private:
 	u64 m_SunId    = 0;
 	u64 m_GroundId = 0;
 
-	// Note: -1 when nothing is selected, a bone carrying a mesh selects all its sub-meshes. The selected bone is the
-	// active one, Object mode can select others beside it
+	// Note: The selected bone, or -1 when nothing is selected. A bone with a mesh selects all its sub-meshes. This is the active bone, and Object
+	// mode can select others too
 	EditorMode       m_EditorMode      = EditorMode::Object;
 	SelectionMode    m_SelectionMode   = SelectionMode::Face;
 	int              m_SelectedBone    = -1;
 	int              m_SelectedSubMesh = -1;
 	std::vector<int> m_OtherSelectedBones;
 
-	// Note: In the selected bone's mesh, sorted, the vertices shared positions and the faces polygons
+	// Note: The selected elements of the selected bone's mesh, sorted. Vertices are indices of positions, and faces are indices of polygons
 	std::vector<u32>         m_SelectedVertices;
 	std::vector<PolygonEdge> m_SelectedEdges;
 	std::vector<u32>         m_SelectedFaces;
 
-	// Note: Edit mode edits every shown mesh, these are the others with elements selected, by bone. The selected bone's
-	// mesh is the active one, its elements are the ones above
+	// Note: Edit mode edits every mesh that is shown. These are the selected elements of the other meshes, by bone, and the ones above are of the
+	// active mesh
 	std::map<int, ElementSelection> m_OtherElements;
 
-	// Note: Like Blender's X-ray, a rectangle also selects what is hidden behind the model
+	// Note: Like the X-ray toggle of Blender, a rectangle also selects what is hidden behind the model
 	bool m_bSelectThrough = false;
 
-	// Note: Set by a click in the Viewport, the Model panel then opens to the picked mesh once
+	// Note: Set by a click in the Viewport, for the Model panel to scroll to the selected row once
 	bool m_bRevealSelection = false;
 
 	struct SelectionDrag
@@ -472,7 +472,7 @@ private:
 		ScaledTransform start;
 		ScaledTransform current;
 
-		// Note: Each mesh whose vertices the gizmo moves, in its bone's space
+		// Note: A mesh whose vertices the gizmo moves, in the space of its bone
 		struct Mesh
 		{
 			u32               meshIndex = 0;
@@ -483,7 +483,7 @@ private:
 		};
 		std::vector<Mesh> meshes;
 
-		// Note: The bones the gizmo moves and where each started
+		// Note: The bones that the gizmo moves, and where each one started
 		std::vector<u32>      bones;
 		std::vector<Matrix44> startBoneMatrices;
 	};
@@ -499,19 +499,19 @@ private:
 	bool m_bShowWireframe      = true;
 	bool m_bDrawSkeleton       = false;
 
-	// Note: The weight view's bone is the last one selected or picked in the Weights section
+	// Note: The bone whose weights are shown is the last one that was selected, or chosen in the Weights section
 	bool  m_bShowWeights        = false;
 	int   m_WeightBone          = -1;
 	float m_AssignWeight        = 1.0f;
 	float m_WeightBlend         = 0.25f;
-	int   m_SkeletonOpenRequest = 0; // 1 opens every bone row next frame, -1 closes them
+	int   m_SkeletonOpenRequest = 0; // 1 opens every row of a bone in the next frame, and -1 closes them
 
 	bool                     m_bBoneShapeLoaded = false;
 	PolygonMesh              m_BoneShape;
 	std::vector<PolygonEdge> m_BoneShapeEdges;
 
 	bool  m_bFrameOnOpen = true;
-	float m_NormalLength = 0.02f; // share of the model's size
+	float m_NormalLength = 0.02f; // Compared to the size of the model
 	enum class NameAction
 	{
 		None,
@@ -523,13 +523,13 @@ private:
 	char        m_FileName[256] = {};
 	std::string m_FileFolder;
 
-	// Note: Worked out again only when the file to export changes
+	// Note: Only computed again when the file to export changes
 	std::string                            m_MissingFilesOf;
 	std::vector<AssetFolders::MissingFile> m_MissingFiles;
 	bool                                   m_bRenameRequested = false;
 	int                                    m_RenameBone       = -1;
 
-	// Note: Where the right click was, on screen, as a place to add at and the face it was on
+	// Note: Where the right click was: on the screen, the position to add a shape at, and the face under it
 	bool m_bContextMenuRequested = false;
 	Vec2 m_ContextScreen;
 	Vec3 m_ContextPosition;
@@ -539,7 +539,7 @@ private:
 	u32                      m_SubdivideCuts = 2;
 	ModelOperations::CutAxis m_SubdivideAxis = ModelOperations::CutAxis::Auto;
 
-	// Note: The Model panel's rows in the order shown, for Shift+click to select a range from the anchor
+	// Note: The rows of the Model panel in the order they are shown, for Shift+click to select from the anchor to a row
 	std::vector<int> m_ShownRows;
 	std::vector<int> m_ShownRowsBuilding;
 	int              m_RowAnchor = -1;
@@ -554,7 +554,7 @@ private:
 	float m_MergeDistance     = 0.0001f;
 	float m_FlatAngle         = 1.0f; // deg
 
-	// Note: Euler angles are kept between frames, reading them back from the rotation makes them jump while dragging
+	// Note: The angles are kept between frames, as reading them back from the rotation makes them jump while dragging
 	Quat m_EulerSource;
 	Vec3 m_EulerAngles;
 };

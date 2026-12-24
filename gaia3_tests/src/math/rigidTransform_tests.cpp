@@ -78,7 +78,7 @@ TEST( RigidTransformTests, LerpGoesFromOneToTheOther )
 	EXPECT_TRUE( IsClose( Lerp( kA, kB, 1.0f ).position, kB.position, 1e-5f ) );
 }
 
-// Note: Each shape has its own version for one, which has to do the same as its matrix
+// Note: Each shape has its own function for a RigidTransform, which has to give the same as the matrix
 TEST( RigidTransformTests, AShapeMovesTheSameAsWithItsMatrix )
 {
 	const RigidTransform transform( Vec3( 1.0f, -2.0f, 3.0f ), GetQuatFromEuler( Vec3( 20.0f, 70.0f, -40.0f ) ) );

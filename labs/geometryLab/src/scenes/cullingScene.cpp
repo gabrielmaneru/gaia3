@@ -6,12 +6,14 @@
 #include <core/math/geometry/intersection.h>
 #include <core/math/mathHelpers.h>
 #include <core/math/matrixTransforms.h>
+#include <core/math/rigidTransform.h>
 #include <core/math/shapes/axisAlignedBox.h>
 #include <core/math/shapes/frustum.h>
 #include <core/utils/color.h>
 
 #include <imgui.h>
 
+#include <math.h>
 #include <random>
 
 namespace
@@ -38,16 +40,16 @@ BoundingBox GetWorldBox( const OrientedBox& box )
 
 CullingScene::CullingScene()
 {
-	m_Camera = AddHandle( "Camera", Vec3( 0.0f, 1.5f, 9.0f ) );
-	Build();
-}
+	AddSetup( GetName(), "What the camera sees is green, and what is skipped is gray." );
+	SetHelp( "This is how the renderer chooses what to draw: a dynamic tree of the boxes around each item finds the ones that aren't "
+	         "outside. A rotated box has a much larger one around it, so some are kept though they are out of view. The exact test "
+	         "then skips those too, in orange." );
 
-const char* CullingScene::GetDescription() const
-{
-	return "The camera handle's frustum culls the boxes the way the renderer culls what it draws: a dynamic tree of "
-	       "their world boxes finds the ones not outside. Turned boxes have world boxes much bigger than themselves, "
-	       "so some are kept though they are out of view; the exact test then culls those too, in orange. Gray boxes "
-	       "the tree culled, green ones are drawn.";
+	m_Camera = AddHandle( "Camera", Vec3( 0.0f, 1.5f, 9.0f ) );
+	SetPath( m_Camera, [start = GetHandlePosition( m_Camera )]( float time ) {
+		return ScaledTransform( RigidTransform( start, GetQuatFromEuler( Vec3( 0.0f, 30.0f * sinf( time * 0.4f ), 0.0f ) ) ), Vec3::V_One );
+	} );
+	Build();
 }
 
 void CullingScene::Build()
@@ -84,7 +86,7 @@ OrientedBox CullingScene::GetItemBox( const Item& item ) const
 
 void CullingScene::Update()
 {
-	if( m_bSpinning )
+	if( IsAnimated() )
 	{
 		for( Item& item : m_Items )
 		{
@@ -109,7 +111,7 @@ void CullingScene::Update()
 	{
 		const OrientedBox box = GetItemBox( m_Items[i] );
 
-		// Note: Checks the tree against testing every world box, it should never drop one that isn't outside
+		// Note: Compares the tree with testing every world box. The tree should find every box that isn't outside
 		if( !bFound[i] && GetFrustumSide( frustum, AxisAlignedBox( GetWorldBox( box ) ) ) != FrustumSide::Outside )
 		{
 			++m_Missed;
@@ -143,9 +145,11 @@ void CullingScene::DrawWindow()
 	{
 		Build();
 	}
-	ImGui::Checkbox( "Spinning", &m_bSpinning );
 	ImGui::Checkbox( "Exact boxes", &m_bExact );
+}
 
+void CullingScene::DrawDetails()
+{
 	ImGui::Text( "%llu boxes: %u drawn, %u culled by the tree", static_cast<unsigned long long>( m_Items.size() ), m_Kept, m_Culled );
 	if( m_bExact )
 	{

@@ -7,7 +7,7 @@
 
 namespace
 {
-// Note: What GetInverseDirection gives an axis the ray doesn't move along, and how RaycastBounds knows it
+// Note: The value GetInverseDirection gives to an axis along which the ray doesn't move, and that RaycastBounds checks
 constexpr float kHugeInverse = 1e20f;
 
 } // namespace
@@ -37,8 +37,8 @@ bool Bvh::RaycastBounds( const Vec3& origin, const Vec3& inverseDirection, const
 	float exit  = maxDistance;
 	for( int axis = 0; axis < 3; ++axis )
 	{
-		// Note: Moving along this axis's faces, inside the slab the whole way or never. Its times would be 0 on a face
-		// and cut the ray short
+		// Note: The ray doesn't move along this axis, so it is between both faces all the time or never. If it was exactly on a face, its times
+		// would cut the ray short
 		if( fabsf( inverseDirection[axis] ) >= kHugeInverse )
 		{
 			if( origin[axis] < box.min[axis] || origin[axis] > box.max[axis] )
@@ -97,7 +97,7 @@ std::vector<u32> Bvh::QueryNodes( TestNodeFn&& testNodeFn, BvhStats* outStats ) 
 		}
 	}
 
-	// Note: The leaves below wholly overlapped nodes, without testing them
+	// Note: Everything under a node that is wholly inside is added without testing it
 	while( !whole.empty() )
 	{
 		const u32 node = whole.back();
@@ -159,7 +159,7 @@ std::vector<std::pair<u32, u32>> Bvh::GetPairs() const
 	if( m_Root == kNoNode )
 		return pairs;
 
-	// Note: Each node's pairs are those within each child and those between its two children
+	// Note: The pairs of a node are those inside each child and those between both children
 	std::vector<u32> stack = { m_Root };
 	while( !stack.empty() )
 	{

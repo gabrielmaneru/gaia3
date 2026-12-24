@@ -5,7 +5,7 @@
 
 struct TransformChanged;
 
-// Moves its entity along the sun's path through the sky, a DirectionalLightComponent on it then shines like the sun
+// Moves its entity like the sun over a day and a year. A DirectionalLightComponent in the same entity shines like the sun
 class SunComponent : public Component
 {
 	RTTI_DECLARE_COMP( SunComponent, Component )
@@ -29,7 +29,7 @@ public:
 	float       GetNorthAngle() const { return m_NorthAngle; }
 	void        SetNorthAngle( float northAngle );
 
-	// Note: Y up, negative while the sun is below the horizon
+	// Note: The direction from the ground to the sun, with Y up. Y is negative when the sun is below the horizon
 	static Vec3 ComputeSunDirection( float latitude, float dayOfYear, float time, float northAngle );
 
 private:
@@ -43,15 +43,15 @@ private:
 	// Note: Positive north of the equator
 	float m_Latitude = 40.0f;
 
-	// Note: Highest sun around day 172 in the north
+	// Note: In the north, the sun is at its highest around day 172
 	float m_DayOfYear = 172.0f;
 
-	// Note: Solar time, the sun is highest at 12
+	// Note: In solar time, where the sun is at its highest at 12
 	float m_Time = 15.0f;
 
-	// Note: 0 has north along -Z and east along +X
+	// Note: At 0, north is -Z and east is +X
 	float m_NorthAngle = 0.0f;
 
-	// Note: Moving the entity calls OnTransformChanged again
+	// Note: Setting the transform calls OnTransformChanged again, and this stops the loop
 	bool m_bApplying = false;
 };

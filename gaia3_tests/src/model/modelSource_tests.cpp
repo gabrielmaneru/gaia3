@@ -38,7 +38,7 @@ AnimationClip MakeSlide( u32 bone, const Vec3& rest )
 	return clip;
 }
 
-// Note: Bound where they are, so the rest pose moves nothing, the file in half meters. The clip slides the bone 1 along X
+// Note: Bound in the rest pose, so at rest nothing moves. The units of the file are half meters, and the clip moves the bone 1 along X
 ModelSource MakeSkinnedTriangle()
 {
 	ModelSource source;
@@ -170,7 +170,7 @@ TEST( ModelSourceTests, ModelsNothingMovesGetNoSkeleton )
 	EXPECT_TRUE( data.boneIndices.empty() );
 	EXPECT_TRUE( data.boneWeights.empty() );
 
-	// Note: Unless the caller moves its bones
+	// Note: The caller can also ask for a skeleton, for something that moves the bones
 	source.Build( definition, data, nullptr, true );
 	EXPECT_EQ( definition.skeletonData.GetBoneCount(), 1u );
 	EXPECT_EQ( data.boneWeights.size(), data.positions.size() );
@@ -187,7 +187,7 @@ TEST( ModelSourceTests, SkinnedModelsGetTheirSkeletonClipsAndAPaletteEntryPerBon
 	EXPECT_EQ( definition.skeletonData.bones[1].parent, SkeletonData::kNoParent );
 	EXPECT_EQ( definition.animationLib.clips.size(), 1u );
 
-	// Note: The mesh's own entry, then its skin's bone
+	// Note: First the entry of the mesh, and then the one of the bone of its skin
 	ASSERT_EQ( definition.palette.entries.size(), 2u );
 	EXPECT_EQ( definition.palette.entries[0].bone, 0u );
 	EXPECT_EQ( definition.palette.entries[1].bone, 1u );

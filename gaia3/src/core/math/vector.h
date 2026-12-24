@@ -57,17 +57,17 @@ struct Vec2
 
 	float Dot( const Vec2& other ) const;
 
-	// Note: The z of the cross product in 3D, positive when other turns counterclockwise from this one
+	// Note: The z of the cross product in 3D. Positive when other is counterclockwise from this one
 	float Cross( const Vec2& other ) const;
 
 	// Note: Asserts the length isn't 0
 	void Normalize();
 
-	// Note: Exactly, every component 0
+	// Note: Compares exactly
 	bool IsZero() const;
 };
 
-// Note: Known when compiling, so globals in any file can use them
+// Note: constexpr, so globals of any file can use them
 inline constexpr Vec2 Vec2::V_Zero = Vec2();
 inline constexpr Vec2 Vec2::V_One( 1.0f, 1.0f );
 inline constexpr Vec2 Vec2::V_Right( 1.0f, 0.0f );
@@ -109,7 +109,7 @@ struct Vec3
 	float&       operator[]( int i ) { return ( &x )[i]; }
 	const float& operator[]( int i ) const { return ( &x )[i]; }
 
-	// Note: Everything with a front, models too, looks to V_Front, -Z, with its right at +X
+	// Note: V_Front is -Z. Cameras, lights and models all look that way, with their right at +X
 	static const Vec3 V_Zero;
 	static const Vec3 V_One;
 	static const Vec3 V_Right;
@@ -136,7 +136,7 @@ struct Vec3
 	// Note: Asserts the length isn't 0
 	void Normalize();
 
-	// Note: Exactly, every component 0
+	// Note: Compares exactly
 	bool IsZero() const;
 };
 
@@ -200,13 +200,13 @@ struct Vec4
 
 	float Dot( const Vec4& other ) const;
 
-	// Note: Of x, y and z, w is 0
+	// Note: The cross product of x, y and z. w is 0
 	Vec4 Cross( const Vec4& other ) const;
 
 	// Note: Asserts the length isn't 0
 	void Normalize();
 
-	// Note: Exactly, every component 0
+	// Note: Compares exactly
 	bool IsZero() const;
 };
 

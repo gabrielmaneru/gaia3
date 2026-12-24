@@ -43,7 +43,7 @@ Matrix44 CameraComponent::GetProjectionMatrix( rect canvas ) const
 	const float horizontalFovRadians = ToRadians( m_HorizontalFOV );
 	const float verticalFovRadians   = 2.0f * atanf( tanf( horizontalFovRadians * 0.5f ) / aspectRatio );
 
-	// Note: The planes can be typed in the inspector, so they are kept to ones Perspective takes
+	// Note: The inspector accepts any number for the planes, so they are limited to values that MakePerspective accepts
 	const float nearPlane = Max( GetNearPlane(), kMinNearPlane );
 	const float farPlane  = Max( GetFarPlane(), nearPlane * 2.0f );
 	return MakePerspective( verticalFovRadians, aspectRatio, nearPlane, farPlane );
@@ -51,7 +51,7 @@ Matrix44 CameraComponent::GetProjectionMatrix( rect canvas ) const
 
 Matrix44 CameraComponent::GetViewMatrix() const
 {
-	// Note: Without the entity's scale, which doesn't change what a camera sees
+	// Note: Leaves out the entity's scale, which doesn't change what a camera sees
 	const Entity* owner = GetOwner();
 	return GetMatrix44FromScaledTransform( Inverse( ScaledTransform( owner->GetPosition(), owner->GetRotation(), Vec3::V_One ) ) );
 }
@@ -141,7 +141,7 @@ void FreeCameraComponent::SetRotationAngles( float yaw, float pitch )
 
 void FreeCameraComponent::ComputeAnglesFromRotation()
 {
-	// Note: The entity's rotation is left untouched, so a saved camera keeps it exactly until it is moved
+	// Note: Doesn't change the entity's rotation, so a saved camera keeps it exactly until the user moves it
 	const Vec3 front = Normalize( GetOwner()->GetRotation() ).Rotate( Vec3::V_Front );
 
 	m_Yaw   = ToDegrees( atan2f( front.z, front.x ) );
@@ -176,7 +176,7 @@ void OrbitCameraComponent::Update( float deltaTime )
 		m_Pitch = Clamp( m_Pitch + Input::GetMouseDeltaY() * kOrbitSpeed, -90.0f, 90.0f );
 	}
 
-	// Note: Moves by an amount that keeps up with the mouse at the target's distance
+	// Note: Moves at the speed that keeps the target under the mouse
 	if( Input::IsMouseButtonDown( eInputMouseButtons::MIDDLE ) )
 	{
 		const Quat  rotation = GetOwner()->GetRotation();
@@ -199,7 +199,7 @@ Matrix44 OrbitCameraComponent::GetProjectionMatrix( rect canvas ) const
 	if( !m_bOrthographic )
 		return CameraComponent::GetProjectionMatrix( canvas );
 
-	// Note: As deep behind the camera as in front, so zooming in, which brings it closer, never cuts the model
+	// Note: Sees as far behind the camera as in front. Zooming in moves the camera closer, and this way it never cuts the model
 	const float halfWidth  = GetViewHalfWidth();
 	const float halfHeight = halfWidth * static_cast<float>( canvas.y ) / static_cast<float>( canvas.x );
 	const float depth      = Max( GetFarPlane(), kMinNearPlane );
@@ -229,7 +229,7 @@ void OrbitCameraComponent::Editor_LookFrom( const Vec3& position, const Vec3& di
 	m_Yaw           = ToDegrees( atan2f( -look.x, -look.z ) );
 	m_Distance      = Max( distance, 0.001f );
 
-	// Note: The target sits ahead along the clamped direction, so the camera stays exactly at position
+	// Note: The target goes in front along the clamped direction, so the camera stays exactly at position
 	m_Target = position + MakeDirection( m_Yaw, m_Pitch ) * Scalar( m_Distance );
 
 	ApplyToOwner();
@@ -237,7 +237,7 @@ void OrbitCameraComponent::Editor_LookFrom( const Vec3& position, const Vec3& di
 
 float OrbitCameraComponent::Editor_GetFramingDistance( const BoundingBox& boundingVolume, float horizontalFOV )
 {
-	// Note: The vertical view is the narrower one for a viewport about 16 by 10
+	// Note: Uses the vertical view, which is the narrower one in a viewport of about 16 by 10
 	const float radius       = Max( boundingVolume.GetRadius(), 0.001f );
 	const float halfVertical = atanf( tanf( ToRadians( horizontalFOV * 0.5f ) ) / 1.6f );
 	return radius / sinf( halfVertical ) * 1.05f;
@@ -258,7 +258,7 @@ void OrbitCameraComponent::ApplyToOwner()
 	if( !HasOwner() )
 		return;
 
-	// Note: Up leans back as the view looks down, so straight down still knows which way up is
+	// Note: Up tilts back as the camera looks down, so it is still valid when looking straight down
 	const float pitch         = ToRadians( m_Pitch );
 	const Vec3  ahead         = MakeDirection( m_Yaw, 0.0f );
 	const Vec3  up            = Vec3::V_Up * Scalar( cosf( pitch ) ) - ahead * Scalar( sinf( pitch ) );

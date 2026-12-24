@@ -16,7 +16,7 @@ namespace ColliderOperations
 {
 namespace
 {
-// Note: How far each face has to move out for the model to stick out by no more than allowed
+// Note: How far each face has to move out, for the model to stick out by allowed at most
 std::vector<float> GetFaceMoves( const ConvexHull& hull, const std::vector<Vec3>& points, float allowed )
 {
 	std::vector<float> moves;
@@ -32,11 +32,11 @@ std::vector<float> GetFaceMoves( const ConvexHull& hull, const std::vector<Vec3>
 	return moves;
 }
 
-// Note: Where the planes of the faces around the corner meet once moved, or the nearest to it by least squares, as more
-// than three don't all meet
+// Note: How far to move the corner to be on the moved planes of its faces. With more than three planes there may be no such point, so it gives
+// the nearest one by least squares
 Vec3 GetCornerMove( const ConvexHull& hull, u32 corner, const std::vector<float>& moves )
 {
-	// Note: Added along every axis, so faces almost on the same plane don't throw the corner far along it
+	// Note: Added along every axis, as almost parallel faces would throw the corner very far
 	constexpr float kStiffness = 0.02f;
 
 	Matrix33 sum;
@@ -64,7 +64,7 @@ Vec3 GetCornerMove( const ConvexHull& hull, u32 corner, const std::vector<float>
 	return length > farthest * kMaxReach ? move * Scalar( farthest * kMaxReach / length ) : move;
 }
 
-// Note: Bigger around its middle until the model sticks out by no more than allowed
+// Note: Scales the hull from its middle until the model sticks out by allowed at most
 ConvexHull Grow( const ConvexHull& hull, const std::vector<Vec3>& points, float allowed )
 {
 	const Vec3               center = GetCentroid( hull.GetCorners() );
@@ -98,7 +98,7 @@ ConvexHull Fit( ConvexHull hull, const std::vector<Vec3>& points, const Collider
 		hull = moved.IsEmpty() ? hull : moved;
 	}
 
-	// Note: What the steps leave out, unless it would move what is pinned
+	// Note: Fixes what the steps couldn't, unless there are pinned corners, as it would move them
 	return settings.pinned.empty() ? Grow( hull, points, allowed ) : hull;
 }
 
@@ -117,10 +117,10 @@ Plane GetCutPlane( const BoundingBox& bounds, const ColliderCut& cut )
 	return Plane::FromPointAndNormal( corner - normal * Scalar( depth ), normal );
 }
 
-// Note: What is behind the plane. The sides along it of a hollow polygon touch, which a hull doesn't mind
+// Note: The part of the polygon behind the plane. A hollow polygon can be left with sides that touch, which is fine for a hull
 std::vector<Vec3> CutPolygon( const std::vector<Vec3>& points, const Plane& plane )
 {
-	// Note: One that only touches the plane is of what is on the other side
+	// Note: A polygon that only touches the plane belongs to the other side
 	constexpr float kTouching = 1e-4f;
 	if( std::none_of( points.begin(), points.end(), [&plane]( const Vec3& point ) { return plane.GetSignedDistance( point ) < -kTouching; } ) )
 		return {};
@@ -144,8 +144,8 @@ std::vector<Vec3> CutPolygon( const std::vector<Vec3>& points, const Plane& plan
 	return behind;
 }
 
-// Note: How much of a sphere around the point the polygons cover, half of it is enough for a model with openings. The
-// solid angle of each triangle, from Van Oosterom and Strackee
+// Note: Adds the solid angle of each triangle as seen from the point, with Van Oosterom and Strackee's formula. The point is inside when the
+// polygons cover at least half of a sphere around it, so models with openings also work
 bool IsInside( const std::vector<std::vector<Vec3>>& polygons, const Vec3& point )
 {
 	float covered = 0.0f;
@@ -167,7 +167,7 @@ bool IsInside( const std::vector<std::vector<Vec3>>& polygons, const Vec3& point
 	return fabsf( covered ) > kHalfSphere;
 }
 
-// Note: Where three planes meet inside the model, a corner of the shape that none of the model's faces has
+// Note: Adds the points inside the model where three planes meet. They are corners of the shape that the model's faces don't have
 void AddInnerCorners( const std::vector<std::vector<Vec3>>& polygons, const std::vector<Plane>& planes, std::vector<Vec3>& outPoints )
 {
 	constexpr float kTouching = 1e-4f;
@@ -201,7 +201,7 @@ ColliderShape MakeHalf( const ColliderShape& shape, const ModelSource& source, c
 	half.Editor_settings.planes.push_back( plane );
 	std::erase_if( half.Editor_settings.pinned, [&plane]( const Vec3& corner ) { return plane.GetSignedDistance( corner ) > 0.0f; } );
 
-	// Note: A flat end stays in the half that has that side
+	// Note: Only the other half keeps a cut that faces the same way as the plane, as that flat side is on it
 	constexpr float kSameWay = 0.7f;
 	std::erase_if( half.Editor_settings.cuts, [&plane]( const ColliderCut& cut ) { return GetSideNormal( cut.side ).Dot( plane.normal ) > kSameWay; } );
 
@@ -209,7 +209,7 @@ ColliderShape MakeHalf( const ColliderShape& shape, const ModelSource& source, c
 	return half;
 }
 
-// Note: Negative inside
+// Note: Negative when the point is inside
 float GetSignedDistance( const ColliderShape& shape, const Vec3& point )
 {
 	if( shape.type == ColliderType::Hull )
@@ -228,7 +228,7 @@ float GetSignedDistance( const ColliderShape& shape, const Vec3& point )
 	if( shape.type == ColliderType::Cylinder )
 		return Vec2( Max( across, 0.0f ), Max( along, 0.0f ) ).Length() + Min( Max( across, along ), 0.0f );
 
-	// Note: To the nearest point of the line between its round ends, which a sphere has together
+	// Note: Uses the distance to the line between the round ends. In a sphere both ends are the same point
 	const float halfLine = shape.type == ColliderType::Capsule ? Max( shape.height * 0.5f - shape.radius, 0.0f ) : 0.0f;
 	const Vec3  onLine( 0.0f, Clamp( local.y, -halfLine, halfLine ), 0.0f );
 	return local.Distance( onLine ) - shape.radius;
@@ -356,7 +356,7 @@ ConvexHull Cut( const ConvexHull& hull, const Plane& plane )
 	if( points.size() == hull.GetCorners().size() )
 		return hull;
 
-	// Note: Where each edge goes through it
+	// Note: Adds the point where each edge crosses the plane
 	const HalfEdgeMesh& mesh = hull.GetMesh();
 	for( u32 i = 0; i < mesh.GetHalfEdgeCount(); ++i )
 	{
@@ -466,7 +466,7 @@ bool SetType( ColliderShape& shape, ColliderType type, const ModelSource& source
 		if( shape.hull.IsEmpty() )
 			return false;
 
-		// Note: A round one stands along its longest side
+		// Note: Capsules and cylinders go along the longest side
 		const BoundingBox bounds = shape.hull.GetBounds();
 		const Vec3        size   = bounds.GetSize();
 		shape.size               = size;

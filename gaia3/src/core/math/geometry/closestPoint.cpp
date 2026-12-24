@@ -41,7 +41,7 @@ Vec3 GetClosestPoint( const AxisAlignedBox& box, const Vec3& point )
 
 Vec3 GetClosestPoint( const OrientedBox& box, const Vec3& point )
 {
-	// Note: The same clamp as an axis aligned box, along the box's own axes
+	// Note: Clamped along the box's own axes, like in an axis aligned box
 	const Vec3 offset  = point - box.center;
 	Vec3       closest = box.center;
 	for( int axis = 0; axis < 3; ++axis )
@@ -59,8 +59,8 @@ Vec3 GetClosestPoint( const Capsule& capsule, const Vec3& point )
 
 Vec3 GetClosestPoint( const Triangle& triangle, const Vec3& point )
 {
-	// Note: Finds which corner, edge or the face is nearest from the dot products, in the order Ericson gives in
-	// Real-Time Collision Detection, 5.1.5. Each test keeps out the regions already ruled out
+	// Note: The dot products tell which corner or edge is the nearest, or whether it is the face. The order is the one of Ericson's Real-Time
+	// Collision Detection, 5.1.5, where each test skips the regions already ruled out
 	const Vec3& a  = triangle.a;
 	const Vec3& b  = triangle.b;
 	const Vec3& c  = triangle.c;
@@ -97,7 +97,7 @@ Vec3 GetClosestPoint( const Triangle& triangle, const Vec3& point )
 	if( va <= 0.0f && d4 - d3 >= 0.0f && d5 - d6 >= 0.0f )
 		return b + ( c - b ) * Scalar( ( d4 - d3 ) / ( ( d4 - d3 ) + ( d5 - d6 ) ) );
 
-	// Note: A triangle in a line has no face, its nearest edge is the answer
+	// Note: A triangle whose corners are on a line has no face, so the nearest edge is the answer
 	const float normalLengthSq = va + vb + vc;
 	if( normalLengthSq <= eps_12 )
 	{
@@ -117,8 +117,8 @@ Vec3 GetClosestPoint( const Triangle& triangle, const Vec3& point )
 
 void GetClosestPoints( const Segment& first, const Segment& second, Vec3& outOnFirst, Vec3& outOnSecond )
 {
-	// Note: With s along first and t along second, the closest pair has its gap at right angles to both. Solve for s,
-	// then t from s, and when t leaves 0..1 clamp it and find s again (Ericson 5.1.9)
+	// Note: The closest points are joined by a line at right angles to both segments. Solves s, along the first, then t, along the second.
+	// When t is out of 0..1, clamps it and solves s again (Ericson 5.1.9)
 	const Vec3  d1 = first.b - first.a;
 	const Vec3  d2 = second.b - second.a;
 	const Vec3  r  = first.a - second.a;
@@ -145,7 +145,7 @@ void GetClosestPoints( const Segment& first, const Segment& second, Vec3& outOnF
 		}
 		else
 		{
-			// Note: Parallel segments leave s free, 0 is as good as any
+			// Note: Parallel segments work with any s, so it uses 0
 			const float b     = d1.Dot( d2 );
 			const float denom = a * e - b * b;
 			if( denom > eps_6 * a * e )
@@ -191,7 +191,7 @@ void GetClosestPoints( const Segment& segment, const Triangle& triangle, Vec3& o
 		}
 	}
 
-	// Note: Otherwise the closest pair has an end of the segment, or is between the segment and an edge
+	// Note: Otherwise the closest point is an end of the segment, or it is between the segment and an edge
 	outOnSegment     = segment.a;
 	outOnTriangle    = GetClosestPoint( triangle, segment.a );
 	float distanceSq = outOnSegment.DistanceSq( outOnTriangle );
@@ -223,9 +223,9 @@ void GetClosestPoints( const Segment& segment, const AxisAlignedBox& box, Vec3& 
 
 void GetClosestPoints( const Segment& segment, const OrientedBox& box, Vec3& outOnSegment, Vec3& outOnBox )
 {
-	// Note: In the box's space, the squared distance at t along the segment adds up how far the point is past each
-	// face. Between the times the segment crosses a face's plane the same faces are passed, so the sum is one
-	// quadratic in t there, and the nearest time is the lowest of each piece's lowest point
+	// Note: In the box's space, the squared distance at t along the segment is the sum of how far the point is past each face. It only
+	// changes shape where the segment crosses the plane of a face, so between two crossings it is a single quadratic in t. The nearest
+	// point is the lowest of all those pieces
 	const Matrix33 toBox    = Transpose( box.axes );
 	const Vec3     start    = toBox * ( segment.a - box.center );
 	const Vec3     along    = toBox * ( segment.b - segment.a );
@@ -263,7 +263,7 @@ void GetClosestPoints( const Segment& segment, const OrientedBox& box, Vec3& out
 		const float to     = times[i + 1];
 		const float middle = ( from + to ) * 0.5f;
 
-		// Note: The piece is a t^2 + 2 b t + c, from the faces passed in its middle
+		// Note: The piece is a t^2 + 2 b t + c, for the faces that its middle is past
 		float a = 0.0f;
 		float b = 0.0f;
 		for( int axis = 0; axis < 3; ++axis )

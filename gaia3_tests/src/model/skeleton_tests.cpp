@@ -31,7 +31,7 @@ SkeletonData MakeSkeleton( std::vector<std::pair<u32, ScaledTransform>> bones )
 	return data;
 }
 
-// Note: A root at 10 along X, and a child 1 up it
+// Note: A root at 10 along X, and a child 1 above it
 SkeletonData MakeTwoBones()
 {
 	return MakeSkeleton( { { SkeletonData::kNoParent, MakeOffset( Vec3( 10.0f, 0.0f, 0.0f ) ) }, { 0, MakeOffset( Vec3( 0.0f, 1.0f, 0.0f ) ) } } );
@@ -87,7 +87,7 @@ TEST( SkeletonTests, APoseOfOtherBonesIsTheOneAtRest )
 
 TEST( SkeletonTests, ObjectMatricesKeepTheShearOfAScaledParent )
 {
-	// Note: A child turned inside a parent stretched along X can't be one ScaledTransform in the object space
+	// Note: A turned child whose parent is stretched along X is skewed in the model, so its object matrix can't be a ScaledTransform
 	const SkeletonData data = MakeSkeleton( { { SkeletonData::kNoParent, ScaledTransform( Vec3::V_Zero, Quat(), Vec3( 2.0f, 1.0f, 1.0f ) ) }, { 0, ScaledTransform( Vec3::V_Zero, GetQuatFromEuler( Vec3( 0.0f, 0.0f, 45.0f ) ), Vec3::V_One ) } } );
 
 	Skeleton skeleton;
@@ -106,7 +106,7 @@ TEST( SkeletonTests, ParentsArePosedBeforeChildrenWhateverTheirOrder )
 
 TEST( SkeletonTests, ABoneMatrixTakesThoseUnderItWithIt )
 {
-	// Note: One more under the second, and another that isn't in the skeleton
+	// Note: Adds a bone under the second one, and also gives a bone that the skeleton doesn't have
 	SkeletonData data = MakeTwoBones();
 	data.bones.push_back( BoneData{ "Tip", 1, MakeOffset( Vec3( 0.0f, 2.0f, 0.0f ) ) } );
 	const Matrix44 place = MakeTranslation( Vec3( 5.0f, 5.0f, 5.0f ) ) * MakeRotation( GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) );

@@ -19,7 +19,7 @@ class PhysicsActor;
 class RigidBody;
 struct RigidTransform;
 
-// Two actors near enough to touch
+// Two actors close enough to touch
 struct ActorPair
 {
 	PhysicsActor* first  = nullptr;
@@ -30,20 +30,20 @@ struct QueryHit : RayHit
 {
 	PhysicsActor* actor = nullptr;
 
-	// Note: Which one of its collider's, always 0 for one that isn't a compound. See PhysicsActor::GetBodyOfShape
+	// Note: The index of the shape that was hit, 0 when the collider isn't a compound. See PhysicsActor::GetBodyOfShape
 	u32 shape = 0;
 };
 
-// Which actors a query finds, by their collider, and which shapes of a compound, each by its own flags
+// Which actors a query finds. Each shape of a compound is filtered by its own flags
 struct QueryFilter
 {
-	// Note: Those with any of these types that resolve something, as the rest isn't solid
+	// Note: Only shapes that are any of these types and resolve something
 	u32 types = CollisionFlags::kAll;
 
-	// Note: Also those that only detect, like a zone
+	// Note: Also finds the shapes that only detect, like a trigger zone
 	bool bDetectors = false;
 
-	// Note: Like the one that asks
+	// Note: An actor to skip, like the one that asks
 	const PhysicsActor* ignored = nullptr;
 };
 
@@ -57,57 +57,57 @@ struct PhysicsDrawSettings
 	bool bTrees     = false;
 };
 
-// Made of actors, whose bodies it moves in steps of the same length, however long each frame is, so the same frames give the same result
+// Owns the actors and simulates them in steps of a fixed length, so the same frames always give the same result
 class PhysicsWorld
 {
 public:
-	// Note: Steps per second. More are steadier and cost more
+	// Note: Steps per second. More steps are more stable but cost more
 	static constexpr u32 kDefaultStepRate = 60;
 
 	PhysicsWorld();
 	~PhysicsWorld();
 
-	// Note: Neither can be called in the middle of Update, nor PhysicsActor::SetCollider, like by an entity that is told something. The world
-	// owns it. It starts with a Dynamic body at the origin, without a collider
+	// Note: The world owns the actor, which starts at the origin with a Dynamic body and no collider. This, DestroyActor and
+	// PhysicsActor::SetCollider can't be called during Update, for example when an entity is told about a collision
 	PhysicsActor* CreateActor();
 
-	// Note: And the joints of others to it. Its children are left free
+	// Note: Also destroys the joints of other actors to it, and frees its children
 	void DestroyActor( PhysicsActor* actor );
 
-	// Note: In the order they were created, which is also the order of what each one has. The joints are its own and those to its children
+	// Note: In the order they were created. GetBodies and GetJoints follow the same order, and also give the joints that hold children
 	const std::vector<unique<PhysicsActor>>& GetActors() const { return m_Actors; }
 	std::vector<RigidBody*>                  GetBodies() const;
 	std::vector<Joint*>                      GetJoints() const;
 
-	// Note: On by default, so bodies that have been still for half a second aren't simulated until something wakes them. Those
-	// that touch or are joined sleep and wake together
+	// Note: On by default. Bodies that have been still for half a second sleep, which means they aren't simulated until something wakes them.
+	// Bodies that touch or are joined sleep and wake together
 	bool CanSleep() const { return m_bCanSleep; }
 	void SetCanSleep( bool bCanSleep );
 
-	// Note: As the last step started. The boxes around them overlap, some shapes of both resolve each other on bodies that nothing keeps
-	// from colliding, and at least one is Dynamic, as nothing pushes the others
+	// Note: The pairs of actors that can push each other, when the last step started. Their boxes overlap, some of their shapes resolve each
+	// other, and at least one actor is Dynamic
 	const std::vector<ActorPair>& GetPairs() const { return m_Pairs; }
 
-	// Note: Where those pairs touch, and the bodies of an actor each other, also as the last step started, and what that step pushed them
-	// apart with. Between those asleep, the last step that moved them
+	// Note: Where those pairs touch, and where the bodies of one actor touch each other, with the impulses of the step. For sleeping bodies,
+	// they are from the last step that moved them
 	const std::vector<Contact>& GetContacts() const { return m_Contacts; }
 
-	// Note: Those that touch and whose response is Detect, as the last step started. At least one has to move, so two
-	// Static ones are never found. They can also be in GetPairs, by other shapes
+	// Note: The pairs of actors that touch and only detect each other, when the last step started. Two Static actors are never detected. A pair
+	// can also be in GetPairs, through other shapes
 	const std::vector<ActorPair>& GetDetectedPairs() const { return m_DetectedPairs; }
 
-	// Note: Of every Dynamic body, as the last step started
+	// Note: Has every Dynamic body, when the last step started
 	const std::vector<Island>& GetIslands() const { return m_Islands; }
 
-	// Note: The broad phase's, where the handle of each actor with a collider is in a box a bit larger than it. Those Static or asleep
-	// are in the static one
+	// Note: The trees of the broad phase, with a box around each actor that has a collider, a bit larger than it. Static and sleeping actors
+	// are in the static tree
 	const DynamicBvh& GetMovingTree() const { return m_MovingTree; }
 	const DynamicBvh& GetStaticTree() const { return m_StaticTree; }
 
-	// Note: The nearest along the ray, see Collider::Raycast
+	// Note: Finds the nearest hit, see Collider::Raycast
 	bool Raycast( const Ray& ray, float maxDistance, QueryHit& outHit, const QueryFilter& filter = {} ) const;
 
-	// Note: Every one that a collider would touch at pose, always in the same order
+	// Note: Every actor that the collider would touch at pose, always in the same order
 	std::vector<PhysicsActor*> Overlap( const Collider& collider, const RigidTransform& pose, const QueryFilter& filter = {} ) const;
 
 	Vec3 GetGravity() const { return m_Gravity; }
@@ -119,111 +119,111 @@ public:
 	void  SetStepRate( u32 stepsPerSecond );
 	float GetStepTime() const { return m_Time.stepTime; }
 
-	// Note: Takes the whole steps that fit in the time passed, and leaves the rest for the next call. Bodies are drawn
-	// between their last two steps, by how much of the next one has passed, so they move evenly whatever the frames
+	// Note: Takes as many whole steps as fit in the time passed, and keeps the rest for the next call. The actors are drawn between their last
+	// two steps, so they move smoothly at any frame rate
 	void Update( float deltaTime );
 
-	// Note: Forgets the time left for the next call. Asserts every actor was destroyed
+	// Note: Forgets the time kept for the next call. Asserts that there are no actors
 	void Reset();
 
 	u64 Editor_GetAsleepCount() const;
 
-	// Note: How long each step of the last update that took any needed to work out, in milliseconds
+	// Note: The time each step took in the last update that had any, in milliseconds
 	float Editor_GetStepCost() const { return m_Editor_StepCost; }
 
-	// Note: The islands as a box around each, gray for those asleep and yellow for the others. The trees as the box of every node, fainter
-	// for those that aren't a leaf, gray for the static one and cyan for the moving one
+	// Note: Islands are a box, yellow when awake and gray when asleep. Trees are the box of every node, cyan for the moving tree and gray for
+	// the static one, fainter when the node isn't a leaf
 	void Editor_DebugDraw( const PhysicsDrawSettings& settings ) const;
 
 private:
 	friend class PhysicsActor;
 
-	// Splits the time passed into steps
+	// Splits the time of the frames into steps
 	struct PhysicsTime
 	{
 		float stepTime     = 1.0f / kDefaultStepRate;
-		float pendingTime  = 0.0f; // Not stepped yet
-		float gatheredTime = 0.0f; // Since the last step, whole frames that forces pushed for
+		float pendingTime  = 0.0f; // Waiting for the next step
+		float gatheredTime = 0.0f; // Since the last step, only counting whole frames. It is how long the forces have pushed
 
 		void  Advance( float deltaTime );
 		bool  HasStep() const { return pendingTime >= stepTime; }
 		float GetStepFraction() const { return pendingTime / stepTime; }
 
-		// Note: False once no whole step is left
+		// Note: Returns false when there isn't enough time left for a step
 		bool TakeStep();
 		void Reset();
 	};
 
 	static constexpr u32 kNoNode = ~0u;
 
-	// Where the collider of an actor is in the broad phase
+	// An actor's place in the broad phase
 	struct ActorLeaf
 	{
-		// Note: Null for a place that is free
+		// Note: Null when the place is free
 		PhysicsActor* actor = nullptr;
 
-		// Note: Of the moving tree or of the static one, kNoNode without a collider
+		// Note: The node in the moving or static tree, kNoNode without a collider
 		u32  node    = kNoNode;
 		bool bMoving = false;
 
-		// Note: As far as it can get in the next step, so two of them overlap wherever they are near enough for a contact
+		// Note: Covers all that the collider can reach in the next step
 		BoundingBox bounds;
 	};
 
-	// Note: What an actor tells when it changes. A body's joints go with it, whichever actor has them
+	// Note: Actors call these when they change. They also remove the joints of other actors to the bodies that go
 	void RemoveCollider( PhysicsActor& actor );
 
-	// Note: Those of a collider that is about to change, as its shapes are others. Wakes what touched it
+	// Note: Called before a collider changes its shapes. Wakes what touched it
 	void RemoveContacts( PhysicsActor& actor );
 	void RemoveBody( RigidBody& body );
 
-	// Note: After its collider or the pose of its bodies changes, for queries to find it there. Steps update those that can move
+	// Note: Called after a collider or its bodies move, so queries find them. The steps do it for actors that can move
 	void UpdateColliderAndWake( PhysicsActor& actor );
 
-	// Note: After anything else of its collider changes. Wakes it, or those near one that nothing moves
+	// Note: Called after any other change of the collider. Wakes the actor, or what is around it when it can't move
 	void WakeAround( PhysicsActor& actor );
 
-	// Note: The bodies are those of every actor, gathered once for the whole update
+	// Note: bodies has those of every actor, and is made once per update
 	void TakeSteps( const std::vector<RigidBody*>& bodies );
 
-	// Note: From here on only those that aren't Static, as there can be many that never move
+	// Note: From here on, bodies has no Static ones, as there can be many
 	void Step( const std::vector<RigidBody*>& bodies );
 
-	// Note: The poses of their shapes and their place in the trees, from where their bodies are now
+	// Note: Updates the poses of the shapes and the trees from where the bodies are
 	void UpdateCollidersFromBodies();
 	void UpdateColliderFromBodies( PhysicsActor& actor );
 	void FindPairs();
 
-	// Note: Those that already touched in the last step keep what they pushed with
+	// Note: Contacts that were in the last step keep their impulses
 	void FindContacts();
 
-	// Note: Also of one and itself, between its bodies
+	// Note: first and second can be the same actor, for the contacts between its bodies
 	void AddActorContacts( PhysicsActor& first, PhysicsActor& second, const LastImpulses& lastImpulses );
 
-	// Note: From those that touched in the last step, and then in this one. Wakes those with a body that isn't at rest
+	// Note: Uses the contacts of the last step, and then those of this one. Wakes the islands with a body that isn't at rest
 	void FindIslands( const std::vector<RigidBody*>& bodies );
 	void SleepAtRest( const std::vector<RigidBody*>& bodies );
 
-	// Note: Moves each one that is awake by itself, and then what is Kinematic, which can touch several
+	// Note: Solves each island that is awake, and then moves the Kinematic bodies, as one can touch several islands
 	void SolveIslands();
 
 	void WakeAll();
 
-	// Note: Every one that touched it in the last step, also those it only detected
+	// Note: Wakes every actor that touched it in the last step, also those that were only detected
 	void WakeTouching( const PhysicsActor& actor );
 	void WakeTouching( const RigidBody& body );
 
-	// Note: Whether neither has moved since the last step, so they touch as they did
+	// Note: Whether neither has moved since the last step, so their contacts are the same
 	bool AreAsleep( const PhysicsActor& first, const PhysicsActor& second ) const;
 
-	// Note: Those near enough that really touch. Tells both of each pair what changed since the last step
+	// Note: Finds which candidates really touch, and tells both actors when that changes
 	void UpdateDetections();
 
 	DynamicBvh& GetTree( bool bMoving ) { return bMoving ? m_MovingTree : m_StaticTree; }
 
 	std::vector<unique<PhysicsActor>> m_Actors;
 
-	// Note: Trees know an actor by its handle, its place here, so a destroyed one leaves it free for the next one
+	// Note: The trees use an actor's index here as its handle. The place of a destroyed actor is free for the next one
 	std::vector<ActorLeaf> m_Leaves;
 	std::vector<u32>       m_FreeHandles;
 	std::vector<ActorPair> m_Pairs;
@@ -231,10 +231,10 @@ private:
 	std::vector<ActorPair> m_DetectedPairs;
 	std::vector<Island>    m_Islands;
 
-	// Note: Near enough to touch, for UpdateDetections
+	// Note: Actors close enough to detect each other, for UpdateDetections
 	std::vector<ActorPair> m_DetectCandidates;
 
-	// Note: Apart, so the many static ones next to each other are never paired
+	// Note: Two trees, so that static actors next to each other are never compared
 	DynamicBvh m_MovingTree;
 	DynamicBvh m_StaticTree;
 

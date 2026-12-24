@@ -5,7 +5,7 @@
 
 #include <vector>
 
-// Note: Gathers points, then fits an OrientedBox turned to their spread. Starts empty
+// Gathers points, and then fits an OrientedBox turned to how they spread. It starts empty
 struct OrientedBoundingBox
 {
 	std::vector<Vec3> points;
@@ -15,7 +15,7 @@ struct OrientedBoundingBox
 	void Add( const Vec3& point );
 	void Add( const OrientedBoundingBox& box );
 
-	// Note: Largest half size first, a size can be zero for flat points, a line or a single point. An empty box gives a
-	// box of no size at the origin
+	// Note: The largest half size goes first. A size is 0 when the points are flat, on a line or a single one. Without points it gives a box
+	// without size at the origin
 	OrientedBox GetBox() const;
 };

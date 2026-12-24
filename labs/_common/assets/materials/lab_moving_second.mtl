@@ -1,0 +1,16 @@
+# Note: Every second body that moves in the labs, to tell it from the ones next to it
+newmtl lab_moving_second
+Kd 0.22 0.42 0.68
+Pr 0.6
+Pm 0
+
+# The humanoid's
+newmtl Body
+Kd 0.22 0.42 0.68
+Pr 0.6
+Pm 0
+
+newmtl Limbs
+Kd 0.15 0.29 0.48
+Pr 0.6
+Pm 0

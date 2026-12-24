@@ -5,6 +5,7 @@
 #include <core/editor/debugDraw.h>
 #include <core/math/conversions.h>
 #include <core/math/matrixTransforms.h>
+#include <core/math/rigidTransform.h>
 #include <core/math/shapes/convexHull.h>
 #include <core/physics/collider/boxCollider.h>
 #include <core/physics/collider/capsuleCollider.h>
@@ -28,7 +29,7 @@ const Color kSecondColor = Color::V_White;
 const Color kFirstRestingColor  = Color::V_SkyBlue;
 const Color kSecondRestingColor = Color::V_Orange;
 
-// Note: Where the difference's origin is drawn, beside the shapes
+// Note: The Minkowski difference is drawn around this point, next to the shapes
 const Vec3 kOrigin = Vec3( 2.5f, 1.0f, 0.0f );
 
 constexpr int kFirstModelChoice = 4;
@@ -43,10 +44,20 @@ void DrawFace( const Vec3& a, const Vec3& b, const Vec3& c, const Color& color, 
 
 void DrawPoint( const DifferencePoint& point )
 {
-	// Note: And the two it is made of
+	// Note: Draws the point of the difference and the point of each shape that made it
 	DrawLabPoint( kOrigin + point.position, Color::V_Cyan );
 	DrawLabPoint( point.onFirst, Color::V_Cyan );
 	DrawLabPoint( point.onSecond, Color::V_Cyan );
+}
+
+// Note: The nearest point to the origin, and the points of the shapes that made it
+void DrawGap( const Gjk& gjk )
+{
+	Vec3 onFirst;
+	Vec3 onSecond;
+	gjk.GetClosestPoints( onFirst, onSecond );
+	debugDraw::DrawLine( kOrigin, kOrigin + gjk.GetSimplex().GetNearest(), Color::V_Green, false );
+	debugDraw::DrawLine( onFirst, onSecond, Color::V_Green, false );
 }
 
 void DrawGjk( const Gjk& gjk )
@@ -60,15 +71,10 @@ void DrawGjk( const Gjk& gjk )
 			debugDraw::DrawLine( kOrigin + simplex.points[i].position, kOrigin + simplex.points[j].position, Color::V_Cyan, false );
 		}
 	}
-	if( gjk.IsOverlapping() )
-		return;
-
-	// Note: What is left to the origin, and the points of the shapes it comes from
-	Vec3 onFirst;
-	Vec3 onSecond;
-	gjk.GetClosestPoints( onFirst, onSecond );
-	debugDraw::DrawLine( kOrigin, kOrigin + simplex.GetNearest(), Color::V_Green, false );
-	debugDraw::DrawLine( onFirst, onSecond, Color::V_Green, false );
+	if( !gjk.IsOverlapping() )
+	{
+		DrawGap( gjk );
+	}
 }
 
 void DrawEpa( const Epa& epa )
@@ -112,7 +118,7 @@ void DrawRestingPointsText( const char* name, const ShapeFace& points, const Col
 	ImGui::PopStyleColor();
 }
 
-// Note: In the world, a round one's are its middle's and a cylinder's are around its caps
+// Note: The corners in the world. For a round shape they are the ones of its middle, and for a cylinder they go around its caps
 std::vector<Vec3> GetCorners( const Collider& collider, const RigidTransform& pose )
 {
 	if( collider.GetType() == ColliderType::Box )
@@ -152,6 +158,14 @@ std::vector<Vec3> GetCorners( const Collider& collider, const RigidTransform& po
 
 GjkScene::GjkScene()
 {
+	LabSetup& setup     = AddSetup( GetName(), "The shapes touch when the origin, in yellow, is inside their difference, on the right." );
+	setup.view.target   = Vec3( 1.2f, 0.0f, 0.0f );
+	setup.view.distance = 9.0f;
+	SetHelp( "The difference is every point of the first shape minus every point of the second. In Details, GJK moves up to four of its points, "
+	         "in cyan, to the origin. When it ends around it, EPA grows from them, in orange, until its nearest face is one of the "
+	         "difference's, which has the normal and the depth. What each shape rests on along that normal, in blue and orange, is "
+	         "then cut to where both are, which leaves the contact points." );
+
 	m_First.handle  = AddHandle( "First", Vec3( -1.5f, -0.4f, 0.0f ) );
 	m_Second.handle = AddHandle( "Second", Vec3( -1.1f, 0.4f, 0.2f ) );
 	m_First.choice  = kFirstModelChoice;
@@ -161,17 +175,16 @@ GjkScene::GjkScene()
 	GetHandle( m_Second.handle ).transform.scale    = Vec3::V_One * Scalar( 1.6f );
 	GetHandle( m_Second.handle ).transform.rotation = GetQuatFromEuler( Vec3( 0.0f, 30.0f, 0.0f ) );
 
-	// Note: The window is drawn before the first update
+	// Note: Goes around the first one, closer and farther
+	SetPath( m_Second.handle, [center = GetHandlePosition( m_First.handle ), scale = GetHandles()[m_Second.handle].transform.scale]( float time ) {
+		const float distance = 1.55f + 0.45f * cosf( time * 0.9f );
+		const Vec3  place    = center + Vec3( cosf( time * 0.5f ), sinf( time * 0.5f ), 0.3f * sinf( time * 0.8f ) ) * Scalar( distance );
+		return ScaledTransform( RigidTransform( place, GetQuatFromEuler( Vec3( time * 15.0f, time * 30.0f, 0.0f ) ) ), scale );
+	} );
+
+	// Note: Made here too, as the window is drawn before the first update
 	UpdateCollider( m_First );
 	UpdateCollider( m_Second );
-}
-
-const char* GjkScene::GetDescription() const
-{
-	return "On the right, every point of the first shape minus every point of the second. The shapes overlap when the origin, "
-	       "in yellow, is inside it. GJK moves up to four of its points, in cyan, to the origin. When it ends around it, EPA "
-	       "grows from them, in orange, until its nearest face is one of the difference's, which has the normal and the depth. What each shape rests on "
-	       "along that normal, in blue and orange, is then cut to where both are, which leaves the contact points.";
 }
 
 void GjkScene::UpdateCollider( Side& side )
@@ -203,6 +216,18 @@ void GjkScene::FindRestingPoints( Side& side, const Vec3& normal ) const
 	}
 }
 
+void GjkScene::DrawResult( const Gjk& gjk ) const
+{
+	if( !gjk.IsOverlapping() )
+	{
+		DrawGap( gjk );
+	}
+	else if( m_bPenetrate )
+	{
+		debugDraw::DrawLine( kOrigin, kOrigin + m_Penetration.normal * Scalar( m_Penetration.depth ), Color::V_Red, false );
+	}
+}
+
 void GjkScene::DrawDifference( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose ) const
 {
 	std::vector<Vec3> points;
@@ -214,16 +239,13 @@ void GjkScene::DrawDifference( const Collider& first, const RigidTransform& firs
 		}
 	}
 
-	// Note: Each edge once, from one of its two half-edges. Two round shapes' middles have none, as it is flat
-	const ConvexHull    hull( points );
-	const HalfEdgeMesh& mesh = hull.GetMesh();
-	for( u32 i = 0; i < mesh.GetHalfEdgeCount(); ++i )
-	{
-		if( i < mesh.GetHalfEdge( i ).twin )
-		{
-			debugDraw::DrawLine( kOrigin + mesh.GetCorner( mesh.GetHalfEdge( i ).corner ), kOrigin + mesh.GetCorner( mesh.GetEndCorner( i ) ), Color::V_Gray, false );
-		}
-	}
+	// Note: For two round shapes the difference of their middles is flat, without edges
+	const bool       bTouching = !m_Manifolds.empty();
+	const Matrix44   place     = MakeTranslation( kOrigin );
+	const Color&     color     = bTouching ? Color::V_Red : Color::V_Gray;
+	const ConvexHull hull( points );
+	debugDraw::DrawConvexHull( hull, place, color.WithAlpha( kLabFillAlpha ), true, true );
+	debugDraw::DrawConvexHull( hull, place, color );
 
 	DrawLabPoint( kOrigin, Color::V_Yellow );
 	if( m_Radius > 0.0f )
@@ -244,7 +266,7 @@ void GjkScene::Run( const Collider& first, const RigidTransform& firstPose, cons
 	} while( gjk.Step() );
 	m_Distance = gjk.GetSimplex().GetNearest().Length();
 
-	// Note: Two round shapes whose middles cross have no volume for EPA to grow in
+	// Note: When the middles of two round shapes cross, they have no volume for EPA to grow
 	const u32 gjkSteps = static_cast<u32>( m_Steps.size() );
 	m_bPenetrate       = gjk.IsOverlapping() && ( first.GetRadius() == 0.0f || second.GetRadius() == 0.0f );
 	if( m_bPenetrate )
@@ -260,8 +282,14 @@ void GjkScene::Run( const Collider& first, const RigidTransform& firstPose, cons
 	const u32 lastStep = static_cast<u32>( m_Steps.size() ) - 1;
 	m_Selected         = m_bFollowEnd || m_Selected > lastStep ? lastStep : m_Selected;
 
-	// Note: Again up to the selected one
 	DrawDifference( first, firstPose, second, secondPose );
+	if( !ShowsDetails() )
+	{
+		DrawResult( gjk );
+		return;
+	}
+
+	// Note: Runs again, but only up to the selected step
 	Gjk shown( first, firstPose, second, secondPose );
 	for( u32 i = 0; i < m_Selected && shown.Step(); ++i )
 	{
@@ -287,11 +315,6 @@ void GjkScene::Update()
 	DrawLabCollider( *m_First.collider, m_First.pose, kFirstColor );
 	DrawLabCollider( *m_Second.collider, m_Second.pose, kSecondColor );
 
-	if( !m_First.collider->IsEmpty() && !m_Second.collider->IsEmpty() )
-	{
-		Run( *m_First.collider, m_First.pose, *m_Second.collider, m_Second.pose );
-	}
-
 	m_Manifolds.clear();
 	AddContacts( *m_First.collider, m_First.pose, *m_Second.collider, m_Second.pose, m_Manifolds );
 	for( ContactManifold& manifold : m_Manifolds )
@@ -301,14 +324,18 @@ void GjkScene::Update()
 	const Vec3 normal = m_Manifolds.empty() ? Vec3::V_Zero : m_Manifolds[0].normal;
 	FindRestingPoints( m_First, normal );
 	FindRestingPoints( m_Second, -normal );
+	if( !m_First.collider->IsEmpty() && !m_Second.collider->IsEmpty() )
+	{
+		Run( *m_First.collider, m_First.pose, *m_Second.collider, m_Second.pose );
+	}
 
 	const bool bLastStep = m_Selected + 1 == m_Steps.size();
-	if( m_bShowRestingPoints && bLastStep )
+	if( ShowsDetails() && m_bShowRestingPoints && bLastStep )
 	{
 		DrawRestingPoints( m_First.restingPoints, kFirstRestingColor );
 		DrawRestingPoints( m_Second.restingPoints, kSecondRestingColor );
 	}
-	if( m_bShowContacts && bLastStep )
+	if( !ShowsDetails() || ( m_bShowContacts && bLastStep ) )
 	{
 		for( const ContactManifold& manifold : m_Manifolds )
 		{
@@ -328,7 +355,10 @@ void GjkScene::DrawWindow()
 	constexpr const char* kChoices = "Box\0Sphere\0Capsule\0Cylinder\0Teapot\0Suzanne\0Stanford bunny\0Stanford dragon\0";
 	ImGui::Combo( "First", &m_First.choice, kChoices );
 	ImGui::Combo( "Second", &m_Second.choice, kChoices );
+}
 
+void GjkScene::DrawDetails()
+{
 	const u32 stepCount = static_cast<u32>( m_Steps.size() );
 	if( ImGui::Button( "Previous" ) )
 	{

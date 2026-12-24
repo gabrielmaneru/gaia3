@@ -16,7 +16,7 @@ void BoundingBox::Add( const Vec3& point )
 
 void BoundingBox::Add( const BoundingBox& box )
 {
-	// Note: An empty box is inside out at the largest floats, so it changes nothing
+	// Note: An empty box has min at the largest float and max at the lowest, so adding it changes nothing
 	min = Min( min, box.min );
 	max = Max( max, box.max );
 }

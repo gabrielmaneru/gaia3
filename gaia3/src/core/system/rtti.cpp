@@ -35,7 +35,7 @@ std::vector<rtti::PropertyInfo> rtti::AddBaseProperties( const TypeInfo& baseInf
 	}
 	for( const PropertyInfo& property : properties )
 	{
-		// Note: They are saved by name, so one would overwrite the other
+		// Note: Properties are saved by name, so one would overwrite the other
 		GAIA_ASSERT( baseInfo.FindProperty( property.Name ) == nullptr );
 		all.push_back( property );
 	}

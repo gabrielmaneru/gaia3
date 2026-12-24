@@ -16,6 +16,14 @@ add_executable(gaia3_tests
     src/gfx/renderer/shadowMap_tests.cpp
     src/gfx/shader_tests.cpp
     src/gfx/texture_tests.cpp
+    src/labs/labMath_tests.cpp
+    src/labs/movingJoints_tests.cpp
+    src/labs/satPairs_tests.cpp
+    src/labs/terrain_tests.cpp
+
+    # Note: The boxes of the Physics Lab, to test that they touch as it says
+    ${CMAKE_SOURCE_DIR}/labs/physicsLab/src/satPairs.cpp
+
     src/main.cpp
     src/math/boundingBox_tests.cpp
     src/math/conversions_tests.cpp
@@ -117,6 +125,10 @@ target_compile_features(gaia3_tests PRIVATE cxx_std_20)
 # Include directories from the core engine (gaia3)
 target_include_directories(gaia3_tests PRIVATE 
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+
+    # Note: For what the labs calculate by themselves
+    ${CMAKE_SOURCE_DIR}/labs/_common/src
+    ${CMAKE_SOURCE_DIR}/labs/physicsLab/src
 )
 
 # Note: Lets tests check the engine's own assets, and the ones the labs share

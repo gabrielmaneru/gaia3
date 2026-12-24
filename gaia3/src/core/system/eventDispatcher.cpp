@@ -19,7 +19,7 @@ Subscription& Subscription::operator=( Subscription&& other ) noexcept
 
 void Subscription::Reset()
 {
-	// Note: Only marked, as the handler may be the one running. The dispatcher removes it later
+	// Note: Only marked as removed, as this handler may be running. The dispatcher deletes it later
 	if( m_Handler != nullptr )
 	{
 		m_Handler->bSubscribed = false;
@@ -42,7 +42,7 @@ void EventDispatcher::TriggerInternal( u64 eventTypeId, const void* event )
 {
 	++m_TriggerDepth;
 
-	// Note: By index, as a handler can subscribe more and move the list
+	// Note: Uses indices, as a handler can add others and move the list
 	const size_t handlerCount = m_Handlers.size();
 	for( size_t i = 0; i < handlerCount; ++i )
 	{

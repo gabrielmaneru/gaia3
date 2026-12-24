@@ -84,7 +84,7 @@ bool GModelFile::Load( std::string_view path, EditableModelSource& outSource )
 	if( !FbxDocument::Read( path, document ) )
 		return false;
 
-	// Note: Taken out first, so the FBX part reads as any other FBX file
+	// Note: Taken out of the document first, so the rest is read like any FBX file
 	const auto editorIt = std::find_if( document.nodes.begin(), document.nodes.end(), []( const FbxNode& node ) { return node.name == kNodeName; } );
 	if( editorIt == document.nodes.end() || GetInteger( *editorIt, 0 ) != kVersion )
 	{

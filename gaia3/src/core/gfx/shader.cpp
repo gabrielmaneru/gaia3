@@ -30,7 +30,7 @@ bool ReadTextFile( std::string_view path, std::string& outText )
 	return true;
 }
 
-// Note: Empty when the line isn't one
+// Note: Empty when the line isn't an #include
 std::string ReadIncludeName( const std::string& line )
 {
 	std::istringstream lineStream( line );
@@ -97,7 +97,7 @@ bool PasteIncludes( std::string_view source, int sourceIndex, const Shader::Incl
 			return false;
 		}
 
-		// Note: Already pasted, an empty line keeps the line count
+		// Note: It was already added, so an empty line keeps the line count
 		if( Contains( outSourceNames, includeName ) )
 		{
 			outSource.push_back( '\n' );
@@ -124,7 +124,7 @@ bool PasteIncludes( std::string_view source, int sourceIndex, const Shader::Incl
 	return true;
 }
 
-// Note: Driver messages name files by index, like "1(12)"
+// Note: The driver names files by index in its messages, like "1(12)"
 std::string ListSourceNames( const std::vector<std::string>& sourceNames )
 {
 	std::string list;
@@ -206,7 +206,7 @@ bool Shader::SplitStages( std::string_view source, std::string& outVertex, std::
 	outVertex.clear();
 	outFragment.clear();
 
-	// Note: Lines before the first "#type" line belong to no stage
+	// Note: Lines before the first #type line aren't in any stage
 	std::string* currentStage = nullptr;
 
 	std::istringstream stream{ std::string( source ) };
@@ -274,7 +274,7 @@ void Shader::GetReferences( std::vector<ResourceRefBase*>& outReferences )
 
 bool Shader::LinkInternal()
 {
-	// Note: Those an include names are added once it is read, before anything asks for them
+	// Note: The includes inside another one are added once that one is read
 	std::vector<ResourceRef<ShaderInclude>> includes      = m_Includes;
 	auto                                    readIncludeFn = [&includes]( std::string_view includeName, std::string& outSource ) {
 		shared<ShaderInclude> found;
@@ -320,7 +320,7 @@ bool Shader::LinkInternal()
 	glAttachShader( m_Program, fragmentStage );
 	glLinkProgram( m_Program );
 
-	// Note: The linked program keeps what it needs
+	// Note: The linked program keeps what it needs from the stages
 	glDeleteShader( vertexStage );
 	glDeleteShader( fragmentStage );
 
@@ -343,7 +343,7 @@ bool Shader::LinkInternal()
 
 bool Shader::UnloadInternal()
 {
-	// Note: One that couldn't be linked has none
+	// Note: A shader that couldn't be linked has no program
 	if( m_Program != 0 )
 	{
 		glDeleteProgram( m_Program );

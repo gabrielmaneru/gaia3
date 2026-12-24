@@ -4,8 +4,8 @@
 
 #include <core/system/log.h>
 
-// Tests never stop on a failed GAIA_ASSERT: one a test expects is skipped, any other fails the test and the code
-// carries on. Including this header installs that handler before any test runs
+// A failed GAIA_ASSERT never stops the tests. An assert that a test expects is ignored, and any other one makes the test fail and continue.
+// Including this header sets that handler before any test runs
 inline int g_ExpectedAsserts = 0;
 
 inline bool HandleTestAssert( const char* condition, const char* file, int line )
@@ -25,7 +25,7 @@ inline const bool g_TestAssertHandlerInstalled = []() {
 	return true;
 }();
 
-// Note: Expects exactly count failed asserts before it goes out of scope
+// Note: Expects exactly count failed asserts while it exists
 class ExpectAsserts
 {
 public:

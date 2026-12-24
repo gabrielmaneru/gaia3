@@ -26,7 +26,7 @@ bool HalfEdgeMesh::Build( std::vector<Vec3> corners, const std::vector<std::vect
 			if( from >= built.GetCornerCount() || to >= built.GetCornerCount() || from == to )
 				return false;
 
-			// Note: Two faces can't go along an edge in the same direction
+			// Note: Two faces can't use an edge in the same direction
 			if( !edges.try_emplace( static_cast<u64>( from ) << 32 | to, first + i ).second )
 				return false;
 
@@ -45,7 +45,7 @@ bool HalfEdgeMesh::Build( std::vector<Vec3> corners, const std::vector<std::vect
 		built.m_HalfEdges[halfEdge].twin = twin->second;
 	}
 
-	// Note: Two parts touching at a corner would each only go around their own half-edges there
+	// Note: If two parts only touch at a corner, going around it wouldn't visit all its half-edges
 	u32 visited = 0;
 	for( u32 corner = 0; corner < built.GetCornerCount(); ++corner )
 	{
@@ -55,7 +55,7 @@ bool HalfEdgeMesh::Build( std::vector<Vec3> corners, const std::vector<std::vect
 		built.VisitCorner( corner, [&visited]( u32 ) { ++visited; } );
 	}
 
-	// Note: Euler's formula, which only a closed solid in one piece without holes through it fulfills
+	// Note: Euler's formula, which is only true for a closed solid in one piece without holes through it
 	if( visited != built.GetHalfEdgeCount() || built.GetCornerCount() + built.GetFaceCount() != built.GetEdgeCount() + 2 )
 		return false;
 

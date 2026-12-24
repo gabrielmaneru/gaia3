@@ -545,7 +545,7 @@ TEST_F( PlayTests, TheCameraStaysWhereItIs )
 
 TEST_F( PlayTests, TheCameraUpdatesOnceWhateverTheGameDoes )
 {
-	// Note: Each update puts its entity back in the orbit
+	// Note: Each update of the orbit camera places its entity again
 	Entity* camera = GetLevel().CreateEntity( "Camera" );
 	camera->AddComponent<OrbitCameraComponent>()->SetOrbit( Vec3::V_Zero, 5.0f, 0.0f, 0.0f );
 	const Vec3 position  = camera->GetPosition();

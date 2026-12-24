@@ -29,14 +29,14 @@ constexpr const char* kInspectorWindow = "Inspector";
 constexpr float kToolbarMargin  = 8.0f;
 constexpr float kEntityIconSize = 30.0f;
 
-// Note: Around the game while it isn't stopped, as a reminder that Stop undoes every change
+// Note: A border around the game while it is playing or paused, to remember that Stop undoes every change
 void DrawPlayBorder( ImDrawList* drawList, Vec2 position, Vec2 size, float thickness )
 {
 	const PlayState state = App::GetSession().GetPlayState();
 	if( state == PlayState::Stopped )
 		return;
 
-	// Note: Inset by half, the line is drawn on both sides of the rectangle
+	// Note: Moved in by half the thickness, as the line is drawn on both sides of the rectangle
 	const float  half  = thickness * 0.5f;
 	const ImVec4 color = state == PlayState::Paused ? kColorOrange : kColorAccentBright;
 	drawList->AddRect( ImVec2( position.x + half, position.y + half ), ImVec2( position.x + size.x - half, position.y + size.y - half ), ImGui::GetColorU32( color ), 0.0f, ImDrawFlags_None, thickness );
@@ -80,7 +80,7 @@ bool LevelEditor::OpenLevel( std::string_view levelName )
 	if( !App::GetSession().OpenLevel( levelName ) )
 		return false;
 
-	// Note: Entity ids restart in every level, so the old selection could match an unrelated entity
+	// Note: Each level counts its entity ids from the start, so the old id could be another entity
 	SelectEntity( nullptr );
 	return true;
 }
@@ -172,7 +172,7 @@ void LevelEditor::DrawLevelMenu()
 	const bool   bSave    = ImGui::MenuItem( "Save", nullptr, false, bCanSave );
 	const bool   bSaveAs  = ImGui::MenuItem( "Save As...", nullptr, false, bCanSave );
 
-	// Note: A new level has no name to save it with yet
+	// Note: A new level doesn't have a name yet, so Save asks for one
 	if( bSaveAs || ( bSave && level->IsNew() ) )
 	{
 		m_bSaveAsRequested = true;
@@ -236,7 +236,7 @@ void LevelEditor::DrawPanels()
 	DrawInspector();
 	DrawPhysics();
 
-	// Note: Drawn here rather than inside the menu bar, so the popup works in both layouts
+	// Note: Drawn outside of the menu bar, so the popup works in both layouts
 	DrawSaveAsPopup();
 }
 
@@ -289,7 +289,7 @@ const Entity* LevelEditor::FindEntityOf( const Renderable* renderable ) const
 
 void LevelEditor::OnViewportPicked( const PickResult& result, Vec2 pixel )
 {
-	// Note: The icons are drawn over everything, so a click takes them first
+	// Note: The icons are drawn over everything, so a click tests them first
 	if( const Entity* entity = FindEntityIconAt( pixel, App::GetRenderer().GetRenderTarget().GetSize() ) )
 	{
 		SelectEntity( entity );
@@ -318,7 +318,7 @@ void LevelEditor::DrawViewportMarks( ImDrawList* drawList, Vec2 position, Vec2 s
 	const Entity* selected = GetSelectedEntity();
 	for( const EntityIcon& icon : FindEntityIcons( rect{ static_cast<int>( size.x ), static_cast<int>( size.y ) } ) )
 	{
-		// Note: On a dark disc, so it reads over any scene
+		// Note: Drawn on a dark disc, so the icon can be seen over any scene
 		const Vec2   center    = position + icon.pixel;
 		const bool   bSelected = icon.entity == selected;
 		const ImVec2 middle( center.x, center.y );
@@ -344,7 +344,7 @@ std::vector<LevelEditor::EntityIcon> LevelEditor::FindEntityIcons( rect size ) c
 	std::vector<float>     depths;
 	for( const unique<Entity>& entity : level->GetEntities() )
 	{
-		// Note: The camera seen through is left out, it is always in its own view's way
+		// Note: The camera in use has no icon, as it would always be in the middle of the view
 		const CameraComponent* cameraComponent = entity->GetComponent<CameraComponent>();
 		EntityIcon             icon;
 		icon.entity = entity.get();
@@ -370,7 +370,7 @@ std::vector<LevelEditor::EntityIcon> LevelEditor::FindEntityIcons( rect size ) c
 		if( bDrawn || !projection.Project( entity->GetPosition(), icon.pixel, depth ) )
 			continue;
 
-		// Note: Farthest first, so the nearest is drawn over the others
+		// Note: Sorted from far to near, so the nearest icon is drawn over the others
 		const auto behind = std::lower_bound( depths.begin(), depths.end(), depth, []( float a, float b ) { return a > b; } );
 		icons.insert( icons.begin() + ( behind - depths.begin() ), icon );
 		depths.insert( behind, depth );
@@ -474,7 +474,7 @@ bool LevelEditor::DropToSurface( Entity& entity )
 		bounds.Add( entity.GetPosition() );
 	}
 
-	// Note: From just under its bottom, so the ray never starts inside what it draws itself
+	// Note: The ray starts just under the entity's model, so it doesn't hit that model
 	constexpr float kBelow       = 0.001f;
 	constexpr float kMaxDrop     = 1000.0f;
 	const Vec3      center       = bounds.GetCenter();
@@ -555,7 +555,7 @@ void LevelEditor::DrawEntityList()
 	ImGui::Text( "Level: %s", level->IsNew() ? "New" : std::string( level->GetName() ).c_str() );
 	ImGui::Separator();
 
-	// Note: Changes to the entity list wait until the loop ends, they would invalidate it
+	// Note: The action is done after the loop, as it changes the list that the loop goes over
 	EntityAction action   = EntityAction::None;
 	u64          actionId = 0;
 
@@ -671,7 +671,7 @@ void LevelEditor::DrawSelectedEntity()
 
 void LevelEditor::DrawComponents( Entity& entity )
 {
-	// Note: Removing waits until the loop ends, it would invalidate the component list
+	// Note: Removed after the loop, as that changes the list that the loop goes over
 	Component* componentToRemove = nullptr;
 
 	int componentIndex = 0;

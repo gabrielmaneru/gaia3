@@ -95,7 +95,7 @@ bool ValueFromJson( const Json::Value& inValue, Quat& outValue )
 	if( !inValue.isMember( "x" ) || !inValue.isMember( "y" ) || !inValue.isMember( "z" ) || !inValue.isMember( "w" ) )
 		return false;
 
-	// Note: A quaternion of length 0 is no rotation and can't be normalized
+	// Note: A quaternion of length 0 isn't a rotation and can't be normalized
 	return ValueFromJson( inValue["x"], outValue.x )
 	       && ValueFromJson( inValue["y"], outValue.y )
 	       && ValueFromJson( inValue["z"], outValue.z )

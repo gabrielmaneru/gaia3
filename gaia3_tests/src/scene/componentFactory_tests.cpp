@@ -152,7 +152,7 @@ TEST( ComponentFactoryTests, TheBaseOfAComponentIsTheTypeRightBelowComponent )
 	EXPECT_STREQ( PoisonComponent().GetBaseTypeInfo().Name, "ItemComponent" );
 }
 
-// Note: From above, from below and from beside it
+// Note: The type that blocks can be a base, a derived type, or another type with the same base
 TEST( ComponentFactoryTests, AnyTypeOfABaseBlocksTheOthers )
 {
 	const std::vector<std::string> names = { "PotionComponent", "StrongPotionComponent", "PoisonComponent" };

@@ -104,7 +104,7 @@ TEST( HalfEdgeMeshTests, WhatDoesNotCloseASolidIsRefused )
 	line.push_back( { 0, 1 } );
 	EXPECT_FALSE( mesh.Build( MakeBoxCorners(), line ) );
 
-	// Note: A corner no face uses
+	// Note: Adds a corner that no face uses
 	std::vector<Vec3> corners = MakeBoxCorners();
 	corners.push_back( Vec3::V_Zero );
 	EXPECT_FALSE( mesh.Build( corners, MakeBoxFaces() ) );

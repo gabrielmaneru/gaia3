@@ -13,7 +13,7 @@ Vec3 MakeDirection( float yaw, float pitch )
 
 void GetPerpendicularAxes( const Vec3& axis, Vec3& outX, Vec3& outZ )
 {
-	// Note: Up unless the axis is nearly up, then X, and an axis too short to point anywhere is up
+	// Note: An axis that is too short counts as up. The helper is up, or X when the axis is nearly up
 	const Vec3 y      = NormalizeSafe( axis, Vec3::V_Up );
 	const Vec3 helper = fabsf( y.y ) < 0.99f ? Vec3::V_Up : Vec3::V_Right;
 	outX              = Normalize( Cross( helper, y ) );

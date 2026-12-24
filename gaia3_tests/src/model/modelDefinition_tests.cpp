@@ -18,7 +18,7 @@ TEST( ModelDefinitionTests, HasTheBoundsAndTrianglesOfTheModelAsBuilt )
 	EXPECT_EQ( definition.triangles.GetTriangleCount(), data.GetTriangleCount() );
 	EXPECT_EQ( definition.triangles.GetPositions(), data.positions );
 
-	// Note: Again without anything of the last one
+	// Note: Building again leaves nothing from the last model
 	ModelSource().Build( definition, data );
 	EXPECT_TRUE( definition.bounds.IsEmpty() );
 	EXPECT_TRUE( definition.triangles.IsEmpty() );

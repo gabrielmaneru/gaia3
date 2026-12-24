@@ -8,7 +8,7 @@
 
 #include <utility>
 
-// Ignores what it is told, for tests to override what they look at
+// An entity that ignores what the physics tells it. The tests override what they need
 class TestPhysicsEntity : public PhysicsEntity
 {
 public:
@@ -17,7 +17,7 @@ public:
 	void OnCollisionEnded( PhysicsActor& other ) override {}
 };
 
-// Touches nothing, and only gives its body the mass properties that are asked
+// A collider that touches nothing, and only gives its body some mass properties
 class MassCollider : public Collider
 {
 public:
@@ -44,7 +44,7 @@ inline void SetMassProperties( PhysicsActor& actor, float mass, const MassProper
 	actor.SetCollider( new_unique<MassCollider>( properties ) );
 }
 
-// Note: With one body
+// Note: Makes an actor with one body
 inline PhysicsActor& AddActor( PhysicsWorld& world, unique<Collider> collider, const RigidTransform& place = RigidTransform(), BodyType type = BodyType::Dynamic, float mass = 1.0f )
 {
 	PhysicsActor& actor = *world.CreateActor();
@@ -61,7 +61,7 @@ inline RigidTransform GetPlaceForJoint( const PhysicsActor* first, const Physics
 	return UnTransform( actor.GetPose(), place );
 }
 
-// Note: A joint of two actors of one body, or of one and the world, made at a place in the world
+// Note: Makes a joint between two actors with one body, or between one and the world, at a place in the world
 template <typename TJoint>
 unique<TJoint> MakeJointAt( PhysicsActor* first, PhysicsActor* second, const RigidTransform& place )
 {

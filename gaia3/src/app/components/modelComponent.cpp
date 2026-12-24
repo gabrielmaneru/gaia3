@@ -22,7 +22,7 @@ void ModelComponent::OnRemoveComponent()
 {
 	App::GetRenderer().UnregisterRenderable( *this );
 
-	// Note: The entity no longer finds this component, so nothing uses the model afterwards
+	// Note: The entity already doesn't find this component, so nothing uses the model after this
 	GetOwner()->AssignSkeleton();
 	GetOwner()->Trigger( ModelChanged() );
 	m_Model.Release();
@@ -69,7 +69,7 @@ void ModelComponent::PrepareDraw()
 
 	model->GetPaletteData().GetPalette( *skeleton, m_Palette );
 
-	// Note: Once a frame, every pass and sub-mesh then only binds it
+	// Note: Uploaded once a frame, and then each pass and sub-mesh only binds it
 	m_PoseBuffer.Upload( m_Palette );
 }
 
@@ -95,7 +95,7 @@ void ModelComponent::ResolveModel()
 		GAIA_ERROR( "ModelComponent: failed to load {}", m_Model.GetName() );
 	}
 
-	// Note: Of the old bones, until they are worked out for the next draw
+	// Note: The palette is of the old bones. The next draw computes it again
 	m_Palette.Clear();
 	m_PoseBuffer.Clear();
 
@@ -140,7 +140,7 @@ void ModelComponent::ResolveMaterialOverride()
 
 bool ModelComponent::IsModelLibrary( std::string_view libraryName ) const
 {
-	// Note: "models/sponza" and "sponza" are the same library when they are the same file
+	// Note: "models/sponza" and "sponza" are the same library when both find the same file
 	const shared<Material> library = App::GetSession().GetResourceManager().FindResource<Material>( libraryName );
 	return library != nullptr && GetModel() != nullptr && GetModel()->UsesMaterialLibrary( *library );
 }
@@ -170,11 +170,11 @@ void ModelComponent::SetModel( std::string_view modelName )
 		m_MaterialOverride.SetName( "" );
 	}
 
-	// Note: Here until the skeleton has left its bones
+	// Note: Keeps the old model alive until the skeleton stops using its bones
 	const shared<Model> previous = m_Model.Get();
 	m_Model.SetName( modelName );
 
-	// Note: Before the component is on an entity, OnAddComponent resolves it instead
+	// Note: Without an entity yet, OnAddComponent finds the model later
 	if( HasOwner() )
 	{
 		ResolveModel();
@@ -185,13 +185,13 @@ bool ModelComponent::SetMaterialOverride( std::string_view libraryName )
 {
 	m_MaterialOverride.SetName( libraryName );
 
-	// Note: Before the component is on an entity, OnAddComponent resolves it instead
+	// Note: Without an entity yet, OnAddComponent finds the material later
 	if( HasOwner() )
 	{
 		ResolveMaterialOverride();
 	}
 
-	// Note: ResolveMaterialOverride clears an override the model already uses
+	// Note: ResolveMaterialOverride removes an override that the model already uses
 	return m_MaterialOverride.GetName() == libraryName;
 }
 

@@ -102,7 +102,7 @@ TEST( PolygonMeshTests, ACubeKeepsItsEightVerticesAndSixQuads )
 	const ImportResult result = ImportObjText( kQuadCube );
 	ASSERT_TRUE( result.bImported );
 
-	// Note: Shared as in the file, so moving a vertex moves it for all three faces
+	// Note: The positions are shared like in the file, so moving one moves it in its three faces
 	EXPECT_EQ( result.mesh.positions.size(), 8u );
 	ASSERT_EQ( result.mesh.polygons.size(), 6u );
 	for( const Polygon& polygon : result.mesh.polygons )
@@ -122,7 +122,7 @@ TEST( PolygonMeshTests, ACylinderCapIsOnePolygon )
 	EXPECT_EQ( result.mesh.polygons[0].vertexCount, 6u );
 	EXPECT_EQ( result.mesh.polygons[1].vertexCount, 6u );
 
-	// Note: Two hexagons of four triangles each, and six quads of two
+	// Note: Two hexagons with four triangles each, and six quads with two
 	ModelDrawData data;
 	result.mesh.BuildDrawData( data );
 	EXPECT_EQ( data.GetTriangleCount(), 20u );
@@ -170,7 +170,7 @@ TEST( PolygonMeshTests, VerticesWithDifferentNormalsSplitIntoVertices )
 	PolygonMeshLookups lookups;
 	result.mesh.BuildDrawData( data, &lookups );
 
-	// Note: 8 positions meeting three faces each, with their own normal
+	// Note: Three faces share each of the 8 positions, and each face has its own normal
 	EXPECT_EQ( data.positions.size(), 24u );
 	EXPECT_EQ( data.GetTriangleCount(), 12u );
 	EXPECT_EQ( std::count( lookups.vertexToPosition.begin(), lookups.vertexToPosition.end(), 0u ), 3 );

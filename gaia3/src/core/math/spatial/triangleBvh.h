@@ -7,8 +7,8 @@
 
 #include <vector>
 
-// A mesh's triangles and a StaticBvh over them, three indices each into positions, like ModelDrawData's. The tree is
-// built the first time it is queried, so a mesh nothing queries never pays for it
+// The triangles of a mesh with a StaticBvh. Each one is three indices into positions, like in ModelDrawData. The tree is built by the
+// first query, so a mesh without queries never needs one
 class TriangleBvh
 {
 public:
@@ -24,10 +24,10 @@ public:
 	// Note: In the mesh's own space
 	Triangle GetTriangle( u32 triangle ) const;
 
-	// Note: The triangles whose box overlaps the box, in the mesh's own space and in no particular order
+	// Note: The triangles whose box overlaps box, in the mesh's own space and in any order
 	std::vector<u32> Query( const AxisAlignedBox& box ) const;
 
-	// Note: Bvh::Raycast over the triangles, for tests of the caller's own. testTriangleFn( triangle, distance )
+	// Note: Like Bvh::Raycast, with testTriangleFn( triangle, distance )
 	template <typename TestTriangleFn>
 	bool Raycast( const Ray& ray, float maxDistance, TestTriangleFn&& testTriangleFn ) const
 	{
@@ -35,21 +35,20 @@ public:
 		return m_Tree.Raycast( ray, maxDistance, testTriangleFn );
 	}
 
-	// Note: The nearest triangle within maxDistance, in the mesh's own space. outTriangle is its number, its indices
-	// start at 3 times it
+	// Note: The nearest triangle within maxDistance, in the mesh's own space. outTriangle is its index, so its indices start at outTriangle * 3
 	bool RaycastLocal( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle, BvhStats* outStats = nullptr ) const;
 
-	// Note: RaycastLocal with the mesh placed by modelMatrix, the ray, maxDistance and the hit all in world space
+	// Note: The same for a mesh placed by modelMatrix, with the ray, maxDistance and the hit in the world
 	bool RaycastWorld( const Ray& ray, const Matrix44& modelMatrix, float maxDistance, RayHit& outHit, u32& outTriangle ) const;
 
 private:
-	// Note: Only the first time
+	// Note: Only does something the first time
 	void BuildTree() const;
 
 	std::vector<Vec3> m_Positions;
 	std::vector<u32>  m_Indices;
 
-	// Note: Built by the first query, which is why it can change in a const call
+	// Note: The first query builds it, so it has to change in const functions
 	mutable StaticBvh m_Tree;
 	mutable bool      m_bTreeBuilt = false;
 };

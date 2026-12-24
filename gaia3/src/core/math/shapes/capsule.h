@@ -5,7 +5,7 @@
 
 struct RigidTransform;
 
-// Note: Every point within radius of the segment, a sphere when its ends meet
+// Every point within radius of a segment. It is a sphere when both ends are the same point
 struct Capsule
 {
 	Capsule() = default;
@@ -18,7 +18,7 @@ struct Capsule
 	Segment segment;
 	float   radius = 0.0f;
 
-	// Note: The radius grows by the matrix's largest stretch, so it holds the transformed capsule
+	// Note: The radius grows by the matrix's largest stretch, so it always holds the transformed capsule
 	Capsule Transformed( const Matrix44& matrix ) const;
 	Capsule Transformed( const RigidTransform& transform ) const;
 };

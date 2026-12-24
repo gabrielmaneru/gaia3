@@ -24,7 +24,7 @@ Polytope::Polytope( const OrientedBox& box )
 		}
 	}
 
-	// Note: And its edges go x, y, x, y around both z faces, then the four along z
+	// Note: The edges go x, y, x, y around each z face, and then come the four along z
 	edgeCount = BoxTopology::kEdgeCount;
 	for( u32 i = 0; i < edgeCount; ++i )
 	{

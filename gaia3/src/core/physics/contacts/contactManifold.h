@@ -7,7 +7,7 @@
 
 struct RigidTransform;
 
-// What gave the normal of a contact
+// What the normal of a contact comes from
 enum class AxisSource : u8
 {
 	FirstFace,
@@ -15,23 +15,23 @@ enum class AxisSource : u8
 	Edges
 };
 
-// What made a contact point, to find it again a step later: the part of each collider that is there. Only the type of each one
-// knows what its own means, the rest just checks whether they are the same
+// Which part of each collider made a contact point, to find the same point in the next step. Each collider type gives its own meaning to
+// the numbers, and the rest only compares them
 struct ContactFeature
 {
-	// Note: Not a part that has a number, like the middle of a face
+	// Note: For a point that isn't on a numbered part, like the middle of a face
 	static constexpr u32 kWhole = ~0u;
 
 	u32 first  = kWhole;
 	u32 second = kWhole;
 
-	// Note: Which shape of each one, always 0 for one that isn't a compound
+	// Note: The index of each collider's shape, 0 when it isn't a compound
 	u32 firstShape  = 0;
 	u32 secondShape = 0;
 
 	bool operator==( const ContactFeature& rhs ) const = default;
 
-	// Note: By the first one's shape and part, and then by the second's
+	// Note: Sorts by the first collider's shape and feature, then by the second's
 	bool operator<( const ContactFeature& rhs ) const;
 };
 
@@ -40,55 +40,54 @@ struct ContactPoint
 	// Note: Halfway between the two surfaces
 	Vec3 position = Vec3::V_Zero;
 
-	// Note: How far the shapes overlap there, along the normal
+	// Note: How far the shapes overlap at this point, along the normal
 	float depth = 0.0f;
 
-	// Note: The same a step later while they still touch there
+	// Note: Stays the same between steps while the same parts touch
 	ContactFeature feature;
 };
 
-// Where two shapes touch, up to four points with the same normal, in the space of the first collider
+// Where two shapes touch: up to four points with the same normal, in the space of the first collider
 struct ContactManifold
 {
 	static constexpr u32 kMaxPoints = 4;
 
-	// Note: The cosine of a few degrees, normals this near count as the same
+	// Note: The cosine of about 2.5 degrees. Normals closer than this count as the same
 	static constexpr float kSameNormalCos = 0.999f;
 
-	// Note: Bodies this near already have a contact, with the gap as a negative depth, so one pushed out keeps touching
+	// Note: Shapes this close already have a contact, whose negative depth is the gap. So bodies that were pushed apart keep it
 	static constexpr float kMargin = 0.01f;
 
-	// Note: From the first shape to the second, unit length. Moving the second along it parts them
+	// Note: From the first shape to the second, with length 1. Moving the second shape along it separates them
 	Vec3         normal = Vec3::V_Up;
 	ContactPoint points[kMaxPoints];
 	u32          pointCount = 0;
 
-	// Note: From a point on each surface
+	// Note: Takes the point on each surface
 	void AddPoint( const Vec3& onFirst, const Vec3& onSecond, const ContactFeature& feature );
 
-	// Note: When there are more than fit, those that touch come first, as they hold the bodies, and the nearest of those still apart
-	// fill what is left. A deep one and the ones that spread the widest from it when they don't all fit
+	// Note: Keeps up to four of the candidates. Points that touch go first, as they hold the bodies: a deep one and the ones farthest around
+	// it. The closest of the points still apart fill the remaining places
 	void SetPoints( const std::vector<ContactPoint>& candidates );
 
-	// Note: As if the shapes came in the other order
+	// Note: The same contact with the two shapes swapped
 	void Flip();
 
 	ContactManifold Transformed( const RigidTransform& transform ) const;
 
-	// Note: Its deepest point's, negative when they are still apart, 0 without any
+	// Note: The depth of the deepest point. It is negative when the shapes are apart, and 0 without points
 	float GetDepth() const;
 
-	// Note: Some point overlaps or just touches, not all are still apart
+	// Note: Whether any point touches or overlaps
 	bool IsTouching() const { return pointCount > 0 && GetDepth() >= 0.0f; }
 
-	// Note: Over everything. At each point, the overlap in red from one surface to the other, and an arrow along the normal. Fainter
-	// where they are still apart
+	// Note: Drawn over everything. Each point has the overlap in red and an arrow along the normal, fainter when the shapes are still apart
 	void Editor_DebugDraw() const;
 
 private:
 	void SetSpreadPoints( const std::vector<ContactPoint>& candidates );
 };
 
-// Note: Those that push the same way become one, with the points they share only once. One that doesn't count only gives its points
-// to another
+// Note: Merges the manifolds with the same normal, without repeating points. A manifold that isn't in bCounted only adds its points to
+// another one
 void AddMergedManifolds( const std::vector<ContactManifold>& manifolds, const std::vector<bool>& bCounted, std::vector<ContactManifold>& outManifolds );

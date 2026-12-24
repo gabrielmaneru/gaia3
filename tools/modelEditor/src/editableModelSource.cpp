@@ -26,7 +26,7 @@ u32 EditableModelSource::AddMesh( std::string_view name, PolygonMesh geometry, c
 
 bool EditableModelSource::DeleteBone( u32 bone )
 {
-	// Note: The meshes it carries go with it, the others keep their order
+	// Note: The meshes on the bone are deleted with it, and the others keep their order
 	std::vector<MeshState> kept;
 	for( u64 meshIndex = 0; meshIndex < meshes.size(); ++meshIndex )
 	{
@@ -88,7 +88,7 @@ void EditableModelSource::Transform( const Matrix44& matrix )
 
 void EditableModelSource::TurnAround()
 {
-	// Note: Half a turn is both axes the other way, with nothing rounded
+	// Note: Half a turn only changes the sign of two axes, so nothing is rounded
 	const Matrix44 halfTurn = MakeScale( Vec3( -1.0f, 1.0f, -1.0f ) );
 	skeleton.rootMatrix     = halfTurn * skeleton.rootMatrix;
 	BodyOperations::Transform( collider, halfTurn );
@@ -138,7 +138,7 @@ bool EditableModelSource::SetPrimitive( u32 meshIndex, const PrimitiveParameters
 	if( meshIndex >= meshes.size() || geometry.polygons.empty() )
 		return false;
 
-	// Note: A mesh of one material keeps it, the shape changes its faces so the material is all it can keep
+	// Note: Only a mesh with a single material can keep it, as the new shape has other faces
 	PolygonMesh&                   current = meshes[meshIndex].geometry;
 	const std::vector<std::string> slots   = current.GetMaterialSlots();
 	if( slots.size() == 1 )

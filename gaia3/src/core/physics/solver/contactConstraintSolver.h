@@ -12,16 +12,16 @@
 class RigidBody;
 class SolverBody;
 
-// What the solver pushed with at a contact point in a step, the same on both bodies in opposite directions
+// The impulses at a contact point in a step. Both bodies get the same, in opposite directions
 struct ContactImpulse
 {
 	float normal = 0.0f;
 
-	// Note: On the second body, along the surface
+	// Note: The impulse on the second body, along the surface
 	Vec3 friction = Vec3::V_Zero;
 };
 
-// Two bodies touching, all of it in the first one's space. One and a mesh have a contact for each direction they touch from
+// Two bodies that touch, in the first one's space. A body and a mesh have one contact for each direction in which they touch
 struct Contact
 {
 	RigidBody*      first  = nullptr;
@@ -31,11 +31,11 @@ struct Contact
 	// Note: One for each of the manifold's points
 	ContactImpulse impulses[ContactManifold::kMaxPoints];
 
-	// Note: What the rolling friction turned the second body with, and the first the other way
+	// Note: What the rolling friction turned the second body with. The first got the opposite
 	Vec3 turnImpulse = Vec3::V_Zero;
 };
 
-// One of an island, with its bodies there
+// A contact of an island, with its two solver bodies
 struct SolverContact
 {
 	Contact*    contact = nullptr;
@@ -43,25 +43,24 @@ struct SolverContact
 	SolverBody* second  = nullptr;
 };
 
-// The Solver's part that keeps touching bodies apart, by pushing at each contact point just enough to stop them from
-// getting closer
+// The part of the Solver that keeps bodies from overlapping. At each contact point it pushes just enough to stop them from getting closer
 class ContactConstraintSolver
 {
 public:
-	// Note: They have to stay where they are until the step ends
+	// Note: The contacts can't move in memory until the step ends
 	void Prepare( const std::vector<SolverContact>& contacts, float substepTime );
 
-	// Note: Starts a substep, from the impulses of the last one or from none
+	// Note: Starts a substep, from the last impulses or from none
 	void WarmStart();
 	void ClearImpulses();
 
-	// Note: Once over every contact. bPushOut also pushes out of the overlap
+	// Note: One pass over all the contacts. With bPushOut it also pushes the bodies out of their overlap
 	void Solve( bool bPushOut );
 
-	// Note: Once all the substeps are done
+	// Note: Called after all the substeps
 	void Bounce();
 
-	// Note: Gives each contact what it pushed with, in the first body's space as the step leaves it, so the next one starts with the same
+	// Note: Saves the impulses in the contacts, in the first body's space after the step, so the next step can start from them
 	void StoreImpulses();
 
 private:
@@ -70,13 +69,13 @@ private:
 		ConstraintAxis normal;
 		ConstraintAxis tangents[2];
 
-		// Note: The point in each body's space, from its centroid, which move apart as the overlap goes
+		// Note: The point on each body, in its space and from its centroid. The two move apart as the overlap shrinks
 		Vec3 onFirst;
 		Vec3 onSecond;
 
 		float hitSpeed = 0.0f;
 
-		// Note: In any of the substeps, as a hit can be over before the last one
+		// Note: Whether it pushed in any substep, as a hit can end before the last one
 		bool bPushed = false;
 	};
 
@@ -86,7 +85,7 @@ private:
 		SolverBody* first   = nullptr;
 		SolverBody* second  = nullptr;
 
-		// Note: Along the world's axes, these too
+		// Note: Also along the world's axes
 		Vec3           normal;
 		ContactImpulse impulses[ContactManifold::kMaxPoints];
 		Vec3           turnImpulse;
@@ -103,7 +102,7 @@ private:
 	void        SolveNormal( ContactConstraint& constraint, u32 pointIndex, bool bPushOut ) const;
 	static void PushApart( ContactConstraint& constraint, u32 pointIndex, const ConstraintSpring& spring );
 
-	// Note: Negative once they are apart
+	// Note: Negative when the bodies are apart
 	static float GetDepth( const ContactConstraint& constraint, u32 pointIndex );
 
 	std::vector<ContactConstraint> m_Constraints;

@@ -107,7 +107,7 @@ const Resource::TypeDescriptor* Resource::FindResourceTypeById( u64 typeId )
 
 bool Resource::Read()
 {
-	// Note: Neither a new one, without a file, nor one that is already loading
+	// Note: A new resource has no file to load, and one in any other state is loaded or loading
 	if( m_State != ResourceState::NotLoaded )
 	{
 		GAIA_ERROR( "Failed to load resource {}", m_Path );
@@ -122,7 +122,7 @@ bool Resource::Link()
 {
 	if( !LinkInternal() )
 	{
-		// Note: What it read is let go, so it can be loaded again from the start
+		// Note: Clears what it read, so it can be loaded again
 		UnloadInternal();
 		return FailLoad();
 	}
@@ -142,7 +142,7 @@ bool Resource::FailLoad()
 
 void Resource::ReleaseReferences()
 {
-	// Note: Or two that need each other would never be deleted
+	// Note: Releases its references, or two resources that need each other would never be deleted
 	std::vector<ResourceRefBase*> references;
 	GetReferences( references );
 	for( ResourceRefBase* reference : references )

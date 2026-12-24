@@ -29,7 +29,7 @@ TEST( OrientedBoxTests, ABoundingBoxKeepsTheWorldsAxes )
 	EXPECT_TRUE( oriented.halfSize == Vec3( 2.0f, 2.0f, 0.5f ) );
 	EXPECT_TRUE( IsClose( Matrix44( oriented.axes ), Matrix44(), 0.0f ) );
 
-	// Note: The same corners, in the same order
+	// Note: Has the same corners, in the same order
 	Vec3 expected[BoxTopology::kVertexCount];
 	BoxTopology::GetVertices( box.min, box.max, expected );
 	Vec3 corners[OrientedBox::kCornerCount];
@@ -76,7 +76,7 @@ TEST( OrientedBoxTests, ItsMatrixTakesTheUnitBoxToItsCorners )
 		EXPECT_TRUE( IsClose( TransformPoint( box.GetMatrix(), unit[i] ), corners[i], 1e-5f ) ) << i;
 	}
 
-	// Note: Each corner is its half size away along every axis
+	// Note: Along every axis, each corner is at half the size from the center
 	for( const Vec3& corner : corners )
 	{
 		const Vec3 offset = corner - box.center;
@@ -105,7 +105,7 @@ TEST( OrientedBoxTests, MovingTurningAndAnEvenScaleKeepTheCornersExactly )
 
 TEST( OrientedBoxTests, AStretchThatSkewsItGrowsItWithAxesAtRightAngles )
 {
-	// Note: A turned box stretched along the world's X is no longer a box, so it grows around it
+	// Note: A turned box that is stretched along the world's X isn't a box anymore, so the result is a larger one around it
 	const Matrix44    matrix = MakeScale( Vec3( 3.0f, 1.0f, 1.0f ) );
 	const OrientedBox box    = MakeTurnedBox();
 	const OrientedBox moved  = box.Transformed( matrix );

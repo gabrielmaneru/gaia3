@@ -1,5 +1,7 @@
 #include "labColliders.h"
 
+#include "labShapes.h"
+
 #include <core/math/mathHelpers.h>
 #include <core/math/matrixTransforms.h>
 #include <core/physics/collider/boxCollider.h>
@@ -19,7 +21,7 @@
 
 namespace
 {
-// Note: About as big as the other colliders
+// Note: Makes the models about as large as the other colliders
 constexpr float kModelSize = 1.4f;
 
 const std::vector<ColliderShape>& GetLabShapes( LabModel model )
@@ -57,7 +59,7 @@ unique<HullCollider> MakeLabHull( LabModel model, const Vec3& scale )
 	if( shapes.empty() )
 		return new_unique<HullCollider>();
 
-	// Note: Models are often standing on their origin, and a gizmo is easier to use in the middle
+	// Note: Many models stand on their origin, and a gizmo in the middle is easier to use
 	const ConvexHull& hull     = shapes[0].hull;
 	const ConvexHull  centered = hull.Transformed( MakeTranslation( -CollisionHull( hull ).GetMass().centroid ) );
 
@@ -69,6 +71,7 @@ void DrawLabCollider( const Collider& collider, const RigidTransform& pose, cons
 {
 	if( collider.GetType() != ColliderType::Mesh )
 	{
+		collider.Editor_DebugDraw( pose, color.WithAlpha( color.a * kLabFillAlpha ), true, true );
 		collider.Editor_DebugDraw( pose, color, true );
 	}
 }
@@ -90,7 +93,7 @@ void DrawLabContactsText( const std::vector<ContactManifold>& manifolds )
 		ImGui::Text( "Normal %.3f %.3f %.3f", manifold.normal.x, manifold.normal.y, manifold.normal.z );
 		for( u32 i = 0; i < manifold.pointCount; ++i )
 		{
-			// Note: The ones without a number are -1
+			// Note: The features without a number show -1
 			const ContactFeature& feature = manifold.points[i].feature;
 			ImGui::BulletText( "%.3f deep, features %d and %d", manifold.points[i].depth, static_cast<int>( feature.first ), static_cast<int>( feature.second ) );
 		}

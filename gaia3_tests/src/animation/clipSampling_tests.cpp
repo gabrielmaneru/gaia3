@@ -8,7 +8,7 @@
 
 namespace
 {
-// Note: A root at 10 along X, and a child 1 up it that the clip slides 4 along X in a second
+// Note: A root at 10 along X, and a child 1 above it that the clip moves 4 along X in one second
 struct SlidingModel
 {
 	SkeletonData     skeletonData;

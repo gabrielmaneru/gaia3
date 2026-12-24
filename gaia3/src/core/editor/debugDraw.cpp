@@ -18,8 +18,11 @@ EditorDebugDraw* g_Target = nullptr;
 
 constexpr float kTurn = 2.0f * kPi;
 
-// Note: The lines inside a round shape, fainter than its outline
+// Note: The lines inside a round shape are fainter than its outline
 constexpr float kInsideAlpha = 0.4f;
+
+// Note: For a full circle, and an arc uses its part of them
+constexpr int kCircleSegments = 32;
 
 struct DebugVertex
 {
@@ -34,13 +37,10 @@ void Upload( u32 vertexBuffer, const std::vector<DebugVertex>& vertices )
 	glBufferData( GL_ARRAY_BUFFER, vertices.size() * sizeof( DebugVertex ), vertices.data(), GL_STREAM_DRAW );
 }
 
-// Note: center + ( u cos + v sin ) radius, for angles from start to end in radians
+// Note: Draws center + ( u cos + v sin ) radius, for angles in radians from start to end
 void AddArc( EditorDebugDraw& draw, const Vec3& center, const Vec3& u, const Vec3& v, float radius, float start, float end, const Color& color, bool bDepthTest )
 {
-	// Note: A full circle's segments, an arc gets its share
-	constexpr float kCircleSegments = 32.0f;
-
-	const int segments = Max( 1, static_cast<int>( lroundf( kCircleSegments * fabsf( end - start ) / kTurn ) ) );
+	const int segments = Max( 1, static_cast<int>( lroundf( static_cast<float>( kCircleSegments ) * fabsf( end - start ) / kTurn ) ) );
 
 	Vec3 previous = center + u * Scalar( cosf( start ) * radius ) + v * Scalar( sinf( start ) * radius );
 	for( int i = 1; i <= segments; ++i )
@@ -52,7 +52,7 @@ void AddArc( EditorDebugDraw& draw, const Vec3& center, const Vec3& u, const Vec
 	}
 }
 
-// Note: y runs along the segment, x and z go round it. The rotation's own x, unless it runs along the segment
+// Note: y goes along the segment, and x and z around it. x is the rotation's own, unless that goes along the segment
 void GetAxesAround( const Segment& segment, const Quat& rotation, Vec3& outX, Vec3& outY, Vec3& outZ )
 {
 	outY = Normalize( segment.b - segment.a );
@@ -62,7 +62,7 @@ void GetAxesAround( const Segment& segment, const Quat& rotation, Vec3& outX, Ve
 	outZ             = Cross( outX, outY );
 }
 
-// Note: A circle at each end and the four lines between them
+// Note: A circle at each end, and four lines between them
 void AddTube( EditorDebugDraw& draw, const Segment& segment, const Vec3& x, const Vec3& z, float radius, const Color& circleColor, const Color& lineColor, bool bDepthTest )
 {
 	AddArc( draw, segment.a, x, z, radius, 0.0f, kTurn, circleColor, bDepthTest );
@@ -73,20 +73,86 @@ void AddTube( EditorDebugDraw& draw, const Segment& segment, const Vec3& x, cons
 	}
 }
 
-// Note: From center to the eye, not unit length. An orthographic eye has no w, and is just a direction
+struct Ring
+{
+	Vec3  center;
+	float radius;
+};
+
+// Note: The triangles between each ring and the next one, seen from outside when the rings go along y, and x, y and z are right-handed
+void AddRings( EditorDebugDraw& draw, const std::vector<Ring>& rings, const Vec3& x, const Vec3& z, const Color& color, bool bDepthTest )
+{
+	for( int i = 0; i < kCircleSegments; ++i )
+	{
+		const float angle     = kTurn * static_cast<float>( i ) / static_cast<float>( kCircleSegments );
+		const float nextAngle = kTurn * static_cast<float>( i + 1 ) / static_cast<float>( kCircleSegments );
+		const Vec3  side      = x * Scalar( cosf( angle ) ) + z * Scalar( sinf( angle ) );
+		const Vec3  nextSide  = x * Scalar( cosf( nextAngle ) ) + z * Scalar( sinf( nextAngle ) );
+		for( u64 j = 0; j + 1 < rings.size(); ++j )
+		{
+			const Ring& low  = rings[j];
+			const Ring& high = rings[j + 1];
+			const Vec3  a    = low.center + side * Scalar( low.radius );
+			const Vec3  b    = low.center + nextSide * Scalar( low.radius );
+			const Vec3  c    = high.center + side * Scalar( high.radius );
+			const Vec3  d    = high.center + nextSide * Scalar( high.radius );
+
+			// Note: A ring without radius is a point, so only one of the triangles has a size
+			if( low.radius > 0.0f )
+			{
+				draw.AddTriangle( a, c, b, color, bDepthTest );
+			}
+			if( high.radius > 0.0f )
+			{
+				draw.AddTriangle( c, d, b, color, bDepthTest );
+			}
+		}
+	}
+}
+
+// Note: From the lowest point of the round end at a to the highest one of the end at b. With both at the same point, they are a sphere
+std::vector<Ring> GetCapsuleRings( const Capsule& capsule, const Vec3& y )
+{
+	constexpr int kEndRings = kCircleSegments / 4;
+
+	const Vec3&       a      = capsule.segment.a;
+	const Vec3&       b      = capsule.segment.b;
+	const float       radius = capsule.radius;
+	std::vector<Ring> rings;
+	rings.push_back( Ring{ a - y * Scalar( radius ), 0.0f } );
+	for( int i = 1; i < kEndRings; ++i )
+	{
+		const float angle = kPi * 0.5f * static_cast<float>( i ) / static_cast<float>( kEndRings );
+		rings.push_back( Ring{ a - y * Scalar( cosf( angle ) * radius ), sinf( angle ) * radius } );
+	}
+	rings.push_back( Ring{ a, radius } );
+	if( a != b )
+	{
+		rings.push_back( Ring{ b, radius } );
+	}
+	for( int i = kEndRings - 1; i > 0; --i )
+	{
+		const float angle = kPi * 0.5f * static_cast<float>( i ) / static_cast<float>( kEndRings );
+		rings.push_back( Ring{ b + y * Scalar( cosf( angle ) * radius ), sinf( angle ) * radius } );
+	}
+	rings.push_back( Ring{ b + y * Scalar( radius ), 0.0f } );
+	return rings;
+}
+
+// Note: From center to the eye, without normalizing. An orthographic eye has a w of 0, and is only a direction
 Vec3 GetToEye( const Vec4& eye, const Vec3& center )
 {
 	return Vec3( eye ) - center * Scalar( eye.w );
 }
 
-// Note: Where a sphere is seen edge-on, a circle a bit nearer to the eye than its center. Only the part on the side of
-// outward, all of it when zero
+// Note: The outline of a sphere is a circle a bit nearer to the eye than its center. Only draws the part on the side of outward, or all of it
+// when that is zero
 void AddSphereOutline( EditorDebugDraw& draw, const Vec3& center, float radius, const Vec3& outward, const Vec4& eye, const Color& color, bool bDepthTest )
 {
 	const Vec3  toEye  = GetToEye( eye, center );
 	const float length = toEye.Length();
 
-	// Note: The cosine between a surface seen edge-on and the eye. Over 1 the eye is inside
+	// Note: The cosine of the angle where the outline is. Above 1, the eye is inside
 	const float edgeCos = radius * eye.w / length;
 	if( !( fabsf( edgeCos ) < 1.0f ) )
 		return;
@@ -165,25 +231,32 @@ void EditorDebugDraw::AddOrientedBox( const OrientedBox& box, const Color& color
 	AddBox( BoundingBox{ -Vec3::V_One, Vec3::V_One }, box.GetMatrix(), color, bDepthTest, bSolid );
 }
 
-void EditorDebugDraw::AddSphere( const Sphere& sphere, const Quat& rotation, const Color& color, bool bDepthTest )
+void EditorDebugDraw::AddSphere( const Sphere& sphere, const Quat& rotation, const Color& color, bool bDepthTest, bool bSolid )
 {
-	const Vec3  x      = rotation.Rotate( Vec3::V_Right );
-	const Vec3  y      = rotation.Rotate( Vec3::V_Up );
-	const Vec3  z      = rotation.Rotate( Vec3::V_Back );
+	const Vec3    x = rotation.Rotate( Vec3::V_Right );
+	const Vec3    y = rotation.Rotate( Vec3::V_Up );
+	const Vec3    z = rotation.Rotate( Vec3::V_Back );
+	const Capsule capsule( Segment( sphere.center, sphere.center ), sphere.radius );
+	if( bSolid )
+	{
+		AddRings( *this, GetCapsuleRings( capsule, y ), x, z, color, bDepthTest );
+		return;
+	}
+
 	const Color inside = color.WithAlpha( color.a * kInsideAlpha );
 	AddArc( *this, sphere.center, x, y, sphere.radius, 0.0f, kTurn, inside, bDepthTest );
 	AddArc( *this, sphere.center, y, z, sphere.radius, 0.0f, kTurn, inside, bDepthTest );
 	AddArc( *this, sphere.center, z, x, sphere.radius, 0.0f, kTurn, inside, bDepthTest );
-	m_Outlines.push_back( Outline{ Capsule( Segment( sphere.center, sphere.center ), sphere.radius ), color, bDepthTest } );
+	m_Outlines.push_back( Outline{ capsule, color, bDepthTest } );
 }
 
-void EditorDebugDraw::AddCapsule( const Capsule& capsule, const Quat& rotation, const Color& color, bool bDepthTest )
+void EditorDebugDraw::AddCapsule( const Capsule& capsule, const Quat& rotation, const Color& color, bool bDepthTest, bool bSolid )
 {
 	const Vec3& a = capsule.segment.a;
 	const Vec3& b = capsule.segment.b;
 	if( a.DistanceSq( b ) <= 0.0f )
 	{
-		AddSphere( Sphere( a, capsule.radius ), rotation, color, bDepthTest );
+		AddSphere( Sphere( a, capsule.radius ), rotation, color, bDepthTest, bSolid );
 		return;
 	}
 
@@ -191,6 +264,11 @@ void EditorDebugDraw::AddCapsule( const Capsule& capsule, const Quat& rotation, 
 	Vec3 y;
 	Vec3 z;
 	GetAxesAround( capsule.segment, rotation, x, y, z );
+	if( bSolid )
+	{
+		AddRings( *this, GetCapsuleRings( capsule, y ), x, z, color, bDepthTest );
+		return;
+	}
 
 	const float radius = capsule.radius;
 	const Color inside = color.WithAlpha( color.a * kInsideAlpha );
@@ -202,14 +280,50 @@ void EditorDebugDraw::AddCapsule( const Capsule& capsule, const Quat& rotation, 
 	m_Outlines.push_back( Outline{ capsule, color, bDepthTest } );
 }
 
-void EditorDebugDraw::AddCylinder( const Cylinder& cylinder, const Quat& rotation, const Color& color, bool bDepthTest )
+void EditorDebugDraw::AddCylinder( const Cylinder& cylinder, const Quat& rotation, const Color& color, bool bDepthTest, bool bSolid )
 {
 	Vec3 x;
 	Vec3 y;
 	Vec3 z;
 	GetAxesAround( cylinder.segment, rotation, x, y, z );
+	if( bSolid )
+	{
+		const Vec3& a = cylinder.segment.a;
+		const Vec3& b = cylinder.segment.b;
+		AddRings( *this, { Ring{ a, 0.0f }, Ring{ a, cylinder.radius }, Ring{ b, cylinder.radius }, Ring{ b, 0.0f } }, x, z, color, bDepthTest );
+		return;
+	}
+
 	AddTube( *this, cylinder.segment, x, z, cylinder.radius, color, color.WithAlpha( color.a * kInsideAlpha ), bDepthTest );
 	m_Outlines.push_back( Outline{ Capsule( cylinder.segment, cylinder.radius ), color, bDepthTest, false } );
+}
+
+void EditorDebugDraw::AddConvexHull( const ConvexHull& hull, const Matrix44& transform, const Color& color, bool bDepthTest, bool bSolid )
+{
+	const HalfEdgeMesh& mesh = hull.GetMesh();
+	if( bSolid )
+	{
+		for( u32 face = 0; face < mesh.GetFaceCount(); ++face )
+		{
+			const std::vector<Vec3> points = mesh.GetFacePoints( face );
+			const Vec3              first  = TransformPoint( transform, points[0] );
+			for( u64 i = 2; i < points.size(); ++i )
+			{
+				AddTriangle( first, TransformPoint( transform, points[i - 1] ), TransformPoint( transform, points[i] ), color, bDepthTest );
+			}
+		}
+		return;
+	}
+
+	// Note: Each edge has two half-edges, and only one of them is drawn
+	for( u32 i = 0; i < mesh.GetHalfEdgeCount(); ++i )
+	{
+		if( i < mesh.GetHalfEdge( i ).twin )
+		{
+			const Vec3 from = TransformPoint( transform, mesh.GetCorner( mesh.GetHalfEdge( i ).corner ) );
+			AddLine( from, TransformPoint( transform, mesh.GetCorner( mesh.GetEndCorner( i ) ) ), color, bDepthTest );
+		}
+	}
 }
 
 void EditorDebugDraw::AddOutlines( const Matrix44& viewProjection )
@@ -220,7 +334,7 @@ void EditorDebugDraw::AddOutlines( const Matrix44& viewProjection )
 		return;
 	}
 
-	// Note: The only point that projects to no x, y or w
+	// Note: The eye is the only point whose x, y and w are all 0 once projected
 	const Vec4 eye = Inverse( viewProjection ) * Vec4( 0.0f, 0.0f, 1.0f, 0.0f );
 	for( const Outline& outline : m_Outlines )
 	{
@@ -239,7 +353,7 @@ void EditorDebugDraw::AddOutlines( const Matrix44& viewProjection )
 		if( y == Vec3::V_Zero )
 			continue;
 
-		// Note: The two sides between the ends, none when looking along it
+		// Note: The two lines of the outline between the ends. There are none when looking along the cylinder or capsule
 		const Vec3  toEye   = GetToEye( eye, a );
 		const Vec3  across  = toEye - y * Scalar( toEye.Dot( y ) );
 		const float length  = across.Length();
@@ -268,7 +382,7 @@ void EditorDebugDraw::AddFrustum( const Frustum& frustum, const Color& color, bo
 
 void EditorDebugDraw::AddRay( const Ray& ray, float length, const Color& color, bool bDepthTest )
 {
-	// Note: The arrowhead's length and width, as a share of the ray's
+	// Note: The length and width of the arrowhead, compared to the length of the ray
 	constexpr float kHeadLength = 0.1f;
 	constexpr float kHeadWidth  = 0.04f;
 
@@ -287,7 +401,7 @@ void EditorDebugDraw::AddRay( const Ray& ray, float length, const Color& color, 
 
 void EditorDebugDraw::AddPlane( const Plane& plane, const Vec3& center, float size, const Color& color, bool bDepthTest )
 {
-	// Note: The normal's length, as a share of the size
+	// Note: The length of the normal, compared to the size
 	constexpr float kNormalLength = 0.25f;
 
 	const Vec3 middle = center - plane.normal * Scalar( plane.GetSignedDistance( center ) );
@@ -303,6 +417,22 @@ void EditorDebugDraw::AddPlane( const Plane& plane, const Vec3& center, float si
 		AddLine( corners[i], corners[( i + 1 ) % 4], color, bDepthTest );
 	}
 	AddLine( middle, middle + plane.normal * Scalar( size * kNormalLength ), color, bDepthTest );
+
+	// Note: Each dash is as long as the gap after it, compared to the side
+	constexpr int   kDashes     = 5;
+	constexpr float kDashLength = 0.07f;
+	for( int i = 0; i < 4; ++i )
+	{
+		const Vec3 side = corners[( i + 1 ) % 4] - corners[i];
+		for( int j = 0; j < kDashes; ++j )
+		{
+			const Color faded = color.WithAlpha( color.a * ( 1.0f - static_cast<float>( j ) / static_cast<float>( kDashes ) ) );
+			const Vec3  start = side * Scalar( kDashLength * static_cast<float>( 2 * j + 1 ) );
+			const Vec3  end   = start + side * Scalar( kDashLength );
+			AddLine( corners[( i + 1 ) % 4] + start, corners[( i + 1 ) % 4] + end, faded, bDepthTest );
+			AddLine( corners[i] - start, corners[i] - end, faded, bDepthTest );
+		}
+	}
 }
 
 void EditorDebugDraw::Clear()
@@ -347,12 +477,12 @@ void EditorDebugDraw::Render( const Matrix44& viewProjection, const Shader* shad
 	shader->SetMatrix44( "u_ViewProjection", viewProjection );
 	glBindVertexArray( m_VertexArray );
 
-	// Note: LEQUAL keeps a shape lying on a surface, like a normal's first pixel
+	// Note: LEQUAL also draws the shapes that are exactly on a surface
 	glDepthFunc( GL_LEQUAL );
 	glDisable( GL_CULL_FACE );
 
-	// Note: Opaque triangles write depth, so a solid shape hides its own far side and what is behind it. See-through
-	// ones and lines only test it, unsorted
+	// Note: Opaque triangles write depth, so a solid shape hides what is behind it. Lines and see-through triangles only test it, and aren't
+	// sorted
 	std::vector<Triangle> opaqueTriangles;
 	std::vector<Triangle> translucentTriangles;
 	for( const Triangle& triangle : m_DepthTestedTriangles )
@@ -363,7 +493,7 @@ void EditorDebugDraw::Render( const Matrix44& viewProjection, const Shader* shad
 	DrawTriangles( opaqueTriangles );
 	glDepthMask( GL_FALSE );
 
-	// Note: The target's own alpha is kept, or the Viewport image would turn see-through
+	// Note: Keeps the alpha of the target, or the Viewport would become see-through
 	glEnable( GL_BLEND );
 	glBlendFuncSeparate( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE );
 	DrawTriangles( translucentTriangles );
@@ -476,37 +606,45 @@ void debugDraw::DrawOrientedBox( const OrientedBox& box, const Color& color, boo
 	}
 }
 
-void debugDraw::DrawSphere( const Sphere& sphere, const Color& color, bool bDepthTest )
+void debugDraw::DrawSphere( const Sphere& sphere, const Color& color, bool bDepthTest, bool bSolid )
 {
-	DrawSphere( sphere, Quat::V_Identity, color, bDepthTest );
+	DrawSphere( sphere, Quat::V_Identity, color, bDepthTest, bSolid );
 }
 
-void debugDraw::DrawSphere( const Sphere& sphere, const Quat& rotation, const Color& color, bool bDepthTest )
+void debugDraw::DrawSphere( const Sphere& sphere, const Quat& rotation, const Color& color, bool bDepthTest, bool bSolid )
 {
 	if( g_Target != nullptr )
 	{
-		g_Target->AddSphere( sphere, rotation, color, bDepthTest );
+		g_Target->AddSphere( sphere, rotation, color, bDepthTest, bSolid );
 	}
 }
 
-void debugDraw::DrawCapsule( const Capsule& capsule, const Color& color, bool bDepthTest )
+void debugDraw::DrawCapsule( const Capsule& capsule, const Color& color, bool bDepthTest, bool bSolid )
 {
-	DrawCapsule( capsule, Quat::V_Identity, color, bDepthTest );
+	DrawCapsule( capsule, Quat::V_Identity, color, bDepthTest, bSolid );
 }
 
-void debugDraw::DrawCapsule( const Capsule& capsule, const Quat& rotation, const Color& color, bool bDepthTest )
+void debugDraw::DrawCapsule( const Capsule& capsule, const Quat& rotation, const Color& color, bool bDepthTest, bool bSolid )
 {
 	if( g_Target != nullptr )
 	{
-		g_Target->AddCapsule( capsule, rotation, color, bDepthTest );
+		g_Target->AddCapsule( capsule, rotation, color, bDepthTest, bSolid );
 	}
 }
 
-void debugDraw::DrawCylinder( const Cylinder& cylinder, const Quat& rotation, const Color& color, bool bDepthTest )
+void debugDraw::DrawCylinder( const Cylinder& cylinder, const Quat& rotation, const Color& color, bool bDepthTest, bool bSolid )
 {
 	if( g_Target != nullptr )
 	{
-		g_Target->AddCylinder( cylinder, rotation, color, bDepthTest );
+		g_Target->AddCylinder( cylinder, rotation, color, bDepthTest, bSolid );
+	}
+}
+
+void debugDraw::DrawConvexHull( const ConvexHull& hull, const Matrix44& transform, const Color& color, bool bDepthTest, bool bSolid )
+{
+	if( g_Target != nullptr )
+	{
+		g_Target->AddConvexHull( hull, transform, color, bDepthTest, bSolid );
 	}
 }
 

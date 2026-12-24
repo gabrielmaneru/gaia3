@@ -16,7 +16,7 @@ struct Method
 	const char* name;
 	MakeSphere  make;
 
-	// Note: How much larger than the smallest sphere the method may be on these sets
+	// Note: How much larger than the smallest sphere the result can be for these points
 	float slack;
 };
 
@@ -25,13 +25,13 @@ const Method kMethods[] = { { "box center", GetSphereBoxCenter, 1.25f },
                             { "principal axis", GetSpherePrincipalAxis, 1.2f },
                             { "iterative", GetSphereIterative, 1.2f } };
 
-// Note: Spread values from -1 to 1, the same for the same i
+// Note: A value from -1 to 1, which is always the same for the same i
 float GetSample( int i )
 {
 	return sinf( static_cast<float>( i ) * 12.9898f + 78.233f );
 }
 
-// Note: A cube's corners and points inside it, so the smallest sphere reaches the corners, sqrt 3
+// Note: The corners of a cube and some points inside, so the smallest sphere touches the corners, at sqrt( 3 )
 std::vector<Vec3> MakeCube()
 {
 	std::vector<Vec3> points;
@@ -46,8 +46,8 @@ std::vector<Vec3> MakeCube()
 	return points;
 }
 
-// Note: Along X from -4 to 4, a little around it inside 3.5, so the smallest sphere has radius 4. Turned, so the
-// world's axes don't line up with it
+// Note: Goes from -4 to 4 along X, with points around that line within 3.5, so the smallest sphere has a radius of 4. Then it is turned away
+// from the world's axes
 std::vector<Vec3> MakeThinCloud()
 {
 	std::vector<Vec3> points = { Vec3( -4.0f, 0.0f, 0.0f ), Vec3( 4.0f, 0.0f, 0.0f ) };
@@ -62,7 +62,7 @@ std::vector<Vec3> MakeThinCloud()
 	return points;
 }
 
-// Note: Spread evenly over a unit sphere along a spiral, the smallest sphere is very nearly the unit one
+// Note: Points spread evenly over a sphere of radius 1, along a spiral. The smallest sphere is almost that one
 std::vector<Vec3> MakeSphereSurface()
 {
 	std::vector<Vec3> points;
@@ -140,7 +140,7 @@ TEST( BoundingVolumeTests, FewPointsGiveTheirExactSphere )
 		EXPECT_TRUE( IsClose( two.center, Vec3::V_Zero, 1e-5f ) );
 		EXPECT_NEAR( two.radius, sqrtf( 2.0f ), 1e-5f );
 
-		// Note: In a line, the ends decide it
+		// Note: When the points are on a line, its ends give the sphere
 		const Sphere line = method.make( { Vec3( 0.0f, 0.0f, 1.0f ), Vec3( 0.0f, 0.0f, 3.0f ), Vec3( 0.0f, 0.0f, 2.0f ) } );
 		EXPECT_TRUE( IsClose( line.center, Vec3( 0.0f, 0.0f, 2.0f ), 1e-5f ) );
 		EXPECT_NEAR( line.radius, 1.0f, 1e-5f );
@@ -149,8 +149,8 @@ TEST( BoundingVolumeTests, FewPointsGiveTheirExactSphere )
 
 TEST( BoundingVolumeTests, ThePrincipalAxisBoxHoldsThePointsAlongTheirSpread )
 {
-	// Note: The thin cloud runs along (0.6, 0.8, 0), so that is nearly its longest axis, about 4 each way. The noise
-	// tilts the spread a little
+	// Note: The cloud goes along (0.6, 0.8, 0), so that is almost its longest axis, with about 4 on each side. The points around the line tilt it
+	// a bit
 	const std::vector<Vec3> points = MakeThinCloud();
 	const OrientedBox       box    = GetBoxPrincipalAxis( points );
 	EXPECT_GT( fabsf( box.axes[0].Dot( Vec3( 0.6f, 0.8f, 0.0f ) ) ), 0.99f );

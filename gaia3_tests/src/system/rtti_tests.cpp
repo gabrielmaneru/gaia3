@@ -72,7 +72,7 @@ public:
 RTTI_DEFINE_TYPE( RttiTestUnsupported,
                   RTTI_PROPERTY( values ) )
 
-// Note: So its base isn't where it starts
+// Note: A second base, so that the main one doesn't start at the same address as the class
 class RttiTestOther
 {
 public:
@@ -365,7 +365,7 @@ TEST( RttiTests, DerivedTypesAlsoSaveTheirBase )
 	EXPECT_EQ( loaded.ratio, 2.5f );
 	EXPECT_EQ( loaded.number, 5u );
 
-	// Note: The base keeps its own offsets
+	// Note: The properties of the base have different offsets in the base itself
 	RttiTestChild base;
 	ASSERT_TRUE( rtti::Deserialize( base, json ) );
 	EXPECT_EQ( base.value, 7 );

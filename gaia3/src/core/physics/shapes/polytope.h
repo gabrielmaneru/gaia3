@@ -7,12 +7,12 @@
 #include <core/physics/shapes/shapeFace.h>
 #include <core/system/types.h>
 
-// A shape of flat faces and straight edges, so SAT treats a box and a triangle the same
+// A shape with flat faces and straight edges, so that SAT works the same with boxes and triangles
 struct Polytope
 {
 	struct Face
 	{
-		// Note: The corners turn counterclockwise seen from outside, each one with the next makes a side
+		// Note: The corners go counterclockwise seen from outside
 		Vec3 normal      = Vec3::V_Up;
 		u32  corners[4]  = {};
 		u32  cornerCount = 0;
@@ -27,7 +27,7 @@ struct Polytope
 
 	explicit Polytope( const OrientedBox& box );
 
-	// Note: Only has its front, so nothing touches it from behind
+	// Note: Only has a front face, so nothing touches it from behind
 	explicit Polytope( const Triangle& triangle );
 
 	Vec3 vertices[BoxTopology::kVertexCount];
@@ -37,22 +37,22 @@ struct Polytope
 	Edge edges[BoxTopology::kEdgeCount];
 	u32  edgeCount = 0;
 
-	// Note: Of its edges, parallel ones share one
+	// Note: The directions of its edges, one for each group of parallel edges
 	Vec3 directions[3];
 	u32  directionCount = 0;
 
 	bool bOneSided = false;
 
-	// Note: Past the last corner is the first again
+	// Note: After the last corner comes the first one again
 	const Vec3& GetCorner( const Face& face, u32 corner ) const { return vertices[face.corners[corner % face.cornerCount]]; }
 
-	// Note: The one that faces direction the most
+	// Note: The index of the face that looks the most toward direction
 	u32 GetFaceToward( const Vec3& direction ) const;
 
-	// Note: A corner's feature is its number, the same as in its collider, and the edges go after them
+	// Note: The feature of a corner is its index, the same as in its collider. The edges come after the corners
 	u32 GetEdgeFeature( u32 edge ) const { return vertexCount + edge; }
 
-	// Note: How far it reaches along direction, from the origin
+	// Note: How far the shape goes along direction, measured from the origin
 	float GetReach( const Vec3& direction ) const;
 };
 

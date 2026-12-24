@@ -6,8 +6,8 @@
 
 Frustum::Frustum( const Matrix44& viewProjection )
 {
-	// Note: A point is inside when -w <= x <= w, and the same for y and z, so each bound is a row plus or minus the
-	// last row. With the row as normal and w, Dot( normal, p ) + w >= 0 inside
+	// Note: A point is inside when -w <= x <= w, and the same for y and z. So each plane is the last row of the matrix plus or minus another
+	// row, and Dot( normal, p ) + w >= 0 inside
 	const Vec4 last = viewProjection.GetRow( 3 );
 	for( u32 i = 0; i < kPlaneCount; ++i )
 	{

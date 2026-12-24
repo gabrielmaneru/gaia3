@@ -9,11 +9,11 @@
 class ObjFile
 {
 public:
-	// Note: Each object or group becomes a mesh on a root bone of its own, repeated names join the earlier object
+	// Note: Each object or group becomes a mesh on its own root bone. Objects with the same name are joined
 	static bool Import( std::string_view path, ModelSource& outSource );
 
 	static bool Import( std::string_view path, ModelDefinition& outDefinition, ModelDrawData& outDrawData );
 
-	// Note: Each mesh is written where its bone places it, two meshes with the same name come back as one
+	// Note: Each mesh is written where its bone puts it. Meshes with the same name become one when they are read back
 	static bool Export( std::string_view path, const ModelSource& source );
 };

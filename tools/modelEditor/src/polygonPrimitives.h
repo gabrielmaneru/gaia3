@@ -12,48 +12,47 @@ enum class PrimitiveShape
 	Cylinder
 };
 
-// Note: What a primitive is made from, so it can be made again with other sizes. Blender's defaults, each shape uses
-// its own
+// Note: The sizes of a primitive, kept so it can be made again with others. The defaults are Blender's, and each shape only uses some
 struct PrimitiveParameters
 {
 	PrimitiveShape shape = PrimitiveShape::None;
 
-	// Note: The cube's width, height and depth, along X, Y and Z
+	// Note: The width, height and depth of the cube, along X, Y and Z
 	Vec3 size = Vec3( 2.0f, 2.0f, 2.0f );
 
 	float radius = 1.0f;
 
-	// Note: The cylinder's, along Y
+	// Note: The length of the cylinder, along Y
 	float depth = 2.0f;
 
-	// Note: Around the sphere's equator and the cylinder's caps
+	// Note: The number of sides around the sphere or the cylinder
 	u32 segments = 32;
 
-	// Note: The sphere's bands from pole to pole, the cylinder's along its sides
+	// Note: The number of bands of the sphere from pole to pole, or of the cylinder along its side
 	u32 rings = 16;
 
 	static PrimitiveParameters Make( PrimitiveShape shape );
 };
 
-// Simple shapes to start modeling from, like Blender's Add Mesh menu
+// Simple shapes to start a model from, like the Add Mesh menu of Blender
 namespace PolygonPrimitives
 {
-// Note: Centered on the origin with Y up, with UVs and normals, on the default material
+// Note: All are centered on the origin with Y up, and have UVs, normals and the default material
 
-// Note: Each face's UVs cover the whole texture
+// Note: Each face has the whole texture
 PolygonMesh MakeCube( float size );
 PolygonMesh MakeBox( const Vec3& size );
 
-// Note: Quads with a triangle fan at each pole, smooth, the UVs wrapped around once with a seam at +Z
+// Note: Smooth quads, with triangles at the poles. The texture goes around once, with its seam at +Z
 PolygonMesh MakeUVSphere( float radius, u32 segments, u32 rings );
 
-// Note: Smooth quad sides in rings bands, and a flat n-gon cap at each end. The sides' UVs fill the bottom half, the
-// caps are circles in the top half
+// Note: The side is smooth and has rings bands of quads. Each cap is one flat polygon. The UVs of the side fill the bottom half of the
+// texture, and the caps are circles in the top half
 PolygonMesh MakeCylinder( float radius, float depth, u32 segments, u32 rings = 1 );
 
-// Note: Empty for no shape or sizes it can't be made with
+// Note: Empty when there is no shape or its sizes aren't valid
 PolygonMesh Make( const PrimitiveParameters& parameters );
 
-// Note: Like Blender's, Cube, UV Sphere, Cylinder
+// Note: The names of Blender: Cube, UV Sphere, Cylinder
 const char* GetName( PrimitiveShape shape );
 } // namespace PolygonPrimitives

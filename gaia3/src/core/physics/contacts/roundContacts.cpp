@@ -25,7 +25,7 @@ bool GetContact_SphereSphere( const Sphere& first, const Sphere& second, Contact
 	if( offset.LengthSq() > reach * reach )
 		return false;
 
-	// Note: With the same center any direction will do
+	// Note: When both centers are the same, any direction works
 	outManifold.normal = NormalizeSafe( offset, Vec3::V_Up );
 	outManifold.AddPoint( first.center + outManifold.normal * Scalar( first.radius ), second.center - outManifold.normal * Scalar( second.radius ), ContactFeature() );
 	return true;
@@ -47,7 +47,7 @@ bool GetContact_CapsuleCapsule( const Capsule& first, const Capsule& second, Con
 	const Vec3 across      = Cross( firstAlong, secondAlong );
 	const Vec3 along       = firstAlong != Vec3::V_Zero ? firstAlong : secondAlong;
 
-	// Note: Closer than this, two points give no direction to trust
+	// Note: Two points closer than this don't give a reliable direction
 	constexpr float kMinDistance = 1e-4f;
 	if( distance > kMinDistance )
 	{
@@ -55,11 +55,11 @@ bool GetContact_CapsuleCapsule( const Capsule& first, const Capsule& second, Con
 	}
 	else if( along != Vec3::V_Zero )
 	{
-		// Note: Their middles cross, so sideways of both
+		// Note: The middles cross, so the normal goes across both
 		outManifold.normal = NormalizeSafe( across, GetPerpendicular( along ) );
 	}
 
-	// Note: Side by side they touch all along, so a point at each end of the part they share
+	// Note: Parallel capsules touch along a line, so they get a point at each end of it
 	constexpr float kParallelSin = 0.05f;
 	const bool      bBothLong    = firstAlong != Vec3::V_Zero && secondAlong != Vec3::V_Zero;
 	if( bBothLong && across.LengthSq() < kParallelSin * kParallelSin )
@@ -106,7 +106,7 @@ bool GetContact_CylinderSphere( const Cylinder& cylinder, const Sphere& sphere, 
 	if( distance > sphere.radius + margin )
 		return false;
 
-	// Note: Closer than this, two points give no direction to trust
+	// Note: Two points closer than this don't give a reliable direction
 	constexpr float kMinDistance = 1e-4f;
 	if( distance > kMinDistance )
 	{

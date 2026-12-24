@@ -18,7 +18,7 @@
 
 namespace
 {
-// Note: Spread values from -1 to 1, the same for the same i
+// Note: A value from -1 to 1, which is always the same for the same i
 float GetSample( int i )
 {
 	return sinf( static_cast<float>( i ) * 12.9898f + 78.233f );
@@ -29,7 +29,7 @@ Vec3 GetSampleVector( int i )
 	return Vec3( GetSample( i ), GetSample( i + 1 ), GetSample( i + 2 ) );
 }
 
-// Note: Boxes from 0.2 to 0.8 across, spread within 5 of the origin, some overlapping
+// Note: Boxes from 0.2 to 0.8 units in size, within 5 units of the origin. Some overlap
 std::vector<BoundingBox> MakeBoxes( int count, int seed )
 {
 	std::vector<BoundingBox> boxes;
@@ -45,7 +45,7 @@ std::vector<BoundingBox> MakeBoxes( int count, int seed )
 	return boxes;
 }
 
-// Note: From around the boxes toward points among them, so some hit and some miss
+// Note: From around the boxes to a point between them, so some rays hit and some miss
 Ray MakeRay( int i )
 {
 	const Vec3 origin = GetSampleVector( i * 11 ) * Scalar( 8.0f );
@@ -91,7 +91,7 @@ void ExpectValid( const StaticBvh& bvh, const std::vector<BoundingBox>& boxes )
 	}
 }
 
-// Note: Each one has to be there only once
+// Note: Also checks that no handle is repeated
 std::set<u32> MakeSet( const std::vector<u32>& handles )
 {
 	const std::set<u32> set( handles.begin(), handles.end() );

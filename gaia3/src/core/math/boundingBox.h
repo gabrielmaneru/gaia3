@@ -7,7 +7,7 @@ struct RigidTransform;
 
 #include <cfloat>
 
-// Note: Axis aligned. Starts empty, inside out, so the first point sets both corners
+// A box along the world's axes. It starts empty, with min above max, so the first point added sets both corners
 struct BoundingBox
 {
 	Vec3 min = Vec3( Scalar( FLT_MAX ) );
@@ -28,15 +28,15 @@ struct BoundingBox
 	// Note: Half the diagonal
 	float GetRadius() const;
 
-	// Note: With margin more on every side
+	// Note: Bigger by margin on every side
 	BoundingBox Grown( float margin ) const;
 
-	// Note: The box around its eight corners once transformed, empty stays empty
+	// Note: The box around the eight transformed corners. An empty box stays empty
 	BoundingBox Transformed( const Matrix44& matrix ) const;
 	BoundingBox Transformed( const RigidTransform& transform ) const;
 };
 
-// Note: The same in two dimensions, like a rectangle on screen
+// The same in two dimensions, like a rectangle on the screen
 struct BoundingBox2D
 {
 	Vec2 min = Vec2( FLT_MAX, FLT_MAX );

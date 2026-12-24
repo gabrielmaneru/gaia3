@@ -31,7 +31,7 @@ protected:
 
 	void Step() { m_World.Update( m_World.GetStepTime() * 1.001f ); }
 
-	// Note: Sorted, to compare with the ones found by testing every two
+	// Note: Sorted, to compare them with the ones that TestEveryPair finds
 	PairList GetPairs() const
 	{
 		PairList pairs;
@@ -43,8 +43,8 @@ protected:
 		return pairs;
 	}
 
-	// Note: Nearer than the contact margin and as far as they can move in the step is a pair already. The world works out how far
-	// when the step starts, the same as it does here
+	// Note: Two shapes are a pair when they are nearer than the contact margin plus how far they can move in the step. The world computes that
+	// distance when the step starts, in the same way as here
 	PairList TestEveryPair()
 	{
 		for( const unique<PhysicsActor>& actor : m_World.GetActors() )
@@ -113,7 +113,7 @@ TEST_F( BroadPhaseTests, MatchesTestingEveryPairWhileEverythingChanges )
 		return &actor;
 	};
 
-	// Note: Null for those destroyed
+	// Note: Null for the ones that were destroyed
 	std::vector<PhysicsActor*> actors;
 	for( int i = 0; i < 120; ++i )
 	{
@@ -123,7 +123,7 @@ TEST_F( BroadPhaseTests, MatchesTestingEveryPairWhileEverythingChanges )
 	u64 pairCount = 0;
 	for( int step = 0; step < 300; ++step )
 	{
-		// Note: As the pairs are from when the step starts
+		// Note: Computed before the step, as the world finds the pairs when the step starts
 		const PairList expected = TestEveryPair();
 		Step();
 		ASSERT_EQ( GetPairs(), expected ) << step;
@@ -149,7 +149,7 @@ TEST_F( BroadPhaseTests, MatchesTestingEveryPairWhileEverythingChanges )
 			changed->SetInterpolatedPose( RigidTransform( makeVector(), GetQuatFromEuler( makeVector() * Scalar( 30.0f ) ) ) );
 		}
 
-		// Note: Back inside, or they would soon be too far apart to meet
+		// Note: Turns them back toward the middle, or they would soon be too far apart to touch
 		for( const unique<PhysicsActor>& actor : m_World.GetActors() )
 		{
 			const Vec3 center = actor->GetCentroid();
@@ -190,7 +190,7 @@ TEST_F( BroadPhaseTests, ContactsAreThePairsThatReallyTouch )
 	PhysicsActor& corner = Add( Vec3( 0.0f, -0.9f, -0.9f ) );
 	Step();
 
-	// Note: The corner one only overlaps the first one's box
+	// Note: The one in the corner only overlaps the first one's box
 	EXPECT_EQ( m_World.GetPairs().size(), 3u );
 	ASSERT_EQ( m_World.GetContacts().size(), 1u );
 

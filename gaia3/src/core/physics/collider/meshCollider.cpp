@@ -39,7 +39,7 @@ void MeshCollider::AddTriangles( const BoundingBox& bounds, std::vector<SurfaceT
 	if( m_Mesh == nullptr )
 		return;
 
-	// Note: The tree gives them in its own order
+	// Note: Sorted, as the tree gives them in any order
 	std::vector<u32> numbers = m_Mesh->Query( bounds );
 	std::sort( numbers.begin(), numbers.end() );
 
@@ -58,7 +58,7 @@ BoundingBox MeshCollider::GetBounds() const
 
 MassProperties MeshCollider::GetMassProperties() const
 {
-	// Note: One of no size has no inertia
+	// Note: A box without size would have no inertia
 	constexpr float kMinSize = 0.001f;
 
 	const Vec3 size = m_Mesh != nullptr ? m_Mesh->GetBounds().GetSize() : Vec3::V_One;
@@ -83,7 +83,7 @@ bool MeshCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) 
 	return m_Mesh->Raycast( ray, maxDistance, testTriangleFn );
 }
 
-void MeshCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest ) const
+void MeshCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest, bool bSolid ) const
 {
 	if( m_Mesh == nullptr )
 		return;
@@ -91,7 +91,7 @@ void MeshCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& co
 	constexpr u32 kMaxTriangles = 20000;
 	if( m_Mesh->GetTriangleCount() > kMaxTriangles )
 	{
-		debugDraw::DrawBox( m_Mesh->GetBounds(), GetMatrix44FromScaledTransform( ScaledTransform( pose ) ), color, bDepthTest );
+		debugDraw::DrawBox( m_Mesh->GetBounds(), GetMatrix44FromScaledTransform( ScaledTransform( pose ) ), color, bDepthTest, bSolid );
 		return;
 	}
 
@@ -101,6 +101,11 @@ void MeshCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& co
 		const Vec3     a        = TransformPoint( pose, triangle.a );
 		const Vec3     b        = TransformPoint( pose, triangle.b );
 		const Vec3     c        = TransformPoint( pose, triangle.c );
+		if( bSolid )
+		{
+			debugDraw::DrawTriangle( a, b, c, color, bDepthTest );
+			continue;
+		}
 		debugDraw::DrawLine( a, b, color, bDepthTest );
 		debugDraw::DrawLine( b, c, color, bDepthTest );
 		debugDraw::DrawLine( c, a, color, bDepthTest );

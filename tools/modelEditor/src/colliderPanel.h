@@ -20,8 +20,8 @@
 class EditableModel;
 struct ResourceFile;
 
-// The Collider tab, which makes the model's collider for physics: its bodies, the shapes of each and the joints between them.
-// While it is shown the Viewport draws it, and a click there picks a joint, a corner or another shape
+// The Collider tab, which edits the model's collider for physics: its bodies, their shapes and the joints between them. While it is shown,
+// the Viewport draws the collider, and a click there selects a joint, a corner or another shape
 class ColliderPanel
 {
 public:
@@ -32,54 +32,54 @@ public:
 	{
 	}
 
-	// Note: selectedMeshes are the ones it can be made from instead of the whole model, by name
+	// Note: A new shape is made from the meshes in selectedMeshes, or from the whole model when it is empty
 	void Draw( const std::vector<std::string>& selectedMeshes, const std::vector<u32>& selectedBones );
 	void DrawInViewport( const Matrix44& toWorld, const Vec3& eye );
 
-	// Note: surface is the model's place under the pixel, in its own space like the projection's points. False when the
-	// click is for the model
+	// Note: surface is the point of the model under the pixel, in the space of the model like the points of the projection. Returns false when the
+	// click should select something in the model instead
 	bool Pick( const ScreenProjection& projection, Vec2 pixel, float reach, const std::optional<Vec3>& surface );
 
-	// Note: While it is shown
+	// Note: Only while the tab is shown
 	bool HasSelectedCorner() const;
 	void DeleteSelectedCorner();
 
-	// Note: The selected joint, the plane to cut with, the selected corner, or the whole shape when it isn't a hull
+	// Note: The gizmo moves the selected joint, the cutting plane, the selected corner, or the whole shape when it isn't a hull
 	bool HasGizmoTarget() const;
 	bool GetGizmoTarget( const Matrix44& toWorld, ScaledTransform& outTransform ) const;
 	void SetGizmoTarget( const Matrix44& toWorld, const ScaledTransform& transform );
 
-	// Note: See JointPanel. None while it isn't shown
+	// Note: See JointPanel::GetBentBones. Empty while the tab isn't shown
 	std::vector<std::pair<u32, RigidTransform>> GetBentBones() const;
 
-	// Note: A .collider in the colliders of that assets folder
+	// Note: Writes a .collider in the colliders folder of that assets folder
 	bool Export( std::string_view name, const std::string& folder );
 
-	// Note: In place of the model's, and what is exported next goes over it
+	// Note: Replaces the model's collider with the one of the file. The next export writes over that file
 	bool Open( const ResourceFile& file );
 
 private:
 	const ColliderData& GetData() const;
 
-	// Note: The selected ones, null without any. An undo can leave fewer, and then they are the last ones
+	// Note: The selected body and shape, or null when there are none. When an undo removes them, these are the last ones
 	const ColliderBody*  GetBody() const;
 	const ColliderShape* GetShape() const;
 	u32                  GetBodyIndex() const;
 	u32                  GetShapeIndex() const;
 
-	// Note: False when the selected one is a sphere, a box, a capsule or a cylinder
+	// Note: False when the selected shape is a sphere, a box, a capsule or a cylinder
 	bool HasHull() const;
 	void SelectShape( u32 body, u32 shape );
 
 	// Note: In the model's space
 	RigidTransform GetGizmoPlace() const;
 
-	// Note: As one undo step, or one for all the frames a slider is dragged for
+	// Note: Makes one undo step. While a slider is dragged, all its changes are the same step
 	bool Apply( const char* label, const ColliderShape& shape );
 	void ApplyLive( const char* label, const ColliderShape& shape );
 	void ApplyBodyLive( const char* label, const ColliderBody& body );
 
-	// Note: False when it is the selected one or none is there
+	// Note: Returns false when there is no shape there or it is already selected
 	bool PickShape( const ScreenProjection& projection, Vec2 pixel );
 
 	void  Generate( const std::vector<std::string>& meshes );
@@ -114,16 +114,16 @@ private:
 	void DrawOpen();
 	void SetExport( std::string_view name, const std::string& folder );
 
-	// Note: In the world. Only the selected one has its faces filled
+	// Note: Draws in the world. Only the selected hull has its faces filled
 	void DrawHull( const ConvexHull& hull, const Vec3& eye, float shapeAlpha, bool bSelected ) const;
 	void DrawHullCorners( const Matrix44& toWorld, const Vec3& eye );
 	void DrawCutPlane( const Matrix44& toWorld ) const;
 
-	// Note: Of the part of the model a shape is made from, kept until the model changes
+	// Note: The points of the part of the model that a shape is made from. They are kept until the model changes
 	const std::vector<Vec3>& GetPoints( const ColliderSettings& settings );
 	const std::vector<Vec3>& GetPoints() { return GetPoints( GetShape()->Editor_settings ); }
 
-	// Note: Of the selected shape's part of the model, what is farthest out of all the shapes
+	// Note: The point of that part of the model that is farthest out of all the shapes
 	ColliderOperations::FarthestPoint FindFarthestPoint() { return ColliderOperations::FindFarthestPoint( GetData(), GetPoints() ); }
 
 	struct ShapePoints
@@ -140,22 +140,22 @@ private:
 	u32            m_BodyIndex   = 0;
 	u32            m_ShapeIndex  = 0;
 
-	// Note: The list scrolls to it once, after a click in the Viewport
+	// Note: Set by a click in the Viewport, for the list to scroll to the selection once
 	bool m_bRevealSelection = false;
 
 	Inspector::ShownAngles m_ShownAngles;
 
-	// Note: In the model's space, its plane faces up. Only while cutting
+	// Note: In the model's space, with the plane facing up. Only set while cutting
 	std::optional<RigidTransform> m_CutPose;
 
-	// Note: By its place, as building the hull again numbers the corners again
+	// Note: The position of the corner and not its index, as the indices change each time the hull is made again
 	std::optional<Vec3> m_Corner;
 
-	// Note: While the gizmo or a field moves the corner, as each frame starts from where it was
+	// Note: The shape before a drag of the corner, as each frame applies the whole move to it
 	ColliderShape m_DragStart;
 	Vec3          m_DragCorner;
 
-	// Note: What the last click or button couldn't do
+	// Note: Says why the last click or button couldn't do anything
 	std::string m_Message;
 
 	std::deque<ShapePoints> m_Points;

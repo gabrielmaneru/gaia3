@@ -26,7 +26,7 @@ enum class LightType : int
 	Point       = 1
 };
 
-// Note: Must match shaders/default.glsl, which describes each mode
+// Note: Must match the draw modes in shaders/default.glsl
 enum class DrawMode : int
 {
 	Lit       = 0,
@@ -38,7 +38,7 @@ enum class DrawMode : int
 	Emissive  = 6
 };
 
-// Note: depthBias is in the shadow map's 0..1 depth, normalBias in texels along the surface's normal
+// Note: depthBias is in the depth of the shadow map, from 0 to 1. normalBias is in texels, along the normal of the surface
 struct ShadowSettings
 {
 	bool  bEnabled   = true;
@@ -52,14 +52,14 @@ struct LightParameters
 {
 	LightType type = LightType::Point;
 
-	// Note: Already multiplied by its intensity
+	// Note: Has the intensity already in it
 	Color color = Color::V_White;
 
 	Vec3  position;
 	Vec3  direction = Vec3::V_Front;
 	float range     = 0.0f;
 
-	// Note: The shadow map covers a box from position, shadowSize across and shadowDepth along the light
+	// Note: The shadow map covers a box that starts at position, shadowSize wide and shadowDepth long
 	bool  bCastShadows = false;
 	float shadowSize   = 0.0f;
 	float shadowDepth  = 0.0f;
@@ -77,21 +77,21 @@ struct DrawContext
 
 	DrawMode drawMode = DrawMode::Lit;
 
-	// Note: When false, cut-out materials draw their whole faces
+	// Note: When it is false, cut-out materials are drawn whole
 	bool bAlphaTest = true;
 
-	// Note: -1 without one, shadowMap is then a stand-in that is never sampled
+	// Note: -1 without a shadow, and then shadowMap is a placeholder that is never sampled
 	int      shadowLight = -1;
 	Matrix44 shadowMatrix;
 	u32      shadowMap          = 0;
 	float    shadowDepthBias    = 0.0f;
 	float    shadowNormalOffset = 0.0f;
 
-	// Note: The shader the shadow pass draws depth with, set only while it draws
+	// Note: The shader of the shadow pass, only set during it
 	const Shader* shadowShader = nullptr;
 };
 
-// Note: triangle counts in the ModelDrawData the renderable draws
+// The result of a click. triangle is the index of the triangle in the ModelDrawData of the renderable
 struct PickResult
 {
 	const Renderable* renderable = nullptr;
@@ -101,35 +101,31 @@ struct PickResult
 class Renderable
 {
 public:
-	// Called once a frame before any pass draws, to build what the draws share, like a skinned model's pose.
-	// The draws then only read it
+	// Called once a frame, before any pass draws. Prepares what its draws share, like the pose of a skinned model
 	virtual void PrepareDraw() {}
 
-	// Adds what it draws this frame, one drawable per element, like a model's sub-meshes. Read after PrepareDraw.
-	// Renderables that keep the default add nothing to a DrawList
+	// Adds what it draws this frame, with one drawable for each part, like the sub-meshes of a model. Called after PrepareDraw
 	virtual void GatherDrawables( DrawableWriter& writer ) const {}
 
 	virtual Matrix44 GetModelMatrix() const = 0;
 
-	// Draws one of the drawables it gathered, in the pass. The renderer has bound the drawable's shader and material,
-	// context.shadowShader in the shadow pass, so only what is the drawable's own is left, like context.model
+	// Draws one of its drawables. The renderer already bound the shader and the material, which is context.shadowShader in the shadow pass. So
+	// only the drawable's own values are left, like context.model
 	virtual void Draw( const DrawContext& context, const Drawable& drawable, DrawPass pass ) const = 0;
 
-	// In world space, holding everything it draws this frame, read after PrepareDraw. Renderables that keep the
-	// default empty box are never culled
+	// A world box around everything it draws this frame. Called after PrepareDraw. Renderables with an empty box are never culled
 	virtual BoundingBox GetWorldBoundingBox() const { return BoundingBox(); }
 
-	// Draws its triangles into the pick pass, see Model::Editor_DrawPick. Renderables that can't be clicked keep the
-	// default
+	// Draws its triangles into the pick pass, see Model::Editor_DrawPick. By default it can't be clicked
 	virtual void Editor_DrawPick( const DrawContext& context, const Shader& pickShader ) const {}
 
-	// The nearest of its triangles the ray hits within maxDistance, all in world space. outTriangle counts like a
-	// PickResult's. Renderables that can't be hit keep the default
+	// The nearest of its triangles that the ray hits within maxDistance, in the world. outTriangle counts like in PickResult. By default it
+	// can't be hit
 	virtual bool RaycastWorld( const Ray& ray, float maxDistance, RayHit& outHit, u32& outTriangle ) const { return false; }
 
 	static constexpr u32 kNoHandle = ~0u;
 
-	// Note: Its slot in the renderer while registered, kept until it unregisters, kNoHandle otherwise
+	// Note: Its handle while it is registered in the renderer, kNoHandle otherwise
 	u32 GetRenderHandle() const { return m_RenderHandle; }
 
 protected:
@@ -138,7 +134,7 @@ protected:
 private:
 	u32 m_RenderHandle = kNoHandle;
 
-	// Note: Its leaf in the renderer's tree, kNoHandle while out of it
+	// Note: Its leaf in the renderer's tree, kNoHandle when it is out of it
 	u32 m_RenderLeaf = kNoHandle;
 
 	friend class Renderer;

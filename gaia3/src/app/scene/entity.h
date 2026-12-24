@@ -16,27 +16,27 @@
 
 class Level;
 
-// Sent by an entity each time its transform is set
+// An entity sends it each time its transform is set
 struct TransformChanged
 {
 	ScaledTransform prevTransform;
 	ScaledTransform newTransform;
 };
 
-// Sent by both entities of two colliders whose response is Detect, once the physics has stepped, with the id of the
-// other one. Those that are pushed apart send nothing
+// Both entities send it when two colliders whose response is Detect start to touch, with the id of the other entity. It is sent after the
+// physics steps of the frame. Colliders that push each other apart don't send it
 struct CollisionStarted
 {
 	u64 entityId = 0;
 };
 
-// Note: Also when the other entity or its PhysicsComponent is removed, so the id may not find anything
+// Note: Also sent when the other entity or its PhysicsComponent is removed, so the id may not find any entity
 struct CollisionEnded
 {
 	u64 entityId = 0;
 };
 
-// Note: Trigger sends its events right away, so only its own components should subscribe
+// Note: Trigger sends an event at once, so only the entity's own components should subscribe to it
 class Entity : public EventDispatcher, public PhysicsEntity
 {
 	RTTI_DECLARE_TYPE( Entity )
@@ -64,23 +64,23 @@ public:
 	Vec3 GetScale() const { return m_Transform.scale; }
 	void SetScale( const Vec3& newScale );
 
-	// Note: What it is in physics, null without a PhysicsComponent, which sets it. The PhysicsWorld owns it
+	// Note: The entity's actor in the PhysicsWorld, which owns it. The PhysicsComponent sets it, and without one it is null
 	PhysicsActor* GetActor() const { return m_Actor; }
 	void          SetActor( PhysicsActor* actor );
 
-	// Note: The only one it has, null when nothing moves its bones, and its model is then drawn at rest. Its actor owns it, or its
-	// AnimationComponent without an actor
+	// Note: The entity has at most one skeleton. It is null when nothing moves the bones, and then the model is drawn in its rest pose. The actor
+	// owns the skeleton, or the AnimationComponent when there is no actor
 	const Skeleton* GetSkeleton() const;
 
-	// Note: Moves the skeleton to who has to own it now, in its pose, or makes or destroys it. Call it after changing the bones of the
-	// model, the animation, or whether the bodies of the actor move bones
+	// Note: Creates or destroys the skeleton, or moves it to its new owner keeping the pose. Call it after changing the model's bones, the
+	// animation, or whether the bodies of the actor move bones
 	void AssignSkeleton();
 
-	// Note: Of one that a query found, null when it is nobody's. Nothing else in a level is a PhysicsEntity
+	// Note: The entity of an actor that a query found, or null when the actor has none. Only entities derive from PhysicsEntity
 	static Entity* FromActor( const PhysicsActor* actor );
 
-	// Note: Trigger, but once the frame's physics is done. For anything another entity causes, which can have been removed
-	// by then, so the event should have its id instead of a pointer
+	// Note: Like Trigger, but sent after the physics of the frame. Use it for events that another entity causes. That entity can be gone by
+	// then, so the event should have its id and not a pointer
 	template <typename TEvent>
 	void QueueEvent( const TEvent& event );
 
@@ -107,7 +107,7 @@ public:
 
 	void Editor_Update( float deltaTime );
 
-	// Note: At most one component of each type, and of those that share a base, see Component::GetBaseTypeInfo
+	// Note: Does nothing when the entity already has a component with the same base type, see Component::GetBaseTypeInfo
 	Component* Editor_AddComponentByName( std::string_view typeName );
 	bool       Editor_CanAddComponent( std::string_view typeName ) const;
 
@@ -118,7 +118,7 @@ private:
 	void OnCollisionStarted( PhysicsActor& other ) override;
 	void OnCollisionEnded( PhysicsActor& other ) override;
 
-	// Note: Without moving its actor
+	// Note: Doesn't move the actor
 	void ChangeTransform( const ScaledTransform& newTransform );
 
 	unique<Skeleton> TakeSkeleton();

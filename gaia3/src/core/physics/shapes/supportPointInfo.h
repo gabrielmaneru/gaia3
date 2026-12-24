@@ -8,6 +8,6 @@ struct SupportPointInfo
 {
 	Vec3 point = Vec3::V_Zero;
 
-	// Note: Which part of the collider it is on, like the number of a corner. Only the collider's type knows what it means
+	// Note: The part of the collider that the point is on, like the index of a corner. Its meaning depends on the collider's type
 	u32 feature = 0;
 };

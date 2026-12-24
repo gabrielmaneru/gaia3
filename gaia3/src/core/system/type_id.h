@@ -4,7 +4,7 @@
 
 #include <string_view>
 
-// Fowler–Noll–Vo hash function
+// The Fowler-Noll-Vo hash function
 constexpr u64 HashStringFnv1a( std::string_view value )
 {
 	u64 hash = 1469598103934665603ull;

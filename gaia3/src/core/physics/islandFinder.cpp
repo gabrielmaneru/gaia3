@@ -20,7 +20,7 @@ void IslandFinder::Join( const RigidBody* first, const RigidBody* second )
 	const bool bSecond = IsDynamic( second );
 	if( bFirst && bSecond )
 	{
-		// Note: To the earliest, so the islands come out in the order of the bodies
+		// Note: Links to the body that is first in the list, so the islands keep the order of the bodies
 		const u32 firstOfFirst                      = FindFirst( first->m_ListIndex );
 		const u32 firstOfSecond                     = FindFirst( second->m_ListIndex );
 		m_Links[Max( firstOfFirst, firstOfSecond )] = Min( firstOfFirst, firstOfSecond );
@@ -54,7 +54,7 @@ std::vector<Island> IslandFinder::GetIslands()
 		if( !IsDynamic( m_Bodies[i] ) )
 			continue;
 
-		// Note: The first is always before the others
+		// Note: The first body of an island always comes before the others
 		const u32 first = FindFirst( i );
 		if( first == i )
 		{
@@ -68,7 +68,7 @@ std::vector<Island> IslandFinder::GetIslands()
 	return islands;
 }
 
-// Note: False for one that isn't in the list
+// Note: Returns false for a body that isn't in the list
 bool IslandFinder::IsDynamic( const RigidBody* body ) const
 {
 	if( body == nullptr || body->GetType() != BodyType::Dynamic )
@@ -81,7 +81,7 @@ u32 IslandFinder::FindFirst( u32 index )
 {
 	while( m_Links[index] != index )
 	{
-		// Note: One link further each time it passes, so the way gets shorter for the next ones
+		// Note: Each search shortens the links it passes, which makes the next ones faster
 		m_Links[index] = m_Links[m_Links[index]];
 		index          = m_Links[index];
 	}

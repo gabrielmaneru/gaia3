@@ -16,10 +16,10 @@ namespace
 constexpr float kDoorMass = 2.0f;
 const Vec3      kDoorHalfSize( 0.5f, 1.0f, 0.05f );
 
-// Note: How hard the door is to turn around its side
+// Note: The inertia of the door around its hinge
 constexpr float kDoorInertia = kDoorMass * ( ( 1.0f + 0.1f * 0.1f ) / 12.0f + 0.25f );
 
-// Note: How far apart the axes of both are, in radians
+// Note: The angle between the hinge axes of both frames, in radians
 float GetLean( const Joint& joint )
 {
 	const Vec3 first  = joint.GetFirstWorldFrame().rotation.Rotate( Vec3::V_Right );
@@ -30,10 +30,10 @@ float GetLean( const Joint& joint )
 class HingeJointTests : public JointTests
 {
 protected:
-	// Note: The door goes to the right from the origin, and turns around axis
+	// Note: The door goes to the right from the origin and turns around axis
 	HingeJoint& AddDoor( const Vec3& axis, PhysicsActor* first = nullptr )
 	{
-		// Note: The ones that take X to each axis
+		// Note: The rotation that takes X to the axis
 		const Quat turn = axis == Vec3::V_Up ? GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) : GetQuatFromEuler( Vec3( 0.0f, -90.0f, 0.0f ) );
 		m_Door          = &AddObject( new_unique<BoxCollider>( kDoorHalfSize ), RigidTransform( Vec3( kDoorHalfSize.x, 0.0f, 0.0f ), Quat::V_Identity ), kDoorMass );
 		return AddJoint( MakeJointAt<HingeJoint>( first, m_Door, RigidTransform( Vec3::V_Zero, turn ) ) );
@@ -55,7 +55,7 @@ TEST_F( HingeJointTests, OnlyTurnsAroundItsAxis )
 		EXPECT_LT( GetLean( hinge ), ToRadians( 1.0f ) );
 	}
 
-	// Note: And it still turns as fast as the part of the push around its axis says
+	// Note: The door turns as fast as the part of the impulse around its axis makes it
 	const Vec3 turn = m_Door->GetAngularVelocity();
 	EXPECT_NEAR( turn.y, -2.0f / kDoorInertia, 0.3f );
 	EXPECT_NEAR( turn.x, 0.0f, 0.02f );
@@ -79,7 +79,7 @@ TEST_F( HingeJointTests, StaysInsideItsRangeWhenHit )
 		float highest;
 	};
 
-	// Note: The last ones go past half a turn
+	// Note: The last angles are more than half a turn
 	m_World.SetGravity( Vec3::V_Zero );
 	for( const Range& range : { Range{ -30.0f, 110.0f }, Range{ 0.0f, 145.0f }, Range{ -20.0f, 250.0f }, Range{ -300.0f, 10.0f } } )
 	{
@@ -101,7 +101,7 @@ TEST_F( HingeJointTests, StaysInsideItsRangeWhenHit )
 			EXPECT_GT( lowest, range.lowest - 1.0f );
 			EXPECT_LT( highest, range.highest + 1.0f );
 
-			// Note: It hit one end and bounced back a little
+			// Note: The door hit one end of its range and bounced back a bit
 			EXPECT_TRUE( spin < 0.0f ? lowest < range.lowest + 1.0f : highest > range.highest - 1.0f );
 			EXPECT_LT( m_Door->GetAngularVelocity().Length(), 0.2f * fabsf( spin ) );
 			RemoveObjects();
@@ -166,7 +166,7 @@ TEST_F( HingeJointTests, ItsFrictionHoldsUpToItsTorque )
 	EXPECT_LT( loose.GetAngle(), -0.2f );
 	RemoveObjects();
 
-	// Note: The weight of a door across its axis doesn't use its friction up
+	// Note: The weight of a door across its axis doesn't use any of its friction
 	HingeJoint& door = AddDoor( Vec3::V_Up );
 	door.SetFriction( 1.0f );
 	for( int step = 0; step < 60; ++step )
@@ -200,7 +200,7 @@ TEST_F( HingeJointTests, NothingBreaksWithALockedRotation )
 	EXPECT_LT( GetStretch( hinge ), 0.002f );
 }
 
-// Note: Its axis the opposite way is as far as it can be, and has no side to come back by
+// Note: The axes start opposite to each other, where every direction back is the same
 TEST_F( HingeJointTests, ComesBackFromItsAxisTheOppositeWay )
 {
 	m_World.SetGravity( Vec3::V_Zero );

@@ -22,7 +22,7 @@ struct Matrix33
 		col[2] = _col2;
 	}
 
-	// Note: Without the translation
+	// Note: Leaves out the translation
 	explicit Matrix33( const Matrix44& m44 );
 
 	Matrix33  operator*( const Matrix33& rhs ) const;
@@ -31,7 +31,7 @@ struct Matrix33
 	Matrix33& operator*=( const Scalar& s );
 	Vec3      operator*( const Vec3& v ) const;
 
-	// Note: A column, so matrix[column][row] is one entry, like Get
+	// Note: Gives a column, so matrix[column][row] is the same as Get
 	Vec3&       operator[]( int column ) { return col[column]; }
 	const Vec3& operator[]( int column ) const { return col[column]; }
 
@@ -59,7 +59,7 @@ struct Matrix33
 	void SetRow( int row, const Vec3& v );
 	Vec3 GetRow( int row ) const;
 
-	// Note: Column first, as the matrix is stored
+	// Note: The column goes first, as the matrix is stored by columns
 	float Get( int column, int row ) const;
 	void  Set( int column, int row, float value );
 
@@ -110,7 +110,7 @@ struct Matrix44
 	Matrix44& operator*=( const Scalar& s );
 	Vec4      operator*( const Vec4& v ) const;
 
-	// Note: A column, so matrix[column][row] is one entry, like Get
+	// Note: Gives a column, so matrix[column][row] is the same as Get
 	Vec4&       operator[]( int column ) { return col[column]; }
 	const Vec4& operator[]( int column ) const { return col[column]; }
 
@@ -146,11 +146,11 @@ struct Matrix44
 	void SetRow( int row, const Vec4& v );
 	Vec4 GetRow( int row ) const;
 
-	// Note: Column first, as the matrix is stored
+	// Note: The column goes first, as the matrix is stored by columns
 	float Get( int column, int row ) const;
 	void  Set( int column, int row, float value );
 
-	// Note: Exactly, every element
+	// Note: Compares exactly
 	bool IsIdentity() const;
 
 	float Determinant() const;

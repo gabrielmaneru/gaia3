@@ -5,7 +5,7 @@
 
 struct ScaledTransform;
 
-// A place and a rotation without a scale, like a body's, which moves and turns but never stretches
+// A position and a rotation without scale, like a body's
 struct RigidTransform
 {
 	RigidTransform() = default;
@@ -13,13 +13,13 @@ struct RigidTransform
 	constexpr explicit RigidTransform( const Vec3& _pos, const Quat& _rot )
 	    : position( _pos ), rotation( _rot ) {}
 
-	// Note: Drops the scale
+	// Note: Leaves out the scale
 	explicit RigidTransform( const ScaledTransform& transform );
 
 	RigidTransform  operator*( const RigidTransform& rhs ) const;
 	RigidTransform& operator*=( const RigidTransform& rhs );
 
-	// Note: Exactly
+	// Note: Compares exactly
 	bool operator==( const RigidTransform& rhs ) const = default;
 
 	static const RigidTransform V_Identity;

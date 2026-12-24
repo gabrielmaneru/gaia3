@@ -73,7 +73,7 @@ Vec3 GetMatrixAxis( const Matrix44& matrix, int axis )
 	return Vec3( column.x, column.y, column.z );
 }
 
-// Note: False behind the camera
+// Note: Returns false when the point is behind the camera
 bool ToScreen( const Matrix44& viewProjection, const Vec3& point, Vec2 position, Vec2 size, Vec2& outPixel )
 {
 	const Vec4 clip = viewProjection * Vec4( point, 1.0f );
@@ -106,7 +106,7 @@ ScaledTransform ApplyGizmoMatrix( GizmoMode mode, const ScaledTransform& transfo
 		result.position = GetMatrixAxis( gizmoMatrix, 3 );
 		break;
 	case GizmoMode::Rotate:
-		// Note: A zero scale leaves no axis to read the rotation from
+		// Note: With a scale of 0 the matrix doesn't have the rotation
 		if( fabsf( scale.x ) > eps_6 && fabsf( scale.y ) > eps_6 && fabsf( scale.z ) > eps_6 )
 		{
 			result.rotation = GetQuatFromMatrix33( Matrix33( axisX * Scalar( 1.0f / scale.x ),
@@ -115,7 +115,7 @@ ScaledTransform ApplyGizmoMatrix( GizmoMode mode, const ScaledTransform& transfo
 		}
 		break;
 	case GizmoMode::Scale:
-		// Note: The matrix only tells the size of each axis, so a mirrored axis keeps its sign from the entity
+		// Note: The matrix only gives the size of each axis, so the signs come from the entity's old scale
 		result.scale = Vec3( copysignf( axisX.Length(), scale.x ),
 		                     copysignf( axisY.Length(), scale.y ),
 		                     copysignf( axisZ.Length(), scale.z ) );
@@ -161,7 +161,7 @@ bool EditorGizmo::Manipulate( Vec2 position, Vec2 size, const Matrix44& view, co
 	if( m_Mode == GizmoMode::Selection )
 		return false;
 
-	// Note: While a square is dragged ImGuizmo is left out, it would take the click too
+	// Note: While a square is dragged ImGuizmo isn't called, as it would also take the click
 	if( m_Mode == GizmoMode::Scale && m_ScalePlane >= 0 )
 		return ManipulateScalePlanes( position, size, view, projection, transform );
 
@@ -186,8 +186,8 @@ bool EditorGizmo::Manipulate( Vec2 position, Vec2 size, const Matrix44& view, co
 
 bool EditorGizmo::ManipulateScalePlanes( Vec2 position, Vec2 size, const Matrix44& view, const Matrix44& projection, ScaledTransform& transform )
 {
-	// Note: Each square sits between two of the gizmo's own axes, a little out from its center, in the color of the axis
-	// it leaves alone like ImGuizmo's translation planes. One along the view is hidden
+	// Note: Each square is between two axes of the gizmo, a bit away from its center. It has the color of the axis that it doesn't change, like
+	// the planes of ImGuizmo. A square that is seen from its side is hidden
 	const Matrix44 viewProjection = projection * view;
 	const Matrix44 axes           = GetMatrix44FromScaledTransform( ScaledTransform( transform.position, transform.rotation, Vec3::V_One ) );
 	const Vec3     eye            = GetMatrixAxis( Inverse( view ), 3 );
@@ -234,7 +234,7 @@ bool EditorGizmo::ManipulateScalePlanes( Vec2 position, Vec2 size, const Matrix4
 		drawList->AddQuadFilled( ImVec2( corners[0].x, corners[0].y ), ImVec2( corners[1].x, corners[1].y ), ImVec2( corners[2].x, corners[2].y ), ImVec2( corners[3].x, corners[3].y ), ImGui::GetColorU32( WithAlpha( bActive ? kColorTextBright : colors[plane], bActive ? 0.8f : 0.5f ) ) );
 	}
 
-	// Note: Over the whole window, the click is the gizmo's where no ImGui window covers it
+	// Note: When the gizmo covers the whole window, it takes the clicks that aren't on an ImGui window
 	const bool bWindowHovered = m_bUsesWindow ? ImGui::IsWindowHovered() : !ImGui::GetIO().WantCaptureMouse;
 	if( hovered >= 0 && ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && bWindowHovered )
 	{
@@ -244,7 +244,7 @@ bool EditorGizmo::ManipulateScalePlanes( Vec2 position, Vec2 size, const Matrix4
 		m_ScaleFrom         = Max( Dot( mouse - center, diagonal ), 1.0f );
 	}
 
-	// Note: The two axes grow by how much farther from the center along the square's diagonal the mouse is than at the click
+	// Note: Both axes grow with the distance from the mouse to the center along the diagonal of the square, compared to the one at the click
 	bool bMoved = false;
 	if( m_ScalePlane >= 0 && !ImGui::IsMouseDown( ImGuiMouseButton_Left ) )
 	{

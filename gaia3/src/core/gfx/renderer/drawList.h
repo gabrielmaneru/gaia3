@@ -17,8 +17,7 @@ enum class DrawPass : u8
 	Count
 };
 
-// Note: In drawing order within a pass. Todo: A Translucent bucket, sorted back to front and drawn blended without
-// writing depth, once materials have an opacity or a test needs one
+// Note: Drawn in this order. Todo: A Translucent bucket, sorted back to front and blended without writing depth
 enum class DrawBucket : u8
 {
 	Opaque,
@@ -26,7 +25,7 @@ enum class DrawBucket : u8
 	Count
 };
 
-// Note: One element of a renderable to draw, like a model's sub-mesh
+// One part of a renderable to draw, like a sub-mesh of a model
 struct Drawable
 {
 	const Renderable*    renderable = nullptr;
@@ -34,18 +33,17 @@ struct Drawable
 	const MaterialEntry* material   = nullptr;
 	DrawBucket           bucket     = DrawBucket::Opaque;
 
-	// Note: In world space, the element's own when it has one, its depth is taken at the center
+	// Note: In world space. The depth is measured at its center
 	BoundingBox bounds;
 
-	// Note: The renderable's model matrix, asked once for all its drawables
+	// Note: The renderable's model matrix, the same for all its drawables
 	Matrix44 model;
 
-	// Note: A bit per DrawPass it is drawn in, see GetPassBit
+	// Note: One bit for each DrawPass that draws it, see GetPassBit
 	u32 passMask = 0;
 };
 
-// Note: How a pass's queues draw once sorted, counting a switch each time a drawable's shader or material differs
-// from the one before
+// What a pass drew. A switch is when the shader or the material changes from one drawable to the next
 struct DrawPassStats
 {
 	u32 draws            = 0;
@@ -55,11 +53,11 @@ struct DrawPassStats
 
 class DrawList;
 
-// Note: What a renderable adds its drawables through, each into the passes it was gathered for
+// Renderables add their drawables through it, for the passes they were gathered for
 class DrawableWriter
 {
 public:
-	// Note: A null material adds nothing, as it draws nothing
+	// Note: Nothing is added for a null material
 	void Add( u32 element, const MaterialEntry* material, const BoundingBox& bounds );
 
 	const Matrix44& GetModelMatrix() const { return m_ModelMatrix; }
@@ -75,26 +73,26 @@ private:
 	friend class DrawList;
 };
 
-// What one frame draws, built during Renderer::Render like a DrawContext. Renderables add their drawables once, even
-// when several passes see them, and only Sort orders them: in each pass and bucket by shader, then material, then
-// depth from the pass's view front to back. The shadow pass draws with one shader, so it orders by material first
+// What one frame draws, made during Renderer::Render. Each renderable adds its drawables once, even when several passes see it. Sort orders
+// them in each pass and bucket by shader, then material, then depth from front to back. The shadow pass uses a single shader, so there the
+// material goes first
 class DrawList
 {
 public:
 	static u32 GetPassBit( DrawPass pass ) { return 1u << static_cast<u32>( pass ); }
 
-	// Note: Depth is measured from origin along forward, the camera's for Main and the light's for Shadow
+	// Note: The depth is measured from origin along forward. Main uses the camera's and Shadow the light's
 	void SetView( DrawPass pass, const Vec3& origin, const Vec3& forward );
 
-	// Note: Asks the renderable for its drawables, for the passes in passMask
+	// Note: Gets the drawables of the renderable, for the passes in passMask
 	void Gather( const Renderable& renderable, u32 passMask );
 
-	// Note: Fills every queue in order and the stats. Gathering more afterwards needs another Sort
+	// Note: Fills every queue and the stats. If more is gathered, it has to be called again
 	void Sort();
 
 	const std::vector<Drawable>& GetDrawables() const { return m_Drawables; }
 
-	// Note: Indices into GetDrawables, in drawing order
+	// Note: Indices into GetDrawables, in the order they are drawn
 	const std::vector<u32>& GetQueue( DrawPass pass, DrawBucket bucket ) const;
 
 	const DrawPassStats& GetStats( DrawPass pass ) const { return m_Stats[static_cast<u32>( pass )]; }

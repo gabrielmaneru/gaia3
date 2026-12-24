@@ -46,7 +46,7 @@ void Solver::Step( const std::vector<RigidBody*>& bodies, const std::vector<Cont
 		m_Joints.push_back( { joint, GetBody( joint->GetFirst() ), GetBody( joint->GetSecond() ) } );
 	}
 
-	// Note: Before the step's forces, as a bounce goes by the speed of the hit
+	// Note: Before adding the step's forces, as a bounce depends on the speed of the hit
 	const u32   substeps    = FindSubsteps( stepTime );
 	const float substepTime = stepTime / static_cast<float>( substeps );
 	m_JointConstraintSolver.Prepare( m_Joints, substepTime );
@@ -58,7 +58,7 @@ void Solver::Step( const std::vector<RigidBody*>& bodies, const std::vector<Cont
 	m_ContactConstraintSolver.Bounce();
 	m_ContactConstraintSolver.StoreImpulses();
 
-	// Note: Those of an actor are together and in order
+	// Note: The bodies of an actor are next to each other, in order
 	for( u32 i = 0; i < bodies.size(); i += bodies[i]->GetActor()->GetBodyCount() )
 	{
 		bodies[i]->GetActor()->TakeFromSolver( &m_SolverBodies[i], m_Origin );
@@ -70,7 +70,7 @@ u32 Solver::FindSubsteps( float stepTime ) const
 	if( m_Joints.empty() )
 		return m_Settings.substeps;
 
-	// Note: A joint pushes in the directions it has when a substep starts. If its bodies turn too far in one, it gives them speed
+	// Note: The directions of a joint only change between substeps. If its bodies turn too far in one, the joint speeds them up
 	constexpr float kMaxTurn     = 0.4f;
 	constexpr float kMaxSubsteps = 32.0f;
 
@@ -102,7 +102,7 @@ SolverBody* Solver::GetBody( const RigidBody* body )
 	return body != nullptr ? &m_SolverBodies[body->m_ListIndex] : &m_World;
 }
 
-// Note: Semi-implicit Euler, bodies move at their new velocity, which keeps energy from growing
+// Note: Semi-implicit Euler: bodies move with their new velocity, which keeps the energy from growing
 void Solver::Substep( const Vec3& gravity, float substepTime )
 {
 	for( SolverBody& body : m_SolverBodies )
@@ -110,8 +110,7 @@ void Solver::Substep( const Vec3& gravity, float substepTime )
 		body.UpdateVelocity( gravity, substepTime );
 	}
 
-	// Note: The joints first in everything, as what comes last holds best, and bodies going into each other is worse than a joint
-	// that stretches
+	// Note: The joints always go before the contacts. What goes last holds best, and overlapping bodies are worse than a stretched joint
 	m_JointConstraintSolver.StartSubstep( m_Settings.bWarmStart );
 	if( m_Settings.bWarmStart )
 	{
@@ -133,7 +132,7 @@ void Solver::Substep( const Vec3& gravity, float substepTime )
 		body.UpdatePose( substepTime );
 	}
 
-	// Note: Takes back the speed that pushing out gave them, or it would throw them
+	// Note: Pushing out of an overlap adds speed. These passes remove it, or the bodies would be thrown
 	for( u32 i = 0; i < m_Settings.relaxIterations; ++i )
 	{
 		m_JointConstraintSolver.Solve( false );

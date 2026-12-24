@@ -7,7 +7,7 @@
 
 class EditableModel;
 
-// The popups that change a material and make a new one
+// The popups to edit a material and to make a new one
 class MaterialPanel
 {
 public:
@@ -18,22 +18,22 @@ public:
 
 	static const char* GetSlotLabel( const std::string& slot );
 
-	// Note: The model's own materials and its libraries', the first one empty for none
+	// Note: The names of the model's own materials and the ones of its libraries. The first name is empty, for no material
 	std::vector<std::string> GetChoices() const;
 
-	// Note: The engine's default and error materials can't be edited
+	// Note: Does nothing for the engine's default and error materials, which can't be edited
 	void RequestEdit( const std::string& materialName );
 
-	// Note: For that sub-mesh, in a .mtl of its own in the materials of the model's folder
+	// Note: Makes a material for that sub-mesh, in its own .mtl file in the assets folder of the model
 	void RequestNew( int bone, int subMeshIndex );
 
 	void DrawEditPopup( float displayScale );
 
-	// Note: True once it is made, and its edit popup opens next
+	// Note: Returns true when the material is made. The popup to edit it opens next
 	bool DrawNewPopup();
 
 private:
-	// Note: Library materials are written to their .mtl straight away, model ones are an undo step
+	// Note: A material of a library is written to its .mtl at once. One of the model is an undo step
 	bool ApplyEdit();
 	bool ApplyEditToModel();
 	bool Create();
@@ -43,7 +43,7 @@ private:
 
 	EditableModel& m_Model;
 
-	// Note: The model's material, or the library named here
+	// Note: The material is in this library, or in the model when the name is empty
 	bool         m_bEditRequested = false;
 	MaterialData m_Edited;
 	bool         m_bEditingModelMaterial = false;

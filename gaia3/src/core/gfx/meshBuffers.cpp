@@ -25,7 +25,7 @@ u32 CreateAttributeBuffer( u32 attribute, const std::vector<T>& data )
 	return buffer;
 }
 
-// Note: Read as a uvec4 by the shaders
+// Note: The shaders read it as a uvec4
 u32 CreateIndexAttributeBuffer( u32 attribute, const std::vector<std::array<u32, 4>>& data )
 {
 	u32 buffer = 0;
@@ -82,7 +82,7 @@ void MeshBuffers::Create( const ModelDrawData& data )
 
 void MeshBuffers::Destroy()
 {
-	// Note: One that is empty can outlive the GPU
+	// Note: Empty buffers can be destroyed after the OpenGL context is gone
 	if( IsEmpty() )
 		return;
 

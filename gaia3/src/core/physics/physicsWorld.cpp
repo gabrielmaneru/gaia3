@@ -24,13 +24,13 @@ bool IsDynamic( const PhysicsActor& actor )
 	return actor.GetBodyType() == BodyType::Dynamic;
 }
 
-// Note: Whether the solver does. Those asleep are only with others asleep
+// Note: Whether the solver moves this body. Sleeping bodies are only in contacts with other sleeping ones
 bool IsMoved( const RigidBody* body )
 {
 	return body != nullptr && body->GetType() == BodyType::Dynamic && !body->IsAsleep();
 }
 
-// Note: Of two that touch or are joined, one of them moved
+// Note: For two bodies that touch or are joined, when the solver moves at least one
 u32 GetIsland( const RigidBody* first, const RigidBody* second )
 {
 	return IsMoved( first ) ? first->GetIslandIndex() : second->GetIslandIndex();
@@ -41,7 +41,7 @@ bool CanMove( const PhysicsActor& actor )
 	return actor.GetBodyType() != BodyType::Static && !actor.IsAsleep();
 }
 
-// Note: By the flags of a collider or of one of its shapes
+// Note: flags are those of a collider or of one of its shapes
 bool IsFound( const Collider& collider, const QueryFilter& filter )
 {
 	const CollisionFlags& flags = collider.GetCollisionFlags();
@@ -77,7 +77,7 @@ void AddIgnoredPair( const Joint& joint, const PhysicsActor& first, const Physic
 	}
 }
 
-// Note: The bodies of two actors, or of one and itself, that never collide. A joint is always of one of the actors it joins
+// Note: The pairs of bodies that never collide, between two actors or inside one. A joint always belongs to one of the actors it joins
 std::vector<BodyPair> FindIgnoredPairs( const PhysicsActor& first, const PhysicsActor& second )
 {
 	std::vector<BodyPair> ignored;
@@ -109,7 +109,7 @@ bool IsIgnored( const RigidBody& first, const RigidBody& second, const std::vect
 	return false;
 }
 
-// Note: Those whose shapes respond to each other in one way. Of one and itself, each two bodies once
+// Note: Keeps only the pairs of shapes with that response. Inside one actor, each pair of bodies is compared once
 ShapePairFn MakeShapePairFn( const PhysicsActor& first, const PhysicsActor& second, CollisionResponse response, const std::vector<BodyPair>& ignored )
 {
 	return [&first, &second, response, ignored]( u32 firstShape, u32 secondShape ) {
@@ -201,7 +201,7 @@ PhysicsActor* PhysicsWorld::CreateActor()
 	return actor;
 }
 
-// Note: The others keep their order, so the same level always steps the same
+// Note: Keeps the order of the others, so the same level always gives the same result
 void PhysicsWorld::DestroyActor( PhysicsActor* actor )
 {
 	GAIA_ASSERT( !m_bUpdating );
@@ -264,7 +264,7 @@ void PhysicsWorld::RemoveCollider( PhysicsActor& actor )
 	std::erase_if( m_Pairs, isActorsFn );
 	std::erase_if( m_DetectedPairs, isActorsFn );
 
-	// Note: Last, as the one told can change the lists
+	// Note: Told at the end, as the entities can change the lists
 	for( PhysicsActor* other : ended )
 	{
 		SendCollisionEnded( *other, actor );
@@ -294,7 +294,7 @@ void PhysicsWorld::RemoveBody( RigidBody& body )
 
 void PhysicsWorld::UpdateColliderAndWake( PhysicsActor& actor )
 {
-	// Note: Those near where it was and where it is
+	// Note: Wakes what is near where it was and near where it is now
 	WakeTouching( actor );
 	UpdateColliderFromBodies( actor );
 	WakeAround( actor );
@@ -302,7 +302,7 @@ void PhysicsWorld::UpdateColliderAndWake( PhysicsActor& actor )
 
 void PhysicsWorld::WakeAround( PhysicsActor& actor )
 {
-	// Note: It wakes the others with it
+	// Note: Waking a body also wakes what touches it
 	if( actor.GetBodyType() != BodyType::Static )
 	{
 		actor.WakeUp();
@@ -313,7 +313,7 @@ void PhysicsWorld::WakeAround( PhysicsActor& actor )
 	if( !actor.HasCollider() || actor.GetCollider().IsEmpty() )
 		return;
 
-	// Note: Those asleep are all in the static tree
+	// Note: Sleeping actors are all in the static tree
 	for( const u32 handle : GetStaticTree().Query( AxisAlignedBox( m_Leaves[actor.m_Handle].bounds ) ) )
 	{
 		m_Leaves[handle].actor->WakeUp();
@@ -399,7 +399,7 @@ void PhysicsWorld::Update( float deltaTime )
 		TakeSteps( bodies );
 	}
 
-	// Note: First all of them, so an entity that looks at another actor finds it in its place
+	// Note: All the actors are placed first, so an entity that looks at another one finds it in its place
 	for( const unique<PhysicsActor>& actor : m_Actors )
 	{
 		actor->InterpolatePoses( m_Time.GetStepFraction() );
@@ -420,7 +420,7 @@ void PhysicsWorld::TakeSteps( const std::vector<RigidBody*>& bodies )
 	{
 		actor->StartSimulating();
 
-		// Note: Also a Static one, which could have been moving until now
+		// Note: Static ones too, as they could have been moving before
 		actor->StartStep();
 	}
 	for( RigidBody* body : bodies )
@@ -439,7 +439,7 @@ void PhysicsWorld::TakeSteps( const std::vector<RigidBody*>& bodies )
 		++steps;
 	}
 
-	// Note: For the queries made until the next step
+	// Note: Queries use them until the next step
 	UpdateCollidersFromBodies();
 
 	for( RigidBody* body : bodies )
@@ -508,7 +508,7 @@ void PhysicsWorld::Editor_DebugDraw( const PhysicsDrawSettings& settings ) const
 
 void PhysicsWorld::PhysicsTime::Advance( float deltaTime )
 {
-	// Note: Bodies slow down in a longer frame, or the steps to catch up would make the next one longer still
+	// Note: In longer frames the game slows down, as the extra steps would make the next frame even longer
 	constexpr float kMaxFrameTime = 0.05f;
 
 	pendingTime += Min( deltaTime, kMaxFrameTime );
@@ -533,7 +533,7 @@ void PhysicsWorld::PhysicsTime::Reset()
 
 void PhysicsWorld::Step( const std::vector<RigidBody*>& bodies )
 {
-	// Note: Also before finding what they touch now, or one that lost what was under it could stay asleep
+	// Note: Done before finding the contacts too, or a body that lost its support could stay asleep
 	FindIslands( bodies );
 	UpdateCollidersFromBodies();
 	FindPairs();
@@ -566,7 +566,7 @@ void PhysicsWorld::UpdateCollidersFromBodies()
 {
 	for( const unique<PhysicsActor>& actor : m_Actors )
 	{
-		// Note: One that has just stopped still has to go to the static tree. What moves one that doesn't already updates it
+		// Note: An actor that just stopped still has to move to the static tree. The ones that can't move are updated by what changes them
 		if( CanMove( *actor ) || m_Leaves[actor->m_Handle].bMoving )
 		{
 			UpdateColliderFromBodies( *actor );
@@ -585,7 +585,7 @@ void PhysicsWorld::UpdateColliderFromBodies( PhysicsActor& actor )
 		actor.GetMutableBody( i ).UpdateReach( m_Gravity, m_Time.stepTime );
 	}
 
-	// Note: Its bodies can change type or sleep at any time
+	// Note: Actors change tree when they change type or sleep
 	ActorLeaf& leaf    = m_Leaves[actor.m_Handle];
 	const bool bMoving = CanMove( actor );
 	leaf.bounds        = actor.GetReachedBounds( ContactManifold::kMargin * 0.5f );
@@ -608,25 +608,25 @@ void PhysicsWorld::FindPairs()
 {
 	m_DetectCandidates.clear();
 
-	// Note: Those asleep stay as they are, as the trees don't pair them
+	// Note: Pairs of sleeping actors are kept, as the trees don't find them
 	std::erase_if( m_Pairs, [this]( const ActorPair& pair ) { return !AreAsleep( *pair.first, *pair.second ); } );
 	std::vector<std::pair<u32, u32>>       nearPairs   = GetMovingTree().GetPairs();
 	const std::vector<std::pair<u32, u32>> staticPairs = GetMovingTree().GetPairs( GetStaticTree() );
 	nearPairs.insert( nearPairs.end(), staticPairs.begin(), staticPairs.end() );
 	for( const auto& [firstHandle, secondHandle] : nearPairs )
 	{
-		// Note: Always in the same order, as a contact's normal and features depend on it
+		// Note: The order of a pair is always the same, as the normal and the features of its contacts depend on it
 		const ActorLeaf& firstLeaf  = m_Leaves[Min( firstHandle, secondHandle )];
 		const ActorLeaf& secondLeaf = m_Leaves[Max( firstHandle, secondHandle )];
 		PhysicsActor&    first      = *firstLeaf.actor;
 		PhysicsActor&    second     = *secondLeaf.actor;
 
-		// Note: The trees compare fattened boxes, so the real ones are compared again
+		// Note: The trees use boxes with some margin, so the exact boxes are compared too
 		const CollisionResponse response = first.GetCollider().GetCollisionFlags().GetResponse( second.GetCollider().GetCollisionFlags() );
 		if( response == CollisionResponse::Ignore || !Intersects( AxisAlignedBox( firstLeaf.bounds ), AxisAlignedBox( secondLeaf.bounds ) ) )
 			continue;
 
-		// Note: Compounds can do both, when some of their shapes push and others only detect
+		// Note: Compounds can resolve with some shapes and detect with others
 		if( HasShapes( first, second, MakeShapePairFn( first, second, CollisionResponse::Detect, {} ) ) )
 		{
 			m_DetectCandidates.push_back( { &first, &second } );
@@ -643,7 +643,7 @@ void PhysicsWorld::FindPairs()
 
 void PhysicsWorld::FindContacts()
 {
-	// Note: Those between two asleep go first and stay as they are, so when they wake they go on from what they pushed with
+	// Note: Contacts between sleeping bodies go first and don't change, so they still have their impulses when they wake
 	auto                       isAsleep   = [this]( const Contact& contact ) { return AreAsleep( *contact.first->GetActor(), *contact.second->GetActor() ); };
 	const auto                 firstAwake = std::stable_partition( m_Contacts.begin(), m_Contacts.end(), isAsleep );
 	const std::vector<Contact> lastContacts( firstAwake, m_Contacts.end() );
@@ -673,7 +673,7 @@ void PhysicsWorld::AddActorContacts( PhysicsActor& first, PhysicsActor& second, 
 	const Vec3                   origin = first.GetPose().position;
 	AddContacts( first.GetCollider(), first.GetBodyPoseFrom( 0, origin ), second.GetCollider(), second.GetBodyPoseFrom( 0, origin ), manifolds, ContactManifold::kMargin, pairFn );
 
-	// Note: Those of the same two bodies are together
+	// Note: The contacts of the same two bodies are next to each other
 	u64 firstContact = m_Contacts.size();
 	for( const ContactManifold& manifold : manifolds )
 	{
@@ -686,7 +686,7 @@ void PhysicsWorld::AddActorContacts( PhysicsActor& first, PhysicsActor& second, 
 			firstContact = m_Contacts.size();
 		}
 
-		// Note: The collider is where the first of its bodies is
+		// Note: The collider's space is the first body's
 		Contact& contact = m_Contacts.emplace_back( Contact{ &firstBody, &secondBody, manifold } );
 		if( firstBody.GetIndex() > 0 )
 		{
@@ -803,7 +803,7 @@ void PhysicsWorld::UpdateDetections()
 		}
 	}
 
-	// Note: By handle, as the trees give them in their own order
+	// Note: Sorted, as the trees give them in any order
 	auto isBeforeFn = []( const ActorPair& a, const ActorPair& b ) {
 		if( a.first->m_Handle != b.first->m_Handle )
 			return a.first->m_Handle < b.first->m_Handle;
@@ -844,7 +844,7 @@ void PhysicsWorld::UpdateDetections()
 
 bool PhysicsWorld::Raycast( const Ray& ray, float maxDistance, QueryHit& outHit, const QueryFilter& filter ) const
 {
-	// Note: From where the ray starts, as exact wherever that is
+	// Note: Moved to start at the origin, so it is as exact far away
 	const Ray nearRay( Vec3::V_Zero, ray.direction );
 
 	auto testActorFn = [&]( u32 handle, float& distance ) {

@@ -1,7 +1,6 @@
 #include "quad.h"
 
-// 0 to 3 go round the quad from min, along x first, CCW seen from the front, like a box's min z face. Seen from the
-// front, with y up and z towards the viewer:
+// The vertices go around the quad from min, along x first, counterclockwise seen from the front. Seen with y up and z toward the viewer:
 //
 //      3 -------- 2         y
 //      |          |         |

@@ -13,7 +13,7 @@
 namespace
 {
 
-// Note: A right angle across, square, from 1 to 10 along -Z
+// Note: A square view of 90 degrees, from 1 to 10 along -Z
 Matrix44 MakeProjection()
 {
 	return MakePerspective( ToRadians( 90.0f ), 1.0f, 1.0f, 10.0f );
@@ -51,7 +51,7 @@ TEST( FrustumTests, APerspectivesCornersSpreadFromNearToFar )
 {
 	const Frustum frustum( MakeProjection() );
 
-	// Note: The near face first, at z -1 and as wide as it is far, then the far face ten times as wide
+	// Note: The near face goes first, at z -1 and with a half size of 1. The far face is ten times larger
 	for( u32 i = 0; i < 4; ++i )
 	{
 		EXPECT_NEAR( frustum.corners[i].z, -1.0f, 1e-4f ) << i;
@@ -93,14 +93,14 @@ TEST( FrustumTests, ThePlanesFaceInward )
 	EXPECT_LT( frustum.GetDown().GetSignedDistance( Vec3( 0.0f, -6.0f, -5.0f ) ), 0.0f );
 	EXPECT_FALSE( IsInside( frustum, Vec3( 0.0f, 0.0f, 5.0f ) ) );
 
-	// Note: The near plane is z -1 facing away from the camera, the far plane z -10 facing it
+	// Note: The near plane is at z -1 and faces away from the camera, and the far plane is at z -10 and faces the camera
 	EXPECT_NEAR( frustum.GetNear().GetSignedDistance( Vec3( 0.0f, 0.0f, -1.0f ) ), 0.0f, 1e-4f );
 	EXPECT_NEAR( frustum.GetFar().GetSignedDistance( Vec3( 0.0f, 0.0f, -10.0f ) ), 0.0f, 1e-3f );
 }
 
 TEST( FrustumTests, MovingTheFrustumMatchesMovingTheCamera )
 {
-	// Note: A camera at z 5 sees through the inverse of its place, so the frustum is the camera's one moved there
+	// Note: The view of a camera is the inverse of its place, so the frustum has to be the one at the origin moved there
 	const Matrix44 place = MakeTranslation( Vec3( 0.0f, 0.0f, 5.0f ) ) * GetMatrix44FromEuler( Vec3( 0.0f, 30.0f, 0.0f ), EulerOrder::XYZ );
 	const Frustum  seen( MakeProjection() * Inverse( place ) );
 	const Frustum  moved = Frustum( MakeProjection() ).Transformed( place );
@@ -118,7 +118,7 @@ TEST( FrustumTests, MovingTheFrustumMatchesMovingTheCamera )
 
 TEST( FrustumTests, AMatrixWithNoInverseAsserts )
 {
-	// Note: Its first two rows are the same, so it has no inverse, yet each plane still has a direction
+	// Note: Two of the rows are the same, so the matrix has no inverse, but each plane still has a direction
 	Matrix44 flat;
 	flat.SetRow( 1, flat.GetRow( 0 ) );
 

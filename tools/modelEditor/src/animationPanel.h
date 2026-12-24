@@ -13,8 +13,8 @@
 
 class EditableModel;
 
-// The Timeline tab, which plays and keys the model's clips. It has the skeleton posed by the shown clip, or by hand to
-// test the weights
+// The Timeline tab, which plays the clips of the model and edits their keys. It has the skeleton, posed by the clip that is shown or by
+// hand to test the weights
 class AnimationPanel
 {
 public:
@@ -25,44 +25,44 @@ public:
 	{
 	}
 
-	// Note: Plays the clip and poses the skeleton, at rest without a clip or a test pose
+	// Note: Advances the clip and poses the skeleton. Without a clip or a test pose, the model is at rest
 	void Update( bool bAllowTestPose );
 
-	// Note: -1 for no bone
+	// Note: selectedBone is -1 when there is none
 	void Draw( int selectedBone );
 
-	// Note: For the Asset tab, what is animated
+	// Note: Draws in the Asset tab what the model has animated
 	void DrawSummary() const;
 
-	// Note: nullptr at rest
+	// Note: Null when the model is shown at rest
 	const AnimationClip* GetShownClip() const;
 	bool                 IsClipShown() const { return GetShownClip() != nullptr; }
 	bool                 IsAutoKeyOn() const { return m_bAutoKey; }
 	int                  GetCurrentFrame() const;
 
-	// Note: Empty at rest
+	// Note: Empty when the model is shown at rest
 	const Skeleton& GetSkeleton() const { return m_Skeleton; }
 
-	// Note: In the shown pose, or where it was bound at rest
+	// Note: The matrix of the bone in the shown pose. At rest, a bound bone is where it was bound
 	Matrix44        GetPosedObjectMatrix( u32 bone ) const;
 	Matrix44        GetPosedParentMatrix( u32 bone ) const;
 	ScaledTransform GetPosedLocal( u32 bone ) const;
 
-	// Note: Each bone to its matrix in the model, as part of the live edit, keyed at the current frame
+	// Note: Moves each bone to its matrix in the model, with keys at the current frame. It is part of the live edit
 	void KeyBones( const std::vector<u32>& bones, const std::vector<Matrix44>& modelMatrices );
 
-	// Note: Like Blender's Pose Position, bones posed only to test the weights, while no clip is shown. Not an edit
+	// Note: Like Blender's Pose Position, it poses the bones only to test the weights. It works while no clip is shown, and isn't an edit
 	bool IsTestPoseOn() const { return m_bTestPose; }
 	bool IsTestPosing() const;
 	void SetTestPose( bool bOn );
 	void ResetTestPose();
 	void MoveTestBones( const std::vector<u32>& bones, const std::vector<Matrix44>& modelMatrices );
 
-	// Note: Shows the model at rest with some bones moved in it, parents first, until the next Update. Nothing without any
+	// Note: Shows the model at rest with these bones moved, until the next Update. Parents have to go first. Does nothing when bones is empty
 	void BendBones( const std::vector<std::pair<u32, RigidTransform>>& bones );
 
 private:
-	// Note: -1 for none
+	// Note: The indices are -1 when there is no curve
 	struct CurveRef
 	{
 		int layer   = -1;
@@ -87,12 +87,12 @@ private:
 		Time
 	};
 
-	// Note: Where the clip's frames, the curves' values and the selected key's slope handles are on screen
+	// Note: These convert the frames, the values and the slope handles of the selected key to the screen
 	struct TimeAxis;
 	struct GraphAxes;
 	struct KeyHandles;
 
-	// Note: nullptr when it isn't in the clip
+	// Note: Null when the clip doesn't have that curve
 	static const AnimationClip::Curve* FindCurve( const AnimationClip& clip, const CurveRef& ref );
 	static AnimationClip::Curve*       FindCurve( AnimationClip& clip, const CurveRef& ref );
 
@@ -102,7 +102,7 @@ private:
 	i64      GetCurrentKeyTime( const AnimationClip& clip ) const { return GetKeyTime( clip, GetCurrentFrame() ); }
 	TimeAxis GetTimeAxis( const AnimationClip& clip, float left, float right ) const;
 
-	// Note: Stops playing
+	// Note: Also stops playing
 	void GoToFrame( int frame );
 	void PlayOn( double length );
 	void PoseTestSkeleton();
@@ -122,7 +122,7 @@ private:
 	void DrawCurveList( const AnimationClip& clip, u32 bone );
 	void DrawCurveRow( const ShownCurve& shown, int property );
 
-	// Note: One live edit while a field or handle is dragged, otherwise one undo step
+	// Note: With bLive, the changes while a field or handle is dragged are one undo step. Otherwise each call is one
 	void EditSelectedCurve( const char* label, bool bLive, const std::function<bool( AnimationClip::Curve& )>& edit );
 
 	void DrawSelectedKeyTools( const AnimationClip& clip );
@@ -143,18 +143,18 @@ private:
 
 	EditableModel& m_Model;
 
-	// Note: -1 shows the model at rest as it is edited
+	// Note: At -1 no clip is shown, and the model is at rest
 	int      m_ClipIndex = -1;
 	bool     m_bPlaying  = false;
 	bool     m_bLoop     = true;
 	double   m_Time      = 0.0;
 	Skeleton m_Skeleton;
 
-	// Note: Each bone's place in its parent while test posing
+	// Note: The transform of each bone in its parent, for the test pose
 	bool         m_bTestPose = false;
 	SkeletonPose m_TestPose;
 
-	// Note: The field keeps what is typed while it is in use
+	// Note: The field keeps the typed text while it is being edited
 	bool m_bEditingEndFrame = false;
 	int  m_EndFrameEdit     = 0;
 

@@ -44,7 +44,7 @@ float GetLargestSide( const ConvexHull& hull )
 	return Max( Max( size.x, size.y ), size.z );
 }
 
-// Note: Closed, with every corner behind every face, and each face turning left at all its corners
+// Note: The hull is closed, every corner is behind every face, and each face turns left at all its corners
 void ExpectConvex( const ConvexHull& hull )
 {
 	ASSERT_FALSE( hull.IsEmpty() );
@@ -156,7 +156,7 @@ TEST( ConvexHullTests, RoundShapesWork )
 	ExpectConvex( ball );
 	EXPECT_NEAR( ball.GetVolume(), 4.18879f, 0.05f );
 
-	// Note: A cylinder has both ends and a face for every side
+	// Note: A cylinder has two caps and one face for each side
 	std::vector<Vec3> ring;
 	constexpr u32     kSides = 24;
 	for( u32 i = 0; i < kSides; ++i )
@@ -190,7 +190,7 @@ TEST( ConvexHullTests, ALimitKeepsTheCornersThatMatterMost )
 
 TEST( ConvexHullTests, PinnedPointsGoFirst )
 {
-	// Note: Out by so little that a limited hull would leave them out
+	// Note: The points stick out so little that a hull with a limit would leave them out
 	std::mt19937            generator( 9 );
 	std::vector<Vec3>       points = { Vec3( 1.05f, 0.1f, 0.2f ), Vec3( -0.1f, -1.05f, 0.3f ), Vec3( 0.2f, 0.1f, 1.05f ) };
 	const std::vector<Vec3> cloud  = MakeCloud( generator, 1000, Vec3::V_One );
@@ -239,7 +239,7 @@ TEST( ConvexHullTests, FromFacesOnlyTakesConvexSolids )
 	}
 	EXPECT_NEAR( ConvexHull::FromFaces( hull.GetCorners(), faces ).GetVolume(), 1.0f, 1e-5f );
 
-	// Note: A corner pushed in, then the box inside out
+	// Note: A box with a corner pushed in, and then a box turned inside out
 	std::vector<Vec3> dented = hull.GetCorners();
 	dented[0]                = Vec3( 0.5f, 0.5f, 0.5f );
 	EXPECT_TRUE( ConvexHull::FromFaces( dented, faces ).IsEmpty() );

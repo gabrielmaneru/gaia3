@@ -4,7 +4,7 @@
 
 #include <stb_image.h>
 
-// Note: Only stb_image_write's zlib compressor is used, for arrays the file had compressed
+// Note: Only the zlib compressor of stb_image_write is used, for arrays that were compressed in the file
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STBI_WRITE_NO_STDIO
 #include <stb_image_write.h>
@@ -16,7 +16,7 @@
 
 namespace
 {
-// Note: 20 characters and a zero, then two bytes, then the version
+// Note: 20 characters and a zero. Then come two bytes and the version
 constexpr char kBinaryMagic[]   = "Kaydara FBX Binary  ";
 constexpr u64  kMagicSize       = 21;
 constexpr u64  kHeaderSize      = 27;
@@ -61,7 +61,7 @@ struct ByteReader
 		return ReadBytes( &outValue, sizeof( T ) );
 	}
 
-	// Note: 32-bit before 7.5, 64-bit after
+	// Note: Sizes have 32 bits before version 7.5, and 64 from it on
 	bool ReadSize( bool bLong, u64& outValue )
 	{
 		if( bLong )
@@ -221,7 +221,7 @@ bool ReadProperty( ByteReader& reader, FbxProperty& outProperty, std::string& ou
 			return false;
 		}
 
-		// Note: zlib, with its header
+		// Note: The data is zlib, with its header
 		std::vector<u8> inflated( size );
 		const int       inflatedSize = stbi_zlib_decode_buffer( reinterpret_cast<char*>( inflated.data() ), static_cast<int>( size ), reinterpret_cast<const char*>( data ), static_cast<int>( compressedSize ) );
 		if( inflatedSize != static_cast<int>( size ) )
@@ -242,7 +242,7 @@ bool ReadProperty( ByteReader& reader, FbxProperty& outProperty, std::string& ou
 	return false;
 }
 
-// Note: A record of zeros ends a list of nodes, outIsNull tells the caller
+// Note: A record of zeros ends a list of nodes, and outIsNull tells that to the caller
 bool ReadNode( ByteReader& reader, bool bLong, int depth, FbxNode& outNode, bool& outIsNull, std::string& outError )
 {
 	const u64 start        = reader.offset;
@@ -265,7 +265,7 @@ bool ReadNode( ByteReader& reader, bool bLong, int depth, FbxNode& outNode, bool
 		outError = "a node at byte " + std::to_string( start ) + " ends outside the file";
 		return false;
 	}
-	// Note: Deep enough for any real file, a broken one can't recurse forever
+	// Note: No real file is this deep, and it stops a broken one from recursing forever
 	constexpr int kMaxDepth = 64;
 	if( depth > kMaxDepth )
 	{
@@ -292,7 +292,7 @@ bool ReadNode( ByteReader& reader, bool bLong, int depth, FbxNode& outNode, bool
 		return false;
 	}
 
-	// Note: Only a node without children needs to remember its null record, one with children always has it
+	// Note: Nodes with children always end with a null record, so only the others need to remember whether they had one
 	if( reader.offset < endOffset )
 	{
 		while( true )
@@ -414,7 +414,7 @@ void WriteProperty( ByteWriter& writer, const FbxProperty& property )
 
 void WriteNode( ByteWriter& writer, bool bLong, const FbxNode& node )
 {
-	// Note: The end offset and the size of the properties are only known once they are written
+	// Note: The end offset and the size of the properties are written afterwards, once they are known
 	const u64 start = writer.bytes.size();
 	writer.WriteSize( bLong, 0 );
 	writer.WriteSize( bLong, node.properties.size() );
@@ -599,7 +599,7 @@ std::vector<u8> FbxDocument::WriteBytes() const
 	}
 	writer.WriteNullRecord( bLong );
 
-	// Note: As the FBX SDK and Blender write it: padding to 16 bytes, a whole 16 when already there
+	// Note: Padded to 16 bytes like the FBX SDK and Blender do, with 16 more when it is already aligned
 	writer.WriteBytes( footerCode.data(), footerCode.size() );
 	u64 padding = ( ( writer.bytes.size() + 15 ) & ~static_cast<u64>( 15 ) ) - writer.bytes.size();
 	if( padding == 0 )

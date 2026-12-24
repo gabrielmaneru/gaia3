@@ -4,8 +4,8 @@
 
 struct MatrixPalette;
 
-// Note: One skinned instance's pose on the GPU, filled once a frame so each of its draws only binds it. A copy starts
-// empty, as a buffer belongs to one instance
+// The pose of one skinned instance on the GPU. It is filled once a frame, and each draw only binds it. A copy starts empty, as each buffer
+// belongs to one instance
 class PoseBuffer
 {
 public:
@@ -14,19 +14,19 @@ public:
 	PoseBuffer& operator=( const PoseBuffer& );
 	~PoseBuffer();
 
-	// Note: An empty palette only clears it, without touching the GPU
+	// Note: An empty palette clears it without using the GPU
 	void Upload( const MatrixPalette& palette );
 
-	// Note: Keeps the buffer for the next Upload
+	// Note: Keeps the GPU buffer for the next Upload
 	void Clear() { m_MatrixCount = 0; }
 
-	// Note: Frees the buffer, for when its owner stops drawing
+	// Note: Frees the GPU buffer, for when its owner stops drawing
 	void Destroy();
 
 	bool IsEmpty() const { return m_MatrixCount == 0; }
 	u32  GetMatrixCount() const { return m_MatrixCount; }
 
-	// Note: To the binding the shaders read the pose from, does nothing while empty
+	// Note: Binds it where the shaders read the pose. Does nothing when it is empty
 	void Bind() const;
 
 private:

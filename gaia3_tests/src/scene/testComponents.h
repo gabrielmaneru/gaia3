@@ -30,7 +30,7 @@ public:
 	float updatedTime = 0.0f;
 };
 
-// Note: Only updates while the game is stopped or paused, and hears its entity move
+// Note: Only updates while the game is stopped or paused, and gets the event of its entity moving
 class ArmorComponent : public Component
 {
 	RTTI_DECLARE_COMP( ArmorComponent, Component )
@@ -45,7 +45,7 @@ public:
 	std::vector<TransformChanged> moves;
 };
 
-// Note: Only a base, so it isn't in the factory
+// Note: Only a base for other components, so it isn't in the factory
 class ItemComponent : public Component
 {
 	RTTI_DECLARE_DERIVED( ItemComponent, Component )
@@ -70,7 +70,7 @@ public:
 	int m_Strength = 2;
 };
 
-// Note: Beside StrongPotionComponent
+// Note: Has the same base as StrongPotionComponent
 class PoisonComponent : public PotionComponent
 {
 	RTTI_DECLARE_COMP( PoisonComponent, PotionComponent )

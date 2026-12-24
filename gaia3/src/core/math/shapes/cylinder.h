@@ -2,7 +2,7 @@
 
 #include <core/math/shapes/segment.h>
 
-// Note: Round the segment, with a flat cap at each end
+// A cylinder around a segment, with a flat cap at each end
 struct Cylinder
 {
 	Cylinder() = default;

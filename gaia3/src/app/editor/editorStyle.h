@@ -7,10 +7,10 @@
 
 #include <string_view>
 
-// Needs ImGui, so only editor code includes it
+// The colors and styles of the editors. It needs ImGui, so only editor code can include it
 namespace EditorStyle
 {
-// Note: From 0xRRGGBB, or 0xRRGGBBAA with alpha last
+// Note: From 0xRRGGBB. The other function takes 0xRRGGBBAA
 constexpr ImVec4 RGBColor( u32 hex, float alpha = 1.0f )
 {
 	return ImVec4( ( ( hex >> 16 ) & 0xFF ) / 255.0f, ( ( hex >> 8 ) & 0xFF ) / 255.0f, ( hex & 0xFF ) / 255.0f, alpha );
@@ -44,7 +44,7 @@ constexpr ImVec4 kColorTextBright    = RGBColor( 0xE6E6E6 );
 constexpr ImVec4 kColorTextDisabled  = RGBColor( 0x7E7E7E );
 constexpr ImVec4 kColorInvisible     = RGBColor( 0x000000, 0.0f );
 
-// Note: X, Y and Z as Blender draws them
+// Note: The colors that Blender uses for X, Y and Z
 constexpr ImVec4 kColorAxisX = RGBColor( 0xEB5555 );
 constexpr ImVec4 kColorAxisY = RGBColor( 0x6ECD5F );
 constexpr ImVec4 kColorAxisZ = RGBColor( 0x5A8CF5 );
@@ -56,7 +56,7 @@ inline Color ToColor( const ImVec4& color )
 
 constexpr ImGuiPopupFlags kEmptySpaceContextMenu = ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems;
 
-// Note: Collapsing headers share the selected rows' color, which should be the only blue in the panels
+// Note: By default headers have the blue of the selected rows, which should be the only blue thing in the panels
 inline void PushGrayHeaders()
 {
 	ImGui::PushStyleColor( ImGuiCol_Header, kColorControl );
@@ -69,13 +69,13 @@ inline void PopGrayHeaders()
 	ImGui::PopStyleColor( 3 );
 }
 
-// Note: For the buttons and dropdowns over the Viewport, see-through so the game shows around them
+// Note: For the buttons and lists over the Viewport. They are see-through, so the game can be seen behind them
 void PushToolbarStyle( float displayScale );
 void PopToolbarStyle();
 
-// Note: Sizes are for a 100% display, the shell scales them afterwards
+// Note: The sizes are for a display at 100%, and EditorShell scales them later
 void ApplyEditorStyle();
 
-// Note: ImGui's default font when the file is missing
+// Note: Uses the default font of ImGui when the file doesn't exist
 void LoadEditorFont( std::string_view commonPath );
 } // namespace EditorStyle

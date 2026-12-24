@@ -12,7 +12,7 @@
 
 #include <vector>
 
-// Boxes of one meter on a floor whose top is at 0
+// Boxes of one meter, on a floor with its top at 0
 class IslandTests : public JointTests
 {
 protected:
@@ -26,7 +26,7 @@ protected:
 		return AddObject( new_unique<BoxCollider>( Vec3( 0.5f, 0.5f, 0.5f ) ), RigidTransform( position, Quat::V_Identity ), 1.0f, type );
 	}
 
-	// Note: Each has one body
+	// Note: Each actor has one body
 	static std::vector<PhysicsActor*> GetActorsOf( const Island& island )
 	{
 		std::vector<PhysicsActor*> actors;
@@ -47,7 +47,7 @@ protected:
 		return nullptr;
 	}
 
-	// Note: False for one without an island
+	// Note: Returns false for a body without an island
 	bool IsIslandAsleep( const PhysicsActor& body ) const
 	{
 		const Island* island = FindIsland( body );
@@ -72,14 +72,14 @@ TEST_F( IslandTests, EachStackOnTheSameFloorIsItsOwn )
 	EXPECT_TRUE( m_World.GetIslands()[0].bodies.front()->IsAsleep() );
 	EXPECT_TRUE( m_World.GetIslands()[1].bodies.front()->IsAsleep() );
 
-	// Note: Only the one that is hit
+	// Note: Only the box that is pushed is awake
 	bodies[5]->ApplyImpulse( Vec3( 0.0f, 0.0f, 0.5f ) );
 	RunSeconds( 2.0f * m_World.GetStepTime() );
 	EXPECT_TRUE( IsIslandAsleep( *bodies[0] ) );
 	EXPECT_FALSE( IsIslandAsleep( *bodies[3] ) );
 }
 
-// Note: The second is joined last, once the others have made islands in other orders
+// Note: The second box joins the others last, after their islands were made in another order
 TEST_F( IslandTests, TouchingOneThatTouchesAnotherIsEnough )
 {
 	AddBox( Vec3( 0.0f, 0.5f, 0.0f ) );
@@ -101,7 +101,7 @@ TEST_F( IslandTests, TouchingOneThatTouchesAnotherIsEnough )
 	}
 	EXPECT_EQ( GetActorsOf( m_World.GetIslands()[0] ), boxes );
 
-	// Note: And two again without one of the middle
+	// Note: Without one in the middle, there are two islands again
 	far.SetInterpolatedPose( RigidTransform( Vec3( 12.0f, 0.5f, 0.0f ), Quat::V_Identity ) );
 	RunSeconds( m_World.GetStepTime() );
 	EXPECT_EQ( m_World.GetIslands().size(), 2u );
@@ -116,7 +116,7 @@ TEST_F( IslandTests, AJointMakesOneOfTwoThatDontTouch )
 	ASSERT_EQ( m_World.GetIslands().size(), 1u );
 	EXPECT_TRUE( m_World.GetIslands()[0].bodies.front()->IsAsleep() );
 
-	// Note: One joined to the world is still alone
+	// Note: A box joined to the world is still alone in its island
 	RemoveJoint( joint );
 	AddJoint( MakeJointAt<BallJoint>( nullptr, &first, RigidTransform( first.GetCentroid(), Quat::V_Identity ) ) );
 	RunSeconds( m_World.GetStepTime() );
@@ -155,7 +155,7 @@ TEST_F( IslandTests, AMovingPlatformJoinsNothingButKeepsWhatItCarriesAwake )
 	EXPECT_TRUE( IsIslandAsleep( left ) );
 	EXPECT_TRUE( IsIslandAsleep( right ) );
 
-	// Note: Also one that is placed every frame, which has no velocity
+	// Note: Also for a body that is placed every frame, which has no velocity
 	for( int i = 0; i < 10; ++i )
 	{
 		platform.SetInterpolatedPose( RigidTransform( platform.GetPose().position + Vec3( 0.0f, 0.001f, 0.0f ), Quat::V_Identity ) );
@@ -166,7 +166,7 @@ TEST_F( IslandTests, AMovingPlatformJoinsNothingButKeepsWhatItCarriesAwake )
 
 TEST_F( IslandTests, NothingInTheAirSleeps )
 {
-	// Note: Both stop for a moment, one at its highest point and the other at each end of its swing
+	// Note: Both bodies stop for a moment: one at its highest point, and the other at each end of its swing
 	PhysicsActor& ball = AddObject( new_unique<SphereCollider>( 0.5f ), RigidTransform( Vec3( -5.0f, 1.0f, 0.0f ), Quat::V_Identity ) );
 	PhysicsActor& bob  = AddObject( new_unique<SphereCollider>( 0.1f ), RigidTransform( Vec3( 5.5f, 3.0f, 0.0f ), Quat::V_Identity ) );
 	AddJoint( MakeJointAt<BallJoint>( nullptr, &bob, RigidTransform( Vec3( 5.0f, 5.0f, 0.0f ), Quat::V_Identity ) ) );
@@ -181,7 +181,7 @@ TEST_F( IslandTests, NothingInTheAirSleeps )
 
 TEST_F( IslandTests, TurningCountsAsMoving )
 {
-	// Note: The ends of a long one move faster than a ball's side does at the same turn
+	// Note: With the same turn, the ends of a long body move faster than the side of a ball
 	m_World.SetGravity( Vec3::V_Zero );
 	PhysicsActor& rod  = AddObject( new_unique<BoxCollider>( Vec3( 5.0f, 0.1f, 0.1f ) ), RigidTransform( Vec3( 0.0f, 5.0f, 0.0f ), Quat::V_Identity ) );
 	PhysicsActor& ball = AddObject( new_unique<SphereCollider>( 0.1f ), RigidTransform( Vec3( 0.0f, 9.0f, 0.0f ), Quat::V_Identity ) );
@@ -206,8 +206,8 @@ TEST_F( IslandTests, ARemovedBodyLeavesItsIsland )
 	EXPECT_TRUE( m_World.GetIslands().empty() );
 }
 
-// Note: On the same floor, or one box each on the same platform, which each island has for itself and moves only once. A stack there
-// touches in an order that depends on what else moves
+// Note: On the same floor, or with one box each on the same platform. Each island has its own copy of the platform, which only moves once. The
+// order of the contacts of a stack there depends on what else moves
 TEST_F( IslandTests, EachStackDoesTheSameWithoutTheOther )
 {
 	for( const bool bPlatform : { false, true } )
@@ -217,7 +217,7 @@ TEST_F( IslandTests, EachStackDoesTheSameWithoutTheOther )
 		RigidTransform              platformPose;
 		for( const u32 stacks : { 3u, 1u, 2u } )
 		{
-			// Note: From nothing, as what each one touches is found in the order of the trees
+			// Note: Starts again with an empty world, as the contacts are found in the order of the trees
 			m_Objects.clear();
 			DestroyActors( m_World );
 			m_World.Reset();

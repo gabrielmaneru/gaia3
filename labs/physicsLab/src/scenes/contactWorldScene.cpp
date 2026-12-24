@@ -2,31 +2,22 @@
 
 #include "labEntities.h"
 
-#include <app/components/physicsComponent.h>
 #include <app/scene/entity.h>
 #include <core/editor/debugDraw.h>
-#include <core/math/conversions.h>
+#include <core/physics/physicsActor.h>
 #include <core/physics/physicsWorld.h>
 #include <core/utils/containers.h>
 
 #include <imgui.h>
 
 #include <algorithm>
-#include <math.h>
-#include <random>
 #include <vector>
 
-namespace
+ContactWorldScene::ContactWorldScene()
 {
-// Note: The room the bodies start and stay in, from its center
-constexpr float kRoom = 4.0f;
-} // namespace
-
-const char* ContactWorldScene::GetDescription() const
-{
-	return "Bodies drifting around a static mesh. Every step the world finds the pairs whose boxes overlap through its "
-	       "trees, then the contacts of those that really touch, drawn in orange. They "
-	       "bounce without losing speed, so they keep drifting.";
+	AddSetup( GetName(), "Bodies that drift around and bounce. The ones that touch are orange." ).view.distance = 15.0f;
+	SetHelp( "Every step the world finds the pairs whose boxes overlap through its trees, and then the contacts of those that really "
+	         "touch. They bounce without losing speed, so they keep drifting." );
 }
 
 void ContactWorldScene::Build()
@@ -34,53 +25,15 @@ void ContactWorldScene::Build()
 	constexpr float kMeshSize = 2.66f;
 
 	Clear();
-	GetWorld().SetGravity( Vec3::V_Zero );
+	m_MarkedTimes.clear();
 	Keep( AddLabMesh( "suzanne", kMeshSize, RigidTransform() ) );
 
-	std::mt19937                          random( 1 );
-	std::uniform_real_distribution<float> unit( -1.0f, 1.0f );
-	auto                                  makeVector = [&]() { return Vec3( unit( random ), unit( random ), unit( random ) ); };
-
-	constexpr ColliderType kTypes[] = { ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule };
-	for( int i = 0; i < m_Count; ++i )
-	{
-		const Vec3  place   = makeVector() * Scalar( kRoom );
-		const Vec3  degrees = makeVector() * Scalar( 180.0f );
-		const float size    = 0.8f + 0.3f * unit( random );
-		Entity&     entity  = Keep( AddLabShape( kTypes[i % 3], size, RigidTransform( place, GetQuatFromEuler( degrees ) ) ) );
-
-		PhysicsComponent* physics = entity.GetComponent<PhysicsComponent>();
-		physics->SetFriction( 0.0f );
-		physics->SetRestitution( 1.0f );
-		entity.GetActor()->SetLinearVelocity( makeVector() );
-		entity.GetActor()->SetAngularVelocity( makeVector() );
-	}
-}
-
-void ContactWorldScene::KeepInside()
-{
-	for( Entity* entity : m_Entities )
-	{
-		PhysicsActor& actor = *entity->GetActor();
-		if( actor.GetBodyType() == BodyType::Static )
-			continue;
-
-		const Vec3 center   = actor.GetCentroid();
-		Vec3       velocity = actor.GetLinearVelocity();
-		for( int axis = 0; axis < 3; ++axis )
-		{
-			if( fabsf( center[axis] ) > kRoom && center[axis] * velocity[axis] > 0.0f )
-			{
-				velocity[axis] = -velocity[axis];
-			}
-		}
-		actor.SetLinearVelocity( velocity );
-	}
+	AddDrifting( m_Count );
 }
 
 void ContactWorldScene::Update()
 {
-	KeepInside();
+	UpdateRoom();
 
 	std::vector<const RigidBody*> touching;
 	for( const Contact& contact : GetWorld().GetContacts() )
@@ -93,14 +46,18 @@ void ContactWorldScene::Update()
 		}
 	}
 
-	// Note: Something always touches the mesh, so it stays gray
-	for( Entity* entity : m_Entities )
+	// Note: They bounce in one step, too short to see, so the color stays for a while. The mesh is nearly always touched, so it stays gray
+	constexpr float kMarkedTime = 0.4f;
+	m_MarkedTimes.resize( m_Entities.size(), 0.0f );
+	for( u64 i = 0; i < m_Entities.size(); ++i )
 	{
-		const Collider& collider = entity->GetActor()->GetCollider();
-		DrawLabEntity( *entity, IsWireframe(), collider.GetType() != ColliderType::Mesh && Contains( touching, &entity->GetActor()->GetBody() ) );
+		const PhysicsActor& actor = *m_Entities[i]->GetActor();
+		m_MarkedTimes[i]          = Contains( touching, &actor.GetBody() ) ? kMarkedTime : m_MarkedTimes[i] - GetFrameTime();
+		const bool bMarked        = m_MarkedTimes[i] > 0.0f && actor.GetBodyType() != BodyType::Static;
+		DrawLabEntity( *m_Entities[i], GetLook(), bMarked ? LabTint::Orange : LabTint::None );
 	}
 
-	if( m_bShowPairs )
+	if( ShowsDetails() && m_bShowPairs )
 	{
 		for( const ActorPair& pair : GetWorld().GetPairs() )
 		{
@@ -116,6 +73,10 @@ void ContactWorldScene::DrawWindow()
 		Build();
 	}
 	DrawPauseSettings();
+}
+
+void ContactWorldScene::DrawDetails()
+{
 	ImGui::Checkbox( "Show pairs", &m_bShowPairs );
 
 	const std::vector<Contact>& contacts      = GetWorld().GetContacts();

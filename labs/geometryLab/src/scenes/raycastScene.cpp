@@ -1,22 +1,39 @@
 #include "raycastScene.h"
 
 #include <core/editor/debugDraw.h>
+#include <core/math/conversions.h>
+#include <core/math/mathHelpers.h>
+#include <core/math/rigidTransform.h>
 #include <core/utils/color.h>
 
 #include <imgui.h>
 
+#include <math.h>
+
 RaycastScene::RaycastScene()
 {
+	AddSetup( GetName(), "Where the ray hits the shape, in yellow, and the normals along its way." ).view.distance = 7.0f;
+	SetHelp( "The ray goes along the X of its handle, so rotate it to sweep it over the target. Starting inside a solid shape hits "
+	         "at the start, and a plane or a triangle is hit from either side. A mesh here "
+	         "tests every triangle, and the Bounding volume hierarchy scene shows how to skip most of them." );
+
 	m_Ray    = AddHandle( "Ray", Vec3( -2.5f, 0.2f, 0.1f ) );
 	m_Target = AddHandle( "Target", Vec3::V_Zero );
+
+	SetTarget( m_Kind );
+
+	// Note: Sweeps over the target from one side to the other, a bit lower or higher each time
+	SetPath( m_Ray, [start = GetHandlePosition( m_Ray )]( float time ) {
+		const Vec3 euler( 0.0f, 11.0f * sinf( time * 2.3f ), 8.0f * sinf( time * 0.37f ) - 5.0f );
+		return ScaledTransform( RigidTransform( start, GetQuatFromEuler( euler ) ), Vec3::V_One );
+	} );
 }
 
-const char* RaycastScene::GetDescription() const
+void RaycastScene::SetTarget( Target target )
 {
-	return "The ray goes from its handle along the handle's X. Turn it with the gizmo to sweep it over the target. "
-	       "The hit is in yellow, with its normal, facing back toward the ray. Starting inside a solid shape hits "
-	       "at the start, and a plane or a triangle is hit from either side. A mesh tests every triangle, so the dragon's "
-	       "200 thousand are slow until the bounding volume hierarchy.";
+	m_Kind = target;
+	m_Trail.clear();
+	GetHandle( m_Target ).transform.rotation = GetQuatFromEuler( target == Target::Plane ? Vec3( 0.0f, 20.0f, 55.0f ) : Vec3( 20.0f, 40.0f, 0.0f ) );
 }
 
 const char* RaycastScene::GetTargetName( Target target )
@@ -48,9 +65,54 @@ bool RaycastScene::GetHandleShape( u32 handle, LabShape& outShape ) const
 	if( handle != m_Target || m_Kind == Target::Mesh )
 		return false;
 
-	// Note: The targets before the mesh are in LabShape's order, from its plane
+	// Note: The targets that aren't the mesh have the order of LabShape, starting at its plane
 	outShape = static_cast<LabShape>( static_cast<u32>( LabShape::Plane ) + static_cast<u32>( m_Kind ) );
 	return true;
+}
+
+void RaycastScene::UpdateTrail( const Matrix44& targetMatrix )
+{
+	constexpr u64   kLongest = 300;
+	constexpr float kLength  = 0.15f;
+
+	if( !IsClose( targetMatrix, m_TrailTarget, 0.0f ) )
+	{
+		m_Trail.clear();
+		m_TrailTarget = targetMatrix;
+	}
+	if( m_bHit && ( m_Trail.empty() || m_Trail.back().point != m_Hit.point ) )
+	{
+		m_Trail.push_back( m_Hit );
+	}
+	if( m_Trail.size() > kLongest )
+	{
+		m_Trail.pop_front();
+	}
+	for( u64 i = 0; i < m_Trail.size(); ++i )
+	{
+		// Note: The oldest are the faintest
+		const float alpha = static_cast<float>( i + 1 ) / static_cast<float>( m_Trail.size() );
+		debugDraw::DrawLine( m_Trail[i].point, m_Trail[i].point + m_Trail[i].normal * Scalar( kLength ), Color::V_Orange.WithAlpha( alpha ) );
+	}
+}
+
+void RaycastScene::RaycastModel( const Ray& ray, const Matrix44& matrix )
+{
+	const LabMesh& model = GetLabModel( m_Model );
+	if( m_PointsModel != m_Model || !IsClose( matrix, m_PointsMatrix, 0.0f ) )
+	{
+		m_Points       = GetLabModelPoints( model, matrix );
+		m_PointsModel  = m_Model;
+		m_PointsMatrix = matrix;
+	}
+
+	m_ModelView.Show( m_Model, matrix );
+	m_bHit = Raycast( ray, m_Points, model.indices, m_Hit, m_Triangle );
+	if( m_bHit )
+	{
+		const u32* corners = &model.indices[m_Triangle * 3];
+		debugDraw::DrawTriangle( m_Points[corners[0]], m_Points[corners[1]], m_Points[corners[2]], Color::V_Yellow, false );
+	}
 }
 
 void RaycastScene::Update()
@@ -61,17 +123,17 @@ void RaycastScene::Update()
 	LabShape shape;
 	if( GetHandleShape( m_Target, shape ) )
 	{
-		m_bHit = RaycastLabShape( shape, targetMatrix, ray, m_Hit );
+		// Note: A plane has no end, but only its square can be clicked
+		m_bHit = shape == LabShape::Plane ? Raycast( ray, MakeLabPlane( targetMatrix ), m_Hit ) : RaycastLabShape( shape, targetMatrix, ray, m_Hit );
+		m_ModelView.Hide();
 		DrawLabShape( shape, targetMatrix, Color::V_LightBlue );
 	}
 	else
 	{
-		const ModelDrawData&    model  = GetLabModel( m_Model );
-		const std::vector<Vec3> points = GetLabModelPoints( model, targetMatrix );
-		m_bHit                         = Raycast( ray, points, model.indices, m_Hit, m_Triangle );
-		DrawLabModel( model, points, Color::V_LightBlue, m_bHit ? m_Triangle : kNoTriangle );
+		RaycastModel( ray, targetMatrix );
 	}
 
+	UpdateTrail( targetMatrix );
 	if( m_bHit )
 	{
 		debugDraw::DrawLine( ray.origin, m_Hit.point, Color::V_White, false );
@@ -95,7 +157,7 @@ void RaycastScene::DrawWindow()
 			const Target target = static_cast<Target>( i );
 			if( ImGui::Selectable( GetTargetName( target ), target == m_Kind ) )
 			{
-				m_Kind = target;
+				SetTarget( target );
 			}
 		}
 		ImGui::EndCombo();
@@ -108,11 +170,15 @@ void RaycastScene::DrawWindow()
 			if( ImGui::Selectable( GetLabModelName( model ), model == m_Model ) )
 			{
 				m_Model = model;
+				m_Trail.clear();
 			}
 		}
 		ImGui::EndCombo();
 	}
+}
 
+void RaycastScene::DrawDetails()
+{
 	if( !m_bHit )
 	{
 		ImGui::TextUnformatted( "Missed" );
@@ -124,6 +190,6 @@ void RaycastScene::DrawWindow()
 	ImGui::Text( "Normal %.3f %.3f %.3f", m_Hit.normal.x, m_Hit.normal.y, m_Hit.normal.z );
 	if( m_Kind == Target::Mesh )
 	{
-		ImGui::Text( "Triangle %u of %llu", m_Triangle, static_cast<unsigned long long>( GetLabModel( m_Model ).GetTriangleCount() ) );
+		ImGui::Text( "Triangle %u of %u", m_Triangle, GetLabModel( m_Model ).GetTriangleCount() );
 	}
 }

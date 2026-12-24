@@ -12,9 +12,6 @@
 
 </div>
 
-> [!NOTE]
-> gaia3 is in early development. See [Current limits](#current-limits).
-
 ## Contents
 
 - [The engine](#the-engine)
@@ -23,7 +20,7 @@
 - [Using the level editor](#using-the-level-editor)
 - [Writing an app](#writing-an-app)
 - [Project layout](#project-layout)
-- [Current limits](#current-limits)
+- [Limits](#limits)
 - [Dependencies](#dependencies)
 - [License](#license)
 
@@ -35,10 +32,10 @@
 - Typed events between entities and components
 
 **Rendering**
-- OpenGL 4.6 with metallic-roughness PBR, normal maps and tone mapping
+- OpenGL 4.6 with metallic-roughness PBR, normal maps, emissive and cut-out materials, and tone mapping
 - Directional and point lights, with a shadow map for the sun
 - Frustum culling through a bounding volume hierarchy
-- Skeletal animation on the GPU
+- Skinned models, posed by an animation clip or by physics
 
 **Assets**
 - OBJ and binary FBX models, read and written, with skins and animation clips for FBX
@@ -46,12 +43,14 @@
 - Resources found by name, where an app's replace the engine's
 
 **Physics**
-- Static, kinematic and dynamic rigid bodies, stepped at a fixed rate and drawn smoothly at any frame rate
-- Sphere, box, capsule and triangle mesh colliders, with flags for what touches what
-- Contacts with up to four points, by the separating axis theorem and closest points
-- A sequential impulse solver with friction and bounces, which keeps stacks standing
-- Ball, hinge and spring joints between two bodies or to the world, with limits, friction and motors
-- Raycasts, shape casts and overlaps, and what each collider resolves, detects or ignores by type
+- Static, kinematic and dynamic bodies, stepped at a fixed rate and drawn smoothly at any frame rate
+- Sphere, box, capsule and cylinder colliders, compounds of several solids, and triangle meshes for what never moves
+- Contacts of up to four points: the separating axis theorem between boxes, and GJK with EPA for other solids
+- A sequential impulse solver with friction, rolling friction and bounces
+- Ball, hinge and spring joints between bodies or to the world, with limits, friction and motors
+- Ragdolls that move the bones of their model
+- Bodies at rest sleep until something wakes them
+- Raycasts and overlaps, and what each collider resolves, detects or ignores by type
 
 **Geometry and math**
 - Vectors, matrices, quaternions and transforms
@@ -70,11 +69,44 @@ The details are in the [engine guide](gaia3/README.md).
 | App | What it is |
 |---|---|
 | **Sandbox**, in `samples/` | The level editor on a small level. The reference for using the engine |
-| **Geometry Lab**, in `labs/` | The geometry library: shapes, closest points, overlaps, raycasts, bounding volumes, hierarchies and culling |
-| **Physics Lab**, in `labs/` | How contacts are found: two shapes, the separating axis theorem step by step, a shape on a mesh, and many bodies. Then the solver, with stacks, piles and a slope, where a click pushes a body and those at rest sleep, joints with chains, a door, a ragdoll that moves the bones of its model, and springs, and queries and detection |
-| **Model Editor**, in `tools/` | Builds and edits models: polygons, materials, bones, weights and animation. See its [guide](tools/modelEditor/README.md) |
+| **Geometry Lab**, in `labs/` | The geometry library, one scene per topic |
+| **Physics Lab**, in `labs/` | How the physics works, one scene per topic |
+| **Model Editor**, in `tools/` | Builds and edits models: polygons, materials, bones, weights, animation and colliders. See its [guide](tools/modelEditor/README.md) |
 
-A **lab** shows one part of the engine, one interactive scene at a time. Click a shape to move it with the gizmo, and read the results in the **Scene** window. The left and right arrows change the scene, and the **Help** menu has the rest. The Physics Lab's scenes with many bodies are in wireframe, and **V** shows their models instead.
+### The labs
+
+A **lab** shows one part of the engine, one interactive scene at a time.
+
+| Geometry Lab | What it shows |
+|---|---|
+| Shapes | What each shape becomes when it is turned and stretched |
+| Closest points | The nearest point of a shape to another |
+| Overlap | Whether two shapes touch, and which side of a plane or a frustum one is on |
+| Raycast | Where a ray hits a shape or a model |
+| Bounding volumes | Several ways to find a sphere or a box around some points |
+| Bounding volume hierarchy | How the trees split what they hold, and how little a query visits |
+| Frustum culling | What the renderer draws, and what it leaves out |
+
+| Physics Lab | What it shows |
+|---|---|
+| Contacts | Where two shapes touch, how deep and in which direction |
+| Separating axes (SAT) | The ways that two boxes can touch, and the search for the direction between them |
+| Minkowski (GJK and EPA) | The same for any two solids, step by step |
+| Terrain | Bodies that roll down a mesh of hills |
+| Contacts in a world | Many bodies, and how the pairs near each other are found |
+| Sensors | A scanner made of rays, a zone that detects what enters it, and an overlap with a sphere |
+| Solver | Stacks, piles, bounces, friction, rolling friction, compounds and locked rotation |
+| Joints | Pendulums, chains, a door with a motor, springs, a crane, ragdolls and sleeping |
+
+Every scene moves by itself, and **Animate** stops the ones with shapes to move. Click a shape to move it with the gizmo, or a body to push it in the scenes that have them. Its settings are in the **Scene** window, where **Details** adds the numbers behind it. The **Scenes** window lists the scenes, with an arrow on those that have several setups. **Reload** opens the current one again, with the settings it starts with.
+
+| Key | Action |
+|---|---|
+| Right drag, middle drag, wheel | Orbit, pan and zoom |
+| Left and right arrows | Previous and next setup |
+| `Q`, `W`, `E`, `R` | Hide the gizmo, move, rotate and scale |
+| `F5` | Start again |
+| `V` | Wireframe or models, in the scenes that have models |
 
 ## Getting started
 
@@ -122,13 +154,17 @@ cmake --build out/build/x64-Debug
 ./out/build/x64-Debug/tools/modelEditor/modelEditor.exe
 ```
 
-All of them take `-frames N`, which closes them after `N` frames. The sandbox also takes:
+| App | Argument | Effect |
+|---|---|---|
+| All | `-frames N` | Closes after `N` frames |
+| Labs | `-scene N` | Opens that scene first, counting from 0 |
+| Labs | `-setup N` | Opens that setup of the scene, counting from 0 |
+| Labs | `-all` | Shows every setup for a moment, and closes |
+| Sandbox | `-level name` | Opens that level first |
+| Sandbox | `-no_editor` | Runs the game alone |
+| Sandbox | `-no_dock` | Floats the editor's windows over the game |
 
-| Argument | Effect |
-|---|---|
-| `-no_editor` | Runs the game alone |
-| `-no_dock` | Floats the editor's windows over the game |
-| `-level name` | Opens that level at startup |
+The Model Editor's are in its [guide](tools/modelEditor/README.md).
 
 ### Test
 
@@ -136,7 +172,7 @@ All of them take `-frames N`, which closes them after `N` frames. The sandbox al
 ctest --test-dir out/build/x64-Debug
 ```
 
-Over 1000 tests. Some open each app for a few frames, so they need a GPU.
+There are over 1500 tests. Some open the apps for a few frames, so they need a GPU.
 
 ## Using the level editor
 
@@ -144,12 +180,13 @@ Hold the **right mouse button** in the Viewport to look around, with `W` `A` `S`
 
 | Where | What you can do |
 |---|---|
-| **Viewport** | Click an entity to select it, then move, turn or scale it with the gizmo. Play, Pause and Step are at the top |
+| **Viewport** | Click an entity to select it. Play, Pause and Step are at the top |
 | **Hierarchy**, right click | Create, rename, clone or delete entities, or drop one to the surface below |
 | **Inspector** | Edit the selected entity. Right click to add or remove components |
 | **Level** menu | New, Open, Save and Save As |
-| **Physics** menu | Show colliders, where they touch and the broad phase's trees. The selected entity's collider always shows while the game isn't playing |
-| **Settings** menu | Draw modes, shadows, culling and camera speed |
+| **Gizmo** menu | Move, turn or scale the selected entity, along the world's axes or its own |
+| **Physics** menu | Show colliders, contacts, the islands of bodies that touch and the broad phase's trees. The selected entity's collider always shows while the game isn't playing |
+| **Settings** menu | Draw modes, culling, shadows and camera speed |
 
 ## Writing an app
 
@@ -187,9 +224,13 @@ int main()
 }
 ```
 
+The two paths are defined in the app's [`CMakeLists.txt`](samples/sandbox/CMakeLists.txt).
+
 A component declares its type and lists its properties, which are then saved with the level and shown in the Inspector:
 
 ```cpp
+#include <app/scene/componentFactory.h>
+
 class HealthComponent : public Component
 {
 	RTTI_DECLARE_COMP( HealthComponent, Component )
@@ -199,9 +240,15 @@ public:
 private:
 	float m_Health = 100.0f;
 };
+```
 
+```cpp
 RTTI_DEFINE_COMP( HealthComponent,
                   RTTI_PROPERTY( m_Health ) )
+
+void HealthComponent::Update( float deltaTime )
+{
+}
 ```
 
 ## Project layout
@@ -212,15 +259,16 @@ gaia3/
 ├── gaia3_tests/        Its tests
 ├── samples/sandbox/    Sample app
 ├── labs/               Geometry Lab and Physics Lab, with what they share in _common
-└── tools/modelEditor/  Model Editor
+└── tools/modelEditor/  Model Editor, and its tests
 ```
 
 The engine's own folders are in its [guide](gaia3/README.md#folders).
 
-## Current limits
+## Limits
 
-- **Physics:** joints only from code, very fast bodies can pass through thin ones, and stacks of about 20 boxes fall over
-- **Lighting:** up to 8 lights, shadows from one directional light, and no image-based lighting
+- **Physics:** joints between different entities are only made from code, a fast body that also spins can pass through a thin one, and stacks of about 25 boxes can fall over
+- **Lighting:** up to 8 lights, shadows from one directional light, and the same ambient light everywhere
+- **Materials:** opaque or cut-out, nothing is see-through
 - **Animation:** one clip at a time, without blending
 - **Scene:** entities have no parents, and only one camera is used
 - **Level editor:** no undo, and no warning about unsaved changes
@@ -237,7 +285,7 @@ Installed through vcpkg from [`vcpkg.json`](vcpkg.json):
 | [glad](https://glad.dav1d.de/) | OpenGL loading |
 | [Dear ImGui](https://github.com/ocornut/imgui) | Editor interface |
 | [ImGuizmo](https://github.com/CedricGuillemet/ImGuizmo) | Viewport gizmos |
-| [JsonCpp](https://github.com/open-source-parsers/jsoncpp) | Saving levels |
+| [JsonCpp](https://github.com/open-source-parsers/jsoncpp) | Saving levels and colliders |
 | [spdlog](https://github.com/gabime/spdlog) | Logging |
 | [stb_image](https://github.com/nothings/stb) | Reading textures |
 | [GoogleTest](https://github.com/google/googletest) | Tests |

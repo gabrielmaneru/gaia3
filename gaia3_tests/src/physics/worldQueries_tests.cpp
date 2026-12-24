@@ -20,7 +20,7 @@
 
 namespace
 {
-// Writes down what its actor is told, its own name first
+// Keeps a list of what its actor is told. Each entry starts with the name of the entity
 class TestEntity : public TestPhysicsEntity
 {
 public:
@@ -78,7 +78,7 @@ protected:
 		return *m_Objects.emplace_back( new_unique<Object>( name, m_Calls, actor ) );
 	}
 
-	// Note: Only detects
+	// Note: The zone only detects
 	Object& AddZone( const std::string& name, const Vec3& position, bool bMoves = false )
 	{
 		Object& object = Add( name, position, bMoves );
@@ -90,7 +90,7 @@ protected:
 
 	void Step() { m_World.Update( m_World.GetStepTime() * 1.0001f ); }
 
-	// Note: The calls since the last time
+	// Note: Gives the calls since the last time, and clears the list
 	Calls TakeCalls() { return std::exchange( m_Calls, {} ); }
 
 	Calls                       m_Calls;
@@ -182,7 +182,7 @@ TEST_F( WorldQueriesTests, MatchTestingEveryColliderWhileTheyMove )
 	EXPECT_GT( touchCount, 100u );
 }
 
-// Note: Turning takes it out of the box it started the step with
+// Note: The turn takes the body out of the box that it had when the step started
 TEST_F( WorldQueriesTests, FindABodyWhereTheLastStepLeftIt )
 {
 	Object& object = Add( "bar", Vec3::V_Zero, true, new_unique<BoxCollider>( Vec3( 5.0f, 0.1f, 0.1f ) ) );
@@ -202,7 +202,7 @@ TEST_F( WorldQueriesTests, AnEmptyWorldHasNothing )
 	EXPECT_TRUE( m_World.Overlap( SphereCollider( 1.0f ), RigidTransform::V_Identity ).empty() );
 }
 
-// Note: Two that push each other already have a contact a little before they meet, which doesn't make them touch
+// Note: Shapes that push each other have a contact a bit before they touch, which doesn't count as touching
 TEST_F( WorldQueriesTests, OnesJustApartAreNotTouching )
 {
 	AddZone( "zone", Vec3::V_Zero );
@@ -242,12 +242,12 @@ TEST_F( WorldQueriesTests, BothAreToldOnceWhenTheyStartAndStopTouching )
 	}
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone - ball", "ball - zone" } ) );
 
-	// Note: And nothing was pushed
+	// Note: The ball wasn't pushed
 	EXPECT_TRUE( ball.actor.GetLinearVelocity() == Vec3( 6.0f, 0.0f, 0.0f ) );
 	EXPECT_TRUE( m_World.GetContacts().empty() );
 }
 
-// Note: Crosses all of it in one frame
+// Note: The ball goes through the whole zone in one frame
 TEST_F( WorldQueriesTests, AZoneCrossedBetweenTwoFramesIsToldBoth )
 {
 	AddZone( "zone", Vec3::V_Zero );
@@ -258,7 +258,7 @@ TEST_F( WorldQueriesTests, AZoneCrossedBetweenTwoFramesIsToldBoth )
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone + ball", "ball + zone", "zone - ball", "ball - zone" } ) );
 }
 
-// Note: The one removed is told nothing
+// Note: The entity that is removed isn't told anything
 TEST_F( WorldQueriesTests, RemovingOneOrChangingItsFlagsEndsTheCollision )
 {
 	Object& zone = AddZone( "zone", Vec3::V_Zero );
@@ -266,7 +266,7 @@ TEST_F( WorldQueriesTests, RemovingOneOrChangingItsFlagsEndsTheCollision )
 	Step();
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone + ball", "ball + zone" } ) );
 
-	// Note: From then on it pushes
+	// Note: Now the zone pushes instead of detecting
 	SetResponse( zone.actor, CollisionFlags::kAll, CollisionResponse::Resolve );
 	Step();
 	EXPECT_EQ( TakeCalls(), ( Calls{ "zone - ball", "ball - zone" } ) );

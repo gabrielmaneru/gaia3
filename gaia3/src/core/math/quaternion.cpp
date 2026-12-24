@@ -21,7 +21,7 @@ Quat& Quat::operator*=( const Quat& rhs )
 {
 	const Quat lhs( *this );
 
-	// Note: Hamilton product, ( a * b ).Rotate( v ) applies b first like matrices
+	// Note: The Hamilton product, where ( a * b ).Rotate( v ) applies b first, like matrices
 	x = lhs.w * rhs.x + lhs.x * rhs.w + lhs.y * rhs.z - lhs.z * rhs.y;
 	y = lhs.w * rhs.y + lhs.y * rhs.w + lhs.z * rhs.x - lhs.x * rhs.z;
 	z = lhs.w * rhs.z + lhs.z * rhs.w + lhs.x * rhs.y - lhs.y * rhs.x;

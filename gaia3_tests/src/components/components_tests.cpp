@@ -146,7 +146,7 @@ TEST( FreeCameraComponentTests, PlanesAreSavedAndUsedByTheProjection )
 	EXPECT_FLOAT_EQ( json[0]["m_Data"]["m_NearPlane"].asFloat(), 0.5f );
 	EXPECT_FLOAT_EQ( json[0]["m_Data"]["m_FarPlane"].asFloat(), 50.0f );
 
-	// Note: A point on the near plane lands at depth -1 and one on the far plane at 1
+	// Note: A point on the near plane has a depth of -1, and one on the far plane has 1
 	const Matrix44 projection = camera->GetProjectionMatrix( rect{ 100, 100 } );
 	const Vec4     nearClip   = projection * Vec4( 0.0f, 0.0f, -0.5f, 1.0f );
 	const Vec4     farClip    = projection * Vec4( 0.0f, 0.0f, -50.0f, 1.0f );
@@ -210,7 +210,7 @@ TEST( FreeCameraComponentTests, SpeedsAreSharedAndNotSaved )
 	EXPECT_EQ( FreeCameraComponent::GetLinearSpeed(), 0.5f );
 	EXPECT_EQ( FreeCameraComponent::GetAngularSpeed(), 1.5f );
 
-	// Note: Restored so other tests see the defaults
+	// Note: Puts the defaults back for the other tests
 	FreeCameraComponent::SetLinearSpeed( FreeCameraComponent::kDefaultLinearSpeed );
 	FreeCameraComponent::SetAngularSpeed( FreeCameraComponent::kDefaultAngularSpeed );
 }
@@ -273,7 +273,7 @@ TEST( FreeCameraComponentTests, PlanesTypedOutOfOrderStillGiveAProjection )
 	camera->SetNearPlane( 0.0f );
 	camera->SetFarPlane( -5.0f );
 
-	// Note: Near is kept at the smallest plane, far at twice it, a point between them is in view
+	// Note: The near plane is kept at the smallest value and the far one at twice that, so a point between them can be seen
 	const Matrix44 projection = camera->GetProjectionMatrix( rect{ 100, 100 } );
 	const float    middle     = CameraComponent::kMinNearPlane * 1.5f;
 	const Vec4     clip       = projection * Vec4( 0.0f, 0.0f, -middle, 1.0f );
@@ -293,7 +293,7 @@ TEST( FreeCameraComponentTests, TheViewIgnoresTheEntitysScale )
 	EXPECT_TRUE( IsClose( Vec3( origin ), Vec3::V_Zero, 1e-5f ) );
 }
 
-// Note: Checked while compiling
+// Note: Checked at compile time
 static_assert( std::is_abstract_v<Component> );
 static_assert( std::is_abstract_v<CameraComponent> );
 static_assert( std::is_abstract_v<LightComponent> );
@@ -336,7 +336,7 @@ TEST( OrbitCameraComponentTests, LooksAtItsTargetFromItsDistance )
 	shared<OrbitCameraComponent> orbit = entity->AddComponent<OrbitCameraComponent>();
 	orbit->SetOrbit( Vec3( 1.0f, 2.0f, 3.0f ), 10.0f, 0.0f, 0.0f );
 
-	// Note: Zero yaw and pitch looks along -Z, so the camera sits 10 along +Z
+	// Note: With a yaw and pitch of 0 the camera looks along -Z, so it is 10 units toward +Z from the target
 	EXPECT_TRUE( IsClose( entity->GetPosition(), Vec3( 1.0f, 2.0f, 13.0f ), 1e-4f ) );
 	EXPECT_TRUE( IsClose( entity->GetRotation().Rotate( Vec3::V_Front ), Vec3( 0.0f, 0.0f, -1.0f ), 1e-4f ) );
 
@@ -353,13 +353,13 @@ TEST( OrbitCameraComponentTests, LookingStraightDownKeepsWhatWasAheadUpTheScreen
 	orbit->SetOrbit( Vec3::V_Zero, 1.0f, 0.0f, -120.0f );
 	EXPECT_FLOAT_EQ( orbit->GetPitch(), -90.0f );
 
-	// Note: Like a top view, X to the right and -Z up
+	// Note: A view from the top, with X to the right and -Z up
 	const Quat rotation = entity->GetRotation();
 	EXPECT_TRUE( IsClose( rotation.Rotate( Vec3::V_Front ), Vec3( 0.0f, -1.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( rotation.Rotate( Vec3::V_Up ), Vec3( 0.0f, 0.0f, -1.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( rotation.Rotate( Vec3::V_Right ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
 
-	// Note: Looking up from below, X still to the right
+	// Note: A view from below, where X is still to the right
 	orbit->SetOrbit( Vec3::V_Zero, 1.0f, 0.0f, 90.0f );
 	EXPECT_TRUE( IsClose( entity->GetRotation().Rotate( Vec3::V_Up ), Vec3( 0.0f, 0.0f, 1.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( entity->GetRotation().Rotate( Vec3::V_Right ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
@@ -381,7 +381,7 @@ TEST( OrbitCameraComponentTests, OrthographicSeesTheTargetsPlaneAsWideAsPerspect
 	EXPECT_NEAR( toScreen( Vec3( 10.0f, 0.0f, 0.0f ) ).x, 1.0f, 1e-5f );
 	EXPECT_LT( toScreen( Vec3( 10.0f, 0.0f, -30.0f ) ).x, 0.5f );
 
-	// Note: Farther away keeps its size, half as tall as wide on a canvas twice as wide, and behind the camera is still seen
+	// Note: Far things have the same size, a canvas twice as wide sees half the height, and what is behind the camera can be seen
 	orbit->SetOrthographic( true );
 	EXPECT_NEAR( toScreen( Vec3( 10.0f, 0.0f, 0.0f ) ).x, 1.0f, 1e-5f );
 	EXPECT_NEAR( toScreen( Vec3( 10.0f, 0.0f, -30.0f ) ).x, 1.0f, 1e-5f );
@@ -582,7 +582,7 @@ TEST( AnimationComponentTests, WithoutAModelComponentItDoesNothing )
 	entity->Update( 0.05f );
 	EXPECT_EQ( animation->GetAnimationTime(), 0.0 );
 
-	// Note: Nor with a ModelComponent whose model doesn't load
+	// Note: A ModelComponent whose model doesn't load doesn't change anything
 	entity->AddComponent<ModelComponent>()->SetModel( "missing" );
 	entity->Update( 0.05f );
 	EXPECT_EQ( animation->GetAnimationTime(), 0.0 );
@@ -791,7 +791,7 @@ TEST( ModelComponentTests, AnOverrideIsAcceptedWhenTheModelDoesNotUseIt )
 	Level   level;
 	Entity* entity = level.CreateEntity( "Model" );
 
-	// Note: Without a session the model doesn't load, so it uses no library
+	// Note: Without a session the model doesn't load, so it has no library
 	EXPECT_TRUE( entity->AddComponent<ModelComponent>()->SetMaterialOverride( "error" ) );
 }
 
@@ -946,7 +946,7 @@ TEST( FreeCameraComponentTests, ClonedCameraKeepsItsOrientation )
 	EXPECT_NEAR( clonedCamera->GetPitch(), -20.0f, 1e-2f );
 }
 
-// Note: As levels have them saved
+// Note: Levels can have been saved with these components
 TEST( ComponentsTests, AnEntityHasOneLightAndOneCameraWhateverTheirTypes )
 {
 	LogCapture log;
@@ -957,7 +957,7 @@ TEST( ComponentsTests, AnEntityHasOneLightAndOneCameraWhateverTheirTypes )
 	EXPECT_EQ( entity->AddComponent<PointLightComponent>(), nullptr );
 	EXPECT_TRUE( log.Contains( "already has a LightComponent" ) );
 
-	// Note: Nothing to do with the light
+	// Note: The camera isn't blocked by the light
 	EXPECT_NE( entity->AddComponent<OrbitCameraComponent>(), nullptr );
 	EXPECT_FALSE( entity->Editor_CanAddComponent( "FreeCameraComponent" ) );
 	EXPECT_EQ( entity->AddComponent<FreeCameraComponent>(), nullptr );

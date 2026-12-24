@@ -22,7 +22,7 @@ Plane Plane::FromPoints( const Vec3& a, const Vec3& b, const Vec3& c )
 
 Plane Plane::Transformed( const Matrix44& matrix ) const
 {
-	// Note: Normals turn with the inverse transpose, so the plane stays flat against its moved points
+	// Note: Normals use the inverse transpose, so the normal stays at right angles to the moved plane
 	Matrix33   normalMatrix;
 	const bool bFlattens = !GetNormalMatrix( matrix, normalMatrix );
 	GAIA_ASSERT( !bFlattens );

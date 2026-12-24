@@ -16,23 +16,24 @@ public:
 	virtual void OnAddComponent() {};
 	virtual void OnRemoveComponent() {};
 
-	// Note: Each frame that the game advances, with its seconds
+	// Called every frame while the game plays. deltaTime is in seconds
 	virtual void Update( float deltaTime ) {};
 
-	// Note: The ones with Editor_ are only for the editor, a game never needs them.
-	// Each frame that the game doesn't advance, as it is stopped or paused, with the frame's seconds
+	// Note: The functions with Editor_ are only for the editor, and a game never needs them
+	// Called every frame while the game is stopped or paused. deltaTime is in seconds
 	virtual void Editor_Update( float deltaTime ) {};
 
 	// Called after the editor changes a property
 	virtual void Editor_OnPropertyChanged( std::string_view propertyName ) {};
 
-	// The default edits every RTTI property, override it to build a dedicated editing experience
+	// Draws the component in the inspector. By default it has a widget for each RTTI property
 	virtual void Editor_DrawInspector();
 
-	// Forces derived components to use RTTI_DECLARE_COMP
+	// Declared by RTTI_DECLARE_COMP, which every component has to use
 	virtual const rtti::TypeInfo& GetTypeInfo() const = 0;
 
-	// Note: The type right below Component, however many derive from it. An entity has at most one component of each
+	// Note: The type that derives directly from Component, however many types are between it and this one. An entity has at most one component
+	// of each base type
 	virtual const rtti::TypeInfo& GetBaseTypeInfo() const = 0;
 
 	Entity* GetOwner() const { return m_Owner; }
@@ -49,13 +50,13 @@ private:
 	Entity* m_Owner = nullptr;
 };
 
-// Note: Also when it is of a type derived from it, so it can be cast to it
+// Note: Also true for a component of a type that derives from T, so it can be cast to T
 template <typename T>
 bool IsComponentOf( const Component& component )
 {
 	static_assert( std::is_base_of_v<Component, T>, "T must derive from Component" );
 
-	// Note: Without its own it would have its base's type, and others would be taken for it
+	// Note: Without its own macro, T would have the type of its base, and other components would be taken for a T
 	static_assert( std::is_same_v<typename T::DeclaredType, T>, "T must use RTTI_DECLARE_COMP or RTTI_DECLARE_DERIVED" );
 	return component.GetTypeInfo().IsA( T::StaticTypeInfo() );
 }

@@ -17,14 +17,14 @@ namespace BodyOperations
 {
 namespace
 {
-// Note: Where it was bound to the skins, as that is how the model is drawn at rest
+// Note: A bound bone is where it was bound, as that is how the model is drawn at rest
 Matrix44 GetRestMatrix( const ModelSource& source, u32 bone )
 {
 	const ModelSource::BoneDetails& details = source.bones[bone];
 	return details.bBound ? source.skeleton.rootMatrix * details.bindMatrix : source.GetBoneMatrix( bone );
 }
 
-// Note: The bone itself or the nearest one above it in the list, kNoIndex without any
+// Note: The bone itself when it is in the list, or else the nearest bone above it that is. kNoIndex when there is none
 u32 FindNearest( const ModelSource& source, u32 bone, const std::vector<u32>& bones )
 {
 	for( u64 steps = 0; bone < source.GetBoneCount() && steps <= source.GetBoneCount(); ++steps )
@@ -47,7 +47,7 @@ std::vector<u32> GetBodyBones( const ColliderData& data )
 	return bones;
 }
 
-// Note: The bone with the largest weight, or the one the mesh hangs from without a skin
+// Note: The bone with the largest weight, or the bone of the mesh when it isn't skinned
 u32 GetStrongestBone( const ModelSource::Mesh& mesh, u64 position )
 {
 	u32   strongest = mesh.bone;
@@ -66,7 +66,7 @@ u32 GetStrongestBone( const ModelSource::Mesh& mesh, u64 position )
 	return strongest;
 }
 
-// Note: The positions that each of the bones moves most, in the model's space
+// Note: For each bone, the positions that it moves the most, in the model's space
 std::vector<std::vector<Vec3>> GetBonePoints( const ModelSource& source, const std::vector<u32>& bones )
 {
 	std::vector<std::vector<Vec3>> points( bones.size() );
@@ -86,7 +86,7 @@ std::vector<std::vector<Vec3>> GetBonePoints( const ModelSource& source, const s
 	return points;
 }
 
-// Note: Along the axis, around most of the points, as a few far ones would make a limb much thicker
+// Note: A capsule along the axis around most of the points, as a few far points would make a limb much thicker
 ColliderShape MakeCapsule( const std::vector<Vec3>& points, const Vec3& axis )
 {
 	constexpr float kShareInside = 0.95f;
@@ -120,7 +120,8 @@ ColliderShape MakeCapsule( const std::vector<Vec3>& points, const Vec3& axis )
 	return capsule;
 }
 
-// Note: The thinnest one along the bone, to a bone under it, or to the middle of what it moves. False when that is flat
+// Note: Tries the axes of the bone, the directions to its children and the one to the middle of its points, and keeps the smallest capsule.
+// Returns false when the points don't have any thickness
 bool FitCapsule( const ModelSource& source, u32 bone, const std::vector<Vec3>& points, ColliderShape& outCapsule )
 {
 	constexpr float kMinSize = 1e-4f;
@@ -222,7 +223,7 @@ std::vector<std::string> FindBones( ColliderData& data, const ModelSource& sourc
 	std::vector<std::string> missing;
 	for( ColliderBody& body : data.bodies )
 	{
-		// Note: Two can have the same name, so it stays where it is while that one is right
+		// Note: Two bones can have the same name, so the body keeps its bone while the name still matches
 		const bool bSame = body.bone < source.GetBoneCount() && source.skeleton.bones[body.bone].name == body.Editor_boneLabel;
 		if( bSame || body.Editor_boneLabel.empty() )
 			continue;
@@ -246,7 +247,7 @@ std::vector<std::string> GetStrayMeshes( const ColliderBody& body, const ModelSo
 	{
 		for( const ModelSource::Mesh& mesh : source.meshes )
 		{
-			// Note: A skinned one goes with its weights
+			// Note: A skinned mesh follows its weights and not its bone, so it isn't a stray one
 			const bool bMadeFrom = shape.type == ColliderType::Hull && Contains( shape.Editor_settings.meshes, mesh.name );
 			if( bMadeFrom && mesh.skin.IsEmpty() && FindNearest( source, mesh.bone, { body.bone } ) == ModelSource::kNoIndex && !Contains( stray, mesh.name ) )
 			{
@@ -259,7 +260,7 @@ std::vector<std::string> GetStrayMeshes( const ColliderBody& body, const ModelSo
 
 u32 AddBodiesFromBones( ColliderData& data, const ModelSource& source, std::vector<u32> bones )
 {
-	// Note: Parents first, so the one all the others hang from is the main one
+	// Note: Parents go first, so the first body is the one that the others hang from
 	std::erase_if( bones, [&]( u32 bone ) { return bone >= source.GetBoneCount() || Contains( GetBodyBones( data ), bone ); } );
 	SortUnique( bones );
 	std::stable_sort( bones.begin(), bones.end(), [&source]( u32 a, u32 b ) { return GetDepth( source, a ) < GetDepth( source, b ); } );
@@ -279,7 +280,7 @@ u32 AddBodiesFromBones( ColliderData& data, const ModelSource& source, std::vect
 		SetBone( body, source, bones[i] );
 		body.Editor_label = body.Editor_boneLabel;
 
-		// Note: What a hull would be made from, if it is turned into one
+		// Note: Saves the meshes that a hull would be made from, for when the shape is changed to one
 		for( const ModelSource::Mesh& mesh : source.meshes )
 		{
 			if( mesh.skin.IsEmpty() && FindNearest( source, mesh.bone, owners ) == bones[i] )
@@ -317,7 +318,7 @@ u32 AddJointsFromBones( ColliderData& data, const ModelSource& source )
 
 ColliderJoint MakeJointBetween( const ColliderData& data, const ModelSource& source, u32 first, u32 second )
 {
-	// Note: A bit of a range to start from, which any limb has
+	// Note: Starts with a range that any limb can have
 	constexpr float kCone     = 45.0f;
 	constexpr float kTwist    = 30.0f;
 	constexpr float kFriction = 1.0f;
@@ -327,7 +328,7 @@ ColliderJoint MakeJointBetween( const ColliderData& data, const ModelSource& sou
 	const bool          bBone  = body.bone < source.GetBoneCount();
 	const Vec3          place  = bBone ? Vec3( GetRestMatrix( source, body.bone ).col[3] ) : middle;
 
-	// Note: Its Y goes up along the limb, which hangs from it
+	// Note: The joint's Y goes up along the limb that hangs from it
 	const Vec3 up   = NormalizeSafe( place - middle, Vec3::V_Up );
 	const Vec3 side = Vec3::V_Right - up * Scalar( up.x );
 	Vec3       right;

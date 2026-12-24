@@ -73,7 +73,7 @@ void BallJoint::Editor_DebugDrawOwn( const RigidTransform& first, const RigidTra
 	constexpr float kConeLength  = 0.25f;
 	constexpr float kTwistLength = 0.15f;
 
-	// Note: Below the joint, as a limb hangs from it
+	// Note: Drawn below the joint, as a limb hangs from it
 	if( m_Cone < kPi )
 	{
 		const RigidTransform flipped( first.position, first.rotation * GetQuatFromEuler( Vec3( 180.0f, 0.0f, 0.0f ) ) );
@@ -102,7 +102,7 @@ void BallJoint::UpdateCone( const SolverBody& first, const SolverBody& second )
 	if( m_Cone >= kPi )
 		return;
 
-	// Note: Around the axis that brings the second's back to the first's
+	// Note: The lean is around the axis that takes the second's axis back to the first's
 	const Quat firstTurn  = GetFirstTurn( first );
 	const Quat secondTurn = GetSecondTurn( second );
 	const Vec3 back       = Cross( secondTurn.Rotate( Vec3::V_Up ), firstTurn.Rotate( Vec3::V_Up ) );
@@ -112,8 +112,8 @@ void BallJoint::UpdateCone( const SolverBody& first, const SolverBody& second )
 
 void BallJoint::UpdateTwist( const SolverBody& first, const SolverBody& second )
 {
-	// Note: How fast the twist changes, as it leans part of the turn around either axis isn't a twist. Not for the opposite way,
-	// where there is no telling a lean from a twist
+	// Note: How fast the twist changes when the second turns around either axis, as part of that turn is a lean. When the axes are nearly
+	// opposite, a lean and a twist look the same, so the share has a minimum
 	constexpr float kMinShare  = 0.1f;
 	const Quat      firstTurn  = GetFirstTurn( first );
 	const Quat      secondTurn = GetSecondTurn( second );

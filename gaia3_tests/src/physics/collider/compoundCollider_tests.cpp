@@ -30,7 +30,7 @@ RigidTransform MakePlace( const Vec3& position )
 	return RigidTransform( position, Quat::V_Identity );
 }
 
-// Note: A box cut across Z, with one of the halves lying on its side, which fills the same place
+// Note: A box cut in two across Z, with one half turned on its side. Together they fill the same space as the box
 void AddHalves( CompoundCollider& compound, const Vec3& halfSize )
 {
 	const float half = halfSize.z * 0.5f;
@@ -45,7 +45,7 @@ SupportPointInfo GetSupport( const Collider& collider, const RigidTransform& pos
 	return support;
 }
 
-// Note: How hard it is to turn around a direction, whatever its axes are
+// Note: The inertia around a direction, for any axes of the mass properties
 float GetInertiaAround( const MassProperties& mass, const Vec3& direction )
 {
 	const Vec3 local = mass.axes.Inverse().Rotate( direction );
@@ -86,7 +86,7 @@ void ExpectSameShape( const Collider& collider, const RigidTransform& pose, cons
 			EXPECT_NEAR( hit.distance, expectedHit.distance, 1e-3f );
 			EXPECT_TRUE( IsClose( hit.point, expectedHit.point, 1e-3f ) );
 
-			// Note: Where a ray meets the side of a capsule, rounding turns it the most
+			// Note: The rounding changes the normal the most when the ray hits the side of a capsule
 			EXPECT_TRUE( IsClose( hit.normal, expectedHit.normal, 1e-2f ) );
 		}
 	}
@@ -135,7 +135,7 @@ TEST( CompoundColliderTests, OfOneShapeIsThatShapeInItsPlace )
 	testFn( CylinderCollider( 0.6f, 0.9f ) );
 }
 
-// Note: Two balls on a stick, which the spheres alone would turn around its middle by r^2 * 2/5 + d^2
+// Note: Two balls joined by a stick. Each ball alone would have an inertia of m ( r^2 * 2/5 + d^2 ) across the stick
 TEST( CompoundColliderTests, ADumbbellIsHarderToTurnAcrossThanAlong )
 {
 	constexpr float kRadius   = 0.5f;
@@ -151,7 +151,7 @@ TEST( CompoundColliderTests, ADumbbellIsHarderToTurnAcrossThanAlong )
 	EXPECT_NEAR( GetInertiaAround( mass, Vec3::V_Up ), own + kDistance * kDistance, 1e-3f );
 }
 
-// Note: The ray goes between the legs of a U, where the hull around it is
+// Note: The ray goes between the legs of a U, which is inside the hull around it
 TEST( CompoundColliderTests, NothingIsInItsGap )
 {
 	CompoundCollider compound;
@@ -225,7 +225,7 @@ TEST( CompoundColliderTests, ItsShapesAreWhereItsPoseSays )
 		EXPECT_EQ( compound.FindShapePose( kPose, i ), kPose * compound.GetShapePose( i ) );
 	}
 
-	// Note: A simple one is its only shape, exactly where it is
+	// Note: A simple collider is its only shape, with the same pose
 	EXPECT_EQ( SphereCollider().FindShapePose( kPose, 0 ), kPose );
 }
 
@@ -255,12 +255,12 @@ TEST( CompoundColliderTests, ItsFlagsAreAllOfItsShapes )
 	compound.AddShape( new_unique<SphereCollider>() );
 	expectFlagsFn( compound, makeFlagsFn( kWorld | 1u, CollisionFlags::kAll, 0 ) );
 
-	// Note: The player is detected by one and resolved by the other, so together it is resolved
+	// Note: One shape detects the player and the other pushes it, so the whole compound pushes it
 	compound.SetShapeFlags( 1, makeFlagsFn( kBullet, kBullet | kPlayer, 0 ) );
 	expectFlagsFn( compound, makeFlagsFn( kWorld | kBullet, kWorld | kBullet | kPlayer, 0 ) );
 	expectFlagsFn( compound.GetShape( 0 ), makeFlagsFn( kWorld, kWorld, kPlayer ) );
 
-	// Note: Skipping a compound never loses what one of its shapes would do
+	// Note: The flags of the compound never skip something that one of its shapes would detect or push
 	for( u32 bits = 0; bits < 512; ++bits )
 	{
 		const CollisionFlags other = makeFlagsFn( bits & 7u, bits >> 3 & 7u, bits >> 6 & 7u & ~( bits >> 3 ) );
@@ -290,7 +290,7 @@ TEST( CompoundColliderTests, AShapeWeighsWhatItsDensitySays )
 	hammer.AddShape( new_unique<BoxCollider>( halfSize ), MakePlace( Vec3( 4.0f, 0.0f, 0.0f ) ), 3.0f );
 	EXPECT_TRUE( IsClose( hammer.GetMassProperties().centroid, Vec3( 3.0f, 0.0f, 0.0f ), 1e-5f ) );
 
-	// Note: As if the rest weren't there, though it can still be touched
+	// Note: The mass properties are the ones without that shape, which can still be touched
 	const MassProperties mass = hammer.GetMassProperties();
 	hammer.AddShape( new_unique<SphereCollider>( 2.0f ), MakePlace( Vec3( 0.0f, 5.0f, 0.0f ) ), 0.0f );
 	ExpectSameMass( hammer.GetMassProperties(), mass );
@@ -317,7 +317,7 @@ TEST( CompoundColliderTests, WithoutShapesItIsOnlyAPlace )
 		RayHit hit;
 		EXPECT_FALSE( RaycastTransformed( compound, kPose, Ray( kPose.position + Vec3::V_Up, Vec3::V_Down ), 10.0f, hit ) );
 
-		// Note: One without its file doesn't count either
+		// Note: A hull without its file doesn't count either
 		compound.AddShape( new_unique<HullCollider>(), MakePlace( Vec3( 5.0f, 0.0f, 0.0f ) ) );
 	}
 

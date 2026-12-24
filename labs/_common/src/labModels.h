@@ -1,11 +1,12 @@
 #pragma once
 
 #include <core/math/matrix.h>
-#include <core/model/modelDrawData.h>
+#include <core/math/vector.h>
 #include <core/system/types.h>
-#include <core/utils/color.h>
 
 #include <vector>
+
+class Entity;
 
 enum class LabModel : u8
 {
@@ -19,14 +20,35 @@ enum class LabModel : u8
 
 const char* GetLabModelName( LabModel model );
 
-// Note: Loaded from the labs' shared assets on first use and kept, centered and scaled to fit a box 2 units across. Empty when
-// its file is missing
-const ModelDrawData& GetLabModel( LabModel model );
+// The triangles of a model, each one with three indices into positions
+struct LabMesh
+{
+	std::vector<Vec3> positions;
+	std::vector<u32>  indices;
 
-// Note: The model's positions moved by matrix
-std::vector<Vec3> GetLabModelPoints( const ModelDrawData& model, const Matrix44& matrix );
+	u32 GetTriangleCount() const { return static_cast<u32>( indices.size() / 3 ); }
+};
 
-// Note: Solid triangles lit from above, so a dense model still shows its shape. The highlighted triangle, unless
-// kNoTriangle, is drawn in highlight instead
-constexpr u32 kNoTriangle = ~0u;
-void          DrawLabModel( const ModelDrawData& model, const std::vector<Vec3>& points, const Color& color, u32 highlighted = kNoTriangle, const Color& highlight = Color::V_Yellow );
+// Note: Takes the triangles of the model's resource the first time, and keeps them. It is centered and scaled to fit in a box of 2 units. Empty
+// when the file doesn't exist
+const LabMesh& GetLabModel( LabModel model );
+
+// Note: The positions of the model, transformed by matrix
+std::vector<Vec3> GetLabModelPoints( const LabMesh& model, const Matrix44& matrix );
+
+// Draws a LabModel with the renderer, in an entity of the level. debugDraw sends every triangle again each frame, which is too slow for the
+// largest ones
+class LabModelView
+{
+public:
+	// Note: matrix moves the model that GetLabModel gives, and can't skew it. Call it every frame, and Hide when it isn't shown
+	void Show( LabModel model, const Matrix44& matrix );
+	void Hide();
+
+	// Note: Call it when the scene closes, as the level removes its entities
+	void Forget() { m_Entity = nullptr; }
+
+private:
+	Entity*  m_Entity = nullptr;
+	LabModel m_Model  = LabModel::Count;
+};

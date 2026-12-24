@@ -20,8 +20,8 @@ bool HitAtOrigin( const Ray& ray, RayHit& outHit )
 	return true;
 }
 
-// Note: In the box's own space. It is inside all three pairs of faces from the latest entry to the earliest exit. A
-// zero normal means the ray starts inside
+// Note: In the box's own space. The ray is inside the box from its last entry through a pair of faces to its first exit. A zero normal
+// means that it starts inside
 bool RaycastSlabs( const Vec3& origin, const Vec3& direction, const Vec3& min, const Vec3& max, float& outDistance, Vec3& outNormal )
 {
 	float enter     = 0.0f;
@@ -61,11 +61,11 @@ bool RaycastSlabs( const Vec3& origin, const Vec3& direction, const Vec3& min, c
 	return true;
 }
 
-// Note: Only where the ray enters the round side between the ends, from outside it
+// Note: Only finds where the ray enters the round side from outside, between both ends
 bool RaycastSide( const Ray& ray, const Segment& segment, float radius, float& outDistance )
 {
-	// Note: The squared distance from the axis line at t is a t^2 + 2 b t + c, scaled by the axis' squared length.
-	// The ray enters where it equals the squared radius
+	// Note: The squared distance from the axis at t is a t^2 + 2 b t + c, scaled by the squared length of the axis. The ray enters where that
+	// equals the squared radius
 	const Vec3  axis   = segment.b - segment.a;
 	const Vec3  offset = ray.origin - segment.a;
 	const float axisSq = axis.LengthSq();
@@ -110,7 +110,7 @@ bool Raycast( const Ray& ray, const Plane& plane, RayHit& outHit )
 
 bool Raycast( const Ray& ray, const Sphere& sphere, RayHit& outHit )
 {
-	// Note: |offset + t direction|^2 = radius^2, with b half the middle term
+	// Note: Solves |offset + t direction|^2 = radius^2, where b is half of the middle term
 	const Vec3  offset = ray.origin - sphere.center;
 	const float b      = offset.Dot( ray.direction );
 	const float c      = offset.LengthSq() - sphere.radius * sphere.radius;
@@ -146,7 +146,7 @@ bool Raycast( const Ray& ray, const AxisAlignedBox& box, RayHit& outHit )
 
 bool Raycast( const Ray& ray, const OrientedBox& box, RayHit& outHit )
 {
-	// Note: Turning into the box's space keeps distances, so the distance along the ray is the same there
+	// Note: The distance along the ray is the same in the box's space, as it isn't scaled
 	const Matrix33 toBox    = Transpose( box.axes );
 	float          distance = 0.0f;
 	Vec3           normal;
@@ -203,7 +203,7 @@ bool Raycast( const Ray& ray, const Cylinder& cylinder, RayHit& outHit )
 	if( bBetween && ray.origin.DistanceSq( getAxis( ray.origin ) ) <= radiusSq )
 		return HitAtOrigin( ray, outHit );
 
-	// Note: From past an end it goes in through that cap or through the side, never both
+	// Note: A ray that starts past an end can only enter through that cap or through the side
 	if( !bBetween )
 	{
 		const bool  bTop = startHeight > height;
@@ -228,7 +228,7 @@ bool Raycast( const Ray& ray, const Cylinder& cylinder, RayHit& outHit )
 
 bool Raycast( const Ray& ray, const Triangle& triangle, RayHit& outHit )
 {
-	// Note: Solves origin + t direction = a + u ab + v ac with Cramer's rule, the determinants as triple products
+	// Note: Solves origin + t direction = a + u ab + v ac with Cramer's rule. The determinants are triple products
 	const Vec3  ab          = triangle.b - triangle.a;
 	const Vec3  ac          = triangle.c - triangle.a;
 	const Vec3  across      = Cross( ray.direction, ac );
@@ -278,7 +278,7 @@ bool MakeScreenRay( const Matrix44& viewProjection, const Vec2& pixel, const Vec
 	if( !viewProjection.IsInvertible() || size.x <= 0.0f || size.y <= 0.0f )
 		return false;
 
-	// Note: The pixel on the near and far planes, back through the projection
+	// Note: Takes the pixel back from the near and far planes to the world
 	const Matrix44 unproject = Inverse( viewProjection );
 	const float    x         = pixel.x / size.x * 2.0f - 1.0f;
 	const float    y         = 1.0f - pixel.y / size.y * 2.0f;

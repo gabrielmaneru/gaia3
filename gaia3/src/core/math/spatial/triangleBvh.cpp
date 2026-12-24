@@ -71,8 +71,8 @@ bool TriangleBvh::RaycastWorld( const Ray& ray, const Matrix44& modelMatrix, flo
 	if( !GetNormalMatrix( modelMatrix, normalMatrix ) )
 		return false;
 
-	// Note: The local ray's direction is unit length again, so its distances aren't the world's, the world hit is
-	// found from the local point instead
+	// Note: The local ray's direction is normalized again, so its distances aren't those of the world. The world hit comes from the local
+	// point instead
 	const Ray localRay = ray.Transformed( Inverse( modelMatrix ) );
 	RayHit    localHit;
 	if( !RaycastLocal( localRay, FLT_MAX, localHit, outTriangle ) )

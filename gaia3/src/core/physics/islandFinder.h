@@ -6,28 +6,28 @@
 
 class RigidBody;
 
-// Dynamic bodies that can push each other, as they touch or are joined, even through others. So they can only sleep together
+// Dynamic bodies that touch or are joined, directly or through others. They can push each other, so they sleep together
 struct Island
 {
 	std::vector<RigidBody*> bodies;
 
-	// Note: The least of them and of the Kinematic ones that touch them, as any that moves can push the others
+	// Note: The shortest time any of them has been still, also counting the Kinematic bodies that touch them
 	float stillTime = 0.0f;
 };
 
-// Splits bodies into islands. Each one starts alone, and every contact or joint makes one island of those of its two bodies.
-// Each body is linked to another of its island, all the way to the first one, so joining two islands is linking their firsts
+// Splits bodies into islands. Each body starts alone, and each contact or joint merges the islands of its two bodies. A body links to an
+// earlier body of its island, up to the first one, so merging two islands only links their first bodies
 class IslandFinder
 {
 public:
-	// Note: The bodies have to stay the same until it ends
+	// Note: The bodies can't change until it ends
 	explicit IslandFinder( const std::vector<RigidBody*>& bodies );
 
-	// Note: Two that touch or are joined. A null or Static one joins nothing, as it never moves. Nothing moves a Kinematic one
-	// either, but the other can't have been still for longer than it
+	// Note: For two bodies that touch or are joined. Null and Static bodies join nothing. A Kinematic body doesn't join either, but the other
+	// can't have been still for longer than it
 	void Join( const RigidBody* first, const RigidBody* second );
 
-	// Note: In the order of their first bodies
+	// Note: In the order of the first body of each island
 	std::vector<Island> GetIslands();
 
 private:
@@ -37,9 +37,9 @@ private:
 
 	const std::vector<RigidBody*>& m_Bodies;
 
-	// Note: One for each body, its own index for the first of an island
+	// Note: The link of each body. The first of an island links to itself
 	std::vector<u32> m_Links;
 
-	// Note: One for each body
+	// Note: The still time of each body
 	std::vector<float> m_StillTimes;
 };

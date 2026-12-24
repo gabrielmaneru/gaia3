@@ -9,25 +9,26 @@
 
 #include <vector>
 
-// Two shapes and their Minkowski difference, with the steps GJK and EPA take around the origin in it, and what each one rests on
-// where they touch
+// Two shapes and their Minkowski difference, with the steps that GJK and EPA take in it. When the shapes touch, it also shows the face that
+// each one rests on
 class GjkScene : public LabScene
 {
 public:
 	GjkScene();
 
 	const char* GetName() const override { return "Minkowski (GJK and EPA)"; }
-	const char* GetDescription() const override;
 
 	void Update() override;
 	void DrawWindow() override;
+	bool HasDetails() const override { return true; }
+	void DrawDetails() override;
 	bool RaycastHandle( u32 handle, const Ray& ray, RayHit& outHit ) const override;
 
 private:
-	// What each algorithm had after a step
+	// What an algorithm had after a step
 	struct Step
 	{
-		// Note: The points of GJK's simplex, or the faces of EPA's polytope
+		// Note: The number of points in the simplex of GJK, or of faces in the polytope of EPA
 		u32   count    = 0;
 		float distance = 0.0f;
 		bool  bEpa     = false;
@@ -40,16 +41,19 @@ private:
 		unique<Collider> collider;
 		RigidTransform   pose;
 
-		// Note: Along the contact's normal, out to its surface. None when they are apart
+		// Note: The face along the normal of the contact, on the surface of the shape. Empty when the shapes are apart
 		ShapeFace restingPoints;
 	};
 
-	// Note: A box, a sphere, a capsule, a cylinder or one of the models' hulls, where its handle is
+	// Note: Makes the box, sphere, capsule, cylinder or model hull, at its handle
 	void UpdateCollider( Side& side );
 
 	void FindRestingPoints( Side& side, const Vec3& normal ) const;
 
+	// Note: Finds the steps of both algorithms, and in the details draws the selected one
 	void Run( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose );
+	// Note: What the last step found: how far apart the shapes are, or how deep they overlap
+	void DrawResult( const Gjk& gjk ) const;
 	void DrawDifference( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose ) const;
 
 	Side m_First;
@@ -59,7 +63,7 @@ private:
 	bool m_bShowRestingPoints = true;
 	bool m_bShowContacts      = true;
 
-	// Note: The last update's results, for the window
+	// Note: The results of the last update, for the window
 	std::vector<Step>            m_Steps;
 	std::vector<ContactManifold> m_Manifolds;
 	Penetration                  m_Penetration;

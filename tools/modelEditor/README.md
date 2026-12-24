@@ -1,6 +1,6 @@
 # Model Editor
 
-Builds and edits one model at a time: its polygons, materials, bones, weights and animation. It works like Blender, with the gizmo keys of Unity.
+Builds and edits one model at a time: its polygons, materials, bones, weights, animation and collider. It works like Blender, with the gizmo keys of Unity.
 
 ```bash
 ./out/build/x64-Debug/tools/modelEditor/modelEditor.exe
@@ -20,7 +20,7 @@ Builds and edits one model at a time: its polygons, materials, bones, weights an
 | `.gmodel` | **Load** and **Save** | Everything being edited. The game doesn't use it |
 | `.fbx` | **Import** and **Export** | Meshes, materials, bones, skins and animation |
 | `.obj` | **Import** and **Export** | Meshes and their materials |
-| `.collider` | **Export** in the Collider tab | The model's collider for physics. Importing a model brings the one with its name |
+| `.collider` | **Export .collider** in the Collider tab | The model's collider for physics. Importing a model brings the one with its name |
 
 Colliders are in a `colliders` folder and the rest in `models`, and everything goes by name. Saving keeps your work, and exporting makes the file the game loads.
 
@@ -44,6 +44,7 @@ A model remembers its folder, so **Save** and new materials go there. **Save As*
 | **Asset** | Tools for the whole model: units, pivot, front, smoothing, merging and cleaning up |
 | **Collider** | The model's collider for physics |
 | **Timeline** | The animation clips, their keys and curves |
+| **Statistics** | How much the model has of everything |
 
 A **mesh** is an object of the file. A **sub-mesh** is the part of it with one material.
 
@@ -64,7 +65,7 @@ The rest is in the Viewport's right-click menu:
 |---|---|---|
 | Edit | **Extrude Faces** | Pulls the faces out, together or one by one |
 | Edit | **Subdivide** | Cuts the faces into even bands |
-| Edit | **Merge**, **Weld** | Joins vertices at their center, or those in the same place |
+| Edit | **Merge at Center**, **Merge Collapse**, **Weld** | Joins vertices at their center, each linked group at its own, or those in the same place |
 | Object | **Join**, **Join and Weld** | Makes one mesh of several |
 | Both | **Pivot** | Moves the point a mesh turns around |
 
@@ -74,9 +75,9 @@ The rest is in the Viewport's right-click menu:
 
 Physics uses a simple solid instead of the model, with few corners and no hollows. One model can have several shapes. Make it in the **Collider** tab, which draws it over the model while it is open:
 
-1. **Generate** makes it around the whole model, or only around the selected meshes.
+1. **Generate from the model** makes it around all of it, and **Generate from the selected meshes** only around those.
 2. **Corners** and **Fit** shape it. A fit of 0 is inside the model and 1 is around all of it.
-3. **Export** writes the `.collider`. A `PhysicsComponent` with the shape **Compound** takes its name.
+3. **Export .collider** writes it. A `PhysicsComponent` with the shape **Compound** takes its name.
 
 **Open .collider**, at the top, puts an exported one back on the model to keep editing it. A model opens with the one of its same name by itself.
 
@@ -104,7 +105,7 @@ A model with hollows, like a table or a teapot's handle, fits better in several 
 
 ### Parts that move
 
-A door or a ragdoll has several **bodies**. Each one moves on its own with all its shapes, and **joints** hold them together. In the game a `PhysicsComponent` still puts all of them in one solid, and joints are only made from code.
+A door or a ragdoll has several **bodies**. Each one moves on its own with all its shapes, and **joints** hold them together. In the game a `PhysicsComponent` with the collider has them all.
 
 | Tool | What it does |
 |---|---|
@@ -112,7 +113,7 @@ A door or a ragdoll has several **bodies**. Each one moves on its own with all i
 | **Bodies from bones** | Makes one for each selected bone, with a capsule around what it moves |
 | Drag a shape to another body | Moves it there |
 | **Bone** | What the body moves of the model. It warns about meshes that would stay behind |
-| **Move up**, **Move down** | Changes its number, which is how the game knows it. Body 0 is the main one |
+| **Move up**, **Move down** | Changes its number, which is how the game knows it. Body 0 is the main one, which the entity goes with |
 | **Add joint** | Holds the selected body to the first one |
 | **Joints from bones** | Joins each body to the one of the nearest bone above it, to start from |
 
@@ -141,11 +142,11 @@ With vertices selected, the Inspector lists the bones that move them and their w
 
 ## Animation
 
-Pick a clip in the **Timeline** and press **Play**. **Rest** goes back to editing the model.
+The clips are the ones the model was imported with. Pick one in the **Timeline** and press **Play**. **Rest** goes back to editing the model.
 
 - **Key** saves the selected bone's place on the current frame. With **Auto Key** on, moving a bone does it for you.
 - **Keys** shows the frames that have one, and they can be dragged.
-- **Curves** shows the bone's values over time, where keys and their slopes can be dragged.
+- **Curves** shows the bone's values over time, where keys and their slopes can be dragged. **Insert Key** adds one without changing the curve.
 
 ## Shortcuts
 

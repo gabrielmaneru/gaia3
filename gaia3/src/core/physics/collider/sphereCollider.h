@@ -14,7 +14,7 @@ public:
 	ColliderType GetType() const override { return ColliderType::Sphere; }
 	void         SetShapeSize( const ShapeSize& size, const Vec3& scale ) override;
 
-	// Note: Always its center, so it has a single feature
+	// Note: The farthest point is always the center, so there is a single feature
 	void  GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const override { outSupport = SupportPointInfo(); }
 	float GetRadius() const override { return m_Radius; }
 	bool  Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) const override;
@@ -23,7 +23,7 @@ public:
 
 	MassProperties GetMassProperties() const override;
 
-	void Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest ) const override;
+	void Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest, bool bSolid = false ) const override;
 
 private:
 	float m_Radius = 0.5f;

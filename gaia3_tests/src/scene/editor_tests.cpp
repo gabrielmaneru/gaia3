@@ -348,7 +348,7 @@ TEST( InputCaptureTests, CapturedKeysAndButtonsReportAsUp )
 	EXPECT_FALSE( Input::IsMouseButtonDown( eInputMouseButtons::RIGHT ) );
 	EXPECT_FALSE( Input::IsMouseMoving() );
 
-	// Note: Input is shared by every test
+	// Note: Every test shares Input, so this puts it back
 	Input::SetCaptured( false, false );
 }
 
@@ -429,7 +429,7 @@ TEST( EditorLevelTests, SaveLevelNeedsANameForNewLevels )
 
 namespace
 {
-// Note: The real play buttons in an ImGui without a window, clicked with the mouse
+// Note: The play buttons in an ImGui without a window, clicked with a simulated mouse
 class PlayButtonTests : public EditorTests
 {
 protected:
@@ -462,14 +462,14 @@ protected:
 		return bOver;
 	}
 
-	// Note: 0 is Play or Stop, then Pause and Step
+	// Note: 0 is Play or Stop, 1 is Pause and 2 is Step
 	void Click( int button )
 	{
 		const float spacing = 4.0f;
 		ClickAt( m_Size.x * 0.5f + ( static_cast<float>( button ) - 1.0f ) * ( GetButtonSize() + spacing ) );
 	}
 
-	// Note: The modes as in GizmoMode, then the space
+	// Note: The modes are in the order of GizmoMode, and then goes the space
 	void ClickGizmo( int button )
 	{
 		const float margin  = 8.0f;
@@ -488,7 +488,7 @@ protected:
 		DrawFrame();
 	}
 
-	// Note: The text's height and the toolbar's padding
+	// Note: The height of the text plus the padding of the toolbar
 	static float GetButtonSize() { return ImGui::GetFontSize() + 10.0f; }
 
 	static PlayState GetState() { return App::GetSession().GetPlayState(); }
@@ -560,7 +560,7 @@ TEST_F( PlayButtonTests, GizmoButtonsPickTheModeAndSpace )
 
 namespace
 {
-// Note: A camera at the origin looking along -Z
+// Note: The camera is at the origin and looks along -Z
 class EntityIconTests : public EditorTests
 {
 protected:
@@ -593,7 +593,7 @@ TEST_F( EntityIconTests, LightsAndOtherCamerasHaveOne )
 	const Entity* camera = Create<FreeCameraComponent>( Vec3( 0.0f, 0.0f, -7.0f ) );
 	Create<HealthComponent>( Vec3( 0.0f, 0.0f, -3.0f ) );
 
-	// Note: The farthest first, without the camera seen through nor the entity that is neither
+	// Note: The farthest icon goes first. The camera in use and the entity without a light or camera have none
 	const std::vector<LevelEditor::EntityIcon> icons = m_Editor.FindEntityIcons( kSize );
 	ASSERT_EQ( icons.size(), 3u );
 	EXPECT_EQ( icons[0].entity, sun );

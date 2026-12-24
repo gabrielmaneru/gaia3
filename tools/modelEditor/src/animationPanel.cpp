@@ -56,7 +56,7 @@ struct AnimationPanel::GraphAxes
 	float  GetValueAt( float y ) const { return minValue + ( bottom - y ) / ( bottom - top ) * ( maxValue - minValue ); }
 	ImVec2 GetPoint( const AnimationClip::Key& key ) const { return ImVec2( time.GetX( time.GetFrame( key.time ) ), GetY( key.value ) ); }
 
-	// Note: side is 1 for the slope leaving the key, -1 for the one arriving
+	// Note: side is 1 for the slope that leaves the key, and -1 for the one that arrives
 	ImVec2 GetHandle( const ImVec2& key, double slope, float side ) const
 	{
 		constexpr float kHandleLength = 40.0f;
@@ -66,7 +66,7 @@ struct AnimationPanel::GraphAxes
 	}
 };
 
-// Note: Only where the curve is cubic on that side of the key
+// Note: The slope handles of a key. A side only has one when the curve is cubic there
 struct AnimationPanel::KeyHandles
 {
 	ImVec2                key;
@@ -92,14 +92,14 @@ bool IsNear( const ImVec2& a, const ImVec2& b, float distance )
 	return fabsf( a.x - b.x ) <= distance && fabsf( a.y - b.y ) <= distance;
 }
 
-// Note: Before its field, on the same line
+// Note: Draws the label of a field, before it and on the same line
 void DrawLabel( const char* text )
 {
 	ImGui::TextUnformatted( text );
 	ImGui::SameLine();
 }
 
-// Note: The fewest frames between two lines with room for a number
+// Note: The smallest number of frames between two lines that leaves room for a number
 int GetFrameStep( float pixelsPerFrame )
 {
 	constexpr float kMinPixels = 40.0f;
@@ -216,7 +216,7 @@ void AnimationPanel::PlayOn( double length )
 
 void AnimationPanel::Update( bool bAllowTestPose )
 {
-	// Note: An edit can drop the clip shown
+	// Note: An edit can remove the clip that is shown
 	const AnimationClip* clip = GetShownClip();
 	if( clip == nullptr )
 	{
@@ -255,7 +255,7 @@ Matrix44 AnimationPanel::GetPosedObjectMatrix( u32 bone ) const
 	if( bone < m_Skeleton.GetBoneCount() )
 		return m_Skeleton.GetObjectMatrix( bone );
 
-	// Note: At rest a skinned model is drawn as bound, so its bones are shown where they were bound too
+	// Note: At rest, a skinned model is drawn as it was bound, so its bones are shown where they were bound too
 	const ModelSource& source = m_Model.GetSource();
 	if( bone < source.GetBoneCount() && source.bones[bone].bBound )
 		return source.skeleton.rootMatrix * source.bones[bone].bindMatrix;
@@ -279,7 +279,7 @@ ScaledTransform AnimationPanel::GetPosedLocal( u32 bone ) const
 	if( parentMatrix.IsInvertible() )
 		return GetScaledTransformFromMatrix44( Inverse( parentMatrix ) * GetPosedObjectMatrix( bone ) );
 
-	// Note: Inside a parent squashed flat, the bone's own transform
+	// Note: The parent has a scale of 0 and no inverse, so this gives the bone's own transform
 	const ModelSource& source = m_Model.GetSource();
 	return bone < source.GetBoneCount() ? source.skeleton.bones[bone].defaultTransform : ScaledTransform();
 }
@@ -290,7 +290,7 @@ void AnimationPanel::KeyBones( const std::vector<u32>& bones, const std::vector<
 	if( clip == nullptr )
 		return;
 
-	// Note: Inside each bone's posed parent, which doesn't move, as no moved bone is under another
+	// Note: Converts each matrix to the space of the bone's posed parent. The parent doesn't move, as no moved bone is under another one
 	std::vector<u32>             keyed;
 	std::vector<ScaledTransform> locals;
 	for( u64 i = 0; i < bones.size(); ++i )
@@ -321,7 +321,7 @@ bool AnimationPanel::IsTestPosing() const
 
 void AnimationPanel::PoseTestSkeleton()
 {
-	// Note: Starts from the rest pose as drawn, a bound bone where it was bound, again whenever the bones change
+	// Note: Starts from the rest pose as it is drawn, with bound bones where they were bound. It starts again whenever the bones change
 	const SkeletonData& data  = m_Model.GetSkeletonData();
 	const u32           count = static_cast<u32>( data.GetBoneCount() );
 	if( m_TestPose.bones.size() != count )
@@ -370,7 +370,7 @@ void AnimationPanel::BendBones( const std::vector<std::pair<u32, RigidTransform>
 	if( bones.empty() || m_Model.GetSkeletonData().IsEmpty() )
 		return;
 
-	// Note: Posed the same way as the test pose, which comes back afterwards
+	// Note: Uses the test pose to pose the bones, and then puts back the one the user had
 	const SkeletonPose testPose = m_TestPose;
 	ResetTestPose();
 	std::vector<Matrix44> bent;
@@ -379,7 +379,7 @@ void AnimationPanel::BendBones( const std::vector<std::pair<u32, RigidTransform>
 		bent.push_back( MakeTranslation( bend.position ) * MakeRotation( bend.rotation ) * GetPosedObjectMatrix( bone ) );
 	}
 
-	// Note: One by one, as moving one moves those under it
+	// Note: Moves one bone at a time, as each one also moves the bones under it
 	for( u64 i = 0; i < bones.size(); ++i )
 	{
 		MoveTestBones( { bones[i].first }, { bent[i] } );
@@ -454,7 +454,7 @@ void AnimationPanel::DrawContents( u32 bone )
 	ImGui::SameLine();
 	DrawKeyButtons( *clip, bone );
 
-	// Note: Like the docked tabs: a dark strip, the selected tab with the accent line over it
+	// Note: Looks like the docked tabs: a dark strip, and a line in the accent color over the selected tab
 	const ImVec2 stripStart = ImGui::GetCursorScreenPos();
 	ImGui::GetWindowDrawList()->AddRectFilled( stripStart, ImVec2( stripStart.x + ImGui::GetContentRegionAvail().x, stripStart.y + ImGui::GetFrameHeight() ), ImGui::GetColorU32( kColorStrip ) );
 	if( !ImGui::BeginTabBar( "##TimelineViews", ImGuiTabBarFlags_DrawSelectedOverline ) )
@@ -511,7 +511,7 @@ void AnimationPanel::DrawPlayback( const AnimationClip& clip )
 	DrawLabel( "Loop" );
 	ImGui::Checkbox( "##Loop", &m_bLoop );
 
-	// Note: Room for five digits, and for the - and + buttons of the first field
+	// Note: Leaves room for five digits, and for the - and + buttons of the first field
 	const ImGuiStyle& style       = ImGui::GetStyle();
 	const float       digitsWidth = ImGui::CalcTextSize( "00000" ).x + style.FramePadding.x * 2.0f;
 	const float       buttonWidth = ImGui::GetFrameHeight() + style.ItemInnerSpacing.x;
@@ -596,7 +596,7 @@ void AnimationPanel::DrawKeyButtons( const AnimationClip& clip, u32 bone )
 
 void AnimationPanel::DrawKeyTrack( const AnimationClip& clip, u32 bone )
 {
-	// Note: Room at the ends for the keys there
+	// Note: Leaves room at both ends for the keys there
 	constexpr float        kPadding = 10.0f;
 	const std::vector<i64> times    = ModelOperations::GetKeyTimes( clip, bone );
 	const ImVec2           origin   = ImGui::GetCursorScreenPos();
@@ -640,7 +640,7 @@ void AnimationPanel::DragOnTrack( const AnimationClip& clip, u32 bone, const Tim
 	const ImVec2 mouse = ImGui::GetIO().MousePos;
 	if( ImGui::IsItemActivated() )
 	{
-		// Note: The ruler and the time's line away from the keys always pick the frame, so it can be dragged off a key
+		// Note: A click on the ruler, or on the time's line away from the keys, always moves the time. So the line can be dragged off a key
 		const bool bOnKeyRow = mouse.y > rulerBottom && fabsf( mouse.y - keysY ) <= 7.0f;
 		m_bDraggingKey       = false;
 		for( const i64 time : ModelOperations::GetKeyTimes( clip, bone ) )
@@ -727,7 +727,7 @@ void AnimationPanel::DropMissingSelection( const AnimationClip& clip, u32 bone )
 
 void AnimationPanel::DrawCurveList( const AnimationClip& clip, u32 bone )
 {
-	// Note: In AnimationClip::Target's order
+	// Note: In the order of AnimationClip::Target
 	const char* const kPropertyLabels[3] = { "Position", "Rotation", "Scale" };
 
 	bool bAny = false;
@@ -814,7 +814,7 @@ void AnimationPanel::DrawSelectedKeyTools( const AnimationClip& clip )
 		return;
 	}
 
-	// Note: Fields change the key as one undo step once let go
+	// Note: While a field is dragged the changes are one undo step, which ends when it is released
 	DrawKeyPlace( clip, curve->keys[m_SelectedKey] );
 	DrawInterpolation( *curve );
 	DrawSlopes( *curve );
@@ -875,7 +875,7 @@ void AnimationPanel::DrawInterpolation( const AnimationClip::Curve& curve )
 	const char* const kLabels[kCount] = { "Constant", "Linear", "Cubic" };
 	const i32         kFlags[kCount]  = { AnimationClip::Key::kConstant, AnimationClip::Key::kLinear, AnimationClip::Key::kCubic };
 
-	// Note: Cubic for anything else
+	// Note: Any other interpolation is shown as Cubic
 	const u64 index   = static_cast<u64>( m_SelectedKey );
 	int       current = kCount - 1;
 	for( int i = 0; i < kCount; ++i )
@@ -907,7 +907,7 @@ void AnimationPanel::DrawInterpolation( const AnimationClip::Curve& curve )
 
 void AnimationPanel::DrawSlopes( const AnimationClip::Curve& curve )
 {
-	// Note: Together unless broken
+	// Note: Both slopes change together unless they are broken
 	const u64  index      = static_cast<u64>( m_SelectedKey );
 	const i32  flags      = curve.keys[index].flags;
 	const bool bOwnSlopes = ( flags & AnimationClip::Key::kTangentUser ) != 0;
@@ -988,7 +988,7 @@ std::vector<AnimationPanel::ShownCurve> AnimationPanel::GetShownCurves( const An
 		}
 	}
 
-	// Note: Last, so it is drawn on top
+	// Note: Drawn last, so it is over the other curves
 	if( const AnimationClip::Curve* selected = FindCurve( clip, m_SelectedCurve ) )
 	{
 		shown.push_back( { m_SelectedCurve, selected } );
@@ -1032,7 +1032,7 @@ void AnimationPanel::DrawCurveGraph( const AnimationClip& clip, u32 bone )
 	const ImVec2                  size( Max( ImGui::GetContentRegionAvail().x, 100.0f ), Max( ImGui::GetContentRegionAvail().y, 60.0f ) );
 	const ImVec2                  end( origin.x + size.x, origin.y + size.y );
 
-	// Note: The range is kept still while something is dragged
+	// Note: The range of values doesn't change while something is dragged
 	GraphAxes axes;
 	axes.time = GetTimeAxis( clip, origin.x + ImGui::GetFontSize() * 4.0f, end.x - 10.0f );
 	if( m_CurveDrag == CurveDrag::None )
@@ -1116,7 +1116,7 @@ void AnimationPanel::StartCurveDrag( const std::vector<ShownCurve>& shown, const
 	constexpr float kHandleReach = 7.0f;
 	constexpr float kKeyReach    = 6.0f;
 
-	// Note: The ruler along the top always picks the frame
+	// Note: A click on the ruler at the top always moves the time
 	const ImVec2 mouse = ImGui::GetIO().MousePos;
 	m_CurveDrag        = CurveDrag::Time;
 	if( mouse.y < axes.top )
@@ -1133,7 +1133,7 @@ void AnimationPanel::StartCurveDrag( const std::vector<ShownCurve>& shown, const
 		return;
 	}
 
-	// Note: The last one near is the one drawn on top
+	// Note: When several are near the mouse, picks the last one, which is drawn over the others
 	for( const ShownCurve& entry : shown )
 	{
 		for( u64 i = 0; i < entry.curve->keys.size(); ++i )
@@ -1178,14 +1178,14 @@ void AnimationPanel::DragCurve( const AnimationClip& clip, const GraphAxes& axes
 
 void AnimationPanel::DragHandle( const AnimationClip::Curve& curve, const GraphAxes& axes, const KeyHandles& handles )
 {
-	// Note: The handle stays on its own side of the key
+	// Note: The handle can't go to the other side of the key
 	const ImVec2 mouse     = ImGui::GetIO().MousePos;
 	const u64    index     = static_cast<u64>( m_SelectedKey );
 	const bool   bArriving = m_CurveDrag == CurveDrag::ArrivingHandle;
 	const float  across    = bArriving ? Min( mouse.x - handles.key.x, -1.0f ) : Max( mouse.x - handles.key.x, 1.0f );
 	const float  slope     = ( handles.key.y - mouse.y ) / axes.GetPixelsPerValue() / ( across / axes.pixelsPerSecond );
 
-	// Note: The slope on the other side follows unless they are broken
+	// Note: The slope on the other side also changes, unless they are broken
 	const bool bBroken  = ( curve.keys[index].flags & AnimationClip::Key::kTangentBreak ) != 0;
 	float      arriving = slope;
 	float      leaving  = slope;

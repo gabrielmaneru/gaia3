@@ -139,8 +139,8 @@ add_library(gaia3 STATIC
 # Apply C++ 20 Standard
 target_compile_features(gaia3 PUBLIC cxx_std_20)
 # Configure Precompiled Headers
-# Note: CMake includes the header in every engine .cpp itself, so files don't include it. Every file still includes
-# what it uses, so the engine also builds with GAIA3_USE_PCH off
+# Note: CMake adds this header to every .cpp of the engine, so no file includes it. Every file still includes what it
+# uses, so the engine also builds with GAIA3_USE_PCH off
 if(GAIA3_USE_PCH)
     target_precompile_headers(gaia3 PRIVATE src/gaia3_pch.h)
 endif()
@@ -170,9 +170,9 @@ target_link_libraries(gaia3 PUBLIC
 # Note: Only log.cpp uses it
 target_link_libraries(gaia3 PRIVATE spdlog::spdlog)
 
-# Note: ImGui is public so samples can build their own editors on EditorShell, ImGuizmo stays inside EditorGizmo
+# Note: ImGui is public, so samples can make their own editors with EditorShell. Only EditorGizmo uses ImGuizmo
 target_link_libraries(gaia3 PUBLIC imgui::imgui)
 target_link_libraries(gaia3 PRIVATE imguizmo::imguizmo)
 
-# Note: stb is header only, texture.cpp compiles the image loader
+# Note: stb only has headers, and texture.cpp compiles its image loader
 target_include_directories(gaia3 PRIVATE ${Stb_INCLUDE_DIR})

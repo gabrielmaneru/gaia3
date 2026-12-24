@@ -193,7 +193,7 @@ u32 ModelSelection::CountFacesAtVertex( const PolygonMesh& mesh, u32 positionInd
 
 namespace
 {
-// Note: Inside the rectangle, and seen when there is a depth map
+// Note: Whether the point is inside the rectangle, and can be seen when there is a depth map
 bool IsPicked( const Vec3& point, const ScreenProjection& projection, const BoundingBox2D& area, const DepthMap* depthMap, float tolerance )
 {
 	Vec2  pixel;
@@ -201,7 +201,7 @@ bool IsPicked( const Vec3& point, const ScreenProjection& projection, const Boun
 	return projection.Project( point, pixel, depth ) && area.Contains( pixel ) && ( depthMap == nullptr || depthMap->IsVisible( pixel, depth, tolerance ) );
 }
 
-// Note: Clipping the segment to the rectangle one side at a time, it crosses when some of it is left
+// Note: Cuts the segment with each side of the rectangle. It crosses it when some part is left
 bool IsCrossing( const Vec2& a, const Vec2& b, const BoundingBox2D& area )
 {
 	const Vec2  direction = b - a;
@@ -264,7 +264,7 @@ std::vector<PolygonEdge> ModelSelection::FindEdgesInRect( const PolygonMesh& mes
 			continue;
 		}
 
-		// Note: About two samples a pixel, those near the ends left out, a hidden edge meets the seen ones there
+		// Note: Tests about two points per pixel. The ends are left out, as there a hidden edge touches the ones that can be seen
 		const float length = a.Distance( b );
 		const int   steps  = Min( Max( static_cast<int>( length * 2.0f ), 2 ), 4096 );
 		bool        bSeen  = false;
@@ -278,7 +278,7 @@ std::vector<PolygonEdge> ModelSelection::FindEdgesInRect( const PolygonMesh& mes
 			bSeen = IsPicked( point, projection, area, depthMap, tolerance );
 		}
 
-		// Note: Too short for samples away from its ends, its middle decides
+		// Note: An edge that is too short to leave out its ends is tested at its middle
 		if( bSeen || ( length < 6.0f && IsPicked( ( from + to ) * Scalar( 0.5f ), projection, area, depthMap, tolerance ) ) )
 		{
 			picked.push_back( edge );
@@ -305,7 +305,8 @@ std::vector<u32> ModelSelection::FindPolygonsInRect( const PolygonMesh& mesh, co
 			bTouches            = bTouches || ( bInFront && area.Contains( pixels[i] ) );
 		}
 
-		// Note: A side crossing it, or the rectangle all inside the face. Reaching behind the camera only its corners count
+		// Note: The face touches the rectangle when a side crosses it or the whole rectangle is inside the face. When a part of the face is behind
+		// the camera, only its corners count
 		for( u32 i = 0; bAllInFront && !bTouches && i < polygon.vertexCount; ++i )
 		{
 			bTouches = IsCrossing( pixels[i], pixels[( i + 1 ) % polygon.vertexCount], area );

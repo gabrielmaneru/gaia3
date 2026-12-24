@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-// Note: Its default transform is its place inside its parent
+// Note: Its default transform is its place in its parent
 struct BoneData
 {
 	static constexpr u32 kNoParent = ~0u;
@@ -17,7 +17,7 @@ struct BoneData
 	ScaledTransform defaultTransform;
 };
 
-// The place of each bone in its parent
+// The place of every bone in its parent
 struct SkeletonPose
 {
 	std::vector<ScaledTransform> bones;
@@ -25,7 +25,7 @@ struct SkeletonPose
 	bool IsEmpty() const { return bones.empty(); }
 };
 
-// The bones of a model, one per model resource. The root matrix sits above those without a parent
+// The bones of a model. The root matrix goes above the bones without a parent
 struct SkeletonData
 {
 	static constexpr u32 kNoParent = BoneData::kNoParent;

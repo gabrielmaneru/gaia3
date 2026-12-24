@@ -29,7 +29,7 @@
 
 namespace
 {
-// Note: A model with any bones, as loading one needs the GPU
+// Note: A model with the bones that a test gives it, as loading a file needs the GPU
 class BonesModel : public Model
 {
 public:
@@ -53,7 +53,7 @@ private:
 	const BonesModel* m_Model = nullptr;
 };
 
-// Note: Holds the first bone at a place, for as long as it plays
+// Note: A clip that keeps the first bone at a position
 AnimationClip MakeHoldClip( const char* name, const Vec3& position )
 {
 	AnimationClip::Channel channel;
@@ -74,7 +74,7 @@ static PhysicsActor& GetActor( const PhysicsComponent& component )
 	return *component.GetOwner()->GetActor();
 }
 
-// Entities with several bodies, most of them the humanoid that the labs share
+// Entities with several bodies. Most tests use the humanoid that the labs share
 class MultiBodyTests : public testing::Test
 {
 protected:
@@ -119,7 +119,7 @@ protected:
 
 	PhysicsWorld& GetWorld() { return m_Level.GetPhysicsWorld(); }
 
-	// Note: A point of the model at rest, where its bone has it and where its body has it
+	// Note: Compares where the bone and the body of each shape put a point of the model
 	void ExpectBonesOnBodies( PhysicsComponent& component, float tolerance )
 	{
 		Skeleton rest;
@@ -203,7 +203,7 @@ TEST_F( MultiBodyTests, AnEntityIsTheSameAsAnActorMadeInCode )
 	EXPECT_LT( GetActor( component ).GetCentroid().y, 0.5f );
 }
 
-// Note: So it needs no skeleton until something moves it
+// Note: So it doesn't need a skeleton until something moves it
 TEST_F( MultiBodyTests, TheHumanoidAtRestIsAsBuilt )
 {
 	ModelDefinition definition;
@@ -243,7 +243,7 @@ TEST_F( MultiBodyTests, EachBoneIsWhereItsBodyIs )
 	EXPECT_LT( component.GetOwner()->GetPosition().y, 1.5f );
 	ExpectBonesOnBodies( component, 1e-3f );
 
-	// Note: Between two steps too
+	// Note: Also between two steps
 	m_Level.Update( GetWorld().GetStepTime() * 0.4f );
 	ExpectBonesOnBodies( component, 1e-3f );
 }
@@ -259,7 +259,7 @@ TEST_F( MultiBodyTests, AStretchedOneKeepsItsBonesAndJoints )
 		EXPECT_TRUE( IsClose( joint.GetFirstWorldFrame().position, joint.GetSecondWorldFrame().position, 1e-5f ) );
 	}
 
-	// Note: At rest also with a local pose, as it only moves the collider
+	// Note: A local pose only moves the collider, so the bones are still at rest
 	ExpectBonesAtRest( component );
 }
 
@@ -299,7 +299,7 @@ TEST_F( MultiBodyTests, ItStartsMovingAsOneSolid )
 		velocities.push_back( GetActor( component ).GetBodyLinearVelocity( i ) );
 	}
 
-	// Note: The same from its initial ones, which wait for the first step
+	// Note: The same with the initial velocities, which are only used in the first step
 	GetActor( component ).SetVelocity( Vec3::V_Zero, Vec3::V_Zero );
 	component.SetInitialLinearVelocity( linear );
 	component.SetInitialAngularVelocity( angular );
@@ -312,7 +312,7 @@ TEST_F( MultiBodyTests, ItStartsMovingAsOneSolid )
 	EXPECT_TRUE( IsClose( GetActor( component ).GetCentroid(), centroid + linear, 2e-2f ) );
 }
 
-// Note: In several poses of a fall, with the velocity it brings
+// Note: Tested in several poses of a fall, with the velocity that it has there
 TEST_F( MultiBodyTests, APushMovesTheWholeAsOneSolid )
 {
 	GetWorld().SetCanSleep( false );
@@ -355,14 +355,14 @@ TEST_F( MultiBodyTests, APushMovesTheWholeAsOneSolid )
 		EXPECT_TRUE( IsClose( getTurningFn(), turning + added, 0.02f ) );
 		for( u32 i = 0; i < actor.GetJointCount(); ++i )
 		{
-			// Note: No joint has to do anything about it
+			// Note: The joints don't have anything to correct
 			const Joint& joint = actor.GetJoint( i );
 			const Vec3   place = joint.GetSecondWorldFrame().position;
 			EXPECT_TRUE( IsClose( actor.GetBodyVelocityAt( joint.GetSecond()->GetIndex(), place ) - actor.GetBodyVelocityAt( joint.GetFirst()->GetIndex(), place ), between[i], 2e-3f ) ) << i;
 		}
 	}
 
-	// Note: A force for as long as a step, in the air
+	// Note: A force during one step, without gravity
 	GetWorld().SetGravity( Vec3::V_Zero );
 	actor.SetInterpolatedPose( RigidTransform( Vec3( 0.0f, 10.0f, 0.0f ), actor.GetPose().rotation ) );
 	actor.SetVelocity( Vec3::V_Zero, Vec3::V_Zero );
@@ -377,7 +377,7 @@ TEST_F( MultiBodyTests, APushMovesTheWholeAsOneSolid )
 	EXPECT_TRUE( IsClose( getTurningFn(), turning + added, added.Length() * 0.02f ) );
 }
 
-// Note: Almost 50 turns a second. Its joints pushed it ever faster, until it had no valid pose
+// Note: Almost 50 turns per second. The joints used to push it faster and faster, until its pose wasn't valid
 TEST_F( MultiBodyTests, ARagdollThatSpinsVeryFastDoesntBlowUp )
 {
 	for( int run = 0; run < 8; ++run )
@@ -450,7 +450,7 @@ TEST_F( MultiBodyTests, AJointToOneOfItsBodiesHoldsThroughItsChanges )
 	prop.SetBodyType( BodyType::Dynamic );
 	prop.SetMass( 0.5f );
 
-	// Note: Or the limbs next to it would push it out of its place
+	// Note: The bodies ignore each other here, or the limbs would push it out of its place
 	CollisionFlags flags;
 	flags.SetResponse( CollisionFlags::kAll, CollisionResponse::Ignore );
 	prop.SetCollisionFlags( flags );
@@ -475,7 +475,7 @@ TEST_F( MultiBodyTests, AJointToOneOfItsBodiesHoldsThroughItsChanges )
 	RunSteps( 2 );
 }
 
-// Note: What Play and Stop do
+// Note: Like Play and Stop do
 TEST_F( MultiBodyTests, ASnapshotBringsItBackAtRest )
 {
 	AddRagdoll( ScaledTransform( Vec3( 0.0f, 3.0f, 0.0f ), Quat::V_Identity, Vec3::V_One ) );
@@ -535,7 +535,7 @@ TEST_F( MultiBodyTests, ARayFindsTheBodyItHits )
 		EXPECT_EQ( hit.actor, &actor );
 		EXPECT_EQ( Entity::FromActor( hit.actor ), component.GetOwner() );
 
-		// Note: The nearest of its shapes, each one where its body is
+		// Note: The distance to the nearest shape, each one placed by its body
 		float nearest = 10.0f;
 		u32   found   = 0;
 		for( u32 shape = 0; shape < actor.GetShapeCount(); ++shape )
@@ -560,7 +560,7 @@ TEST_F( MultiBodyTests, TheCompoundIsWhereItsBodiesAre )
 	const float       mass      = actor.GetBody( 3 ).GetMass();
 	RunSteps( 45 );
 
-	// Note: Also right after it is moved
+	// Note: Also tested right after moving it
 	for( int moved = 0; moved < 2; ++moved )
 	{
 		BoundingBox bounds;
@@ -578,7 +578,7 @@ TEST_F( MultiBodyTests, TheCompoundIsWhereItsBodiesAre )
 		component.GetOwner()->SetPosition( Vec3( 5.0f, 3.0f, -2.0f ) );
 	}
 
-	// Note: Bent, each body still has the same shapes
+	// Note: In a bent pose, each body still has the same shapes
 	actor.SetMass( actor.GetMass() );
 	EXPECT_FLOAT_EQ( actor.GetBody( 3 ).GetMass(), mass );
 }
@@ -614,7 +614,7 @@ TEST_F( MultiBodyTests, ARagdollInAZoneIsOneCollision )
 	EXPECT_EQ( onZone.started, std::vector<u64>{ component.GetOwner()->GetId() } );
 	EXPECT_EQ( onRagdoll.started, std::vector<u64>{ zone->GetId() } );
 
-	// Note: Another shape of either is the same collision, and one body is enough
+	// Note: Another shape of any of them continues the same collision, and one body that touches is enough
 	zone->GetComponent<PhysicsComponent>()->Editor_SetSphere( 0.01f );
 	const u32 last = GetActor( component ).GetBodyCount() - 1;
 	zone->SetPosition( GetActor( component ).GetBodyCentroid( last ) );
@@ -659,7 +659,7 @@ TEST_F( MultiBodyTests, ARagdollFarFromTheOriginRestsAsWell )
 	}
 }
 
-// Note: What moves is only its actor
+// Note: Only the actor changes the bodies when it is placed
 TEST_F( MultiBodyTests, PlacingARagdollDoesntTouchItsBodies )
 {
 	AddFloor();
@@ -692,7 +692,7 @@ TEST_F( MultiBodyTests, ARagdollInTheAirKeepsItsMomentum )
 	RunSteps( 1 );
 	actor.SetVelocity( Vec3( 0.5f, 1.0f, -0.25f ), Vec3( 1.0f, 2.0f, 0.5f ) );
 
-	// Note: Around the center of mass of the whole
+	// Note: The angular momentum around the center of mass of the whole actor
 	const auto getTurningFn = [&actor]() {
 		Vec3 momentum = Vec3::V_Zero;
 		for( u32 i = 0; i < actor.GetBodyCount(); ++i )
@@ -709,7 +709,7 @@ TEST_F( MultiBodyTests, ARagdollInTheAirKeepsItsMomentum )
 	RunSteps( 1200 );
 	EXPECT_TRUE( IsClose( actor.GetCentroid() - start, Vec3( 10.0f, 20.0f, -5.0f ), 0.05f ) );
 
-	// Note: Its joints take a bit of it
+	// Note: The joints take a small part of it
 	EXPECT_LT( ( getTurningFn() - turning ).Length(), 0.04f * turning.Length() );
 }
 
@@ -735,7 +735,7 @@ TEST_F( MultiBodyTests, WhetherItCanSleepIsSaved )
 	EXPECT_EQ( GetWorld().Editor_GetAsleepCount(), 0u );
 }
 
-// Note: As the inspector and the gizmo do it
+// Note: The entity is changed like the inspector and the gizmo do it
 TEST_F( MultiBodyTests, ChangingTheFloorsEntityWakesWhatIsOnIt )
 {
 	Entity* floor = m_Level.CreateEntity( "Floor" );
@@ -795,7 +795,7 @@ TEST_F( MultiBodyTests, ASleepingRagdollHasItsBonesInANewModel )
 	const Skeleton* skeleton = entity.GetSkeleton();
 	BonesComponent& bones    = *entity.GetComponent<BonesComponent>();
 
-	// Note: At once, as nothing updates it while paused
+	// Note: The bones are assigned at once, as nothing updates them while the game is paused
 	BonesModel copy;
 	copy.m_Definition = m_Model.m_Definition;
 	bones.SetModel( &copy );
@@ -803,7 +803,7 @@ TEST_F( MultiBodyTests, ASleepingRagdollHasItsBonesInANewModel )
 	EXPECT_EQ( skeleton->GetData(), &copy.m_Definition.skeletonData );
 	ExpectBonesOnBodies( component, 1e-3f );
 
-	// Note: One with fewer bones, and one without any
+	// Note: A model with fewer bones, and one without any
 	BonesModel small;
 	small.m_Definition.skeletonData.bones.push_back( BoneData{ "Only" } );
 	bones.SetModel( &small );
@@ -834,7 +834,7 @@ TEST_F( MultiBodyTests, TheSkeletonChangesHandsInItsPose )
 	RunSteps( 1 );
 	EXPECT_EQ( skeleton->GetPose().bones[0].position, first );
 
-	// Note: A capsule takes it as it is, and shows exactly the animation
+	// Note: With a capsule, the bones are exactly the ones of the animation
 	PhysicsComponent& component = *entity.AddComponent<PhysicsComponent>();
 	component.SetBodyType( BodyType::Dynamic );
 	component.Editor_SetCapsule( 0.3f, 1.8f );
@@ -852,7 +852,7 @@ TEST_F( MultiBodyTests, TheSkeletonChangesHandsInItsPose )
 		EXPECT_TRUE( IsClose( skeleton->GetObjectMatrix( bone ), alone.GetObjectMatrix( bone ), 1e-7f ) ) << bone;
 	}
 
-	// Note: A ragdoll starts at rest, whatever the animation says
+	// Note: A ragdoll starts at rest, for any pose of the animation
 	component.Editor_SetCompound( "humanoid" );
 	EXPECT_EQ( entity.GetSkeleton(), skeleton );
 	ExpectBonesAtRest( component );
@@ -860,7 +860,7 @@ TEST_F( MultiBodyTests, TheSkeletonChangesHandsInItsPose )
 	RunSteps( 20 );
 	ExpectBonesOnBodies( component, 1e-3f );
 
-	// Note: Back to the animation as the ragdoll left it
+	// Note: Without the ragdoll the bones follow the animation again, starting from the ragdoll's last pose
 	const Matrix44 last = skeleton->GetObjectMatrix( m_Data.bodies[1].bone );
 	ASSERT_TRUE( entity.RemoveComponent<PhysicsComponent>() );
 	EXPECT_EQ( entity.GetSkeleton(), skeleton );
@@ -877,7 +877,7 @@ TEST_F( MultiBodyTests, SwappingTheModelStartsItsNewBonesAtRest )
 	m_Model.m_Definition.animationLib.clips                            = { MakeHoldClip( "only here", Vec3( 1.0f, 2.0f, 3.0f ) ), MakeHoldClip( "both", Vec3( 1.0f, 2.0f, 3.0f ) ) };
 	other.m_Definition.animationLib.clips                              = { MakeHoldClip( "both", Vec3( 4.0f, 5.0f, 6.0f ) ) };
 
-	// Note: With the skeleton in the animation, and in an actor
+	// Note: The skeleton belongs to the animation in one case, and to the actor in the other
 	for( const bool bActor : { false, true } )
 	{
 		Entity&             entity    = *m_Level.CreateEntity( "Animated" );
@@ -894,11 +894,11 @@ TEST_F( MultiBodyTests, SwappingTheModelStartsItsNewBonesAtRest )
 		ASSERT_NE( skeleton, nullptr );
 		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 1.0f, 2.0f, 3.0f ) );
 
-		// Note: The same model again leaves it as it is
+		// Note: Setting the same model again doesn't change the skeleton
 		bones.SetModel( &m_Model );
 		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 1.0f, 2.0f, 3.0f ) );
 
-		// Note: Between the animations and the physics, with as many bones
+		// Note: The model changes between the update of the animation and the physics, to one with the same number of bones
 		entity.Update( GetWorld().GetStepTime() );
 		bones.SetModel( &other );
 		GetWorld().Update( GetWorld().GetStepTime() );
@@ -906,7 +906,7 @@ TEST_F( MultiBodyTests, SwappingTheModelStartsItsNewBonesAtRest )
 		EXPECT_EQ( skeleton->GetData(), &other.m_Definition.skeletonData );
 		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 0.0f, 7.0f, 0.0f ) );
 
-		// Note: It has no clip with that name, so it stays at rest
+		// Note: The new model has no clip with that name, so it stays at rest
 		RunSteps( 2 );
 		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 0.0f, 7.0f, 0.0f ) );
 		animation.SetAnimation( "both" );
@@ -929,7 +929,7 @@ TEST_F( MultiBodyTests, APoseIsLostWithTheBonesItWasFor )
 	bones.SetModel( &m_Model );
 	entity.Update( GetWorld().GetStepTime() );
 
-	// Note: A model without bones, and then the first one again
+	// Note: A model without bones, and then the first model again
 	bones.SetModel( &still );
 	EXPECT_EQ( entity.GetSkeleton(), nullptr );
 	GetWorld().Update( GetWorld().GetStepTime() );
@@ -964,7 +964,7 @@ TEST_F( MultiBodyTests, AMeshHasTheTrianglesOfTheModelNextToIt )
 	low.m_Definition.triangles.SetMesh( { Vec3( -1.0f, 0.0f, -1.0f ), Vec3( -1.0f, 0.0f, 1.0f ), Vec3( 1.0f, 0.0f, 0.0f ) }, { 0, 1, 2 } );
 	high.m_Definition.triangles.SetMesh( { Vec3( -1.0f, 2.0f, -1.0f ), Vec3( -1.0f, 2.0f, 1.0f ), Vec3( 1.0f, 2.0f, 0.0f ) }, { 0, 1, 2 } );
 
-	// Note: Before there is a model, as a level can list the components in any order
+	// Note: Added before there is a model, as a level can have its components in any order
 	Entity&           entity    = *m_Level.CreateEntity( "Floor" );
 	PhysicsComponent& component = *entity.AddComponent<PhysicsComponent>();
 	component.Editor_SetMesh();
@@ -979,7 +979,7 @@ TEST_F( MultiBodyTests, AMeshHasTheTrianglesOfTheModelNextToIt )
 	entity.SetScale( Vec3( 1.0f, 3.0f, 1.0f ) );
 	EXPECT_FLOAT_EQ( getBoundsFn().max.y, 6.0f );
 
-	// Note: Another shape doesn't care about the model
+	// Note: Other shapes don't depend on the model
 	component.Editor_SetSphere( 0.5f );
 	const Collider* sphere = &GetActor( component ).GetCollider();
 	bones.SetModel( &low );
@@ -998,13 +998,13 @@ TEST_F( MultiBodyTests, AnEntityHasASkeletonOnlyWhileSomethingMovesIt )
 	const Skeleton*   skeleton  = entity.GetSkeleton();
 	ASSERT_NE( skeleton, nullptr );
 
-	// Note: The bodies still need it without the animation
+	// Note: Without the animation, the bodies still need the skeleton
 	entity.AddComponent<AnimationComponent>();
 	EXPECT_EQ( entity.GetSkeleton(), skeleton );
 	ASSERT_TRUE( entity.RemoveComponent<AnimationComponent>() );
 	EXPECT_EQ( entity.GetSkeleton(), skeleton );
 
-	// Note: One body doesn't, only the animation
+	// Note: A single body doesn't need the skeleton, only the animation does
 	component.Editor_SetCapsule( 0.3f, 1.8f );
 	EXPECT_EQ( entity.GetSkeleton(), nullptr );
 	entity.AddComponent<AnimationComponent>();
@@ -1025,7 +1025,7 @@ TEST_F( MultiBodyTests, AnEntityHasASkeletonOnlyWhileSomethingMovesIt )
 	RunSteps( 2 );
 }
 
-// Two boxes without a joint, from a .collider of its own
+// Two boxes without a joint between them, from a .collider made for these tests
 class TwoBoxesTests : public testing::Test
 {
 protected:
@@ -1080,7 +1080,7 @@ TEST_F( TwoBoxesTests, ThoseThatOverlapAtRestNeverPushEachOther )
 	EXPECT_TRUE( m_Level.GetPhysicsWorld().GetPairs().empty() );
 	EXPECT_TRUE( GetActor( component ).GetBodyPose( 1 ) == GetActor( component ).GetBodyPose( 0 ) );
 
-	// Note: Again once they are made apart
+	// Note: Makes the bodies again, now apart from each other
 	component.Editor_SetCompound( "apart" );
 	GetActor( component ).SetBodyLinearVelocity( 1, Vec3( -3.0f, 0.0f, 0.0f ) );
 	RunSteps( 60 );
@@ -1092,12 +1092,12 @@ TEST_F( TwoBoxesTests, AContactIsInTheSpaceOfTheBodyThatTouches )
 {
 	PhysicsActor& actor = GetActor( Add( "apart" ) );
 
-	// Note: Its box is at 2, 0, 0 of the body, so at 2, 1, 0 of the world
+	// Note: The box is at 2, 0, 0 of the body, so it goes to 2, 1, 0 of the world
 	actor.SetBodyPose( 1, RigidTransform( Vec3( 2.0f, -1.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) ) );
 	PhysicsActor& wall = AddActor( m_Level.GetPhysicsWorld(), new_unique<BoxCollider>( Vec3( 0.5f, 0.5f, 0.5f ) ), RigidTransform( Vec3( 2.99f, 1.0f, 0.0f ), Quat::V_Identity ), BodyType::Static );
 	RunSteps( 1 );
 
-	// Note: To the right in the world, which is down for the turned box
+	// Note: The normal is to the right in the world, which is down for the turned box
 	ASSERT_EQ( m_Level.GetPhysicsWorld().GetContacts().size(), 1u );
 	const Contact& contact = m_Level.GetPhysicsWorld().GetContacts()[0];
 	ASSERT_EQ( contact.first, &actor.GetBody( 1 ) );

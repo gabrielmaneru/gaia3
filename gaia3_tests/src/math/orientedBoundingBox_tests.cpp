@@ -15,7 +15,7 @@ Matrix33 MakeTurn()
 	return GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 25.0f, 40.0f, -15.0f ) ) );
 }
 
-// Note: Directions match when they are the same or opposite
+// Note: Two opposite directions are the same line
 bool IsSameLine( const Vec3& a, const Vec3& b )
 {
 	return fabsf( fabsf( a.Dot( b ) ) - 1.0f ) < 1e-4f;
@@ -123,7 +123,7 @@ TEST( OrientedBoundingBoxTests, ATurnedBoxsCornersGiveBackTheBox )
 
 TEST( OrientedBoundingBoxTests, TheWorldsAxesAreKeptWhenTheyFitBetter )
 {
-	// Note: Points along the diagonal pull the spread that way, yet the cube around them is tighter
+	// Note: The points along the diagonal turn the spread that way, but the box along the world's axes is smaller
 	OrientedBoundingBox bounds;
 	for( float x : { -1.0f, 1.0f } )
 	{
@@ -165,7 +165,7 @@ TEST( OrientedBoundingBoxTests, EveryPointIsInsideWithTheLargestSizeFirst )
 	EXPECT_GE( box.halfSize.x, box.halfSize.y );
 	EXPECT_GE( box.halfSize.y, box.halfSize.z );
 
-	// Note: A few samples don't spread exactly along the turn that made them, only close
+	// Note: With only a few samples, the axes are close to the turn that made them but not equal
 	EXPECT_GT( fabsf( box.axes.col[0].Dot( turn.col[0] ) ), 0.99f );
 	ExpectRightHanded( box.axes );
 	for( const Vec3& point : bounds.points )

@@ -12,7 +12,7 @@
 
 namespace
 {
-// Note: Sides of 1, 2 and 3, so a wrong vertex gives a wrong length or area
+// Note: The sides are 1, 2 and 3, so a wrong vertex gives a wrong length or area
 BoundingBox MakeBox()
 {
 	BoundingBox box;
@@ -106,7 +106,7 @@ TEST( BoxTopologyTests, EachQuadIsAFaceItsTwoTrianglesFanFrom )
 			}
 		}
 
-		// Note: Flat, its four corners on one side of the box
+		// Note: Each face is flat, with its four corners on one side of the box
 		const Vec3 normal = Cross( vertices[quad[1]] - vertices[quad[0]], vertices[quad[2]] - vertices[quad[0]] );
 		EXPECT_NEAR( Dot( normal, vertices[quad[3]] - vertices[quad[0]] ), 0.0f, 1e-5f ) << "face " << face;
 	}

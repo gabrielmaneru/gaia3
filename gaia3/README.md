@@ -4,7 +4,9 @@ How the engine is organized and what its assets look like. To build and run it, 
 
 - [How it fits together](#how-it-fits-together)
 - [Components](#components)
+- [Physics](#physics)
 - [Resources](#resources)
+- [Models](#models)
 - [Materials](#materials)
 - [Shaders](#shaders)
 - [Textures](#textures)
@@ -24,15 +26,18 @@ graph TD
 
     Session --> ResourceManager
     Session --> Level
-    ResourceManager --> Resources[Model, Material, Shader, Texture, Level]
+    ResourceManager --> Resources[Level, Model, Material, Shader, Texture, ColliderAsset]
 
     Level --> Entity
     Level --> PhysicsWorld
     Entity --> Component
+    PhysicsWorld --> PhysicsActor
+    PhysicsActor --> RigidBody
 ```
 
 - `App` owns the window, the renderer and the session, and runs the frame.
 - `Session` holds the open level and whether it is stopped, playing or paused.
+- `PhysicsWorld` has a `PhysicsActor` for each entity with a `PhysicsComponent`, with one body or several held by joints.
 - `EditorShell` is the base of every editor: ImGui, the menu bar, the viewport and the gizmo. `LevelEditor` is the default, and an app gives its own with `AppConfig::createEditorFn`, which picks its menus in `DrawMenus`.
 
 ## Components
@@ -41,11 +46,11 @@ An entity has one component of each type, and only one light, one camera and one
 
 | Component | What it does |
 |---|---|
-| `ModelComponent` | Draws a model, with an optional material override |
-| `AnimationComponent` | Plays a clip on the entity's model, looping or once, at any speed |
+| `ModelComponent` | Draws a model, with an optional material override. The other components ask it for the model |
+| `AnimationComponent` | Plays a clip of the entity's model, looping or once, at any speed |
 | `FreeCameraComponent`, `OrbitCameraComponent` | The camera, flying or around a target |
 | `DirectionalLightComponent`, `PointLightComponent` | Lights. A directional one can cast shadows |
-| `PhysicsComponent` | Makes the entity solid: static, what never moves, kinematic, or dynamic, which can have its rotation around X, Y or Z locked, like a character that stays upright. Its shape is a sphere, a box, a capsule, a cylinder, a model's triangles for what is static, or a compound, the solid shapes of a `.collider` made around a model in the [Model Editor](../tools/modelEditor/README.md#a-collider-for-physics). It can be moved and turned from its entity. Also its friction, its rolling friction, that slows down what rolls or spins, its restitution, and which types it resolves, detects or ignores |
+| `PhysicsComponent` | Makes the entity solid, see [Physics](#physics) |
 
 To write one, override what it needs:
 
@@ -65,27 +70,72 @@ Components listen to their entity's events, which are plain structs:
 Subscribe( GetOwner(), &MyComponent::OnTransformChanged );
 ```
 
-`CollisionFlags` say what a collider does with each type it meets: resolve it, only detect it, or ignore it. The weaker response of the two counts, and when that is to detect, both entities get `CollisionStarted` and `CollisionEnded`, with the other one's id. `Entity::QueueEvent` sends an event once the frame's physics is done, for what one entity tells another.
+`Entity::QueueEvent` sends an event once the frame's physics is done, for what one entity tells another.
 
-Ask the level's physics what is around with `Raycast` and `Overlap`:
+## Physics
+
+A `PhysicsComponent` makes its entity solid.
+
+| Type | How it moves |
+|---|---|
+| Static | Never, like a floor or a wall |
+| Kinematic | Only at the speed it is given, and nothing pushes it |
+| Dynamic | By gravity, forces and what it touches |
+
+| Shape | What it is |
+|---|---|
+| Sphere, Box, Capsule, Cylinder | A simple solid of a given size |
+| Mesh | The triangles of the entity's model, for what is Static |
+| Compound | The solids of a `.collider`, made around a model in the [Model Editor](../tools/modelEditor/README.md#a-collider-for-physics) |
+
+The shape can be moved and turned from its entity, and grows with the entity's scale. The rest of its settings:
+
+| Setting | What it does |
+|---|---|
+| Friction, restitution | How much it holds and how much it bounces |
+| Rolling friction | Slows down what rolls or spins in place |
+| Mass | Of the whole thing, whatever its size |
+| Locked rotation | Around X, Y or Z, like a character that stays upright |
+| Can sleep | Bodies at rest aren't simulated until something wakes them |
+| Self collides | Whether its bodies push each other, when it has several |
+| Collision flags | What it is, and what it does with each type it meets |
+
+A `.collider` can have several bodies held by ball, hinge and spring joints, like a door or a ragdoll. The entity goes with the first body, and the bones of its model with the body of each one. An `AnimationComponent` on the same entity isn't seen meanwhile.
+
+Joints between different entities are made from code, with `PhysicsActor::AddJoint` or `AddChild` on what `Entity::GetActor` returns.
+
+### Who touches whom
+
+`CollisionFlags` say what a collider does with each type it meets: resolve it, only detect it, or ignore it. The weaker response of the two counts. When that is to detect, both entities get `CollisionStarted` and `CollisionEnded`, with the other one's id.
+
+### Asking the world
+
+The level's physics says what is around with `Raycast` and `Overlap`:
 
 ```cpp
 QueryHit hit;
 if( GetOwner()->GetLevel()->GetPhysicsWorld().Raycast( ray, 50.0f, hit ) )
 {
-	Entity* entity = Entity::FromCollider( hit.collider );
+	Entity* entity = Entity::FromActor( hit.actor );
 }
 ```
 
 ## Resources
 
-Each type has its own folder in the assets: `colliders/`, `levels/`, `models/`, `materials/`, `shaders/` and `textures/`. Resources are found by name, so `models/cube.obj` is `cube`, and an app's replace the engine's with the same name.
+| Type | Folder | Files |
+|---|---|---|
+| `Level` | `levels/` | `.lvl` |
+| `Model` | `models/` | `.obj`, `.fbx` |
+| `Material` | `materials/` | `.mtl` |
+| `ColliderAsset` | `colliders/` | `.collider` |
+| `Shader`, `ShaderInclude` | `shaders/` | `.glsl`, `.glsli` |
+| `Texture` | `textures/` | `.bmp`, `.png`, `.jpg`, `.jpeg`, `.tga` |
+
+Resources are found by name, so `models/cube.obj` is `cube`, and an app's replace the engine's with the same name.
 
 An app can also read other assets folders, with `AppConfig::extraPaths`. They replace the engine's, and the app's own replace theirs. Saving always writes to the app's own.
 
 A component keeps one as a `ResourceRef<Model>`, which saves its name and shows a dropdown in the Inspector.
-
-The engine has these models, one unit across: `cube`, `tetrahedron`, `octahedron`, `icosahedron`, `dodecahedron`, `plane`, `quad` and `triangle`.
 
 A new type declares its folder and file extensions:
 
@@ -95,6 +145,19 @@ RTTI_DEFINE_RESOURCE( Level,
                       RTTI_RESOURCE_EXTENSIONS( ".lvl" ),
                       RTTI_PROPERTY( m_Entities ) )
 ```
+
+## Models
+
+The game reads `.obj` and binary `.fbx` files. A model has its meshes, and from an `.fbx` also its bones, skins, animation clips and materials.
+
+The engine has these:
+
+| Model | Size |
+|---|---|
+| `cube`, `sphere`, `tetrahedron`, `octahedron`, `icosahedron`, `dodecahedron` | 1 across |
+| `plane`, `quad`, `triangle` | 1 across, `plane` lying and the other two standing |
+| `capsule`, `cylinder` | 1 across and 2 tall |
+| `bone` | 1 long, how the Model Editor draws a bone |
 
 ## Materials
 
@@ -119,7 +182,7 @@ Pr 0.8
 | `shader` | Shader to draw with, `default` when left out. Only in gaia3 |
 | `two_sided` | Draws both sides of each face. Only in gaia3 |
 
-A model takes its materials from the libraries its `mtllib` lines name. A part without a material uses `default`, and one whose material is missing draws with the `error` texture.
+An `.obj` takes its materials from the libraries its `mtllib` lines name, and an `.fbx` has its own. A part without a material uses `default`, and one whose material is missing draws with the `error` texture.
 
 ## Shaders
 
@@ -171,17 +234,20 @@ src/
     ├── animation/     Poses a skeleton from a clip
     ├── editor/        Debug shapes, for anything to draw itself
     ├── gfx/           Model, Material, Shader, Texture, Framebuffer
-    │   └── renderer/  Renderer, shadow map and picking
-    ├── math/          Vectors, matrices, quaternions, transforms, bounding boxes
+    │   └── renderer/  Renderer, draw list, shadow map and picking
+    ├── math/          Vectors, matrices, quaternions, transforms and bounding boxes
     │   ├── geometry/  Closest points, overlaps, raycasts, bounding volumes
     │   ├── shapes/    Sphere, OrientedBox, Capsule, Triangle and the rest
     │   ├── spatial/   Bounding volume hierarchies
     │   └── topology/  The edges and faces of shapes
     ├── model/         What a model is: ModelSource, its skeleton, clips and materials
     │   └── formats/   The OBJ, FBX and MTL files
-    ├── physics/       PhysicsWorld, PhysicsActor, RigidBody, Collider
-    │   ├── contacts/  Where two shapes touch
-    │   └── solver/    Moves the bodies and keeps them apart
+    ├── physics/       PhysicsWorld, PhysicsActor, RigidBody, ColliderAsset
+    │   ├── collider/  Sphere, box, capsule, cylinder, hull, mesh and compound
+    │   ├── contacts/  Where two colliders touch
+    │   ├── joints/    Ball, hinge and spring
+    │   ├── shapes/    The hulls and triangles that colliders are made of
+    │   └── solver/    Moves the bodies, keeps them apart and holds the joints
     ├── platform/      Window and input
     ├── system/        Types, reflection, events, resources, logging, time
     └── utils/         Text, containers, colors

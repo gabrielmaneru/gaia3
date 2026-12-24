@@ -5,7 +5,7 @@
 
 struct RigidTransform;
 
-// A place, a rotation and a scale, like an entity's or a bone's
+// A position, a rotation and a scale, like an entity's or a bone's
 struct ScaledTransform
 {
 	ScaledTransform() = default;
@@ -24,10 +24,10 @@ struct ScaledTransform
 	Quat rotation = Quat::V_Identity;
 	Vec3 scale    = Vec3::V_One;
 
-	// Note: False for a scale of 0 on any axis
+	// Note: False when the scale of any axis is 0
 	bool IsInvertible() const;
 
-	// Note: Exactly, no move, turn or scale
+	// Note: Compares exactly
 	bool IsIdentity() const;
 };
 

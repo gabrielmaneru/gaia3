@@ -1,4 +1,4 @@
-// Lit by the scene's lights with metallic-roughness PBR, shadowed by the sun, in linear color then tone mapped
+// Draws a surface with the scene's lights and the sun's shadow, using metallic-roughness PBR. It works in linear color and then tone maps
 
 #type vertex
 #version 460 core
@@ -8,7 +8,7 @@ layout( location = 1 ) in vec3 aNormal;
 layout( location = 2 ) in vec2 aUV;
 layout( location = 3 ) in vec4 aTangent;
 
-// Note: Must match the attribute locations and the pose binding in gfx/model.cpp
+// Note: Must match the attribute locations in core/gfx/meshBuffers.cpp and the pose binding in core/gfx/poseBuffer.cpp
 layout( location = 4 ) in uvec4 aBoneIndices;
 layout( location = 5 ) in vec4  aBoneWeights;
 
@@ -62,12 +62,12 @@ in vec3  vTangent;
 in float vBitangentSign;
 in vec2  vUV;
 
-// Note: Must match kMaxLights and LightType in gfx/rendererTypes.h
+// Note: Must match kMaxLights and LightType in core/gfx/renderer/rendererTypes.h
 const int kMaxLights        = 8;
 const int kDirectionalLight = 0;
 const int kPointLight       = 1;
 
-// Note: Must match DrawMode in gfx/rendererTypes.h
+// Note: Must match DrawMode in core/gfx/renderer/rendererTypes.h
 const int kDrawLit       = 0;
 const int kDrawNormals   = 1;
 const int kDrawShadows   = 2;
@@ -85,7 +85,7 @@ uniform mat4            u_ShadowMatrix;
 uniform float           u_ShadowDepthBias;
 uniform float           u_ShadowNormalOffset;
 
-// Todo: A flat ambient until there is a sky or bounce light
+// Todo: The ambient light is the same everywhere, without a sky or bounced light
 const float kAmbient = 0.02;
 
 uniform vec3 u_CameraPosition;
@@ -141,14 +141,14 @@ vec3 ToneMap( vec3 color )
 	return clamp( ( color * ( 2.51 * color + 0.03 ) ) / ( color * ( 2.43 * color + 0.59 ) + 0.14 ), 0.0, 1.0 );
 }
 
-// Note: A normal map stores x along the tangent, y along the bitangent and z along the normal, from -1..1 into 0..1
+// Note: A normal map has x along the tangent, y along the bitangent and z along the normal, stored from 0 to 1 instead of -1 to 1
 vec3 GetFrontNormal()
 {
 	vec3 normal = normalize( vNormal );
 	if( !u_UseNormalTexture )
 		return normal;
 
-	// Note: Interpolation can tilt the tangent off the surface
+	// Note: Interpolation can tilt the tangent, so it is made perpendicular to the normal again
 	vec3 tangent   = normalize( vTangent - normal * dot( normal, vTangent ) );
 	vec3 bitangent = cross( normal, tangent ) * vBitangentSign;
 
@@ -162,14 +162,14 @@ vec3 GetSurfaceNormal()
 	return gl_FrontFacing ? normal : -normal;
 }
 
-// Note: Moved out along the face's normal so the surface doesn't shadow itself, 9 lookups soften the edge
+// Note: The position moves along the face's normal, so the surface doesn't shadow itself. 9 samples soften the edge
 float GetShadow()
 {
 	vec3 faceNormal = normalize( vNormal ) * ( gl_FrontFacing ? 1.0 : -1.0 );
 	vec4 position   = u_ShadowMatrix * vec4( vWorldPosition + faceNormal * u_ShadowNormalOffset, 1.0 );
 	vec3 coords     = position.xyz / position.w * 0.5 + 0.5;
 
-	// Note: Outside the shadow map nothing is known about the light
+	// Note: There is no shadow outside the shadow map
 	if( coords.x < 0.0 || coords.x > 1.0 || coords.y < 0.0 || coords.y > 1.0 || coords.z > 1.0 )
 		return 1.0;
 
@@ -190,7 +190,7 @@ void main()
 	vec4 texel  = u_UseTexture ? texture( u_Texture, vUV ) : vec4( 1.0 );
 	vec3 albedo = u_Color * SrgbToLinear( texel.rgb );
 
-	// Note: A mask with alpha is read from its alpha, a gray mask from its red channel
+	// Note: A mask with alpha uses its alpha, and a gray one its red channel
 	if( u_AlphaTest )
 	{
 		float opacity = texel.a;
@@ -206,7 +206,7 @@ void main()
 		}
 	}
 
-	// Note: Over a checker of 8 by 8 squares per unit, even squares show the UVs aren't stretched
+	// Note: Has a checker of 8 by 8 squares per unit of UV. Where the squares look even, the UVs aren't stretched
 	if( u_DrawMode == kDrawUVs )
 	{
 		ivec2 square  = ivec2( floor( vUV * 8.0 ) );
@@ -230,7 +230,7 @@ void main()
 		return;
 	}
 
-	// Note: Data textures hold values, not colors, so they aren't converted from sRGB
+	// Note: These textures have values and not colors, so they aren't converted from sRGB
 	float roughness = u_Roughness * ( u_UseRoughnessTexture ? texture( u_RoughnessTexture, vUV ).r : 1.0 );
 	float metallic  = u_Metallic * ( u_UseMetallicTexture ? texture( u_MetallicTexture, vUV ).r : 1.0 );
 	if( u_DrawMode == kDrawRoughness )
@@ -244,7 +244,7 @@ void main()
 		return;
 	}
 
-	// Note: Added after the lights, so it shows the same in the dark and isn't shadowed
+	// Note: Added after the lights, so shadows and darkness don't change it
 	vec3 emission = u_EmissiveColor * ( u_UseEmissiveTexture ? SrgbToLinear( texture( u_EmissiveTexture, vUV ).rgb ) : vec3( 1.0 ) );
 	if( u_DrawMode == kDrawEmissive )
 	{
@@ -260,7 +260,7 @@ void main()
 		vec3  toLight     = -u_LightDirection[i];
 		float attenuation = 1.0;
 
-		// Note: Reaches exactly zero at the range, so the light ends smoothly
+		// Note: Is exactly 0 at the range, so the light ends smoothly
 		if( u_LightType[i] == kPointLight )
 		{
 			vec3  offset   = u_LightPosition[i] - vWorldPosition;
@@ -271,7 +271,7 @@ void main()
 			attenuation = fade * fade / ( distance * distance + 1.0 );
 		}
 
-		// Note: The ambient light is left unshadowed
+		// Note: The shadow doesn't change the ambient light
 		if( i == u_ShadowLight )
 		{
 			attenuation *= shadow;

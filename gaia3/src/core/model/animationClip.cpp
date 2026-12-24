@@ -4,7 +4,7 @@
 
 namespace
 {
-// Note: In value per tick, flat at the ends and, when clamped, on a peak or a dip
+// Note: In value per tick. It is flat at both ends of the curve and, when clamped, on a peak or a dip
 double GetAutoSlope( const std::vector<AnimationClip::Key>& keys, u64 index )
 {
 	if( index == 0 || index + 1 >= keys.size() )
@@ -56,7 +56,7 @@ float AnimationClip::Curve::Sample( i64 time ) const
 		arriving = GetAutoSlope( keys, index + 1 );
 	}
 
-	// Note: A Hermite curve from key to next with those slopes
+	// Note: A Hermite curve between both keys, with those slopes
 	const double s2 = s * s;
 	const double s3 = s2 * s;
 	return static_cast<float>( ( 2.0 * s3 - 3.0 * s2 + 1.0 ) * key.value + ( s3 - 2.0 * s2 + s ) * span * leaving + ( -2.0 * s3 + 3.0 * s2 ) * next.value + ( s3 - s2 ) * span * arriving );

@@ -41,7 +41,7 @@ void BindOptionalTexture( const Shader& shader, const ResourceRef<Texture>& refe
 	}
 }
 
-// Note: Every material sets culling itself, so a two-sided one never leaves it off for the next
+// Note: Every material sets culling, so a two-sided one doesn't leave it off for the next
 void SetCulling( bool bTwoSided )
 {
 	if( bTwoSided )
@@ -70,8 +70,8 @@ void BindCutOut( const MaterialEntry& material, const Shader& shader, bool bAlph
 MaterialEntry::MaterialEntry( MaterialData materialData )
     : data( std::move( materialData ) ), shader( data.shader ), diffuseTexture( data.diffuseTexture, Texture::kErrorName ), opacityTexture( data.opacityTexture ), normalTexture( data.normalTexture ), roughnessTexture( data.roughnessTexture ), metallicTexture( data.metallicTexture ), emissiveTexture( data.emissiveTexture )
 {
-	// Note: Only the color texture shows the error one. As a mask it would punch holes, and the others would only bend or tint
-	// the result in a checker pattern
+	// Note: Only the color texture falls back to the error one. As a mask it would make holes, and in the others it would only change the
+	// lighting in a checker pattern
 }
 
 void MaterialEntry::GetReferences( std::vector<ResourceRefBase*>& outReferences )
@@ -111,7 +111,7 @@ bool MaterialEntry::CheckReferences( std::string_view owner ) const
 
 void MaterialEntry::BindShader( const DrawContext& context, const Shader& shader )
 {
-	// Note: A sampler2DShadow sharing a unit with a sampler2D fails to draw, so the shadow map gets its own
+	// Note: The shadow map needs its own unit, as a sampler2DShadow can't share one with a sampler2D
 	glActiveTexture( GL_TEXTURE0 + kShadowMapUnit );
 	glBindTexture( GL_TEXTURE_2D, context.shadowMap );
 
@@ -255,7 +255,7 @@ bool Material::Editor_UpdateEntry( MaterialEntry updated )
 		if( !updated.CheckReferences( GetName() ) )
 			return false;
 
-		// Note: Replaced in place, so pointers to it stay valid
+		// Note: Replaced in the same place, so pointers to it are still valid
 		entry = std::move( updated );
 		return true;
 	}

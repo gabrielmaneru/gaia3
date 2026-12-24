@@ -9,7 +9,7 @@ TEST( GeometryHelpersTests, TheMeanAndCovarianceDescribeTheSpread )
 	const Vec3              mean   = GetMean( points );
 	EXPECT_TRUE( IsClose( mean, Vec3( 0.0f, 1.0f, 0.0f ), 1e-6f ) );
 
-	// Note: X spreads 2 on average squared, Z a half, Y not at all, and they don't move together
+	// Note: The average squared distance is 2 along X, 0.5 along Z and 0 along Y, and the axes don't depend on each other
 	const Matrix33 covariance = GetCovariance( points, mean );
 	EXPECT_TRUE( IsClose( covariance[0], Vec3( 2.0f, 0.0f, 0.0f ), 1e-6f ) );
 	EXPECT_TRUE( IsClose( covariance[1], Vec3::V_Zero, 1e-6f ) );

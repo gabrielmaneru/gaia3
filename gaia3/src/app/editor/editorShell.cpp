@@ -33,7 +33,7 @@ bool EditorShell::Init( std::string_view commonPath )
 
 	ImGuiIO& io = ImGui::GetIO();
 
-	// Note: No ini file, so the layout always starts from EditorConfig
+	// Note: Without an ini file, the layout always starts as BuildDockLayout makes it
 	io.IniFilename = nullptr;
 
 	LoadEditorFont( commonPath );
@@ -52,7 +52,7 @@ bool EditorShell::Init( std::string_view commonPath )
 		io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
 	}
 
-	// Note: Needs Input::Init first, ImGui then forwards the GLFW callbacks to it
+	// Note: Input::Init has to go before, as ImGui then forwards the GLFW callbacks to Input
 	if( !ImGui_ImplGlfw_InitForOpenGL( App::GetWindow().GetWindowHandle(), true ) )
 	{
 		GAIA_ERROR( "Editor: failed to initialize the ImGui GLFW backend" );
@@ -101,7 +101,7 @@ void EditorShell::Draw()
 	}
 	else
 	{
-		// Note: Without a Viewport panel the whole window is the Viewport, where no ImGui window covers it
+		// Note: Without a Viewport panel, the Viewport is the part of the window that no ImGui window covers
 		const rect canvas = App::GetWindow().GetCanvas();
 		const Vec2 size( static_cast<float>( canvas.x ), static_cast<float>( canvas.y ) );
 		m_ViewportSize     = canvas;
@@ -134,13 +134,13 @@ void EditorShell::Shutdown()
 
 bool EditorShell::WantsMouse() const
 {
-	// Note: The mouse belongs to the game while it hovers the Viewport, unless a gizmo is dragged
+	// Note: The game gets the mouse while it is over the Viewport, unless a gizmo is dragged
 	return m_Gizmo.IsInUse() || ( ImGui::GetIO().WantCaptureMouse && !m_bViewportHovered && !m_bGameHoldsMouse );
 }
 
 bool EditorShell::WantsKeyboard() const
 {
-	// Note: A press held from the Viewport gives the game the keys too, like WASD with the right button
+	// Note: While a button pressed in the Viewport is held, the game gets the keys too, like WASD with the right button
 	return ImGui::GetIO().WantCaptureKeyboard && !m_bGameHoldsMouse;
 }
 
@@ -154,7 +154,7 @@ void EditorShell::RenderDebugDraw()
 		return;
 	}
 
-	// Note: The render target still holds the scene's depth, so depth-tested shapes hide behind it
+	// Note: The render target still has the depth of the scene, so surfaces can hide the shapes that test depth
 	const Framebuffer& target = renderer.GetRenderTarget();
 	const rect         size   = target.GetSize();
 	target.Bind();
@@ -162,7 +162,7 @@ void EditorShell::RenderDebugDraw()
 	m_DebugDraw.Render( camera->GetProjectionMatrix( size ) * camera->GetViewMatrix(), m_DebugDrawShader.GetPointer() );
 	Framebuffer::Unbind();
 
-	// Note: Without the Viewport the scene was already copied to the window, so it is copied again with the shapes
+	// Note: Without a Viewport panel the scene was already copied to the window, so this copies it again with the shapes
 	if( !m_Config.docked )
 	{
 		renderer.PresentToWindow( App::GetWindow().GetCanvas() );
@@ -290,7 +290,7 @@ void EditorShell::DrawShadowSettings()
 	Inspector::PropertyLabel( "Sun shadows" );
 	bool bChanged = ImGui::Checkbox( "##SunShadows", &settings.bEnabled );
 
-	// Note: Each step doubles the detail and quadruples the memory
+	// Note: Each step doubles the size and uses four times the memory
 	Inspector::PropertyLabel( "Map size" );
 	if( ImGui::BeginCombo( "##Map size", std::to_string( settings.mapSize ).c_str() ) )
 	{
@@ -388,11 +388,11 @@ void EditorShell::DrawViewport()
 		const ImVec2 position = ImGui::GetCursorScreenPos();
 		const ImVec2 size     = ImGui::GetContentRegionAvail();
 
-		// Note: A collapsed panel can report no space, and a render target needs at least one pixel
+		// Note: A collapsed panel can have no size, and a render target needs at least one pixel
 		m_ViewportSize     = rect{ Max( static_cast<int>( size.x ), 1 ), Max( static_cast<int>( size.y ), 1 ) };
 		m_bViewportHovered = ImGui::IsWindowHovered();
 
-		// Note: OpenGL textures start at the bottom left
+		// Note: OpenGL textures start at the bottom left, so V is flipped
 		const u32 texture = App::GetRenderer().GetRenderTarget().GetColorTexture();
 		ImGui::Image( static_cast<ImTextureID>( texture ), size, ImVec2( 0.0f, 1.0f ), ImVec2( 1.0f, 0.0f ) );
 
@@ -402,7 +402,7 @@ void EditorShell::DrawViewport()
 
 		const bool bOverlayHovered = DrawViewportOverlay( Vec2( position.x, position.y ), Vec2( size.x, size.y ) );
 
-		// Note: The image can still be last frame's size while the panel resizes, so the click is scaled to it
+		// Note: While the panel is resized, the image can still have the size of the last frame, so the click is scaled to it
 		if( ImGui::IsMouseClicked( ImGuiMouseButton_Left ) && m_bViewportHovered && !bOverlayHovered && !m_Gizmo.IsOver() && !m_Gizmo.IsInUse() && size.x > 0.0f && size.y > 0.0f )
 		{
 			const ImVec2 mouse = ImGui::GetMousePos();
@@ -427,7 +427,7 @@ void EditorShell::DrawViewport()
 		}
 		UpdateContextClick( Vec2( position.x, position.y ), Vec2( size.x, size.y ) );
 
-		// Note: NoMouse keeps ImGui from reacting, otherwise releasing over a panel would open its context menu
+		// Note: NoMouse stops ImGui from using the mouse. Otherwise, releasing the button over a panel would open its context menu
 		const bool bPressed = ImGui::IsMouseClicked( ImGuiMouseButton_Left ) || ImGui::IsMouseClicked( ImGuiMouseButton_Right ) || ImGui::IsMouseClicked( ImGuiMouseButton_Middle );
 		if( bPressed && m_bViewportHovered && !bOverlayHovered && !m_Gizmo.IsInUse() )
 		{
@@ -457,7 +457,7 @@ void EditorShell::UpdateBoxSelect( Vec2 position, Vec2 size )
 	if( !m_bBoxPressed )
 		return;
 
-	// Note: The engine's input, as ImGui leaves the mouse alone while the Viewport holds it
+	// Note: Uses the engine's Input, as ImGui ignores the mouse while the Viewport holds it
 	const Vec2 mouse( Input::GetMouseX(), Input::GetMouseY() );
 	const Vec2 moved = mouse - m_BoxStart;
 	m_bBoxDragged    = m_bBoxDragged || moved.LengthSq() > 16.0f * m_DisplayScale * m_DisplayScale;
@@ -490,7 +490,7 @@ void EditorShell::UpdateContextClick( Vec2 position, Vec2 size )
 	if( !m_bContextPressed )
 		return;
 
-	// Note: Dragging the right button turns the camera instead
+	// Note: Dragging the right button turns the camera, so it isn't a click
 	const Vec2 mouse( Input::GetMouseX(), Input::GetMouseY() );
 	if( ( mouse - m_ContextStart ).LengthSq() > 16.0f * m_DisplayScale * m_DisplayScale )
 	{

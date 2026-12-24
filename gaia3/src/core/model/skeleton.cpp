@@ -15,7 +15,7 @@ void Skeleton::SetPose( const SkeletonPose& pose, const std::vector<BoneMatrix>&
 	const u64 boneCount = m_Data->GetBoneCount();
 	m_Pose              = pose.bones.size() == boneCount ? pose : m_Data->GetRestPose();
 
-	// Note: The step limit stops a broken parent loop
+	// Note: The limit of steps stops a broken loop of parents
 	m_Objects.assign( boneCount, Matrix44() );
 	std::vector<bool> bDone( boneCount, false );
 	for( const BoneMatrix& boneMatrix : boneMatrices )

@@ -4,25 +4,25 @@
 #include <core/math/vector.h>
 #include <core/system/types.h>
 
-// How a triangle meets the one across its edge, seen from outside
+// How a triangle meets the next one across an edge, seen from outside
 enum class SurfaceEdge : u8
 {
-	Convex, // Sticks out, or has nothing across
+	Convex, // Sticks out, or there is no triangle across
 	Flat,
 	Concave
 };
 
-// One of the triangles of a surface to collide with, solid only from the side it faces
+// A triangle of a surface to collide with. Only its front is solid
 struct SurfaceTriangle
 {
 	Triangle triangle;
 
-	// Note: Its number in the surface
+	// Note: The index of the triangle in the surface
 	u32 number = 0;
 
-	// Note: Each from a corner to the next one
+	// Note: Each edge goes from a corner to the next one
 	SurfaceEdge edges[3] = {};
 
-	// Note: Of its edge or corner that reaches the farthest along direction. A corner is convex when either edge there is
+	// Note: The edge that is farthest along direction. A corner counts as Convex when either of its edges is
 	SurfaceEdge GetFarthestEdge( const Vec3& direction ) const;
 };

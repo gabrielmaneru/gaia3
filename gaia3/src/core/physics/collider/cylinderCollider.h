@@ -15,8 +15,8 @@ public:
 	ColliderType GetType() const override { return ColliderType::Cylinder; }
 	void         SetShapeSize( const ShapeSize& size, const Vec3& scale ) override;
 
-	// Note: The feature looking at its side is which end, 0 at the bottom and 1 at the top. Looking at a cap it is also which part of
-	// its rim, from 2 on
+	// Note: Looking at the side, the feature is 0 for the bottom end and 1 for the top one. Looking at a cap, it is a part of the rim,
+	// from 2 on
 	void        GetSupportPoint( const Vec3& direction, SupportPointInfo& outSupport ) const override;
 	bool        IsCurved() const override { return true; }
 	BoundingBox GetBounds() const override;
@@ -28,7 +28,7 @@ public:
 
 	MassProperties GetMassProperties() const override;
 
-	void Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest ) const override;
+	void Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest, bool bSolid = false ) const override;
 
 private:
 	float m_Radius     = 0.5f;

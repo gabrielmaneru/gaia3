@@ -6,24 +6,22 @@
 
 #include <vector>
 
-// Note: Spheres holding every point, from the quickest and loosest to the slowest and tightest. No points give a
-// sphere of no size at the origin
+// Note: Spheres that hold every point, from the fastest and loosest to the slowest and tightest. Without points they give a sphere of
+// radius 0 at the origin
 
-// Note: Centered on the points' bounding box, reaching the farthest point
+// Note: Centered on the bounding box of the points, and as large as the farthest point
 Sphere GetSphereBoxCenter( const std::vector<Vec3>& points );
 
-// Note: Starts from the farthest apart of the points at each end of the world's axes, then grows to each point
-// outside it, just enough to hold it and the old sphere
+// Note: Ritter's method. It starts from the two points farthest apart along the world's axes, and then grows for each point outside
 Sphere GetSphereRitter( const std::vector<Vec3>& points );
 
-// Note: Like Ritter's, starting from the points at each end of the direction they spread the most along
+// Note: Like Ritter's, but starts from the two points farthest apart along the direction in which the points spread the most
 Sphere GetSpherePrincipalAxis( const std::vector<Vec3>& points );
 
-// Note: Ritter's, then a few times shrunk a little and grown back over the points in a new order, keeping the
-// smallest (Ericson's iterative refinement). Never larger than Ritter's
+// Note: Ericson's iterative refinement. It repeats Ritter's a few times from a slightly smaller sphere, with the points in a new order,
+// and keeps the smallest result
 Sphere GetSphereIterative( const std::vector<Vec3>& points );
 
-// Note: Along the directions the points spread the most to the least, largest half size first. When the world's axes
-// give a smaller box they are kept instead, as points spreading evenly leave the axes free to turn. No points give
-// a box of no size at the origin
+// Note: Turned to the directions in which the points spread, with the largest half size first. If the box along the world's axes is
+// smaller, it gives that one, as evenly spread points have no clear directions. Without points it gives a box without size at the origin
 OrientedBox GetBoxPrincipalAxis( const std::vector<Vec3>& points );

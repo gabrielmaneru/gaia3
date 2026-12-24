@@ -12,6 +12,6 @@ add_lab(geometryLab
     src/scenes/shapesScene.cpp
 )
 
-# Note: Opens a real window for a few frames, so it needs a GPU
-add_test(NAME geometry_lab_starts COMMAND geometryLab -frames 30)
-set_tests_properties(geometry_lab_starts PROPERTIES RUN_SERIAL TRUE)
+# Note: Opens a real window, so it needs a GPU. It fails when a setup crashes or logs an error
+add_test(NAME geometry_lab_opens_every_setup COMMAND geometryLab -all)
+set_tests_properties(geometry_lab_opens_every_setup PROPERTIES RUN_SERIAL TRUE FAIL_REGULAR_EXPRESSION "\\[error\\];\\[critical\\];unknown argument")

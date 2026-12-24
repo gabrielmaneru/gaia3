@@ -41,7 +41,7 @@ public:
 	void OnDamagedToo( const Damaged& event ) { m_Calls.push_back( m_Name + " damaged too" ); }
 	void OnHealed( const Healed& event ) { m_Calls.push_back( m_Name + " healed " + std::to_string( event.amount ) ); }
 
-	// Note: What the handler does besides being called
+	// Note: What the handler does when it is called, besides adding the call
 	std::function<void()> onDamagedFn;
 
 private:
@@ -54,7 +54,7 @@ class EventDispatcherTests : public testing::Test
 protected:
 	using Calls = std::vector<std::string>;
 
-	// Note: The calls since the last time
+	// Note: Gives the calls since the last time, and clears the list
 	Calls TakeCalls() { return std::exchange( m_Calls, {} ); }
 
 	Calls           m_Calls;
@@ -145,7 +145,7 @@ TEST_F( EventDispatcherTests, AMovedSubscriptionKeepsHearing )
 	m_Dispatcher.Trigger( Damaged{ 1 } );
 	EXPECT_EQ( TakeCalls(), ( Calls{ "A damaged 1" } ) );
 
-	// Note: Replacing a subscription ends the one it had
+	// Note: Assigning a new subscription ends the old one
 	moved = m_Dispatcher.AddHandler( &m_B, &Listener::OnDamaged );
 	m_Dispatcher.Trigger( Damaged{ 2 } );
 	EXPECT_EQ( TakeCalls(), ( Calls{ "B damaged 2" } ) );
@@ -172,7 +172,7 @@ TEST_F( EventDispatcherTests, AHandlerSubscribedMeanwhileWaitsForTheNextEvent )
 	const Subscription        a = m_Dispatcher.AddHandler( &m_A, &Listener::OnDamaged );
 	std::vector<Subscription> added;
 	m_A.onDamagedFn = [&]() {
-		// Note: Enough to move the dispatcher's list while it is being sent
+		// Note: Adds enough handlers to move the list in memory while an event is being sent
 		while( added.size() < 100 )
 		{
 			added.push_back( m_Dispatcher.AddHandler( &m_B, &Listener::OnDamagedToo ) );
@@ -195,7 +195,7 @@ TEST_F( EventDispatcherTests, AHandlerCanTriggerMoreEvents )
 		m_Dispatcher.Trigger( Healed{ 3 } );
 	};
 
-	// Note: The inner event ends before the outer one goes on, with the unsubscribed handler still in the list
+	// Note: The inner event ends before the outer one continues, and the handler that was removed is still in the list
 	m_Dispatcher.Trigger( Damaged{ 1 } );
 	EXPECT_EQ( TakeCalls(), ( Calls{ "A damaged 1", "B healed 3", "B damaged too" } ) );
 }

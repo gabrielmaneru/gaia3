@@ -12,7 +12,7 @@ namespace
 {
 constexpr float kGridSize = 24.0f;
 
-// Draws in the icons' grid, x right and y down from its top left
+// Draws in the grid of an icon, with x to the right and y down from the top left
 class IconPen
 {
 public:
@@ -34,7 +34,7 @@ public:
 		m_DrawList->PathStroke( m_Color, ImDrawFlags_Closed, GetThickness( kLineWidth ) );
 	}
 
-	// Note: Clockwise, ImGui smooths the edges outwards from there
+	// Note: The points go clockwise, so ImGui smooths the edges outward
 	void Fill( std::initializer_list<ImVec2> points ) const
 	{
 		AddPath( points );
@@ -45,7 +45,7 @@ public:
 	void Disc( const ImVec2& center, float radius ) const { m_DrawList->AddCircleFilled( ToScreen( center ), radius * m_Unit, m_Color ); }
 	void Ellipse( const ImVec2& center, const ImVec2& radii ) const { m_DrawList->AddEllipse( ToScreen( center ), ImVec2( radii.x * m_Unit, radii.y * m_Unit ), m_Color, 0.0f, 0, GetThickness( kLineWidth ) ); }
 
-	// Note: Clockwise from the right, then through the points after it and back
+	// Note: Fills an arc that goes clockwise, with 0 degrees at the right, and then continues through the points of after
 	void Arc( const ImVec2& center, float radius, float fromDegrees, float toDegrees, std::initializer_list<ImVec2> after ) const
 	{
 		m_DrawList->PathArcTo( ToScreen( center ), radius * m_Unit, ToRadians( fromDegrees ), ToRadians( toDegrees ) );
@@ -63,7 +63,7 @@ private:
 
 	ImVec2 ToScreen( const ImVec2& point ) const { return ImVec2( m_Origin.x + point.x * m_Unit, m_Origin.y + point.y * m_Unit ); }
 
-	// Note: Thinner lines turn gray in small icons
+	// Note: Thinner lines look gray in small icons
 	float GetThickness( float width ) const { return Max( width * m_Unit, 1.25f ); }
 
 	void AddPath( std::initializer_list<ImVec2> points ) const
@@ -80,7 +80,7 @@ private:
 	ImU32       m_Color = 0;
 };
 
-// Note: Seen from above one corner, its top, left and right faces showing
+// Note: A cube seen from above a corner, with its top, left and right faces
 void DrawCubeLines( const IconPen& pen )
 {
 	pen.Outline( { { 12.0f, 3.0f }, { 20.0f, 7.5f }, { 20.0f, 16.5f }, { 12.0f, 21.0f }, { 4.0f, 16.5f }, { 4.0f, 7.5f } } );
@@ -104,7 +104,7 @@ void EditorIcons::Draw( ImDrawList* drawList, EditorIcon icon, const Vec2& cente
 
 void EditorIcons::Draw( ImDrawList* drawList, EditorIcon icon, const Vec2& center, float size, const ImVec4& color, const ImVec4& accent )
 {
-	// Note: The mesh behind the part a selection mode picks
+	// Note: The whole mesh is dimmed, and the part that the selection mode picks goes over it
 	const ImVec4 dimmed = WithAlpha( color, color.w * 0.5f );
 
 	IconPen pen( drawList, center, size );
@@ -165,7 +165,7 @@ void EditorIcons::Draw( ImDrawList* drawList, EditorIcon icon, const Vec2& cente
 		pen.Fill( { { 12.0f, 3.0f }, { 20.0f, 7.5f }, { 12.0f, 12.0f }, { 4.0f, 7.5f } } );
 		break;
 	case EditorIcon::SubMesh:
-		// Note: The right half of a cube made of two
+		// Note: The right half of a cube that is split in two
 		pen.SetColor( dimmed );
 		DrawCubeLines( pen );
 		pen.SetColor( accent );
@@ -173,7 +173,7 @@ void EditorIcons::Draw( ImDrawList* drawList, EditorIcon icon, const Vec2& cente
 		pen.Fill( { { 12.0f, 3.0f }, { 20.0f, 7.5f }, { 12.0f, 12.0f } } );
 		break;
 	case EditorIcon::Mesh:
-		// Note: A gap between its faces, so they still show
+		// Note: Leaves a gap between the faces to tell them apart
 		pen.SetColor( accent );
 		pen.Fill( { { 12.0f, 2.5f }, { 19.6f, 6.8f }, { 12.0f, 11.1f }, { 4.4f, 6.8f } } );
 		pen.Fill( { { 3.7f, 8.2f }, { 11.3f, 12.5f }, { 11.3f, 21.1f }, { 3.7f, 16.8f } } );
@@ -206,6 +206,9 @@ void EditorIcons::Draw( ImDrawList* drawList, EditorIcon icon, const Vec2& cente
 		pen.Fill( { { 2.5f, 7.0f }, { 15.0f, 7.0f }, { 15.0f, 17.5f }, { 2.5f, 17.5f } } );
 		pen.Fill( { { 16.5f, 11.0f }, { 22.0f, 7.5f }, { 22.0f, 17.0f }, { 16.5f, 13.5f } } );
 		break;
+	case EditorIcon::Star:
+		pen.Fill( { { 12.0f, 2.5f }, { 14.5f, 9.1f }, { 21.5f, 9.4f }, { 16.0f, 13.8f }, { 17.9f, 20.6f }, { 12.0f, 16.7f }, { 6.1f, 20.6f }, { 8.0f, 13.8f }, { 2.5f, 9.4f }, { 9.5f, 9.1f } } );
+		break;
 	}
 }
 
@@ -223,7 +226,7 @@ bool EditorIcons::Button( const char* id, EditorIcon icon, const char* tooltip, 
 	const bool  bPressed = ImGui::Button( "##Icon", ImVec2( size, size ) );
 	ImGui::PopID();
 
-	// Note: Inside the disabled block, which fades what is drawn
+	// Note: Done inside the disabled block, so ImGui also fades the icon
 	const ImVec2 from = ImGui::GetItemRectMin();
 	const ImVec2 to   = ImGui::GetItemRectMax();
 	Draw( ImGui::GetWindowDrawList(), icon, Vec2( ( from.x + to.x ) * 0.5f, ( from.y + to.y ) * 0.5f ), size * 0.72f, kColorTextBright, bActive ? kColorTextBright : kColorAccentBright );

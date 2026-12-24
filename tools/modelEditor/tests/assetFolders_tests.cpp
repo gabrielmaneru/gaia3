@@ -58,13 +58,13 @@ TEST( AssetFoldersTests, AnExportedModelMissesTheFilesOfOtherFolders )
 	ModelSource source       = MakeCube( "wood" );
 	source.materialLibraries = { "props.mtl" };
 
-	// Note: Only an .obj needs the library, and only what the model uses counts
+	// Note: Only an .obj needs the library, and only the materials that the model uses count
 	EXPECT_TRUE( GetNames( AssetFolders::FindMissingFiles( manager, source, true, game ) ) == ( std::vector<std::string>{ "props.mtl", "planks.png" } ) );
 	EXPECT_TRUE( GetNames( AssetFolders::FindMissingFiles( manager, source, false, game ) ) == ( std::vector<std::string>{ "planks.png" } ) );
 	EXPECT_EQ( AssetFolders::FindMissingFiles( manager, source, true, game )[0].folder, labs );
 	EXPECT_TRUE( AssetFolders::FindMissingFiles( manager, source, true, labs ).empty() );
 
-	// Note: One the editor can't find either isn't because of the folder
+	// Note: The editor can't find this one either, so the folder isn't the reason
 	source                   = MakeCube( "gone" );
 	source.materialLibraries = { "gone.mtl" };
 	EXPECT_TRUE( AssetFolders::FindMissingFiles( manager, source, true, game ).empty() );

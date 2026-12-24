@@ -5,6 +5,7 @@
 #include <core/math/conversions.h>
 #include <core/math/matrixTransforms.h>
 #include <core/math/topology/box.h>
+#include <core/math/vectorTransforms.h>
 #include <core/physics/collider/boxCollider.h>
 #include <core/physics/collider/compoundCollider.h>
 #include <core/physics/collider/hullCollider.h>
@@ -20,19 +21,20 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <math.h>
 
 namespace
 {
 constexpr u64 kBoxLines = 12;
 
-// A box falling onto another that never moves
+// A box that falls on another one that never moves
 class PhysicsDebugDrawTests : public testing::Test
 {
 protected:
 	PhysicsDebugDrawTests() { debugDraw::SetTarget( &m_Draw ); }
 	~PhysicsDebugDrawTests() override { debugDraw::SetTarget( nullptr ); }
 
-	// Note: Those drawn over everything, as colliders and contacts are
+	// Note: The bounds of the lines that are drawn over everything, like colliders and contacts
 	BoundingBox GetOverlayBounds() const
 	{
 		BoundingBox bounds;
@@ -58,7 +60,7 @@ protected:
 	EditorDebugDraw m_Draw;
 };
 
-// Note: side * side squares of two triangles each
+// Note: A grid of side by side squares, with two triangles each
 shared<CollisionMesh> MakeGrid( u32 side )
 {
 	std::vector<Vec3> positions;
@@ -165,6 +167,38 @@ TEST_F( PhysicsDebugDrawTests, AHullIsItsEdgesOnce )
 	}
 }
 
+TEST_F( PhysicsDebugDrawTests, ASolidColliderIsItsTriangles )
+{
+	constexpr u64 kBoxTriangles = 12;
+
+	const RigidTransform pose( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) );
+	std::vector<Vec3>    corners( BoxTopology::kVertexCount );
+	BoxTopology::GetVertices( Vec3( -1.0f, -2.0f, -3.0f ), Vec3( 1.0f, 2.0f, 3.0f ), corners.data() );
+	HullCollider hull;
+	hull.SetHull( new_shared<CollisionHull>( ConvexHull( corners ) ) );
+	hull.Editor_DebugDraw( pose, Color::V_White, true, true );
+	ASSERT_EQ( m_Draw.GetTriangles( true ).size(), kBoxTriangles );
+	for( const EditorDebugDraw::Triangle& triangle : m_Draw.GetTriangles( true ) )
+	{
+		EXPECT_NEAR( pose.position.Distance( triangle.a ), sqrtf( 14.0f ), 1e-4f );
+		EXPECT_GT( Cross( triangle.b - triangle.a, triangle.c - triangle.a ).Dot( triangle.a - pose.position ), 0.0f );
+	}
+
+	m_Draw.Clear();
+	MeshCollider mesh;
+	mesh.SetMesh( MakeGrid( 1 ) );
+	mesh.Editor_DebugDraw( pose, Color::V_White, true, true );
+	EXPECT_EQ( m_Draw.GetTriangles( true ).size(), 2u );
+
+	m_Draw.Clear();
+	CompoundCollider compound;
+	compound.AddShape( new_unique<BoxCollider>(), pose );
+	compound.AddShape( new_unique<BoxCollider>(), RigidTransform::V_Identity );
+	compound.Editor_DebugDraw( pose, Color::V_White, true, true );
+	EXPECT_EQ( m_Draw.GetTriangles( true ).size(), 2 * kBoxTriangles );
+	EXPECT_TRUE( m_Draw.GetLines( true ).empty() );
+}
+
 TEST_F( PhysicsDebugDrawTests, ACompoundIsItsShapesWithAColorEach )
 {
 	unique<CompoundCollider> shapes = new_unique<CompoundCollider>();
@@ -207,7 +241,7 @@ TEST_F( PhysicsDebugDrawTests, AContactHasAnArrowAlongItsNormal )
 	ASSERT_EQ( m_World.GetContacts().size(), 1u );
 	m_World.Editor_DebugDraw( { .bContacts = true } );
 
-	// Note: From between the two boxes, up towards the second one
+	// Note: From between the two boxes, up toward the second one
 	const BoundingBox bounds = GetOverlayBounds();
 	EXPECT_NEAR( bounds.max.y, 0.0f, 0.02f );
 	EXPECT_GT( bounds.min.y, -0.6f );
@@ -232,7 +266,7 @@ TEST_F( PhysicsDebugDrawTests, ATreeIsTheBoxOfEachNodeWithParentsFainter )
 	}
 	m_World.Editor_DebugDraw( { .bTrees = true } );
 
-	// Note: Four static ones with three parents, and the one that moves
+	// Note: The four static boxes have three parents in their tree, and the box that moves is in another tree
 	const std::vector<EditorDebugDraw::Line>& lines = m_Draw.GetLines( true );
 	EXPECT_EQ( lines.size(), 8 * kBoxLines );
 	EXPECT_EQ( std::count_if( lines.begin(), lines.end(), []( const EditorDebugDraw::Line& line ) { return line.color.a < 1.0f; } ), 3 * static_cast<int>( kBoxLines ) );
@@ -263,7 +297,7 @@ TEST_F( PhysicsDebugDrawTests, DrawsJointsOnlyWhenAsked )
 
 TEST_F( PhysicsDebugDrawTests, AJointGoesToTheCenterOfMass )
 {
-	// Note: Its box is far from where its pose is, like the parts of a ragdoll
+	// Note: The shape is far from the pose of its actor, like the parts of a ragdoll
 	const Vec3       center( 0.0f, 10.0f, 0.0f );
 	CompoundCollider compound;
 	compound.AddShape( new_unique<BoxCollider>( Vec3::V_One ), RigidTransform( center, Quat::V_Identity ) );

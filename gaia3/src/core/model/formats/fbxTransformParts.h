@@ -7,9 +7,8 @@
 
 #include <string_view>
 
-// A node's place in its parent in the parts FBX keeps it in, which FBX curves change one at a time. Only the FBX
-// reader and writer use it, the engine keeps plain transforms. Angles in degrees, rotationOrder is FBX's
-// RotationOrder, whose values EulerOrder shares
+// A node's place in its parent, in the parts that FBX uses, which its curves change one by one. Only FbxFile uses it, as the engine has plain
+// transforms. Angles are in degrees. EulerOrder has the same values as FBX's RotationOrder
 struct TransformParts
 {
 	Vec3       translation   = Vec3::V_Zero;
@@ -24,12 +23,12 @@ struct TransformParts
 	Vec3 scalingOffset  = Vec3::V_Zero;
 	Vec3 scalingPivot   = Vec3::V_Zero;
 
-	// Note: T * Roff * Rp * Rpre * R * Rpost^-1 * Rp^-1 * Soff * Sp * S * Sp^-1, pre and post rotations always XYZ
+	// Note: T * Roff * Rp * Rpre * R * Rpost^-1 * Rp^-1 * Soff * Sp * S * Sp^-1, where the pre and post rotations are always XYZ
 	Matrix44 ToMatrix44() const;
 
-	// Note: The part an FBX property like "Lcl Rotation" names, others are ignored
+	// Note: Sets the part that an FBX property names, like "Lcl Rotation". Any other is ignored
 	void SetPart( std::string_view property, const Vec3& value );
 
-	// Note: True when the curves can be kept as they are, translation, rotation and scaling then being the bone's own
+	// Note: Whether translation, rotation and scale are all it has, so its curves can be kept as they are
 	bool IsPlain() const;
 };

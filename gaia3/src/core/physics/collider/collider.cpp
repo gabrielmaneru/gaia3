@@ -9,7 +9,7 @@ BoundingBox Collider::GetBounds() const
 
 RigidTransform Collider::FindShapePose( const RigidTransform& pose, u32 index ) const
 {
-	// Note: Its only shape is itself
+	// Note: The only shape of a simple collider is itself
 	return &GetShape( index ) == this ? pose : pose * GetShapePose( index );
 }
 

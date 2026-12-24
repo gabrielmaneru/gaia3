@@ -9,7 +9,7 @@
 
 namespace
 {
-// Note: The spread is how far from the centroid the mass is along each axis, and for every two
+// Note: spread is the average, over the mass, of the products of each two coordinates measured from the centroid
 MassProperties MakeMassProperties( float volume, const Vec3& centroid, const Matrix33& spread )
 {
 	Matrix33 axes;
@@ -27,15 +27,15 @@ MassProperties MakeMassProperties( float volume, const Vec3& centroid, const Mat
 
 MassProperties GetMassProperties( const std::vector<ConvexHull>& shapes )
 {
-	// Note: From a corner, as a float loses the small differences between corners far from the origin
+	// Note: Measured from a corner, as a float would lose the small differences between corners far from the origin
 	Vec3 origin = Vec3::V_Zero;
 	for( const ConvexHull& shape : shapes )
 	{
 		origin = shape.IsEmpty() ? origin : shape.GetCorners()[0];
 	}
 
-	// Note: A tetrahedron from there to each triangle of the faces. The integrals over each one of 1, of a position's
-	// coordinates and of their products are known, and their sums are the solid's
+	// Note: Each triangle of the faces makes a tetrahedron with the origin. The integrals of 1, of the coordinates and of their products have
+	// known formulas for a tetrahedron, and their sums are those of the whole solid
 	double volume         = 0.0;
 	double sums[3]        = {};
 	double products[3][3] = {};
@@ -86,7 +86,7 @@ MassProperties GetMassProperties( const std::vector<ConvexHull>& shapes )
 
 MassProperties CombineMassProperties( const std::vector<MassProperties>& solids )
 {
-	// Note: Exactly as it is, as finding its axes again could give them in another order
+	// Note: A single solid stays as it is, as finding its axes again could change their order
 	if( solids.size() == 1 )
 		return solids[0];
 
@@ -104,7 +104,7 @@ MassProperties CombineMassProperties( const std::vector<MassProperties>& solids 
 	Matrix33   spread( Vec3::V_Zero, Vec3::V_Zero, Vec3::V_Zero );
 	for( const MassProperties& solid : solids )
 	{
-		// Note: How far its own mass is from its center along each of its axes, and its center from that of all
+		// Note: How spread the solid's own mass is along its axes, and how far its center is from the center of all
 		const Vec3& inertia     = solid.inertia;
 		const Vec3  ownSpread   = Vec3( inertia.y + inertia.z - inertia.x, inertia.x + inertia.z - inertia.y, inertia.x + inertia.y - inertia.z ) * Scalar( 0.5f );
 		const Vec3  ownAxes[3]  = { solid.axes.Rotate( Vec3::V_Right ), solid.axes.Rotate( Vec3::V_Up ), solid.axes.Rotate( Vec3::V_Back ) };

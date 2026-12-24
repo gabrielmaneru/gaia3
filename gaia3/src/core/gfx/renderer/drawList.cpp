@@ -12,7 +12,7 @@
 
 namespace
 {
-// Note: The float's bits turned so they order as the floats do, negative ones included
+// Note: Changes the bits of the float so that they sort in the same order, also for negative numbers
 u32 GetOrderedBits( float value )
 {
 	u32 bits = 0;
@@ -20,7 +20,7 @@ u32 GetOrderedBits( float value )
 	return ( bits & 0x80000000u ) != 0 ? ~bits : bits | 0x80000000u;
 }
 
-// Note: Small numbers in order of first appearance, so the same scene sorts the same way every frame
+// Note: Gives small ids in order of appearance, so the same scene is sorted the same way every frame
 class IdMap
 {
 public:
@@ -79,7 +79,7 @@ void DrawList::Sort()
 	{
 		const View& view = m_Views[pass];
 
-		// Note: The shadow pass draws every material with its one shader
+		// Note: The shadow pass draws every material with the same shader
 		const bool bOneShader = pass == static_cast<u32>( DrawPass::Shadow );
 		auto       getShader  = [bOneShader]( const MaterialEntry* material ) -> const void* {
 			return bOneShader ? nullptr : material->shader.GetPointer();
@@ -92,7 +92,7 @@ void DrawList::Sort()
 			if( ( drawable.passMask & ( 1u << pass ) ) == 0 )
 				continue;
 
-			// Note: Shader in the top 16 bits, material in the next 16, depth in the low 32
+			// Note: The key has the shader in the top 16 bits, the material in the next 16 and the depth in the low 32
 			const float depth = ( drawable.bounds.GetCenter() - view.origin ).Dot( view.forward );
 			const u64   key   = shaderIds.Get( getShader( drawable.material ) ) << 48 | materialIds.Get( drawable.material ) << 32 | GetOrderedBits( depth );
 			keyed[static_cast<u32>( drawable.bucket )].push_back( { key, index } );
@@ -101,11 +101,11 @@ void DrawList::Sort()
 		DrawPassStats& stats = m_Stats[pass];
 		stats                = DrawPassStats();
 
-		// Note: The buckets draw one after the other, so a switch is counted across them too
+		// Note: The buckets are drawn one after the other, so switches between them count too
 		const MaterialEntry* previous = nullptr;
 		for( u32 bucket = 0; bucket < kBucketCount; ++bucket )
 		{
-			// Note: Equal keys keep gathering order through the index, so the order never depends on the sort
+			// Note: The index breaks ties, so the order never depends on the sort
 			std::sort( keyed[bucket].begin(), keyed[bucket].end() );
 
 			std::vector<u32>& queue = m_Queues[pass][bucket];

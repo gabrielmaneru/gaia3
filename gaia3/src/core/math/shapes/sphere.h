@@ -17,7 +17,7 @@ struct Sphere
 	Vec3  center;
 	float radius = 0.0f;
 
-	// Note: The radius grows by the matrix's largest stretch, so it holds the transformed sphere
+	// Note: The radius grows by the matrix's largest stretch, so it always holds the transformed sphere
 	Sphere Transformed( const Matrix44& matrix ) const;
 	Sphere Transformed( const RigidTransform& transform ) const;
 };

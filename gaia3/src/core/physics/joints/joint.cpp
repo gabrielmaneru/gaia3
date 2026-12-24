@@ -24,7 +24,7 @@ RigidTransform GetBodyPoseFrom( const RigidBody* body, const Vec3& origin )
 	return body != nullptr ? body->GetActor()->GetBodyPoseFrom( body->GetIndex(), origin ) : RigidTransform( -origin, Quat::V_Identity );
 }
 
-// Note: In the space of a body, from the space of any actor
+// Note: Takes a place in an actor's space, and gives it in the space of the body
 RigidTransform MakeFrame( const RigidBody* body, const PhysicsActor& actor, const RigidTransform& place )
 {
 	if( body == nullptr )
@@ -134,7 +134,7 @@ Vec3 Joint::GetStretch( const SolverBody& first, const SolverBody& second ) cons
 
 float Joint::GetTurnAround( const Quat& firstTurn, const Quat& secondTurn, const Vec3& frameAxis, float lowest, float highest )
 {
-	// Note: What is left of the turn from one to the other without the part that leans the axis
+	// Note: The turn between the frames, without the part that leans the axis
 	const Quat  turn   = firstTurn.Inverse() * secondTurn;
 	const float angle  = 2.0f * atan2f( Vec3( turn.x, turn.y, turn.z ).Dot( frameAxis ), turn.w );
 	const float middle = ( lowest + highest ) * 0.5f;

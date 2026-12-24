@@ -4,7 +4,7 @@
 
 enum class eInputKeys : u16
 {
-	// Copy from GLFW_KEY defines
+	// The values are those of GLFW_KEY_*
 	/* Printable keys */
 	SPACE         = 32,
 	APOSTROPHE    = 39, /* ' */
@@ -132,7 +132,7 @@ enum class eInputKeys : u16
 
 enum class eInputMouseButtons : u16
 {
-	// Copy from GLFW_MOUSE_BUTTON defines
+	// The values are those of GLFW_MOUSE_BUTTON_*
 	NUM_1 = 0,
 	NUM_2 = 1,
 	NUM_3 = 2,
@@ -182,10 +182,10 @@ public:
 	static float GetMouseDeltaY() { return m_bMouseCaptured ? 0.0f : m_MouseDeltaY; }
 	static bool  IsMouseMoving() { return GetMouseDeltaX() != 0.0f || GetMouseDeltaY() != 0.0f; }
 
-	// Note: Positive when rolled away from the user
+	// Note: Positive when it turns away from the user
 	static float GetMouseWheel() { return m_bMouseCaptured ? 0.0f : m_MouseWheel; }
 
-	// Note: While captured, keys and buttons report as up and the mouse doesn't move
+	// Note: While they are captured, keys and buttons are up and the mouse doesn't move
 	static void SetCaptured( bool bMouseCaptured, bool bKeyboardCaptured );
 
 private:

@@ -34,7 +34,7 @@ TEST( GModelFileTests, ASavedModelLoadsBackWithWhatOnlyTheEditorKeeps )
 	saved.meshStates[1].bHidden = true;
 	ASSERT_TRUE( ModelOperations::SetMaterialSlot( saved.meshes[0].geometry, 0, "metal" ) );
 
-	// Note: FBX alone would lose the roughness, metallic and two sides
+	// Note: An FBX file alone would lose the roughness, the metallic and the two sides
 	MaterialData metal;
 	metal.name      = "metal";
 	metal.roughness = 0.25f;
@@ -138,7 +138,7 @@ TEST( GModelFileTests, TheProjectsGModelsAreResourcesBesideItsModels )
 	ASSERT_NE( found, nullptr );
 	EXPECT_EQ( std::filesystem::path( found->GetPath() ).extension(), ".gmodel" );
 
-	// Note: One saved later is added by name
+	// Note: A file that is saved later is also found by name
 	ASSERT_TRUE( GModelFile::Save( ( project / "models" / "arm.gmodel" ).string(), source ) );
 	EXPECT_EQ( resources.Editor_AddFile( ( project / "models" / "arm.gmodel" ).string() ), "arm" );
 	EXPECT_EQ( resources.GetResourceNames<GModel>().size(), 2u );

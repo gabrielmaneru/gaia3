@@ -105,7 +105,7 @@ void EditorStyle::LoadEditorFont( std::string_view commonPath )
 
 	constexpr float kFontSize = 15.0f;
 
-	// Note: ImGui asserts when a font file is missing
+	// Note: ImGui asserts when a font file doesn't exist, so it is checked first
 	ImFontAtlas* fonts = ImGui::GetIO().Fonts;
 	if( !std::filesystem::is_regular_file( fontPath ) || fonts->AddFontFromFileTTF( fontPath.string().c_str(), kFontSize ) == nullptr )
 	{

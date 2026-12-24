@@ -52,7 +52,7 @@ u64 GetTriangleCount( const ModelSource& source )
 
 PolygonMesh MakeCube()
 {
-	// Note: A normal per face, in BoxTopology's face order
+	// Note: One normal for each face, in the order of BoxTopology
 	PolygonMesh mesh;
 	mesh.positions.resize( BoxTopology::kVertexCount );
 	BoxTopology::GetVertices( Vec3( -1.0f, -1.0f, -1.0f ), Vec3( 1.0f, 1.0f, 1.0f ), mesh.positions.data() );
@@ -65,7 +65,7 @@ PolygonMesh MakeCube()
 	return mesh;
 }
 
-// Note: Closed, each edge is between two faces that run along it in opposite directions
+// Note: In a closed mesh, each edge has two faces that use it in opposite directions
 void ExpectClosed( const PolygonMesh& mesh )
 {
 	std::map<std::pair<u32, u32>, int> directed;
@@ -85,7 +85,7 @@ void ExpectClosed( const PolygonMesh& mesh )
 	}
 }
 
-// Note: Every index in range and every normal a unit one
+// Note: Every index is in range, and every normal has length 1
 void ExpectValidIndices( const PolygonMesh& mesh )
 {
 	for( const PolygonVertex& vertex : mesh.vertices )
@@ -136,7 +136,7 @@ PolygonMesh MakeTriangleGeometry( float x, const std::string& slot )
 	return geometry;
 }
 
-// Note: Each mesh on a bone of its own, mesh and bone sharing their index
+// Note: Each mesh is on its own bone, with the same index
 ModelSource MakeThreeMeshes()
 {
 	PolygonMesh first = MakeTriangleGeometry( 0.0f, "stone" );
@@ -282,7 +282,7 @@ TEST( ModelOperationsTests, AutoSmoothKeepsACubesEdgesHard )
 
 	ModelOperations::AutoSmooth( mesh, 30.0f );
 
-	// Note: Faces meet at 90 degrees, so every vertex takes its face's normal
+	// Note: The faces of a cube meet at 90 degrees, so each vertex has the normal of its face
 	EXPECT_EQ( mesh.normals.size(), 6u );
 	for( u64 polygon = 0; polygon < mesh.polygons.size(); ++polygon )
 	{
@@ -313,7 +313,7 @@ TEST( ModelOperationsTests, AutoSmoothRoundsACylinderAndKeepsItsCapsFlat )
 {
 	PolygonMesh mesh = MakeHexagonalPrism();
 
-	// Note: The sides meet at 60 degrees and the caps at 90
+	// Note: The sides of the prism meet at 60 degrees, and the caps at 90
 	ModelOperations::AutoSmooth( mesh, 70.0f );
 
 	EXPECT_TRUE( IsClose( GetVertexNormal( mesh, 0, 0 ), Vec3::V_Up, 1e-5f ) );
@@ -336,7 +336,7 @@ TEST( ModelOperationsTests, AutoSmoothOnlyChangesTheGivenPolygons )
 
 TEST( ModelOperationsTests, SmoothingSomeFacesMatchesSmoothingAll )
 {
-	// Note: Smoothing a few faces looks at their neighbors too, so they come out the same
+	// Note: Smoothing only a few faces also uses their neighbors, so they get the same normals
 	PolygonMesh all = MakeHexagonalPrism();
 	ModelOperations::AutoSmooth( all, 70.0f );
 
@@ -500,7 +500,7 @@ PolygonMesh MakeFlatSquares( const std::vector<std::string>& rows )
 
 TEST( ModelOperationsTests, MergingFlatFacesCutsConcaveShapesIntoConvexPieces )
 {
-	// Note: Joined they would make an L, which the fan can't draw
+	// Note: Joined, the faces would make an L, which can't be drawn as a fan
 	PolygonMesh mesh = MakeFlatSquares( { "##", "#." } );
 	ASSERT_EQ( mesh.polygons.size(), 6u );
 
@@ -515,7 +515,7 @@ TEST( ModelOperationsTests, MergingFlatFacesCutsConcaveShapesIntoConvexPieces )
 
 TEST( ModelOperationsTests, MergingFlatFacesJoinsARingAroundAHoleInPieces )
 {
-	// Note: Like a roof around a courtyard, one flat ring that can't be one polygon
+	// Note: A flat ring, like a roof around a courtyard, which can't be a single polygon
 	PolygonMesh mesh = MakeFlatSquares( { "#####", "#...#", "#...#", "#####" } );
 	ASSERT_EQ( mesh.polygons.size(), 28u );
 
@@ -530,7 +530,7 @@ TEST( ModelOperationsTests, MergingFlatFacesJoinsARingAroundAHoleInPieces )
 
 TEST( ModelOperationsTests, MergingFlatFacesKeepsMirroredTextures )
 {
-	// Note: Mirrored at the middle, like Sponza's roof tiles, joining would stretch one texture across both
+	// Note: The UVs are mirrored at the middle, like in the roof tiles of Sponza. Joined, one texture would stretch over both faces
 	auto makeSquares = []( bool bMirrored ) {
 		PolygonMesh mesh;
 		mesh.positions   = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 0.0f, 0.0f, -1.0f ), Vec3( 1.0f, 0.0f, -1.0f ), Vec3( 2.0f, 0.0f, -1.0f ) };
@@ -552,7 +552,7 @@ TEST( ModelOperationsTests, MergingFlatFacesKeepsMirroredTextures )
 
 TEST( ModelOperationsTests, MergingFlatFacesSmoothsJoinedFacesAgain )
 {
-	// Note: Smooth shaded to lean at the middle side, like a wall averaged with the walls around it
+	// Note: The normals at the side in the middle are tilted, like in a wall that is smoothed with the walls around it
 	PolygonMesh mesh;
 	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 0.0f, 0.0f, -1.0f ), Vec3( 1.0f, 0.0f, -1.0f ), Vec3( 2.0f, 0.0f, -1.0f ) };
 	mesh.normals   = { Vec3::V_Up, Normalize( Vec3( 0.3f, 1.0f, 0.0f ) ) };
@@ -592,7 +592,7 @@ TEST( ModelOperationsTests, MergingFlatFacesNeverJoinsTwoMeshes )
 }
 TEST( ModelOperationsTests, MergingFlatFacesDoesNotCreepAlongAGentleCurve )
 {
-	// Note: Each face bends half a degree from the last, within one degree of its neighbors but not of the start
+	// Note: Each face bends half a degree from the last one. So it is within one degree of its neighbors, but not of the first face
 	PolygonMesh mesh;
 	Vec3        point = Vec3::V_Zero;
 	for( u32 i = 0; i <= 6; ++i )
@@ -694,7 +694,7 @@ TEST( ModelOperationsTests, MergingFlatFacesUndoesTriangulating )
 
 TEST( ModelOperationsTests, MergeByDistanceJoinsASeam )
 {
-	// Note: The shared side written twice, as some exporters do
+	// Note: The shared side is written twice, as some exporters do
 	PolygonMesh mesh;
 	mesh.positions = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 1.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 2.0f, 1.0f, 0.0f ), Vec3( 1.0f, 1.00001f, 0.0f ) };
 	AddPolygon( mesh, { 0, 1, 2, 3 } );
@@ -718,7 +718,7 @@ TEST( ModelOperationsTests, MergeByDistanceDropsFacesThatCollapse )
 
 	EXPECT_EQ( ModelOperations::MergeByDistance( source, 0.001f, 30.0f ), 1u );
 
-	// Note: The third mesh's only face is a line now
+	// Note: The only face of the third mesh is now a line
 	EXPECT_EQ( GetTriangleCount( source ), 3u );
 	EXPECT_TRUE( third.polygons.empty() );
 	EXPECT_TRUE( third.positions.empty() );
@@ -883,8 +883,8 @@ AnimationClip::Channel MakeChannel( u32 bone, AnimationClip::Target target )
 	return channel;
 }
 
-// Note: The first mesh skinned to its own bone and a joint under it, bone 3, which the clip turns, and the third
-// mesh's bone moved by the clip
+// Note: The first mesh is skinned to its own bone and to bone 3, a joint under it that the clip turns. The clip also moves the bone of the third
+// mesh
 ModelSource MakeSkinnedMeshes()
 {
 	ModelSource source = MakeThreeMeshes();
@@ -944,7 +944,7 @@ TEST( ModelOperationsTests, DeletingBonesMovesTheIndicesAfterThem )
 	EXPECT_EQ( source.animationLib.clips[0].layers[0].channels[0].bone, 2u );
 	EXPECT_EQ( source.animationLib.clips[0].layers[0].channels[1].bone, 1u );
 
-	// Note: The skinned mesh goes with its bone, the joint under it moves up to the root
+	// Note: Deleting the bone also deletes the skinned mesh, and the joint under it becomes a root
 	ASSERT_TRUE( ModelOperations::DeleteBone( source, 0 ) );
 	EXPECT_EQ( GetMeshNames( source ), ( std::vector<std::string>{ "third" } ) );
 	EXPECT_EQ( source.skeleton.bones[1].parent, SkeletonData::kNoParent );
@@ -973,7 +973,7 @@ TEST( ModelOperationsTests, SplittingASkinnedMeshSkinsBothPartsAndCopiesItsBones
 
 namespace
 {
-// Note: The joint up at 1, 2 with a tip 1 above it, every bone bound where it is
+// Note: The joint is up at 1, 2 with a tip 1 above it. Every bone is bound where it is
 ModelSource MakeBoundMeshes()
 {
 	ModelSource source                                 = MakeSkinnedMeshes();
@@ -1047,7 +1047,7 @@ TEST( ModelOperationsTests, MovingABoundBoneMovesItsBindAndKeepsTheMesh )
 	EXPECT_TRUE( IsClose( bone.boneBindMatrix, target, 1e-4f ) );
 	EXPECT_TRUE( IsClose( bone.boneBindMatrix * bone.meshBindMatrix, oldBone.boneBindMatrix * oldBone.meshBindMatrix, 1e-4f ) );
 
-	// Note: Its rest matched its bind, so it still does
+	// Note: The rest pose was the same as the bind pose, and it still is
 	EXPECT_TRUE( IsClose( source.GetBoneMatrix( 3 ), target, 1e-4f ) );
 	ModelDefinition afterDefinition;
 	ModelDrawData   after;
@@ -1063,7 +1063,7 @@ TEST( ModelOperationsTests, MovingABoundBoneMovesItsBindAndKeepsTheMesh )
 
 TEST( ModelOperationsTests, MovingABoneBoundElsewhereKeepsItsRest )
 {
-	// Note: The bone's rest is an animation's first frame, away from where it was bound
+	// Note: The rest pose is the first frame of an animation, away from where the bone was bound
 	ModelSource source         = MakeBoundMeshes();
 	source.bones[3].bindMatrix = MakeTranslation( Vec3( 0.0f, 9.0f, 0.0f ) );
 	const ScaledTransform rest = source.skeleton.bones[3].defaultTransform;
@@ -1133,7 +1133,7 @@ TEST( ModelOperationsTests, AssigningANewBoneAddsItToTheSkinBoundWhereItIs )
 	EXPECT_EQ( source.meshes[0].skin.bones.size(), 3u );
 }
 
-// Note: Any of these inverting a squashed matrix would fail the test with an assert
+// Note: Without the checks, inverting one of these matrices would assert and fail the test
 TEST( ModelOperationsTests, SquashedBonesAreRefusedRatherThanInverted )
 {
 	const Matrix44 flat = GetMatrix44FromScaledTransform( ScaledTransform( Vec3::V_Zero, Quat(), Vec3( 1.0f, 0.0f, 1.0f ) ) );
@@ -1141,7 +1141,7 @@ TEST( ModelOperationsTests, SquashedBonesAreRefusedRatherThanInverted )
 	ModelSource source = MakeBoundMeshes();
 	EXPECT_FALSE( ModelOperations::SetBoneModelMatrix( source, 3, flat ) );
 
-	// Note: The tip's parent, then the tip itself, squashed where they are and where they were bound
+	// Note: The parent of the tip, and then the tip, get a scale of 0 both at rest and where they were bound
 	source.skeleton.bones[3].defaultTransform.scale = Vec3( 1.0f, 0.0f, 1.0f );
 	source.bones[3].bindMatrix                      = source.GetBoneMatrix( 3 );
 	EXPECT_FALSE( ModelOperations::SetBoneModelMatrix( source, 4, MakeTranslation( Vec3( 0.0f, 5.0f, 0.0f ) ) ) );
@@ -1269,7 +1269,7 @@ TEST( ModelOperationsTests, SetKeyKeysEverythingAsItIs )
 
 TEST( ModelOperationsTests, KeyedRotationsTakeTheNearestTurn )
 {
-	// Note: Keyed to -5 after -10, so it turns 5 rather than the long way
+	// Note: The key at -5 comes after one at -10, so the bone turns 5 degrees and not the long way
 	ModelSource     source = MakeClipMeshes();
 	ScaledTransform local  = source.skeleton.bones[1].defaultTransform;
 	local.rotation         = GetQuatFromEuler( Vec3( 0.0f, 350.0f, 0.0f ) );
@@ -1341,7 +1341,7 @@ TEST( ModelOperationsTests, AddedMeshesGetBlenderNamesAtTheOriginInMeters )
 	EXPECT_EQ( source.skeleton.bones[second].name, "Cube.001" );
 	EXPECT_EQ( source.meshes[1].name, "Cube.001" );
 
-	// Note: Whatever the file's units and axes, the cube is two meters across with Y up
+	// Note: For any units and axes of the file, the cube is two meters wide with Y up
 	EXPECT_TRUE( IsClose( source.GetMeshMatrix( 0 ), Matrix44(), 1e-5f ) );
 	EXPECT_TRUE( IsClose( source.GetBoneMatrix( second ), Matrix44(), 1e-5f ) );
 
@@ -1411,14 +1411,14 @@ TEST( ModelOperationsTests, ACubeOnASideFaceStandsOutAlongItsNormalWithTheFacesW
 	ASSERT_NE( side, ~0u );
 	const Matrix44 placed = ModelOperations::PlaceOnFace( GetCorners( cube, side ), added );
 
-	// Note: Its bottom on the face's center, its up along +X, and its sides the face's 4 by 6 either way round
+	// Note: The bottom is on the middle of the face and up is +X. The sides have the 4 by 6 of the face, in any order
 	EXPECT_TRUE( IsClose( TransformPoint( placed, Vec3( 0.0f, -1.5f, 0.0f ) ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( GetDirection( placed, Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
 	EXPECT_FLOAT_EQ( added.size.y, 3.0f );
 	EXPECT_FLOAT_EQ( Min( added.size.x, added.size.z ), 4.0f );
 	EXPECT_FLOAT_EQ( Max( added.size.x, added.size.z ), 6.0f );
 
-	// Note: Each corner of the new cube's bottom is one of the face's
+	// Note: Each corner of the bottom of the new cube is a corner of the face
 	const PolygonMesh       made    = PolygonPrimitives::Make( added );
 	const std::vector<Vec3> corners = GetCorners( cube, side );
 	for( const Vec3& corner : GetCorners( made, FindFaceFacing( made, Vec3( 0.0f, -1.0f, 0.0f ) ) ) )
@@ -1451,7 +1451,7 @@ TEST( ModelOperationsTests, ACylinderOnACylindersTopMatchesItExactly )
 		EXPECT_TRUE( std::any_of( corners.begin(), corners.end(), [&moved]( const Vec3& other ) { return IsClose( moved, other, 1e-4f ); } ) );
 	}
 
-	// Note: A sphere on the same top is centered on it, its equator on the top's outline like a capsule's end
+	// Note: The center of a sphere goes on the face, and its equator is the outline of the face, like the end of a capsule
 	PrimitiveParameters sphere = PrimitiveParameters::Make( PrimitiveShape::UVSphere );
 	sphere.rings               = 15;
 	const Matrix44 centered    = ModelOperations::PlaceOnFace( GetCorners( below, top ), sphere );
@@ -1468,7 +1468,7 @@ TEST( ModelOperationsTests, ACylinderOnACylindersTopMatchesItExactly )
 	}
 	EXPECT_EQ( onOutline, 12u );
 
-	// Note: A square isn't round, a cylinder on a cube keeps its own sides
+	// Note: A cylinder on a square keeps its own sides, as a square isn't round enough
 	PrimitiveParameters onSquare = PrimitiveParameters::Make( PrimitiveShape::Cylinder );
 	const PolygonMesh   cube     = PolygonPrimitives::MakeCube( 2.0f );
 	ModelOperations::PlaceOnFace( GetCorners( cube, FindFaceFacing( cube, Vec3( 0.0f, 1.0f, 0.0f ) ) ), onSquare );
@@ -1495,7 +1495,7 @@ TEST( ModelOperationsTests, SubdividingACubesSideCutsItIntoBandsAcrossItsUpright
 	ASSERT_TRUE( ModelOperations::SubdivideFaces( cube, { front }, 2, ModelOperations::CutAxis::Auto, 30.0f, bands ) );
 	ExpectValidIndices( cube );
 
-	// Note: Three bands a third as tall, the sides beside them get the two new vertices on their shared side
+	// Note: The face has three equal bands, and the faces at the sides get the two new vertices on the side they share
 	ASSERT_EQ( bands.size(), 3u );
 	EXPECT_EQ( cube.polygons.size(), 8u );
 	EXPECT_EQ( cube.positions.size(), 12u );
@@ -1509,7 +1509,7 @@ TEST( ModelOperationsTests, SubdividingACubesSideCutsItIntoBandsAcrossItsUpright
 		EXPECT_GT( Dot( GetPolygonNormal( corners ), Vec3( 0.0f, 0.0f, 1.0f ) ), 0.999f );
 	}
 
-	// Note: Along X the cut crosses the top and bottom sides instead
+	// Note: Along X, the cut crosses the top and bottom sides instead
 	PolygonMesh across = PolygonPrimitives::MakeCube( 2.0f );
 	ASSERT_TRUE( ModelOperations::SubdivideFaces( across, { front }, 1, ModelOperations::CutAxis::X, 30.0f, bands ) );
 	EXPECT_EQ( bands.size(), 2u );
@@ -1533,7 +1533,7 @@ TEST( ModelOperationsTests, SubdividingACylindersSidesCutsRingsAllRound )
 	ASSERT_TRUE( ModelOperations::SubdivideFaces( cylinder, sides, 2, ModelOperations::CutAxis::Auto, 30.0f, bands ) );
 	ExpectValidIndices( cylinder );
 
-	// Note: Like a cylinder made with three height segments, the caps untouched
+	// Note: The result is like a cylinder made with three rings, and the caps don't change
 	const PolygonMesh banded = PolygonPrimitives::MakeCylinder( 1.0f, 2.0f, 32, 3 );
 	EXPECT_EQ( bands.size(), 96u );
 	EXPECT_EQ( cylinder.polygons.size(), banded.polygons.size() );
@@ -1567,7 +1567,7 @@ TEST( ModelOperationsTests, JoiningMovesTheOtherMeshesIntoTheTargetWhereTheyAre 
 	EXPECT_EQ( source.meshes[0].name, "Cube.001" );
 	EXPECT_EQ( source.meshes[1].name, "Other" );
 
-	// Note: The first cube is still at X 1, below the target's bone at Y 2
+	// Note: The first cube is still at X 1, which is under the bone of the target at Y 2
 	const PolygonMesh& geometry = source.meshes[0].geometry;
 	EXPECT_EQ( geometry.positions.size(), 16u );
 	EXPECT_EQ( geometry.polygons.size(), 12u );
@@ -1611,7 +1611,7 @@ TEST( ModelOperationsTests, WeldingStackedCylindersLeavesOneClosedShape )
 	const u32 joined = ModelOperations::JoinMeshes( source, 0, { 1 } );
 	ASSERT_NE( joined, ModelSource::kNoIndex );
 
-	// Note: The caps where they meet are on the same ring, both go
+	// Note: The two caps where the cylinders meet are on the same positions, so both are removed
 	PolygonMesh& geometry = source.meshes[joined].geometry;
 	EXPECT_EQ( ModelOperations::MergeByDistance( geometry, 1e-4f, 30.0f ), 32u );
 	EXPECT_EQ( ModelOperations::RemoveDoubledFaces( geometry ), 2u );
@@ -1626,7 +1626,7 @@ TEST( ModelOperationsTests, WeldingStackedCylindersLeavesOneClosedShape )
 
 TEST( ModelOperationsTests, MergingByDistanceCanTakeOnlyTheListedVertices )
 {
-	// Note: Three stacked cylinders in one mesh, only the lower meeting ring is listed
+	// Note: Three cylinders on top of each other in one mesh. The list only has the lower ring where two of them meet
 	ModelSource source;
 	for( int i = 0; i < 3; ++i )
 	{
@@ -1671,7 +1671,7 @@ TEST( ModelOperationsTests, MovingAPivotLeavesTheMeshAndItsChildrenWhereTheyAre 
 	const std::vector<Vec3> before      = placedPositions( 0 );
 	const Matrix44          childBefore = source.GetBoneMatrix( child );
 
-	// Note: To the bottom, turned a quarter around Z
+	// Note: The pivot goes to the bottom, for a bone turned 90 degrees around Z
 	const Matrix44 pivot = ModelOperations::GetGeometryPivot( source, 0, true );
 	EXPECT_TRUE( IsClose( Vec3( pivot.col[3] ), Vec3( 1.0f, -1.0f, 0.0f ), 1e-5f ) );
 	const Matrix44 turned = pivot * GetMatrix44FromScaledTransform( ScaledTransform( Vec3::V_Zero, GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ), Vec3::V_One ) );
@@ -1685,7 +1685,7 @@ TEST( ModelOperationsTests, MovingAPivotLeavesTheMeshAndItsChildrenWhereTheyAre 
 	}
 	EXPECT_TRUE( IsClose( source.GetBoneMatrix( child ), childBefore, 1e-4f ) );
 
-	// Note: A skinned mesh's vertices follow its skin, not its bone
+	// Note: The vertices of a skinned mesh follow its skin and not its bone
 	source.meshes[1].skin.bones.push_back( ModelSource::SkinBone{ bone } );
 	EXPECT_FALSE( ModelOperations::SetMeshPivot( source, 1, Matrix44() ) );
 }
@@ -1712,7 +1712,7 @@ TEST( ModelOperationsTests, DeletingTheLastFacesLeavesAnEmptyMesh )
 	EXPECT_TRUE( triangle.vertices.empty() );
 	EXPECT_TRUE( triangle.positions.empty() );
 
-	// Note: The mesh stays, like an empty object in Blender, and the model still draws
+	// Note: The mesh stays without faces, like an empty object in Blender, and the model can still be drawn
 	ModelSource source;
 	source.AddMesh( "Empty", triangle );
 	source.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ) );
@@ -1730,7 +1730,7 @@ TEST( ModelOperationsTests, DeletingAVertexTakesTheFacesAroundIt )
 	PolygonMesh cube = PolygonPrimitives::MakeCube( 2.0f );
 	ASSERT_TRUE( ModelOperations::DeleteVertices( cube, { 0 } ) );
 
-	// Note: Each corner of a cube is on three faces
+	// Note: Three faces share each corner of a cube
 	EXPECT_EQ( cube.polygons.size(), 3u );
 	EXPECT_EQ( cube.positions.size(), 7u );
 	ExpectValidIndices( cube );
@@ -1766,7 +1766,7 @@ TEST( ModelOperationsTests, MergingAtCenterJoinsVerticesAndDropsFacesThatCollaps
 		cube.weights[position] = { { position % 2, 1.0f } };
 	}
 
-	// Note: The top face shrinks to a point, its four neighbors to triangles meeting there
+	// Note: The top face becomes a point, and the four faces around it become triangles that meet there
 	ASSERT_TRUE( ModelOperations::MergeVertices( cube, GetQuadPositions( 5 ), false, 30.0f ) );
 	EXPECT_EQ( cube.positions.size(), 5u );
 	EXPECT_EQ( cube.polygons.size(), 5u );
@@ -1795,7 +1795,7 @@ TEST( ModelOperationsTests, MergingAtCenterJoinsVerticesAndDropsFacesThatCollaps
 
 TEST( ModelOperationsTests, MergeCollapseJoinsEachLinkedGroupOnItsOwn )
 {
-	// Note: A side of the top face and the bottom face's side across from it, two groups no edge links
+	// Note: A side of the top face and the opposite side of the bottom one, which are two groups without an edge between them
 	PolygonMesh            cube   = PolygonPrimitives::MakeCube( 2.0f );
 	const std::vector<u32> top    = GetQuadPositions( 5 );
 	const std::vector<u32> bottom = GetQuadPositions( 4 );
@@ -1819,7 +1819,7 @@ TEST( ModelOperationsTests, MergeCollapseJoinsEachLinkedGroupOnItsOwn )
 	ExpectValidIndices( cube );
 	ExpectClosed( cube );
 
-	// Note: Opposite corners of a face share no edge, nothing to collapse
+	// Note: No edge joins the opposite corners of a face, so there is nothing to collapse
 	PolygonMesh other = PolygonPrimitives::MakeCube( 2.0f );
 	EXPECT_FALSE( ModelOperations::MergeVertices( other, { top[0], top[2] }, true, 30.0f ) );
 	EXPECT_FALSE( ModelOperations::MergeVertices( other, { top[0] }, false, 30.0f ) );
@@ -1843,7 +1843,7 @@ TEST( ModelOperationsTests, ExtrudingAFaceAddsASideAlongEachEdge )
 	ExpectValidIndices( cube );
 	ExpectClosed( cube );
 
-	// Note: The face moves with its copies, each keeping the weights of the corner it came from
+	// Note: The face moves with its copies, and each copy has the weights of the corner that it comes from
 	for( const u32 position : moved )
 	{
 		EXPECT_NEAR( cube.positions[position].y, 1.0f, 1e-6f );
@@ -1856,7 +1856,7 @@ TEST( ModelOperationsTests, ExtrudingAFaceAddsASideAlongEachEdge )
 		EXPECT_NE( std::find( moved.begin(), moved.end(), cube.vertices[cube.polygons[5].firstVertex + i].position ), moved.end() );
 	}
 
-	// Note: Moved out, every face of the longer box faces away from its middle
+	// Note: Once it is moved out, every face of the longer box faces away from the middle
 	const Vec3 middle( 0.0f, 0.5f, 0.0f );
 	for( const Polygon& polygon : cube.polygons )
 	{
@@ -1875,7 +1875,7 @@ TEST( ModelOperationsTests, ExtrudingARegionLeavesNoSideBetweenItsFaces )
 	std::vector<u32> moved;
 	ASSERT_TRUE( ModelOperations::ExtrudeFaces( region, { 5, 3 }, false, 30.0f, moved ) );
 
-	// Note: Two faces sharing one edge have six on their border
+	// Note: Two faces that share an edge have six edges on their border
 	EXPECT_EQ( region.polygons.size(), 6u + 6u );
 	EXPECT_EQ( region.positions.size(), 8u + 6u );
 	EXPECT_EQ( moved.size(), 6u );
@@ -1896,7 +1896,7 @@ TEST( ModelOperationsTests, ExtrudingARegionLeavesNoSideBetweenItsFaces )
 
 namespace
 {
-// Note: A chain of joints up Y, Root at the origin, Elbow 2 up and Wrist 4 up, and a mesh beside it
+// Note: A chain of joints up along Y: Root at the origin, Elbow at 2 and Wrist at 4. There is a mesh next to it
 ModelSource MakeArm()
 {
 	ModelSource source;
@@ -1912,7 +1912,7 @@ ModelSource MakeArm()
 	return source;
 }
 
-// Note: The weight of the bone on the position, 0 without it
+// Note: The weight of the bone at the position, or 0 when it has none
 float GetWeightOf( const ModelSource& source, u32 meshIndex, u32 position, u32 bone )
 {
 	float total = 0.0f;
@@ -1947,7 +1947,7 @@ TEST( ModelOperationsTests, ParentingKeepsTheBoneWhereItIs )
 	EXPECT_EQ( source.skeleton.bones[mesh].parent, 1u );
 	EXPECT_TRUE( IsClose( source.GetBoneMatrix( mesh ), before, 1e-5f ) );
 
-	// Note: Already there, or under itself, nothing changes
+	// Note: Nothing changes when it is already the parent, or when the parent would be under the bone
 	EXPECT_FALSE( ModelOperations::SetBoneParent( source, mesh, 1 ) );
 	EXPECT_FALSE( ModelOperations::SetBoneParent( source, 0, 2 ) );
 	EXPECT_FALSE( ModelOperations::SetBoneParent( source, 1, 1 ) );
@@ -1973,7 +1973,7 @@ TEST( ModelOperationsTests, AutomaticWeightsGoToTheNearestJoints )
 	ModelSource source = MakeArm();
 	ASSERT_TRUE( ModelOperations::SetAutomaticWeights( source, 0 ) );
 
-	// Note: Along a bone goes to the joint that swings it, past the last joint to that joint
+	// Note: A vertex next to a bone follows the joint that moves it, and one after the last joint follows that joint
 	EXPECT_EQ( GetHeaviestBone( source, 0, 0 ), 0u );
 	EXPECT_EQ( GetHeaviestBone( source, 0, 1 ), 0u );
 	EXPECT_EQ( GetHeaviestBone( source, 0, 2 ), 1u );
@@ -1989,7 +1989,7 @@ TEST( ModelOperationsTests, AutomaticWeightsGoToTheNearestJoints )
 		EXPECT_LE( weights.size(), 4u );
 	}
 
-	// Note: At rest the skinned mesh stays where it was
+	// Note: At rest, the skinned mesh is still where it was
 	ModelDefinition definition;
 	ModelDrawData   data;
 	source.Build( definition, data );
@@ -2007,13 +2007,13 @@ TEST( ModelOperationsTests, AutomaticWeightsGoToTheNearestJoints )
 
 TEST( ModelOperationsTests, AutomaticWeightsShadeOnlyNearTheJointsOfAThickLimb )
 {
-	// Note: A forearm as wide as it is long, from the elbow at 2 to the wrist at 4, the wrist with no child
+	// Note: A forearm as wide as it is long, from the elbow at 2 to the wrist at 4, which has no children
 	ModelSource  source = MakeArm();
 	PolygonMesh& arm    = source.meshes[0].geometry;
 	arm.positions       = { Vec3( 1.5f, 2.0f, 0.0f ), Vec3( 1.5f, 3.0f, 0.0f ), Vec3( 1.5f, 4.0f, 0.0f ), Vec3( 1.5f, 4.5f, 0.0f ) };
 	ASSERT_TRUE( ModelOperations::SetAutomaticWeights( source, 0, 0.25f ) );
 
-	// Note: Half and half on each joint, all the forearm's in its middle, all the hand's past the wrist
+	// Note: Half of the weight for each bone at the joints, all for the forearm in its middle, and all for the hand after the wrist
 	EXPECT_NEAR( GetWeightOf( source, 0, 0, 0 ), 0.5f, 1e-5f );
 	EXPECT_NEAR( GetWeightOf( source, 0, 0, 1 ), 0.5f, 1e-5f );
 	EXPECT_NEAR( GetWeightOf( source, 0, 1, 1 ), 1.0f, 1e-5f );
@@ -2022,7 +2022,7 @@ TEST( ModelOperationsTests, AutomaticWeightsShadeOnlyNearTheJointsOfAThickLimb )
 	EXPECT_NEAR( GetWeightOf( source, 0, 2, 2 ), 0.5f, 1e-5f );
 	EXPECT_NEAR( GetWeightOf( source, 0, 3, 2 ), 1.0f, 1e-5f );
 
-	// Note: Without blend each vertex is one bone's
+	// Note: Without blend, each vertex follows a single bone
 	ASSERT_TRUE( ModelOperations::SetAutomaticWeights( source, 0, 0.0f ) );
 	for( const std::vector<VertexWeight>& weights : source.meshes[0].geometry.weights )
 	{
@@ -2036,7 +2036,7 @@ TEST( ModelOperationsTests, AutomaticWeightsLeaveOutBonesThatDontDeform )
 	source.bones[0].Editor_bDeform = false;
 	ASSERT_TRUE( ModelOperations::SetAutomaticWeights( source, 0 ) );
 
-	// Note: Even beside the root, the elbow takes it all
+	// Note: The elbow gets the whole weight, even next to the root
 	EXPECT_NEAR( GetWeightOf( source, 0, 0, 1 ), 1.0f, 1e-5f );
 	for( u32 position = 0; position < 4; ++position )
 	{
@@ -2089,7 +2089,7 @@ TEST( ModelOperationsTests, SymmetrizingMirrorsSidedBonesAcrossX )
 	}
 	EXPECT_EQ( ModelOperations::SymmetrizeBones( source, all ), 2u );
 
-	// Note: The new arm hangs from the same spine bone, the new hand from the new arm
+	// Note: The new arm hangs from the same spine, and the new hand from the new arm
 	const u32 mirroredArm  = source.FindBone( "Arm.R" );
 	const u32 mirroredHand = source.FindBone( "RightHand" );
 	ASSERT_NE( mirroredArm, ModelSource::kNoIndex );
@@ -2102,7 +2102,7 @@ TEST( ModelOperationsTests, SymmetrizingMirrorsSidedBonesAcrossX )
 	EXPECT_TRUE( IsClose( source.GetBoneMatrix( mirroredArm ), mirror * source.GetBoneMatrix( arm ) * mirror, 1e-5f ) );
 	EXPECT_TRUE( IsClose( source.GetBoneMatrix( mirroredHand ), mirror * source.GetBoneMatrix( source.FindBone( "LeftHand" ) ) * mirror, 1e-5f ) );
 
-	// Note: Again, the other side is moved rather than added, and bones without a side stay
+	// Note: The second time, the bones of the other side are moved and not added. Bones without a side don't change
 	const u64 count                                        = source.GetBoneCount();
 	source.skeleton.bones[arm].defaultTransform.position.z = 2.0f;
 	EXPECT_EQ( ModelOperations::SymmetrizeBones( source, { arm } ), 1u );

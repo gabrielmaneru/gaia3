@@ -1,9 +1,9 @@
-// Writes which object and triangle cover each pixel, for picking with the mouse
+// Writes the object and triangle of each pixel, to select with the mouse
 
 #type vertex
 #version 460 core
 
-// Note: Must match the attribute locations and the pose binding in gfx/model.cpp
+// Note: Must match the attribute locations in core/gfx/meshBuffers.cpp and the pose binding in core/gfx/poseBuffer.cpp
 layout( location = 0 ) in vec3 aPosition;
 layout( location = 2 ) in vec2 aUV;
 
@@ -44,7 +44,7 @@ void main()
 
 in vec2 vUV;
 
-// Note: 0 is left for nothing, u_FirstTriangle is where this draw starts in the whole model
+// Note: 0 means no object. u_FirstTriangle is where this draw starts in the whole model
 uniform uint u_ObjectId;
 uniform uint u_FirstTriangle;
 

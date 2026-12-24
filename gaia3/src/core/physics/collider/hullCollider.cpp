@@ -1,9 +1,10 @@
 #include "hullCollider.h"
 
 #include <core/editor/debugDraw.h>
+#include <core/math/conversions.h>
 #include <core/math/mathDefines.h>
 #include <core/math/mathHelpers.h>
-#include <core/math/matrixTransforms.h>
+#include <core/math/scaledTransform.h>
 #include <core/physics/shapes/collisionHull.h>
 
 #include <cfloat>
@@ -12,8 +13,8 @@
 
 namespace
 {
-// Note: Inside a convex solid is behind all its planes, so the ray is inside between the last one it goes in through and the
-// first one it goes out of
+// Note: A point is inside a hull when it is behind all its planes. So the ray is inside from the last plane it enters until the first
+// one it leaves
 bool RaycastHull( const Ray& ray, const ConvexHull& hull, RayHit& outHit )
 {
 	float enter   = 0.0f;
@@ -60,8 +61,8 @@ void HullCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo& out
 		return;
 	}
 
-	// Note: Checks them all. Going from neighbor to neighbor is only faster past 64 or so, and can stop early where a hull
-	// merged faces that were nearly flat
+	// Note: Checks every corner. Walking from neighbor to neighbor is only faster with more than about 64 corners, and could stop early
+	// where nearly flat faces were merged
 	const std::vector<Vec3>& corners  = m_Hull->GetHull().GetCorners();
 	u32                      farthest = 0;
 	float                    reach    = -FLT_MAX;
@@ -97,19 +98,10 @@ bool HullCollider::Raycast( const Ray& ray, float maxDistance, RayHit& outHit ) 
 	return m_Hull != nullptr && RaycastHull( ray, m_Hull->GetHull(), outHit ) && outHit.distance <= maxDistance;
 }
 
-void HullCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest ) const
+void HullCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest, bool bSolid ) const
 {
-	if( m_Hull == nullptr )
-		return;
-
-	// Note: Each edge once, from one of its two half-edges
-	const HalfEdgeMesh& mesh = m_Hull->GetHull().GetMesh();
-	for( u32 i = 0; i < mesh.GetHalfEdgeCount(); ++i )
+	if( m_Hull != nullptr )
 	{
-		if( i < mesh.GetHalfEdge( i ).twin )
-		{
-			const Vec3 from = TransformPoint( pose, mesh.GetCorner( mesh.GetHalfEdge( i ).corner ) );
-			debugDraw::DrawLine( from, TransformPoint( pose, mesh.GetCorner( mesh.GetEndCorner( i ) ) ), color, bDepthTest );
-		}
+		debugDraw::DrawConvexHull( m_Hull->GetHull(), GetMatrix44FromScaledTransform( ScaledTransform( pose ) ), color, bDepthTest, bSolid );
 	}
 }

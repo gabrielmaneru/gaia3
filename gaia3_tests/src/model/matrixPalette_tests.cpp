@@ -39,7 +39,7 @@ TEST( MatrixPaletteTests, AnEmptyPoseHasEmptyBounds )
 	EXPECT_TRUE( MatrixPalette().GetPosedBounds( bounds ).IsEmpty() );
 }
 
-// Note: Then a model without a skeleton can be drawn as built
+// Note: When it is the identity, the model can be drawn without a skeleton
 TEST( MatrixPaletteTests, AtRestItIsTheIdentityUnlessItWasBuiltInAnotherPose )
 {
 	SkeletonData data;
@@ -68,7 +68,7 @@ TEST( PoseBufferTests, AnEmptyPoseLeavesItEmptyWithoutTheGpu )
 	EXPECT_TRUE( buffer.IsEmpty() );
 	EXPECT_EQ( buffer.GetMatrixCount(), 0u );
 
-	// Note: Nothing to bind or free, so neither needs a GL context
+	// Note: An empty buffer has nothing to bind or free, so this doesn't need the OpenGL context
 	buffer.Bind();
 	buffer.Destroy();
 

@@ -11,7 +11,7 @@ void CylinderCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo&
 	constexpr int   kRimPoints = 16;
 	constexpr float kRimAngle  = 2.0f * kPi / kRimPoints;
 
-	// Note: The sine of about 6 degrees, more than GetRestingPoints tilts it
+	// Note: The sine of about 6 degrees, more than the tilt of GetRestingPoints
 	constexpr float kStraightSin = 0.1f;
 
 	const float across = sqrtf( direction.x * direction.x + direction.z * direction.z );
@@ -25,7 +25,7 @@ void CylinderCollider::GetSupportPoint( const Vec3& direction, SupportPointInfo&
 		const int nearest = static_cast<int>( lroundf( atan2f( outward.z, outward.x ) / kRimAngle ) );
 		feature           = 2 + end * kRimPoints + static_cast<u32>( ( nearest + kRimPoints ) % kRimPoints );
 
-		// Note: Standing on a cap, the farthest point would go around its rim with the least turn. These ones stay
+		// Note: Looking at a cap, the farthest point would run around the rim with the smallest turn. These fixed points of the rim don't
 		if( across < kStraightSin * length )
 		{
 			const float angle = static_cast<float>( nearest ) * kRimAngle;
@@ -71,7 +71,7 @@ Cylinder CylinderCollider::GetCylinder() const
 	return Cylinder( Segment( -end, end ), m_Radius );
 }
 
-void CylinderCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest ) const
+void CylinderCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest, bool bSolid ) const
 {
-	debugDraw::DrawCylinder( GetCylinder().Transformed( pose ), pose.rotation, color, bDepthTest );
+	debugDraw::DrawCylinder( GetCylinder().Transformed( pose ), pose.rotation, color, bDepthTest, bSolid );
 }

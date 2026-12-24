@@ -13,7 +13,7 @@
 
 namespace
 {
-// Note: Registered while it lives, drawing nothing
+// Note: Is registered in the renderer while it exists, and draws nothing
 class BoxRenderable : public Renderable
 {
 public:
@@ -44,7 +44,7 @@ BoundingBox MakeBox( const Vec3& center, float halfSize )
 	return box;
 }
 
-// Note: Looking down -z from the origin, seeing up to 10 away
+// Note: Looks down -Z from the origin, up to 10 units away
 Frustum MakeView()
 {
 	return Frustum( MakePerspective( ToRadians( 60.0f ), 1.0f, 0.5f, 10.0f ) );
@@ -97,7 +97,7 @@ TEST_F( RendererCullingTests, KeepsWhatTheFrustumSeesAndLittleMore )
 	{
 		const BoundingBox bounds = box->GetWorldBoundingBox();
 
-		// Note: The tree tests fattened boxes, so it may keep a box just outside, never drop one inside
+		// Note: The boxes of the tree have a margin, so it can keep one that is just outside. It should never cull one that is inside
 		BoundingBox fat = bounds;
 		fat.Add( bounds.min - Vec3( Scalar( 0.2f ) ) );
 		fat.Add( bounds.max + Vec3( Scalar( 0.2f ) ) );
@@ -172,7 +172,7 @@ TEST_F( RendererCullingTests, HandlesStayWhenOthersUnregister )
 	EXPECT_EQ( m_Renderer.GetRenderable( lastHandle ), &last );
 	EXPECT_EQ( m_Renderer.GetRenderable( middleHandle ), nullptr );
 
-	// Note: The next one takes the free slot
+	// Note: The next one takes the free handle
 	const BoxRenderable next( m_Renderer, MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
 	EXPECT_EQ( next.GetRenderHandle(), middleHandle );
 }
@@ -188,7 +188,7 @@ TEST_F( RendererCullingTests, DeletingHalfOfManyKeepsTheRestFound )
 	}
 	EXPECT_EQ( GetVisible( MakeView() ).size(), boxes.size() );
 
-	// Note: Between frames, removed from the tree one by one, without rebuilding it
+	// Note: Removes them from the tree one by one between two frames, without building it again
 	for( u64 i = 0; i < boxes.size(); i += 2 )
 	{
 		boxes[i].reset();
@@ -213,7 +213,7 @@ TEST_F( RendererCullingTests, EachRendererOnlyHasItsOwn )
 	EXPECT_EQ( other.GetRenderableCount(), 1u );
 }
 
-// Note: Its shaders come from what derives from it
+// Note: Without an app, nothing finds the shader for picking
 TEST_F( RendererCullingTests, ARendererAlonePicksNothing )
 {
 	const BoxRenderable box( m_Renderer, MakeBox( Vec3::V_Front * Scalar( 5.0f ), 0.5f ) );
@@ -244,7 +244,7 @@ TEST_F( RendererCullingTests, CamerasAndLightsAreThereOnce )
 		LightParameters GetLightParameters() const override { return LightParameters(); }
 	};
 
-	// Note: The first camera is the one it draws with
+	// Note: The renderer uses the first camera
 	TestCamera first;
 	TestCamera second;
 	m_Renderer.RegisterCamera( first );

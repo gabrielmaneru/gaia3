@@ -16,7 +16,7 @@ bool ParseVec2( std::istringstream& stream, Vec2& outValue )
 	if( !( stream >> outValue.x ) )
 		return false;
 
-	// The second coordinate of a "vt" line is optional.
+	// Note: The second coordinate of a vt line is optional
 	if( !( stream >> outValue.y ) )
 		outValue.y = 0.0f;
 
@@ -37,7 +37,7 @@ bool ParseVec3( std::istringstream& stream, Vec3& outValue )
 	return true;
 }
 
-// Note: Its 1-based indices turned 0-based
+// Note: The file's indices start at 1, and these at 0
 bool ParseVertex( std::string_view token, u64 positionCount, u64 uvCount, u64 normalCount, PolygonVertex& outVertex )
 {
 	auto resolveIndex = []( std::string_view text, u64 count, u32& outIndex ) -> bool {
@@ -71,7 +71,7 @@ bool ParseVertex( std::string_view token, u64 positionCount, u64 uvCount, u64 no
 	return resolveIndex( afterPosition.substr( secondSlash + 1 ), normalCount, outVertex.normal );
 }
 
-// Note: Names can hold spaces, like "g wall left"
+// Note: Names can have spaces, like "g wall left"
 std::string ReadRestOfLine( std::istringstream& stream )
 {
 	std::string rest;
@@ -167,7 +167,7 @@ PolygonMesh BuildObjectGeometry( u32 object, const std::vector<ObjFace>& faces, 
 	}
 	return geometry;
 }
-// Note: The shortest text that reads back as exactly the same float
+// Note: The shortest text that reads back as the same float
 void AppendFloat( std::string& text, float value )
 {
 	char buffer[32];
@@ -177,7 +177,7 @@ void AppendFloat( std::string& text, float value )
 
 void AppendIndex( std::string& text, u32 index )
 {
-	// Note: OBJ counts from 1
+	// Note: OBJ indices start at 1
 	text += std::to_string( static_cast<u64>( index ) + 1 );
 }
 
@@ -212,7 +212,7 @@ bool ObjFile::Import( std::string_view path, ModelSource& outSource )
 		return false;
 	}
 
-	// Note: Object names without faces add no mesh
+	// Note: Objects without faces don't make a mesh
 	PolygonMesh                fileStreams;
 	std::vector<PolygonVertex> fileVertices;
 	std::vector<ObjFace>       faces;
@@ -334,14 +334,14 @@ bool ObjFile::Import( std::string_view path, ModelDefinition& outDefinition, Mod
 	if( !Import( path, source ) )
 		return false;
 
-	// Note: One of several bones can be moved by the bodies of a .collider
+	// Note: With several bones it needs a skeleton, as the bodies of a .collider can move them
 	source.Build( outDefinition, outDrawData, nullptr, source.GetBoneCount() > 1 );
 	return true;
 }
 
 bool ObjFile::Export( std::string_view path, const ModelSource& source )
 {
-	// Note: OBJ has no hierarchy, so each mesh is written where its bone places it and the bones are dropped
+	// Note: OBJ has no hierarchy, so each mesh is written where its bone puts it, without the bones
 	std::vector<u32>         writtenMeshes;
 	std::vector<PolygonMesh> placed;
 	for( u32 meshIndex = 0; meshIndex < source.meshes.size(); ++meshIndex )
@@ -409,7 +409,7 @@ bool ObjFile::Export( std::string_view path, const ModelSource& source )
 		}
 	}
 
-	// Note: The file numbers its streams across all objects, and the importer starts without a material
+	// Note: The indices count over all the objects of the file. There is no material at the start
 	std::string currentSlot;
 	u32         positionOffset = 0;
 	u32         uvOffset       = 0;

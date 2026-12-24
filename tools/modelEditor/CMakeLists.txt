@@ -29,8 +29,9 @@ target_include_directories(modelEditor PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-# Note: Absolute so assets are found from any working directory. The editor works on a project's assets, its own by
-# default or the one given with -project, and also opens and writes those of the labs, the sandbox and any given with -extra
+# Note: The paths are absolute, so assets are found from any working directory. The editor works on the assets of one
+# project, which is its own unless -project gives another. It also opens and writes the assets of the labs, the sandbox
+# and any folder given with -extra
 target_compile_definitions(modelEditor PRIVATE
     GAIA3_ASSETS_PATH="${CMAKE_SOURCE_DIR}/gaia3/assets/"
     PROJECT_ASSETS_PATH="${CMAKE_CURRENT_SOURCE_DIR}/assets/"
@@ -46,7 +47,7 @@ target_link_libraries(modelEditor PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,gaia3>")
 add_test(NAME model_editor_starts COMMAND modelEditor -frames 30)
 set_tests_properties(model_editor_starts PROPERTIES RUN_SERIAL TRUE)
 
-# Note: The editor's own tests, for the code that lives in the editor rather than the engine
+# Note: The tests of the code that is in the editor and not in the engine
 if(GAIA3_BUILD_TESTS)
     add_executable(modelEditor_tests
         tests/assetFolders_tests.cpp
@@ -73,7 +74,7 @@ if(GAIA3_BUILD_TESTS)
 
     target_compile_features(modelEditor_tests PRIVATE cxx_std_20)
 
-    # Note: The engine tests' folder gives testAsserts.h, so these tests handle asserts the same way
+    # Note: testAsserts.h is in the folder of the engine's tests, so these tests handle asserts in the same way
     target_include_directories(modelEditor_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../../gaia3_tests/src
         ${CMAKE_CURRENT_SOURCE_DIR}/src

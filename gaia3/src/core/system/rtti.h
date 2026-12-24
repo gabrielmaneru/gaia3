@@ -26,7 +26,7 @@ struct PropertyInfo
 	SerializeFunc   Serialize;
 	DeserializeFunc Deserialize;
 
-	// Note: Zero for every other property
+	// Note: 0 when the property isn't a resource
 	u64 ResourceTypeId;
 };
 
@@ -37,12 +37,12 @@ struct TypeInfo
 	const PropertyInfo* Properties;
 	size_t              PropertyCount;
 
-	// Note: Null without one
+	// Note: Null when it has no base
 	const TypeInfo* Base;
 
 	const PropertyInfo* FindProperty( std::string_view propertyName ) const;
 
-	// Note: The same type, or one that derives from it
+	// Note: Whether it is that type or derives from it
 	bool IsA( const TypeInfo& other ) const;
 };
 
@@ -293,7 +293,8 @@ PropertyInfo MakeProperty( const char* propertyName, size_t propertyOffset )
 	                     resourceTypeId };
 }
 
-// Note: The base's first, with their offsets in the derived type. A base that derives from a registered type has to be one too
+// Note: The properties of the base go first, with their offsets in the derived type. If the base derives from a registered type, it has to be
+// registered too
 std::vector<PropertyInfo> AddBaseProperties( const TypeInfo& baseInfo, u64 baseTypeId, size_t baseOffset, const std::vector<PropertyInfo>& properties );
 
 template <typename T>
@@ -302,7 +303,7 @@ std::vector<PropertyInfo> WithBaseProperties( const std::vector<PropertyInfo>& p
 	using Base = typename T::Super;
 	if constexpr( HasStaticTypeInfo<Base>::value )
 	{
-		// Note: Any address does, nothing is read from it
+		// Note: Any address works, as nothing is read from it
 		constexpr size_t kAddress   = 4096;
 		const Base*      base       = static_cast<const Base*>( reinterpret_cast<const T*>( kAddress ) );
 		const size_t     baseOffset = reinterpret_cast<size_t>( base ) - kAddress;
@@ -341,7 +342,7 @@ bool Deserialize( T& instance, const Json::Value& sourceObject )
 }
 } // namespace rtti
 
-// Note: Super is the base whose properties it also has, void without one
+// Note: Super is the base class, whose properties it also has. It is void when there is none
 #define RTTI_DECLARE_DERIVED( TypeName, BaseType )   \
 public:                                              \
 	using DeclaredType = TypeName;                   \
@@ -352,7 +353,7 @@ private:
 
 #define RTTI_DECLARE_TYPE( TypeName ) RTTI_DECLARE_DERIVED( TypeName, void )
 
-// The property list may be empty: a type can be registered with no properties.
+// Note: The list of properties can be empty
 #define RTTI_DEFINE_TYPE( TypeName, ... )                                                                                     \
 	const ::rtti::TypeInfo& TypeName::StaticTypeInfo()                                                                        \
 	{                                                                                                                         \

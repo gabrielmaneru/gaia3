@@ -28,7 +28,7 @@ public:
 	template <typename T>
 	static bool RegisterType();
 
-	// Note: Also those of a type derived from it
+	// Note: Also gives the components of types that derive from T
 	template <typename T>
 	std::vector<shared<T>> GetComponents();
 

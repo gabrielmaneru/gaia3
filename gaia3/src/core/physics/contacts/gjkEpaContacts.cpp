@@ -16,11 +16,11 @@
 
 namespace
 {
-// Note: For the point of the line, the plane or the space through its points that is nearest the origin. Not positive for the
-// points it is on the other side of, and 0 for all when they are flatter than they should
+// Note: The weights that give the closest point to the origin on the line, plane or space through the simplex's points. A weight that
+// isn't positive means the origin is past the side across from that point. All are 0 when the points are too flat
 void FindWeights( Simplex& simplex )
 {
-	// Note: Compared to its size, so small solids work too
+	// Note: Relative to the size of the simplex, so small solids work too
 	constexpr float kFlat = 1e-5f;
 
 	float weights[Simplex::kMaxPoints] = {};
@@ -33,7 +33,7 @@ void FindWeights( Simplex& simplex )
 		const Vec3& a  = simplex.points[0].position;
 		const Vec3  ab = simplex.points[1].position - a;
 
-		// Note: How far along the segment
+		// Note: Where the origin falls along the segment
 		total      = ab.LengthSq();
 		weights[1] = -a.Dot( ab );
 		bFlat      = total < eps_12;
@@ -48,7 +48,7 @@ void FindWeights( Simplex& simplex )
 		const Vec3  ac     = c - a;
 		const Vec3  normal = Cross( ab, ac );
 
-		// Note: The area of the triangle that the origin makes with the side across from each point
+		// Note: The weight of each point is the area of the triangle between the origin and the opposite side
 		total      = normal.LengthSq();
 		weights[1] = normal.Dot( Cross( c, a ) );
 		weights[2] = normal.Dot( Cross( a, b ) );
@@ -62,7 +62,7 @@ void FindWeights( Simplex& simplex )
 		const Vec3  ac = simplex.points[2].position - a;
 		const Vec3  ad = simplex.points[3].position - a;
 
-		// Note: The volume of the tetrahedron that the origin makes with the face across from each point
+		// Note: The weight of each point is the volume of the tetrahedron between the origin and the opposite face
 		total      = ab.Dot( Cross( ac, ad ) );
 		weights[1] = -a.Dot( Cross( ac, ad ) );
 		weights[2] = -a.Dot( Cross( ad, ab ) );
@@ -79,7 +79,7 @@ void FindWeights( Simplex& simplex )
 	}
 }
 
-// Note: Only the points that the nearest to the origin needs, with their weights
+// Note: Keeps only the points needed for the simplex's closest point to the origin, with their weights
 Simplex Reduce( Simplex simplex )
 {
 	if( simplex.count == 1 )
@@ -88,7 +88,7 @@ Simplex Reduce( Simplex simplex )
 		return simplex;
 	}
 
-	// Note: When it is on the other side of a point, it is nearest to the side without that one
+	// Note: When a weight isn't positive, the closest point is on a side without that point
 	FindWeights( simplex );
 	Simplex nearest;
 	float   nearestSq = FLT_MAX;
@@ -116,8 +116,8 @@ Simplex Reduce( Simplex simplex )
 	return nearest.count > 0 ? nearest : simplex;
 }
 
-// Note: For a round shape whose middle goes through a triangle. Neither has any volume for EPA to grow in, and a triangle's edges
-// would let it fall through the rest of the surface, so out of its front
+// Note: For a round shape whose middle goes through a triangle. Neither has volume for EPA, and the way out of a triangle's edge would let
+// the shape fall through the surface, so it always goes out of the front
 Penetration GetFrontPenetration( const Collider& round, const RigidTransform& roundPose, const Triangle& front )
 {
 	Penetration penetration;
@@ -131,7 +131,7 @@ Penetration GetFrontPenetration( const Collider& round, const RigidTransform& ro
 	return penetration;
 }
 
-// Note: Of two edges that lie along each other, the first, looking straight at the second
+// Note: When two edges are parallel, gives the first one, seen straight from the second
 bool GetRestingEdge( const ShapeFace& first, const ShapeFace& second, ShapeFace& outEdge )
 {
 	if( first.corners.size() != 2 || second.corners.size() != 2 )
@@ -147,7 +147,7 @@ bool GetRestingEdge( const ShapeFace& first, const ShapeFace& second, ShapeFace&
 	return true;
 }
 
-// Note: Whichever one the other rests on, and its normal. False when neither has a face or an edge for it
+// Note: Finds the collider that the other one rests on, and the normal of its face or edge. False when neither has one
 bool FindReference( const Collider& first, const RigidTransform& firstPose, const ShapeFace& firstPoints, const Collider& second, const RigidTransform& secondPose, const ShapeFace& secondPoints, ShapeFace& outReference, AxisSource& outSource )
 {
 	ShapeFace   firstFace;
@@ -155,7 +155,7 @@ bool FindReference( const Collider& first, const RigidTransform& firstPose, cons
 	const float firstCos  = GetRestingFace( first, firstPose, firstPoints, firstFace ) ? firstFace.normal.Dot( firstPoints.normal ) : 0.0f;
 	const float secondCos = GetRestingFace( second, secondPose, secondPoints, secondFace ) ? secondFace.normal.Dot( secondPoints.normal ) : 0.0f;
 
-	// Note: The first's unless the other is better by more than rounding, or two lying flat would change every step
+	// Note: The second collider has to be better by more than rounding, or two flat faces would swap the reference every step
 	constexpr float kGain  = 1e-4f;
 	const bool      bFirst = firstCos > secondCos - kGain;
 	outSource              = bFirst ? AxisSource::FirstFace : AxisSource::SecondFace;
@@ -210,7 +210,7 @@ Vec3 Simplex::GetNearest() const
 Gjk::Gjk( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose )
     : m_First( first ), m_FirstPose( firstPose ), m_Second( second ), m_SecondPose( secondPose )
 {
-	// Note: Any point would do, and the one from each toward the other is often near
+	// Note: Any starting point works, and this one, along the line between the centers, is often close
 	m_Simplex.points[0]  = DifferencePoint::GetFarthest( first, firstPose, second, secondPose, TransformPoint( secondPose, second.GetCentroid() ) - TransformPoint( firstPose, first.GetCentroid() ) );
 	m_Simplex.weights[0] = 1.0f;
 	m_Simplex.count      = 1;
@@ -225,7 +225,7 @@ void Gjk::Run( float maxDistance )
 
 bool Gjk::Step()
 {
-	// Note: Nearer than rounding can tell
+	// Note: Smaller than rounding errors
 	constexpr float kTouching = 1e-5f;
 	const Vec3      nearest   = m_Simplex.GetNearest();
 	const float     distance  = nearest.Length();
@@ -233,7 +233,7 @@ bool Gjk::Step()
 	if( m_bOverlapping )
 		return false;
 
-	// Note: The whole difference is behind the plane through the farthest point, so the origin is at least this far from it
+	// Note: The whole difference is behind the plane at its farthest point, so the origin is at least this far away
 	const DifferencePoint farthest = DifferencePoint::GetFarthest( m_First, m_FirstPose, m_Second, m_SecondPose, -nearest );
 	m_LeastDistance                = Max( m_LeastDistance, farthest.position.Dot( nearest ) / distance );
 	for( u32 i = 0; i < m_Simplex.count; ++i )
@@ -271,7 +271,7 @@ Epa::Epa( const Collider& first, const RigidTransform& firstPose, const Collider
 	m_Tolerance                   = Max( kMinTolerance, kRounding * Max( m_Points[0].onFirst.Length(), m_Points[0].onSecond.Length() ) );
 	CompleteSimplex();
 
-	// Note: The last point has to be behind the face of the others
+	// Note: The faces need the last point to be behind the first three
 	const Vec3 start  = m_Points[0].position;
 	const Vec3 normal = Cross( m_Points[1].position - start, m_Points[2].position - start );
 	if( ( m_Points[3].position - start ).Dot( normal ) > 0.0f )
@@ -286,7 +286,7 @@ Epa::Epa( const Collider& first, const RigidTransform& firstPose, const Collider
 
 void Epa::Run()
 {
-	// Note: Two detailed hulls can have a long way, and by then it is near
+	// Note: Two detailed hulls can need many steps, and by then the result is close enough
 	constexpr u32 kMaxSteps = 64;
 	for( u32 i = 0; i < kMaxSteps && Step(); ++i )
 	{
@@ -295,7 +295,7 @@ void Epa::Run()
 
 bool Epa::Step()
 {
-	// Note: The difference ends at the nearest face when there is nothing past it
+	// Note: When there is nothing past the nearest face, it is on the surface of the difference
 	const Face            nearest  = GetNearestFace();
 	const DifferencePoint farthest = DifferencePoint::GetFarthest( m_First, m_FirstPose, m_Second, m_SecondPose, nearest.normal );
 	if( farthest.position.Dot( nearest.normal ) - nearest.distance <= m_Tolerance )
@@ -310,7 +310,7 @@ bool Epa::Step()
 	m_PreviousFaces = m_Faces;
 	Expand( farthest );
 
-	// Note: It only grows, so when its nearest face comes nearer rounding has broken it, and the last one is as good as it gets
+	// Note: The nearest face can only move away. If it gets closer, rounding broke the polytope, so the previous faces are used
 	if( GetNearestFace().distance < nearest.distance - m_Tolerance )
 	{
 		m_Faces = m_PreviousFaces;
@@ -334,7 +334,7 @@ Penetration Epa::GetPenetration() const
 	penetration.depth   = Max( nearest.distance, 0.0f );
 	const Vec3 toOrigin = nearest.normal * Scalar( nearest.distance );
 
-	// Note: A flat side of the difference is many faces, and the origin is only over one of them
+	// Note: One flat side of the difference can be several faces, and the origin is only over one of them
 	constexpr float kSameNormalCos = 0.9999f;
 	float           best           = -FLT_MAX;
 	for( const Face& face : m_Faces )
@@ -365,7 +365,7 @@ void Epa::CompleteSimplex()
 {
 	while( m_Points.size() < Simplex::kMaxPoints )
 	{
-		// Note: The directions away from what they already make: a point, a line or a plane
+		// Note: The directions that the current points don't cover yet, for a point, a line or a plane
 		const size_t count          = m_Points.size();
 		const Vec3   start          = m_Points[0].position;
 		Vec3         directions[3]  = { Vec3::V_Right, Vec3::V_Up, Vec3::V_Back };
@@ -385,7 +385,7 @@ void Epa::CompleteSimplex()
 			directionCount = 1;
 		}
 
-		// Note: The farthest from it, of those each way
+		// Note: The farthest point from the current ones, looking both ways along each direction
 		DifferencePoint farthest;
 		float           farthestDistance = -FLT_MAX;
 		for( u32 i = 0; i < directionCount; ++i )
@@ -421,7 +421,7 @@ void Epa::RemoveFrom( u64 index, const DifferencePoint& added )
 	m_Faces[index].bRemoved = true;
 	for( u64 i = 0; i < m_Faces.size(); ++i )
 	{
-		// Note: Those on its same plane go too, or it could make faces without area
+		// Note: Faces on the same plane as the new point go too, as they could make faces without area
 		const Face& face     = m_Faces[i];
 		const bool  bInFront = added.position.Dot( face.normal ) - face.distance >= -m_Tolerance;
 		if( bInFront && !face.bRemoved && HaveSameSide( face, m_Faces[index] ) )
@@ -433,10 +433,11 @@ void Epa::RemoveFrom( u64 index, const DifferencePoint& added )
 
 void Epa::Expand( const DifferencePoint& added )
 {
-	// Note: Where it is nearly flat, rounding can also have the point in front of a face far from the rest, and that would be a second hole
+	// Note: Only faces connected to the nearest one. On nearly flat parts, rounding can put a distant face in front of the point too, and
+	// removing it would make a second hole
 	RemoveFrom( static_cast<u64>( &GetNearestFace() - m_Faces.data() ), added );
 
-	// Note: The sides that only one of the removed faces had are the edge of the hole they leave
+	// Note: A side that only one removed face has is on the border of the hole
 	std::vector<std::pair<u32, u32>> edges;
 	size_t                           keptCount = 0;
 	for( size_t f = 0; f < m_Faces.size(); ++f )
@@ -460,7 +461,7 @@ void Epa::Expand( const DifferencePoint& added )
 	}
 	m_Faces.resize( keptCount );
 
-	// Note: A face from each side of the hole to the new point closes it
+	// Note: The hole is closed with a face from each side of its border to the new point
 	const u32 index = static_cast<u32>( m_Points.size() );
 	m_Points.push_back( added );
 	for( const auto& [from, to] : edges )
@@ -476,7 +477,7 @@ void Epa::AddFace( u32 a, u32 b, u32 c )
 	Face face{ { a, b, c } };
 	face.normal = NormalizeSafe( Cross( m_Points[b].position - position, m_Points[c].position - position ) );
 
-	// Note: One without area has no way out, so it is never the nearest
+	// Note: A face without area has no direction, so it can never be the nearest
 	face.distance = face.normal == Vec3::V_Zero ? FLT_MAX : face.normal.Dot( position );
 	m_Faces.push_back( face );
 }
@@ -485,20 +486,20 @@ bool GetContact_ConvexConvex( const Collider& first, const RigidTransform& first
 {
 	outManifold = ContactManifold();
 
-	// Note: GJK says how far apart their middles are, and the radius of the round ones goes around them
+	// Note: GJK measures between the middles of round shapes, so their radius is added
 	const float radius = first.GetRadius() + second.GetRadius();
 	Gjk         gjk( first, firstPose, second, secondPose );
 	gjk.Run( radius + margin );
 
-	// Note: Only a plane through a support point that has them on each side shows they are apart. On two flat sides GJK can
-	// stop short of the origin without one
+	// Note: Only a plane with a collider on each side proves they are apart. Between two flat sides, GJK can stop near the origin without
+	// finding one
 	const float distance = gjk.GetSimplex().GetNearest().Length();
 	const bool  bApart   = !gjk.IsOverlapping() && gjk.GetLeastDistance() > 0.0f;
 	if( bApart && Max( distance, gjk.GetLeastDistance() ) > radius + margin )
 		return false;
 
-	// Note: The gap between the middles gives the normal, or EPA when they overlap. Closer than this, two points give no
-	// direction to trust
+	// Note: The normal is the direction of the gap between the middles, or comes from EPA when they overlap. Two points closer than this
+	// don't give a reliable direction
 	constexpr float kMinDistance = 1e-4f;
 	Penetration     penetration;
 	if( bApart && distance > kMinDistance )
@@ -527,14 +528,14 @@ bool GetContact_ConvexConvex( const Collider& first, const RigidTransform& first
 	AxisSource source = AxisSource::Edges;
 	if( FindReference( first, firstPose, firstPoints, second, secondPose, secondPoints, reference, source ) )
 	{
-		// Note: The middle of a round one, so out to its surface
+		// Note: Moved from the middle of a round shape out to its surface
 		const bool            bFirstIsReference = source == AxisSource::FirstFace;
 		ShapeFace&            incident          = bFirstIsReference ? secondPoints : firstPoints;
 		const Collider&       other             = bFirstIsReference ? second : first;
 		const RigidTransform& otherPose         = bFirstIsReference ? secondPose : firstPose;
 		if( reference.corners.size() > 2 && other.IsCurved() )
 		{
-			// Note: GJK's normal is never exact on a curve, and its points would be off to one side
+			// Note: On a curve, GJK's normal is a bit off, and would move the points to one side
 			GetRestingPoints( other, otherPose, -reference.normal, incident );
 		}
 		MoveOut( reference, reference.normal, bFirstIsReference ? first.GetRadius() : second.GetRadius() );
@@ -546,7 +547,7 @@ bool GetContact_ConvexConvex( const Collider& first, const RigidTransform& first
 			return true;
 	}
 
-	// Note: Corners or edges that cross, where the one point they have is always the same one
+	// Note: Crossing edges or corners have a single point, and it is always the same one
 	const Vec3 onFirst  = penetration.onFirst + normal * Scalar( first.GetRadius() );
 	const Vec3 onSecond = penetration.onSecond - normal * Scalar( second.GetRadius() );
 	outManifold.normal  = normal;

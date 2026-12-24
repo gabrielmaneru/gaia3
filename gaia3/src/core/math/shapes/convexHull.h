@@ -9,7 +9,7 @@
 
 #include <vector>
 
-// The smallest convex solid around some points, or close to it when its corners are limited
+// The smallest convex solid around some points. With a limit of corners, it is close to it
 class ConvexHull
 {
 public:
@@ -17,11 +17,11 @@ public:
 
 	ConvexHull() = default;
 
-	// Note: Empty when the points are all on one plane. Each corner added is the point that sticks out the most, so a limit
-	// leaves out the ones that matter least. The first pinnedCount points go before the others
+	// Note: Empty when all the points are on a plane. Each step adds the point that sticks out the most, so a limit only leaves out the least
+	// important ones. The first pinnedCount points go before the others
 	explicit ConvexHull( const std::vector<Vec3>& points, u32 maxCorners = kNoLimit, u32 pinnedCount = 0 );
 
-	// Note: One already made, like from a file. Empty when the faces don't close a convex solid
+	// Note: For a hull that is already made, like one from a file. Empty when the faces don't make a closed convex solid
 	static ConvexHull FromFaces( std::vector<Vec3> corners, const std::vector<std::vector<u32>>& faces );
 
 	bool IsEmpty() const { return m_Mesh.IsEmpty(); }
@@ -29,16 +29,16 @@ public:
 	const HalfEdgeMesh&      GetMesh() const { return m_Mesh; }
 	const std::vector<Vec3>& GetCorners() const { return m_Mesh.GetCorners(); }
 
-	// Note: One per face, facing out, with none of the face's corners in front
+	// Note: One for each face, pointing out. No corner of the face is in front of it
 	const std::vector<Plane>& GetPlanes() const { return m_Planes; }
 
 	BoundingBox GetBounds() const;
 	float       GetVolume() const;
 
-	// Note: To the plane of the face it is farthest out of, negative inside
+	// Note: The distance to the plane of the face that the point is farthest out of. Negative inside
 	float GetSignedDistance( const Vec3& point ) const;
 
-	// Note: A mirroring matrix also turns the faces around, so they keep facing out
+	// Note: A matrix that mirrors also flips the faces, so they still point out
 	ConvexHull Transformed( const Matrix44& matrix ) const;
 
 private:

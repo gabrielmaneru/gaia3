@@ -54,7 +54,7 @@ void LastImpulses::Restore( std::vector<Contact>& contacts, u64 firstContact ) c
 		}
 	}
 
-	// Note: Parts that are new, as a round edge gives other corners while it turns, share what the ones gone pushed with
+	// Note: A turning round edge gives new points all the time. These share the impulses of the points that are gone
 	for( ContactImpulse* impulse : newImpulses )
 	{
 		impulse->normal = Max( pushLeft, 0.0f ) / static_cast<float>( newImpulses.size() );

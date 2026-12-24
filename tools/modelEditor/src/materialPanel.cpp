@@ -67,7 +67,7 @@ void DrawShaderPicker( std::string& shader )
 	ShowTooltip( "The shader the material draws with" );
 }
 
-// Note: From 0 to 1, or negative while its checkbox is off. Turned on it starts at startValue
+// Note: The value goes from 0 to 1, or is negative while the checkbox is off. When it is checked, it starts at startValue
 void DrawOptionalSlider( const char* label, float& value, float startValue, const char* tooltip )
 {
 	bool bOn = value >= 0.0f;
@@ -118,7 +118,7 @@ void DrawSurfaceFields( MaterialData& material, bool bModelMaterial )
 {
 	ImGui::SeparatorText( "Surface" );
 
-	// Note: FBX's materials are Phong ones, with no place for these
+	// Note: The materials of an FBX file are Phong and can't store these values
 	ImGui::BeginDisabled( bModelMaterial );
 	DrawOptionalSlider( "Roughness", material.roughness, material.GetRoughness(), "PBR roughness from 0, a mirror, to 1, chalk. Without it the shininess sets it" );
 	DrawTexturePicker( "Roughness texture", material.roughnessTexture, "Roughness per pixel, from the texture's red channel, multiplied by the value above" );
@@ -181,7 +181,7 @@ std::vector<std::string> MaterialPanel::GetChoices() const
 
 void MaterialPanel::RequestEdit( const std::string& materialName )
 {
-	// Note: The model's own materials first, as drawing looks them up first
+	// Note: Looks in the model's own materials first, like the drawing does
 	if( const MaterialData* material = m_Model.GetSource().FindMaterial( materialName ) )
 	{
 		m_Edited                = *material;
@@ -267,7 +267,7 @@ bool MaterialPanel::ApplyEdit()
 	if( m_bEditingModelMaterial )
 		return ApplyEditToModel();
 
-	// Note: Updated where it is loaded, so every model drawing with it changes at once
+	// Note: Changes the loaded library, so every model that uses it is drawn with the change
 	ResourceManager&       manager = App::GetSession().GetResourceManager();
 	const shared<Material> library = manager.FindResource<Material>( m_EditedLibrary, true );
 
@@ -333,7 +333,7 @@ bool MaterialPanel::DrawNewPopup()
 
 bool MaterialPanel::CanCreate( const std::string& name ) const
 {
-	// Note: .mtl names end at a space, and a name the model can already find would hide the other one
+	// Note: A name in a .mtl file ends at the first space. A repeated name isn't valid either, as only one of the two would be found
 	const bool bValid = !name.empty() && name.find_first_of( " \t" ) == std::string::npos;
 	return bValid && !m_Model.GetFolder().empty() && !Contains( GetChoices(), name ) && App::GetSession().GetResourceManager().FindResource<Material>( name ) == nullptr;
 }

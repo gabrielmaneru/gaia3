@@ -5,15 +5,15 @@
 
 #include <vector>
 
-// The surface of a solid, made of flat faces with any number of sides. Each edge is two half-edges, one for each face it
-// joins, so going from a face to its neighbors, or around a corner, is a matter of following them
+// The surface of a solid, made of flat faces with any number of sides. Each edge is two half-edges, one for each of its faces, which makes
+// it easy to go from a face to its neighbors or around a corner
 class HalfEdgeMesh
 {
 public:
 	static constexpr u32 kNoIndex = ~0u;
 
-	// Note: From its corner to the next one's, counterclockwise around its face seen from outside. The twin is the same edge
-	// in the neighbor face, going back
+	// Note: Goes from its corner to the next one, counterclockwise around its face seen from outside. The twin is the same edge in the neighbor
+	// face, in the opposite direction
 	struct HalfEdge
 	{
 		u32 corner = 0;
@@ -22,8 +22,8 @@ public:
 		u32 twin   = 0;
 	};
 
-	// Note: Each face is its corners, counterclockwise seen from outside. False, and left empty, when they don't close a
-	// solid in one piece without holes through it
+	// Note: Each face is a list of corners, counterclockwise seen from outside. Returns false, and leaves it empty, when the faces don't make a
+	// closed solid in one piece without holes through it
 	bool Build( std::vector<Vec3> corners, const std::vector<std::vector<u32>>& faces );
 
 	bool IsEmpty() const { return m_HalfEdges.empty(); }
@@ -37,13 +37,13 @@ public:
 	const Vec3&              GetCorner( u32 corner ) const { return m_Corners[corner]; }
 	const HalfEdge&          GetHalfEdge( u32 halfEdge ) const { return m_HalfEdges[halfEdge]; }
 
-	// Note: The corner the half-edge goes to
+	// Note: The corner where the half-edge ends
 	u32 GetEndCorner( u32 halfEdge ) const { return m_HalfEdges[m_HalfEdges[halfEdge].next].corner; }
 
 	std::vector<u32>  GetFaceCorners( u32 face ) const;
 	std::vector<Vec3> GetFacePoints( u32 face ) const;
 
-	// Note: visitFn( halfEdge ) for each side of the face, in order
+	// Note: Calls visitFn( halfEdge ) for each side of the face, in order
 	template <typename VisitFn>
 	void VisitFace( u32 face, VisitFn&& visitFn ) const
 	{
@@ -55,7 +55,7 @@ public:
 		} while( halfEdge != m_FaceHalfEdges[face] );
 	}
 
-	// Note: visitFn( halfEdge ) for each one that starts from the corner, so they end at its neighbors
+	// Note: Calls visitFn( halfEdge ) for each half-edge that starts at the corner. They end at its neighbors
 	template <typename VisitFn>
 	void VisitCorner( u32 corner, VisitFn&& visitFn ) const
 	{
@@ -71,7 +71,7 @@ private:
 	std::vector<Vec3>     m_Corners;
 	std::vector<HalfEdge> m_HalfEdges;
 
-	// Note: One of each face's, and one of those that start from each corner
+	// Note: One half-edge of each face, and one that starts at each corner
 	std::vector<u32> m_FaceHalfEdges;
 	std::vector<u32> m_CornerHalfEdges;
 };

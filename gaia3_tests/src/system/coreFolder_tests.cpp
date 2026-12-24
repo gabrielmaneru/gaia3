@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-// Note: What an app is made of includes the core, never the other way around
+// Note: The app can include the core, but the core can't include the app
 TEST( CoreFolderTests, NoFileIncludesTheApp )
 {
 	const std::filesystem::path root = GAIA3_ASSETS_PATH "../src";
@@ -34,7 +34,7 @@ TEST( CoreFolderTests, NoFileIncludesTheApp )
 	EXPECT_EQ( found, std::vector<std::string>() );
 }
 
-// Note: Animation, physics and gfx share what a model is, without knowing each other. Physics only draws itself for the editor
+// Note: Animation, physics and gfx share the model folder and don't know about each other. Physics only includes the editor's debug drawing
 TEST( CoreFolderTests, ModelAnimationAndPhysicsOnlyIncludeWhatTheyBuildOn )
 {
 	struct FolderRule

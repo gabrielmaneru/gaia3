@@ -15,8 +15,8 @@
 
 class EditableModel;
 
-// The joints of the Collider tab, between the bodies of the model's collider. The selected one can be bent to see how far it
-// goes, which never changes the model
+// The joints of the Collider tab, between the bodies of the model's collider. The selected joint can be bent to test how far it goes, which
+// never changes the model
 class JointPanel
 {
 public:
@@ -25,24 +25,24 @@ public:
 	{
 	}
 
-	// Note: A new joint holds that body
+	// Note: A new joint is added between that body and another one
 	void Draw( u32 body );
 	void DrawInViewport( const Matrix44& toWorld ) const;
 
-	// Note: False when no joint is under the pixel
+	// Note: Returns false when there is no joint under the pixel
 	bool Pick( const ScreenProjection& projection, Vec2 pixel, float reach );
 
-	// Note: Null without one selected. An undo can take it away
+	// Note: Null when no joint is selected, or when an undo removed it
 	const ColliderJoint* GetSelected() const;
 	void                 Select( std::optional<u32> joint );
 
-	// Note: In the model's space, as part of a live edit
+	// Note: In the model's space. It is part of a live edit
 	void MoveSelected( const RigidTransform& place );
 
-	// Note: How the bent joint moves a body, in the model's space
+	// Note: How the bent joint moves that body, in the model's space
 	RigidTransform GetBend( u32 body ) const;
 
-	// Note: While a joint is bent, the bones of all the bodies with how each one is moved. Parents first
+	// Note: While a joint is bent, the bones of all the bodies and how each one moves. Parents go first
 	std::vector<std::pair<u32, RigidTransform>> GetBentBones() const;
 
 private:
@@ -52,7 +52,7 @@ private:
 	void AddJoint( u32 body );
 	void DeleteSelected();
 
-	// Note: As one undo step, or one for all the frames a slider is dragged for
+	// Note: Makes one undo step. While a slider is dragged, all its changes are the same step
 	void Apply( const char* label, const ColliderJoint& joint );
 	void ApplyLive( const char* label, const ColliderJoint& joint );
 
@@ -66,20 +66,20 @@ private:
 	void DrawCommon();
 	void DrawBend();
 
-	// Note: In the model's space, where the bent joint leaves it
+	// Note: Where the joint is while the selected one is bent, in the model's space
 	Vec3 GetBentPosition( const ColliderJoint& joint ) const;
 
-	// Note: How the second body is turned around the joint's place
+	// Note: The turn of the second body around the joint
 	Quat GetTurn( const ColliderJoint& joint ) const;
 
 	EditableModel&     m_Model;
 	std::optional<u32> m_Selected;
 
-	// Note: The list scrolls to it once, after a click in the Viewport
+	// Note: Set by a click in the Viewport, for the list to scroll to the selection once
 	bool m_bRevealSelection = false;
 
-	// Note: In radians, none at rest. A ball leans around X and Z from the middle of its cone and turns around Y, and a hinge
-	// turns around X
+	// Note: In radians, and empty at rest. A ball joint leans around X and Z from the middle of its cone and turns around Y. A hinge turns around
+	// X
 	std::optional<Vec3> m_Bend;
 
 	Inspector::ShownAngles m_ShownAngles;

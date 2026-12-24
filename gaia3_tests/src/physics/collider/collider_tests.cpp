@@ -49,7 +49,7 @@ bool IsInside( const Collider& collider, const Vec3& point )
 	return point.x * point.x + pastEnd * pastEnd + point.z * point.z <= collider.GetRadius() * collider.GetRadius();
 }
 
-// Note: Adds up the mass of small cubes by their squared distance to each axis
+// Note: Cuts the collider in small cubes, and adds the mass of each one by its squared distance to each axis
 Vec3 SumInertia( const Collider& collider, float mass, const Vec3& reach )
 {
 	constexpr int kCount = 80;
@@ -126,7 +126,7 @@ TEST( ColliderTests, AMeshHasTheBoundsOfItsTriangles )
 	const RigidTransform pose( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 0.0f, 90.0f, 0.0f ) ) );
 	MeshCollider         collider;
 
-	// Note: Only a place without one
+	// Note: An empty collider only has its position
 	EXPECT_EQ( collider.GetBounds().Transformed( pose ).min, pose.position );
 	EXPECT_EQ( collider.GetBounds().Transformed( pose ).max, pose.position );
 
@@ -152,7 +152,7 @@ TEST( ColliderTests, WithoutItsFileItIsOnlyAPlace )
 	}
 }
 
-// Note: The farthest of a cylinder's rims, a box's corners, a capsule's ends, a sphere's center and a hull's corners
+// Note: The support point is on the rim of a cylinder, a corner of a box or hull, an end of a capsule or the center of a sphere
 TEST( ColliderTests, ItsSupportPointIsTheFarthestOne )
 {
 	const RigidTransform pose( Vec3( 3.0f, -2.0f, 1.0f ), GetQuatFromEuler( Vec3( 25.0f, 70.0f, -40.0f ) ) );
@@ -172,14 +172,14 @@ TEST( ColliderTests, ItsSupportPointIsTheFarthestOne )
 		EXPECT_NEAR( getReach( sphere ), 0.0f, 1e-5f );
 		EXPECT_NEAR( getReach( capsule ), positive.y * 1.5f, 1e-4f );
 
-		// Note: Straight at a cap it stays on one of a few points, a bit less far
+		// Note: Straight at a cap, the support point is one of a few fixed points, so it can be a bit less far
 		EXPECT_NEAR( getReach( cylinder ), positive.y * 1.5f + sqrtf( local.x * local.x + local.z * local.z ) * 0.4f, positive.y > 0.99f ? 1e-3f : 1e-4f );
 		EXPECT_NEAR( getReach( box ), positive.Dot( halfSize ), 1e-4f );
 		EXPECT_NEAR( getReach( hull ), positive.Dot( halfSize ), 1e-4f );
 	}
 }
 
-// Note: Looking from the center to each corner finds that one
+// Note: The direction from the center to a corner has to give that corner
 TEST( ColliderTests, TheFeatureOfABoxOrAHullIsItsCorner )
 {
 	const RigidTransform pose( Vec3( 3.0f, -2.0f, 1.0f ), GetQuatFromEuler( Vec3( 25.0f, 70.0f, -40.0f ) ) );
@@ -218,7 +218,7 @@ TEST( ColliderTests, TheFeatureOfACylinderIsItsEndOrAPartOfARim )
 	EXPECT_EQ( GetSupport( cylinder, Vec3( 1.0f, 0.05f, 0.0f ) ).feature, 1u );
 	EXPECT_EQ( GetSupport( cylinder, Vec3( 0.0f, 0.05f, 1.0f ) ).feature, 1u );
 
-	// Note: Nearly straight at a cap the point stays, and between that and its side it follows the direction
+	// Note: Almost straight at a cap the support point doesn't change. Between that and the side, it follows the direction
 	const SupportPointInfo straight = GetSupport( cylinder, Vec3( 0.03f, 1.0f, 0.002f ) );
 	EXPECT_EQ( straight.point, GetSupport( cylinder, Vec3( 0.03f, 1.0f, 0.0f ) ).point );
 	EXPECT_GE( straight.feature, 2u );
@@ -239,7 +239,7 @@ TEST( ColliderTests, TheFeatureOfAMeshSaysWhichTriangle )
 	EXPECT_EQ( farthest.feature, TriangleCollider::MakeSurfaceFeature( 1, 2 ) );
 	EXPECT_EQ( TriangleCollider::GetSurfaceTriangle( farthest.feature ), 1u );
 
-	// Note: Any part of a triangle still says which one it is, and no two are the same
+	// Note: The feature of any part of a triangle has its index, and no two are the same
 	const u32 whole = TriangleCollider::MakeSurfaceFeature( 70000, ContactFeature::kWhole );
 	EXPECT_EQ( TriangleCollider::GetSurfaceTriangle( whole ), 70000u );
 	for( u32 i = 0; i < 6; ++i )
@@ -249,7 +249,7 @@ TEST( ColliderTests, TheFeatureOfAMeshSaysWhichTriangle )
 	}
 }
 
-// Note: Every point of the shape is inside, and some reach each side
+// Note: Every point of the shape is inside the bounds, and some point touches each side
 TEST( ColliderTests, ItsBoundsFitItTurned )
 {
 	const RigidTransform pose( Vec3( 3.0f, -2.0f, 1.0f ), GetQuatFromEuler( Vec3( 25.0f, 70.0f, -40.0f ) ) );
@@ -267,7 +267,7 @@ TEST( ColliderTests, ItsBoundsFitItTurned )
 		{
 			for( int j = 0; j <= kCount; ++j )
 			{
-				// Note: Over the faces of a box, or around a round shape
+				// Note: Goes over the faces of a box, or around a round shape
 				const float u         = static_cast<float>( i ) / kCount;
 				const float v         = static_cast<float>( j ) / kCount;
 				const float up        = ToRadians( u * 180.0f );
@@ -302,7 +302,7 @@ TEST( ColliderTests, ItsBoundsFitItTurned )
 	}
 }
 
-// Note: With its corners away from its pose, as it can be turned around any place
+// Note: The corners are away from the pose, as a triangle can be turned around any point
 TEST( ColliderTests, ATriangleIsWhereItsPoseSays )
 {
 	const RigidTransform   pose( Vec3( 3.0f, -2.0f, 1.0f ), GetQuatFromEuler( Vec3( 25.0f, 70.0f, -40.0f ) ) );
@@ -332,7 +332,7 @@ TEST( ColliderTests, AMeshGivesItsTrianglesInsideTheBounds )
 	const std::vector<Vec3> positions = { Vec3::V_Zero, Vec3( 0.0f, 0.0f, 1.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 1.0f ), Vec3( 9.0f, 0.0f, 0.0f ), Vec3( 9.0f, 0.0f, 1.0f ), Vec3( 10.0f, 0.0f, 0.0f ) };
 	MeshCollider            mesh( new_shared<CollisionMesh>( positions, std::vector<u32>{ 0, 1, 2, 2, 1, 3, 4, 5, 6 } ) );
 
-	// Note: The far one is out of the bounds
+	// Note: The far triangle is out of the bounds
 	const Vec3                   center( 0.5f, 0.0f, 0.5f );
 	const Vec3                   reach( 0.4f, 0.4f, 0.4f );
 	std::vector<SurfaceTriangle> triangles;

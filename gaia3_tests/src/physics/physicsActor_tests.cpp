@@ -73,7 +73,7 @@ protected:
 		return AddActor( m_World, new_unique<BoxCollider>( Vec3( 0.5f, 0.5f, 0.5f ) ), MakePlace( position ), type );
 	}
 
-	// Note: One inside the other, which has twice the volume
+	// Note: One box is inside the other, which has twice the volume
 	static unique<CompoundCollider> MakeTwoBoxes()
 	{
 		unique<CompoundCollider> boxes = new_unique<CompoundCollider>();
@@ -82,7 +82,7 @@ protected:
 		return boxes;
 	}
 
-	// Note: Each on its own body
+	// Note: Each box is on its own body
 	PhysicsActor& AddTwoBoxes()
 	{
 		PhysicsActor& actor = *m_World.CreateActor();
@@ -224,7 +224,7 @@ TEST_F( PhysicsActorTests, PlacingItTakesAllItsBodiesAsTheyAre )
 	EXPECT_TRUE( IsClose( actor.GetBodyPose( 0 ).position, pose.position, 1e-6f ) );
 	EXPECT_TRUE( IsClose( actor.GetBodyPose( 1 ).position, expected, 1e-5f ) );
 
-	// Note: Right away, without a step
+	// Note: The query finds it at once, without a step
 	QueryHit hit;
 	ASSERT_TRUE( m_World.Raycast( Ray( expected + Vec3( 0.0f, 0.0f, 5.0f ), Vec3( 0.0f, 0.0f, -1.0f ) ), 10.0f, hit ) );
 	ASSERT_EQ( hit.actor, &actor );
@@ -275,7 +275,7 @@ TEST_F( PhysicsActorTests, ItsEntityIsToldItsPoseOnceAFrame )
 	EXPECT_TRUE( IsClose( bodyPose.position, actor.GetInterpolatedBodyPose( 0 ).position, 1e-5f ) );
 	EXPECT_NEAR( fabsf( bodyPose.rotation.Dot( actor.GetInterpolatedBodyPose( 0 ).rotation ) ), 1.0f, 1e-5f );
 
-	// Note: Placing it is the entity's, so it already knows
+	// Note: The entity isn't told when it is the one that places the actor
 	actor.SetBodyType( BodyType::Static );
 	Step( 2 );
 	const int poseCount = entity.poseCount;
@@ -293,7 +293,7 @@ TEST_F( PhysicsActorTests, ItsEntityStaysWhereItWasUntilTheStepsAreDone )
 	ball.SetVelocity( Vec3( 30.0f, 0.0f, 0.0f ), Vec3::V_Zero );
 	CollisionFlags flags;
 	flags.SetResponse( CollisionFlags::kAll, CollisionResponse::Detect );
-	// Note: It gets there in the first of the frame's steps
+	// Note: The box arrives in the first of the steps of the frame
 	AddBox( Vec3( 1.3f, 0.0f, 0.0f ), BodyType::Static ).SetCollisionFlags( flags );
 
 	m_World.Update( m_World.GetStepTime() * 3.0001f );
@@ -335,7 +335,7 @@ TEST_F( PhysicsActorTests, ItsBodiesMoveTheBonesWithoutAnyEntity )
 	EXPECT_TRUE( actor.MovesBones() );
 	actor.SetSkeleton( std::move( skeleton ) );
 
-	// Note: Only the bone of the second body, and the one under it
+	// Note: Only moves the bone of the second body, and the bone under it
 	actor.SetBodyLinearVelocity( 1, Vec3::V_Right );
 	Step( 60 );
 	const Vec3 moved = actor.GetInterpolatedBodyPose( 1 ).position;
@@ -357,19 +357,19 @@ TEST_F( PhysicsActorTests, StartsAtItsInitialVelocityAsOneSolid )
 	Step();
 	EXPECT_EQ( actor.GetBodyLinearVelocity( 0 ), Vec3::V_Zero );
 
-	// Note: The second has twice the mass, so they turn around a point 2 m from the first
+	// Note: The second body has twice the mass, so they turn around a point 2 m from the first one
 	actor.SetBodyType( BodyType::Dynamic );
 	Step();
 	EXPECT_TRUE( IsClose( actor.GetBodyLinearVelocity( 0 ), Vec3( 1.0f, -2.0f, 0.0f ), 1e-4f ) );
 	EXPECT_TRUE( IsClose( actor.GetBodyLinearVelocity( 1 ), Vec3( 1.0f, 1.0f, 0.0f ), 1e-4f ) );
 
-	// Note: Only once
+	// Note: The initial velocity is only added once
 	actor.SetVelocity( Vec3::V_Zero, Vec3::V_Zero );
 	Step();
 	EXPECT_EQ( actor.GetBodyLinearVelocity( 0 ), Vec3::V_Zero );
 }
 
-// Note: A collider doesn't know that there are bodies, nor where it is
+// Note: A collider doesn't know about bodies or where it is
 TEST( PhysicsFolderTests, NoColliderIncludesTheBodies )
 {
 	int fileCount = 0;
@@ -397,7 +397,7 @@ TEST_F( PhysicsActorTests, ItsEntityIsToldOnceHoweverManyBodiesTouch )
 	unique<CompoundCollider> boxes = MakeTwoBoxes();
 	boxes->SetCollisionFlags( flags );
 
-	// Note: Its own two also touch each other, which isn't told
+	// Note: The two bodies of the actor also touch each other, but the entity isn't told
 	CollisionEntity entity;
 	CollisionEntity ballEntity;
 	PhysicsActor&   actor = *m_World.CreateActor();
@@ -413,7 +413,7 @@ TEST_F( PhysicsActorTests, ItsEntityIsToldOnceHoweverManyBodiesTouch )
 	ASSERT_EQ( ballEntity.collisions.size(), 1u );
 	EXPECT_EQ( ballEntity.collisions[0].other, &actor );
 
-	// Note: Another shape, that still touches it, is the same collision
+	// Note: When the shape changes but still touches, it is the same collision
 	ball.SetCollider( new_unique<BoxCollider>( Vec3( 0.1f, 0.1f, 0.1f ) ) );
 	Step();
 	EXPECT_EQ( entity.collisions.size(), 1u );
@@ -469,14 +469,14 @@ TEST_F( PhysicsActorTests, ItsBodiesPushEachOtherOnlyWhenItSelfCollides )
 	Step( 60 );
 	EXPECT_GT( actor.GetBodyCentroid( 0 ).Distance( actor.GetBodyCentroid( 1 ) ), 0.9f );
 
-	// Note: Those of a joint never do
+	// Note: Two bodies with a joint between them never collide
 	actor.SetCollider( MakeTwoBoxes(), { 0, 1 } );
 	actor.AddJoint( new_unique<BallJoint>( &actor, 0, &actor, 1, RigidTransform() ) );
 	Step();
 	EXPECT_TRUE( m_World.GetContacts().empty() );
 }
 
-// Note: Without a joint between them
+// Note: There is no joint between the bodies
 TEST_F( PhysicsActorTests, LooseBodiesSleepAndWakeTogether )
 {
 	AddBox( Vec3( 0.0f, -0.5f, 0.0f ), BodyType::Static );
@@ -502,7 +502,7 @@ TEST_F( PhysicsActorTests, LooseBodiesSleepAndWakeTogether )
 	}
 }
 
-// Note: Otherwise a slow one would touch what isn't in its way
+// Note: Otherwise, the slow body would touch things that aren't in its way
 TEST_F( PhysicsActorTests, AFastBodyGivesNoReachToASlowOne )
 {
 	m_World.SetGravity( Vec3::V_Zero );
@@ -534,7 +534,7 @@ TEST_F( PhysicsActorTests, LosingABodyThatTouchesTakesItsContacts )
 	EXPECT_EQ( m_World.GetContacts()[0].first, &actor.GetBody() );
 }
 
-// Note: To the last bit
+// Note: Compares every bit
 TEST_F( PhysicsActorTests, WithOneBodyTheWholeIsThatBody )
 {
 	const Vec3                  far( 100.0f, 0.0f, 0.0f );
@@ -629,7 +629,7 @@ TEST_F( PhysicsActorTests, AnImpulseMovesNeitherALockedAxisNorOneThatIsNotDynami
 	}
 }
 
-// Note: The second of an actor, and the same one as the only body of another
+// Note: Compares the second body of an actor with the only body of another one
 TEST_F( PhysicsActorTests, ABodyDoesTheSameAsIfItWereAlone )
 {
 	const RigidTransform place( Vec3( 5.0f, 1.0f, 0.0f ), GetQuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) ) );
@@ -667,7 +667,7 @@ TEST_F( PhysicsActorTests, ABodyDoesTheSameAsIfItWereAlone )
 	EXPECT_NEAR( fabsf( two.GetBodyPose( 1 ).rotation.Dot( alone.GetPose().rotation ) ), 1.0f, 1e-5f );
 }
 
-// Note: The same goes for making and destroying one
+// Note: Making or destroying an actor asserts too
 TEST_F( PhysicsActorTests, ChangingAColliderInTheMiddleOfUpdateAsserts )
 {
 	class ChangingEntity : public TestPhysicsEntity
@@ -691,12 +691,12 @@ TEST_F( PhysicsActorTests, ChangingAColliderInTheMiddleOfUpdateAsserts )
 		Step( 3 );
 	}
 
-	// Note: And right after it, not
+	// Note: Right after the update it is allowed
 	box.SetCollider( new_unique<BoxCollider>( Vec3( 0.5f, 0.5f, 0.5f ) ) );
 	m_World.DestroyActor( m_World.CreateActor() );
 }
 
-// Note: Which changes the pairs that are being told
+// Note: Losing the collider changes the list of pairs while the entities are being told
 TEST_F( PhysicsActorTests, OneToldOfAnEndCanLoseItsColliderToo )
 {
 	class LeavingEntity : public TestPhysicsEntity

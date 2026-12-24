@@ -20,7 +20,7 @@ bool ScreenProjection::Project( const Vec3& point, Vec2& outPixel ) const
 	if( clip.w <= 0.0001f )
 		return false;
 
-	// Note: Clip space has y up, pixels have y down
+	// Note: Y goes up in clip space and down in pixels
 	outPixel = Vec2( ( clip.x / clip.w * 0.5f + 0.5f ) * static_cast<float>( size.x ), ( 0.5f - clip.y / clip.w * 0.5f ) * static_cast<float>( size.y ) );
 	return true;
 }
@@ -71,7 +71,7 @@ void DepthMap::Build( const std::vector<Vec3>& positions, const std::vector<u32>
 		if( !bInFront || !GetBarycentric( triangle.pixels[0], triangle.pixels[1], triangle.pixels[2], triangle.pixels[0], unused ) )
 			continue;
 
-		// Note: Pixel centers inside the triangle, either way round, nearer than what is there
+		// Note: Fills the pixels whose center is inside the triangle, when it is nearer than what they have. Both sides of a triangle count
 		BoundingBox2D bounds;
 		for( const Vec2& pixel : triangle.pixels )
 		{
@@ -116,7 +116,7 @@ bool DepthMap::IsVisible( const Vec2& pixel, float depth, float tolerance ) cons
 	if( x < 0 || y < 0 || x >= m_Width || y >= m_Height || m_Nearest.empty() )
 		return true;
 
-	// Note: The nearest triangle's plane at the exact point, beyond its edges too
+	// Note: Uses the plane of the nearest triangle at the exact point, even beyond its edges
 	const u32 nearest = m_Nearest[static_cast<u64>( y ) * m_Width + x];
 	if( nearest == kNoTriangle )
 		return true;

@@ -7,7 +7,7 @@
 
 void PointHold::Prepare( const SolverBody& first, const SolverBody& second, const Vec3& fromFirst, const Vec3& fromSecond, const Vec3& stretch )
 {
-	// Note: Both are pushed at the same place even when they are apart, or it would turn them by itself
+	// Note: Both bodies are pushed at the same place, even when their points are apart. Otherwise the push itself would turn them
 	const Vec3 middleFromFirst  = fromFirst + stretch * Scalar( 0.5f );
 	const Vec3 middleFromSecond = fromSecond - stretch * Scalar( 0.5f );
 	m_Axes[0]                   = ConstraintAxis( first, second, middleFromFirst, middleFromSecond, Vec3::V_Right );
@@ -15,8 +15,8 @@ void PointHold::Prepare( const SolverBody& first, const SolverBody& second, cons
 	m_Axes[2]                   = ConstraintAxis( first, second, middleFromFirst, middleFromSecond, Vec3::V_Back );
 	m_Stretch                   = stretch;
 
-	// Note: How much the speed along each axis changes by an impulse of one along each. As a share of the mass, or the matrix of
-	// a heavy body would be too close to zero
+	// Note: How much an impulse of 1 along each axis changes the speed along each axis. It is relative to the mass, or the matrix of a heavy body
+	// would be too close to zero
 	const float inverseMass = first.GetInverseMass() + second.GetInverseMass();
 	Matrix33    changes;
 	for( int i = 0; i < 3; ++i )

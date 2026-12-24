@@ -27,7 +27,7 @@ std::vector<Vec3> GetPolygonPoints( const PolygonMesh& mesh, const Polygon& poly
 	return points;
 }
 
-// Note: Every face turns away from the middle, its normals too, every index is in range and every UV on the texture
+// Note: The faces and their normals look away from the middle, every index is in range and every UV is inside the texture
 void ExpectWellFormed( const PolygonMesh& mesh )
 {
 	for( u64 polygonIndex = 0; polygonIndex < mesh.polygons.size(); ++polygonIndex )
@@ -52,7 +52,7 @@ void ExpectWellFormed( const PolygonMesh& mesh )
 	}
 }
 
-// Note: Closed, each edge is between two faces that run along it in opposite directions
+// Note: In a closed mesh, each edge has two faces that use it in opposite directions
 void ExpectClosed( const PolygonMesh& mesh )
 {
 	std::map<std::pair<u32, u32>, int> directed;
@@ -109,7 +109,7 @@ TEST( PolygonPrimitivesTests, ASphereHasQuadBandsAndTriangleFansAtThePoles )
 {
 	const PolygonMesh sphere = PolygonPrimitives::MakeUVSphere( 1.5f, 8, 4 );
 
-	// Note: Two poles and three rings of eight, each band of eight faces, rings and meridians for edges
+	// Note: Two poles and three rings of eight positions, with eight faces in each band
 	EXPECT_EQ( sphere.positions.size(), 2u + 3u * 8u );
 	EXPECT_EQ( sphere.polygons.size(), 4u * 8u );
 	EXPECT_EQ( ModelOperations::GetEdges( sphere ).size(), 3u * 8u + 4u * 8u );
@@ -183,7 +183,7 @@ TEST( PolygonPrimitivesTests, ACylindersHeightSegmentsAreRingsAlongItsSides )
 {
 	const PolygonMesh cylinder = PolygonPrimitives::MakeCylinder( 0.5f, 3.0f, 6, 3 );
 
-	// Note: Four rings of six, three bands of six quads and the two caps, the rings' edges and the sides' between them
+	// Note: Four rings of six positions, with three bands of six quads and the two caps
 	EXPECT_EQ( cylinder.positions.size(), 4u * 6u );
 	EXPECT_EQ( cylinder.polygons.size(), 3u * 6u + 2u );
 	EXPECT_EQ( ModelOperations::GetEdges( cylinder ).size(), 4u * 6u + 3u * 6u );

@@ -5,25 +5,25 @@
 
 #include <vector>
 
-// Note: The squared distance from point to the segment from a to b
+// Note: The squared distance from point to the segment between a and b
 float GetDistanceToSegmentSq( const Vec2& point, const Vec2& a, const Vec2& b );
 float GetDistanceToSegmentSq( const Vec3& point, const Vec3& a, const Vec3& b );
 
-// Note: The weights of a, b and c that give point, false for a triangle with no area. Some weight is negative for a
-// point outside the triangle
+// Note: The weights of a, b and c that give point. Some are negative when the point is outside the triangle. Returns false for a triangle
+// without area
 bool GetBarycentric( const Vec2& a, const Vec2& b, const Vec2& c, const Vec2& point, Vec3& outWeights );
 
-// Note: Newell's method, sensible even for a polygon that isn't quite flat, zero for one with no area
+// Note: Newell's method, which also works when the polygon isn't exactly flat. Zero for a polygon without area
 Vec3 GetPolygonNormal( const std::vector<Vec3>& points );
 
-// Note: In radians, between the sides from corner to previous and to next
+// Note: The angle at corner, in radians, between the sides to previous and to next
 float GetCornerAngle( const Vec3& previous, const Vec3& corner, const Vec3& next );
 
-// Note: Zero for no points
+// Note: Zero when there are no points
 Vec3 GetCentroid( const std::vector<Vec3>& points );
 
-// Note: Every corner turning the same way round normal, a straight corner counts
+// Note: Whether every corner turns the same way around normal. Straight corners are allowed
 bool IsConvexPolygon( const std::vector<Vec3>& points, const Vec3& normal );
 
-// Note: s and t with origin + edge1 * s + edge2 * t the point's place on their plane, false when the edges are in line
+// Note: The s and t for which origin + edge1 * s + edge2 * t is the point on their plane. Returns false when the edges are parallel
 bool GetPlanarCoordinates( const Vec3& origin, const Vec3& edge1, const Vec3& edge2, const Vec3& point, Vec2& outCoordinates );

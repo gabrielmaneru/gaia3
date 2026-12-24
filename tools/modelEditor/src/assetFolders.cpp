@@ -25,7 +25,7 @@ const MaterialData* FindMaterial( const std::vector<MaterialData>& materials, st
 	return material != materials.end() ? &*material : nullptr;
 }
 
-// Note: What the editor can't find either is missing everywhere, so it isn't because of the folder
+// Note: A file that the editor can't find either is missing everywhere, so the chosen folder isn't the reason
 template <typename TResource>
 void AddIfMissing( ResourceManager& manager, const std::string& name, std::string_view folder, std::vector<MissingFile>& outMissing )
 {
@@ -46,7 +46,7 @@ void AddIfMissing( ResourceManager& manager, const std::string& name, std::strin
 
 std::string GetName( std::string_view folder )
 {
-	// Note: Past the assets folder itself and shared ones like labs/_common
+	// Note: Skips the assets folder and the shared ones like labs/_common, to get to the name of the project
 	std::filesystem::path path = std::filesystem::path( folder ).lexically_normal();
 	while( path.has_relative_path() && ( path.filename().empty() || path.filename() == "assets" || path.filename().string().starts_with( "_" ) ) )
 	{

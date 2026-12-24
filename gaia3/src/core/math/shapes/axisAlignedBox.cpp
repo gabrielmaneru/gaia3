@@ -26,8 +26,8 @@ void AxisAlignedBox::GetCorners( Vec3 outCorners[kCornerCount] ) const
 
 AxisAlignedBox AxisAlignedBox::Transformed( const Matrix44& matrix ) const
 {
-	// Note: Each new half size is how far the old box reaches along that row of the matrix, the world axis seen from
-	// the box (Arvo's method)
+	// Note: Arvo's method. Each new half size is how far the old box reaches along that row of the matrix, which is the world's axis seen
+	// from the box
 	AxisAlignedBox transformed( TransformPoint( matrix, center ), Vec3::V_Zero );
 	for( int axis = 0; axis < 3; ++axis )
 	{

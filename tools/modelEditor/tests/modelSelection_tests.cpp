@@ -42,7 +42,7 @@ PolygonMesh MakeQuadAndTriangle()
 	return mesh;
 }
 
-// Note: With no camera, clip space is the model's space, the quad's vertices land at 25 and 75 pixels
+// Note: Without a camera, the space of the model is the clip space, and the vertices of the quad are at 25 and 75 pixels
 ScreenProjection MakeFlatProjection()
 {
 	ScreenProjection projection;
@@ -75,7 +75,7 @@ TEST( ModelSelectionTests, AClickNearASidePicksItsEdge )
 	ASSERT_TRUE( ModelSelection::FindNearestEdge( mesh, 0, MakeFlatProjection(), Vec2( 50.0f, 73.0f ), edge ) );
 	EXPECT_EQ( edge, ( PolygonEdge{ 0, 1 } ) );
 
-	// Note: Lower index first, even though the quad runs from 3 back to 0
+	// Note: The lower index goes first, even though the quad goes from 3 back to 0
 	ASSERT_TRUE( ModelSelection::FindNearestEdge( mesh, 0, MakeFlatProjection(), Vec2( 27.0f, 50.0f ), edge ) );
 	EXPECT_EQ( edge, ( PolygonEdge{ 0, 3 } ) );
 }
@@ -84,7 +84,7 @@ TEST( ModelSelectionTests, ADiagonalIsNeverAnEdge )
 {
 	const PolygonMesh mesh = MakeQuadAndTriangle();
 
-	// Note: The middle of the quad is on its triangles' diagonal, the nearest real side is picked
+	// Note: The middle of the quad is on the diagonal between its triangles, but it picks the nearest side of the quad
 	PolygonEdge edge;
 	ASSERT_TRUE( ModelSelection::FindNearestEdge( mesh, 0, MakeFlatProjection(), Vec2( 52.0f, 49.0f ), edge ) );
 	EXPECT_FALSE( edge == ( PolygonEdge{ 0, 2 } ) );
@@ -154,7 +154,7 @@ TEST( ModelSelectionTests, EveryModeHasAName )
 
 namespace
 {
-// Note: Two units across, its front face toward +Z
+// Note: Is two units wide, and its front face looks to +Z
 PolygonMesh MakeCube()
 {
 	PolygonMesh mesh;
@@ -180,7 +180,7 @@ std::vector<u32> GetTriangleIndices( const PolygonMesh& mesh )
 	return indices;
 }
 
-// Note: Six away, from above and to the right, so three faces show and one corner is hidden
+// Note: The camera is 6 units away, above and to the right. It sees three faces and doesn't see one corner
 ScreenProjection MakeCubeProjection( bool bOrthographic )
 {
 	const Vec3            look = Normalize( Vec3( -0.5f, -0.4f, -0.77f ) );
@@ -209,12 +209,12 @@ TEST( ModelSelectionTests, ARectangleSelectsWhatIsSeenOrEverythingThrough )
 		DepthMap               depthMap;
 		depthMap.Build( cube.positions, indices, projection, screen );
 
-		// Note: The corner away from the camera, -1 -1 -1, and the three edges and faces that meet there, are behind the rest
+		// Note: The corner at -1 -1 -1 is the farthest from the camera. It is hidden, with the three edges and faces that meet there
 		const std::vector<u32> seen = ModelSelection::FindPositionsInRect( cube, projection, screen, &depthMap, 1e-3f );
 		EXPECT_EQ( seen, ( std::vector<u32>{ 1, 2, 3, 4, 5, 6, 7 } ) );
 		EXPECT_EQ( ModelSelection::FindEdgesInRect( cube, projection, screen, &depthMap, 1e-3f ).size(), 9u );
 
-		// Note: Each quad is two triangles in order, the seen faces are those with a triangle nearest somewhere
+		// Note: Each quad is two triangles in order. A face is seen when one of its triangles is the nearest one at some pixel
 		std::vector<u32> seenFaces;
 		for( const u32 triangle : depthMap.GetSeenTriangles() )
 		{
@@ -236,7 +236,7 @@ TEST( ModelSelectionTests, ARectangleTakesVerticesInsideAndEdgesAndFacesItTouche
 	const PolygonMesh      cube       = MakeCube();
 	const ScreenProjection projection = MakeCubeProjection( true );
 
-	// Note: A box around the nearest corner, the three edges and faces there reach into it
+	// Note: A rectangle around the nearest corner, which has parts of three edges and three faces
 	Vec2 corner;
 	ASSERT_TRUE( projection.Project( cube.positions[6], corner ) );
 	BoundingBox2D area;
@@ -250,7 +250,7 @@ TEST( ModelSelectionTests, ARectangleTakesVerticesInsideAndEdgesAndFacesItTouche
 		EXPECT_TRUE( edge.a == 6 || edge.b == 6 );
 	}
 
-	// Note: The three faces at the corner, and the back face behind it that the rectangle also covers
+	// Note: The three faces at the corner, and the back face behind it, which is also in the rectangle
 	const std::vector<u32> faces = ModelSelection::FindPolygonsInRect( cube, projection, area );
 	EXPECT_EQ( faces.size(), 4u );
 	for( const u32 face : faces )
@@ -261,7 +261,7 @@ TEST( ModelSelectionTests, ARectangleTakesVerticesInsideAndEdgesAndFacesItTouche
 		EXPECT_TRUE( bAtCorner || bBehind ) << "face " << face;
 	}
 
-	// Note: Off to the side of the cube nothing
+	// Note: A rectangle at the side of the cube has nothing
 	BoundingBox2D aside;
 	aside.Add( Vec2( 0.0f, 0.0f ) );
 	aside.Add( Vec2( 3.0f, 3.0f ) );
@@ -274,7 +274,7 @@ TEST( ModelSelectionTests, ARectangleInsideAFaceTakesItAndWhatIsBehindItThrough 
 	const PolygonMesh      cube       = MakeCube();
 	const ScreenProjection projection = MakeFlatProjection();
 
-	// Note: Seen straight on from +Z, the front and back faces cover the middle of the screen
+	// Note: Seen straight from +Z, the front and back faces cover the middle of the screen
 	BoundingBox2D area;
 	area.Add( Vec2( 48.0f, 48.0f ) );
 	area.Add( Vec2( 52.0f, 52.0f ) );

@@ -31,7 +31,7 @@ struct Called
 	int number = 0;
 };
 
-// Writes down each Called it hears, and answers a 0 with another one
+// Keeps a list of the Called events that it gets, and sends another one when it gets a 0
 class CalledListener : public EventListener
 {
 public:
@@ -55,7 +55,7 @@ private:
 	std::vector<int>& m_Numbers;
 };
 
-// Does something in its update, or when its entity is called
+// Runs a function in its update, or when its entity gets an event
 class ActingComponent : public Component
 {
 	RTTI_DECLARE_COMP( ActingComponent, Component )
@@ -75,7 +75,7 @@ public:
 			actFn();
 		}
 
-		// Note: It is still there, whatever it did
+		// Note: The component still exists here, for anything that the function did
 		++actCount;
 	}
 
@@ -407,17 +407,17 @@ TEST( LevelTests, QueuedEventsAreSentByEntityAndThenInOrder )
 	first->QueueEvent( Called{ 0 } );
 	EXPECT_TRUE( level.RemoveEntity( gone->GetId() ) );
 
-	// Note: They wait while the game doesn't advance
+	// Note: The events wait while the game is stopped or paused
 	level.Editor_Update( 0.1f );
 	EXPECT_TRUE( numbers.empty() );
 	level.Update( 0.1f );
 	EXPECT_EQ( numbers, ( std::vector<int>{ 1, 0, 3, 4 } ) );
 
-	// Note: One queued by an event waits for the next frame
+	// Note: An event queued by another event waits for the next frame
 	level.Update( 0.1f );
 	EXPECT_EQ( numbers, ( std::vector<int>{ 1, 0, 3, 4, 100 } ) );
 
-	// Note: Entities start again from the same ids, so nothing may be left for them
+	// Note: The next entities use the same ids again, so no event can be left in the queue
 	first->QueueEvent( Called{ 6 } );
 	level.ClearEntities();
 	CalledListener onNew( level.CreateEntity( "New" ), numbers );
@@ -425,7 +425,7 @@ TEST( LevelTests, QueuedEventsAreSentByEntityAndThenInOrder )
 	EXPECT_EQ( numbers.size(), 5u );
 }
 
-// Note: Like a gun and its bullets
+// Note: Like a gun that creates its bullets
 TEST( LevelTests, AnUpdateCanCreateEntities )
 {
 	Level                   level;
@@ -441,7 +441,7 @@ TEST( LevelTests, AnUpdateCanCreateEntities )
 	EXPECT_EQ( level.GetEntities().size(), 102u );
 	EXPECT_EQ( last->updateCount, 1 );
 
-	// Note: They start with the next frame
+	// Note: The new entities start to update in the next frame
 	EXPECT_EQ( level.GetEntities().back()->GetComponent<HealthComponent>()->updateCount, 0 );
 	gun->actFn = nullptr;
 	level.Update( 0.1f );
@@ -460,7 +460,7 @@ TEST( LevelTests, AnUpdateOrAnEventCanRemoveAnyEntity )
 			healths.push_back( level.CreateEntity( "Entity" )->AddComponent<HealthComponent>() );
 		}
 
-		// Note: Itself, the one before and the one after, seen as gone at once and destroyed when nothing is in them
+		// Note: Removes itself, the one before and the one after. Nothing finds them from then on, and they are destroyed after the update
 		const std::vector<u64> ids   = { level.GetEntities()[0]->GetId(), level.GetEntities()[1]->GetId(), level.GetEntities()[2]->GetId() };
 		Entity*                actor = level.GetEntities()[1].get();
 		ActingComponent*       acts  = actor->AddComponent<ActingComponent>().get();

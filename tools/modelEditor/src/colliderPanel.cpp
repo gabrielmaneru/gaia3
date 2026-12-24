@@ -30,16 +30,16 @@ using namespace PanelWidgets;
 
 namespace
 {
-// Note: What ImGui knows a dragged shape by
+// Note: The name that ImGui uses for a shape that is dragged
 constexpr const char* kShapePayload = "ColliderShape";
 
-// Note: The ones a shape can be, in the order they are listed
+// Note: The types that a shape can have, in the order of the list
 const std::vector<const char*>  kTypeNames = { "Hull", "Sphere", "Box", "Capsule", "Cylinder" };
 const std::vector<ColliderType> kTypes     = { ColliderType::Hull, ColliderType::Sphere, ColliderType::Box, ColliderType::Capsule, ColliderType::Cylinder };
 
 const std::vector<const char*> kSideNames = { "+X", "-X", "+Y", "-Y", "+Z", "-Z" };
 
-// Note: The same size on the screen near or far
+// Note: Has the same size on the screen at any distance
 void DrawCornerBox( const Vec3& corner, const Vec3& eye, const Color& color )
 {
 	constexpr float kShare = 0.004f;
@@ -68,7 +68,7 @@ std::string GetShapeLabel( const ColliderShape& shape )
 	return ( shape.Editor_settings.meshes.empty() ? "Whole model" : JoinNames( shape.Editor_settings.meshes ) ) + ( shape.Editor_settings.planes.empty() ? "" : ", cut" );
 }
 
-// Note: Nothing for an empty one
+// Note: Shows nothing when the text is empty
 void ShowWarning( const std::string& text )
 {
 	if( text.empty() )
@@ -199,7 +199,7 @@ void ColliderPanel::AddShape( const std::vector<std::string>& meshes, bool bNewB
 		return;
 	}
 
-	// Note: A new body moves the bone of the first mesh
+	// Note: A new body moves the bone of the first selected mesh
 	ColliderBody body;
 	for( const ModelSource::Mesh& mesh : m_Model.GetSource().meshes )
 	{
@@ -332,7 +332,7 @@ void ColliderPanel::Draw( const std::vector<std::string>& selectedMeshes, const 
 		return;
 	}
 
-	// Note: An undo or a new shape can leave the corner without its place
+	// Note: After an undo or a change of shape, the hull may not have a corner there anymore
 	if( m_Corner.has_value() && !HasSelectedCorner() )
 	{
 		m_Corner.reset();
@@ -348,7 +348,7 @@ void ColliderPanel::Draw( const std::vector<std::string>& selectedMeshes, const 
 	ShowWarning( m_Message );
 	m_Joints.Draw( GetBodyIndex() );
 
-	// Note: The fields of only one thing at a time
+	// Note: Only shows the fields of one thing, the joint or the shape
 	if( m_Joints.GetSelected() == nullptr )
 	{
 		DrawBody();
@@ -363,7 +363,7 @@ void ColliderPanel::Draw( const std::vector<std::string>& selectedMeshes, const 
 		}
 	}
 
-	// Note: Any button above can leave it without one
+	// Note: Checked again, as the buttons above can change the shape
 	if( m_Joints.GetSelected() == nullptr && HasHull() )
 	{
 		DrawSettings();
@@ -472,7 +472,7 @@ void ColliderPanel::DrawBodyRow( u32 body )
 	if( !bOpen )
 		return;
 
-	// Note: Dropping one can leave fewer
+	// Note: The count is read each time, as dropping a shape can remove one
 	for( u32 shape = 0; body < GetData().bodies.size() && shape < GetData().bodies[body].shapes.size(); ++shape )
 	{
 		DrawShapeRow( body, shape );
@@ -847,7 +847,7 @@ void ColliderPanel::DrawPlaneCut()
 		return;
 	}
 
-	// Note: The plane faces up before it is turned
+	// Note: The angles that turn the plane, which faces up, toward each axis
 	const std::pair<const char*, Vec3> kAxes[] = { { "Across X", Vec3( 0.0f, 0.0f, -90.0f ) }, { "Across Y", Vec3::V_Zero }, { "Across Z", Vec3( 90.0f, 0.0f, 0.0f ) } };
 	const float                        width   = ( ImGui::GetContentRegionAvail().x - 2.0f * ImGui::GetStyle().ItemSpacing.x ) / 3.0f;
 	for( const auto& [label, degrees] : kAxes )
@@ -939,7 +939,7 @@ void ColliderPanel::DrawOpen()
 		return;
 	}
 
-	// Note: Every folder's, also those another one hides, the project's first
+	// Note: The files of every folder, even the ones that another folder replaces. The project's go first
 	const ResourceManager&          manager = App::GetSession().GetResourceManager();
 	const std::vector<std::string>& folders = manager.GetFolders();
 	bool                            bAny    = false;
@@ -992,7 +992,7 @@ bool ColliderPanel::Open( const ResourceFile& file )
 	return true;
 }
 
-// Note: Until another model is opened
+// Note: Remembers where the collider was exported, until another model is opened
 void ColliderPanel::SetExport( std::string_view name, const std::string& folder )
 {
 	m_ExportModel       = m_Model.GetName();
@@ -1055,7 +1055,7 @@ void ColliderPanel::DrawHull( const ConvexHull& hull, const Vec3& eye, float sha
 	constexpr float kFaceAlpha = 0.18f;
 	constexpr float kBackAlpha = 0.25f;
 
-	// Note: Only the faces toward the camera are filled, and what is behind them is fainter
+	// Note: Only fills the faces that look at the camera, and the edges behind them are fainter
 	const HalfEdgeMesh& mesh = hull.GetMesh();
 	std::vector<bool>   bFront;
 	for( u32 face = 0; face < mesh.GetFaceCount(); ++face )
@@ -1083,7 +1083,7 @@ void ColliderPanel::DrawCutPlane( const Matrix44& toWorld ) const
 {
 	constexpr float kSize = 0.8f;
 
-	// Note: As large as the shape, with the outline of the cut
+	// Note: Draws a square as large as the shape, and the outline of the cut
 	const Plane      plane  = GetCutPlane();
 	const ConvexHull hull   = GetShape()->hull.Transformed( toWorld );
 	const Plane      placed = plane.Transformed( toWorld );
@@ -1190,7 +1190,7 @@ bool ColliderPanel::Pick( const ScreenProjection& projection, Vec2 pixel, float 
 	if( m_Joints.GetSelected() != nullptr || !HasHull() )
 		return PickShape( projection, pixel );
 
-	// Note: The nearest to the camera of those under the mouse
+	// Note: Picks the corner under the mouse that is nearest to the camera
 	std::optional<Vec3> picked;
 	float               nearest = 0.0f;
 	for( const Vec3& corner : GetShape()->hull.GetCorners() )
@@ -1210,7 +1210,7 @@ bool ColliderPanel::Pick( const ScreenProjection& projection, Vec2 pixel, float 
 	if( !m_bAddOnClick )
 		return PickShape( projection, pixel );
 
-	// Note: The red point is picked through the model, as it is drawn
+	// Note: The red point can be clicked through the model, as it is also drawn over it
 	ColliderShape                           shape    = *GetShape();
 	const ColliderOperations::FarthestPoint farthest = FindFarthestPoint();
 	Vec2                                    place;
@@ -1338,7 +1338,7 @@ void ColliderPanel::SetGizmoTarget( const Matrix44& toWorld, const ScaledTransfo
 		return;
 	}
 
-	// Note: Each frame starts from the first one, so a corner that passes through the collider comes back out
+	// Note: Each frame applies the whole move to the shape as it was at the start, so a corner that goes through the collider can come back
 	if( !m_Model.IsLiveEditing() )
 	{
 		m_DragStart  = *GetShape();

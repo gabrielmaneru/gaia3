@@ -14,7 +14,7 @@ TEST( EditorIconsTests, EveryIconDrawsInsideItsSquare )
 	const Vec2      center( 200.0f, 200.0f );
 	constexpr float kSize = 48.0f;
 
-	// Note: Smoothed edges reach a little past the shape
+	// Note: The smooth edges go a bit outside of the shape
 	constexpr float kTolerance = 2.0f;
 
 	ImDrawList* drawList = ImGui::GetForegroundDrawList();

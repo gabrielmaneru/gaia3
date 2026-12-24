@@ -91,7 +91,7 @@ bool IsConvexPolygon( const std::vector<Vec3>& points, const Vec3& normal )
 
 bool GetPlanarCoordinates( const Vec3& origin, const Vec3& edge1, const Vec3& edge2, const Vec3& point, Vec2& outCoordinates )
 {
-	// Note: The point's dot products with both edges, solved through their 2x2 Gram matrix
+	// Note: Solves the weights of both edges from the dot products of the point with them, a 2x2 system
 	const float dot11 = Dot( edge1, edge1 );
 	const float dot12 = Dot( edge1, edge2 );
 	const float dot22 = Dot( edge2, edge2 );

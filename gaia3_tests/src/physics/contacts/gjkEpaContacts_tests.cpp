@@ -44,7 +44,7 @@ private:
 	std::uniform_real_distribution<float> m_Unit   = std::uniform_real_distribution<float>( -1.0f, 1.0f );
 };
 
-// Note: Only what GJK and EPA ask for, so any points can be tried
+// Note: Only has what GJK and EPA use, to test them with any set of points
 class CornersCollider : public Collider
 {
 public:
@@ -90,7 +90,7 @@ float GetReach( const Collider& collider, const RigidTransform& pose, const Vec3
 	return support.point.Dot( direction );
 }
 
-// Note: How far they overlap along a direction
+// Note: How much the shapes overlap along a direction
 float GetOverlap( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose, const Vec3& direction )
 {
 	return GetReach( first, firstPose, direction ) + GetReach( second, secondPose, -direction );
@@ -105,7 +105,7 @@ void ExpectClosest( const Collider& first, const RigidTransform& firstPose, cons
 	Vec3      gjkOnSecond;
 	gjk.GetClosestPoints( gjkOnFirst, gjkOnSecond );
 
-	// Note: Only the distance, as several pairs of points can be the nearest
+	// Note: Only compares the distance, as several pairs of points can be the nearest
 	const float distance = onFirst.Distance( onSecond );
 	EXPECT_NEAR( gjkOnFirst.Distance( gjkOnSecond ), distance, kTolerance );
 	if( distance > kTolerance )
@@ -116,7 +116,7 @@ void ExpectClosest( const Collider& first, const RigidTransform& firstPose, cons
 	}
 }
 
-// Note: The normal really has that overlap, the points it says, and no other direction has less
+// Note: The overlap along the normal and between the points is the depth, and no other direction has a smaller overlap
 void ExpectPenetration( const Collider& first, const RigidTransform& firstPose, const Collider& second, const RigidTransform& secondPose, const std::vector<Vec3>& directions )
 {
 	constexpr float kTolerance = 2e-4f;
@@ -217,7 +217,7 @@ TEST( EpaTests, BoxesMatchSat )
 		Epa epa( firstCorners, RigidTransform::V_Identity, secondCorners, RigidTransform::V_Identity, gjk.GetSimplex() );
 		epa.Run();
 
-		// Note: SAT can keep a face that is a bit deeper
+		// Note: SAT can choose a face that is a bit deeper
 		const Penetration penetration = epa.GetPenetration();
 		EXPECT_LE( penetration.depth, overlap.depth + 1e-4f );
 		EXPECT_GE( penetration.depth, overlap.depth * 0.95f - 0.0012f );
@@ -259,7 +259,7 @@ TEST( EpaTests, HullsPartTheShortestWay )
 		}
 		ExpectPenetration( firstCorners, firstPose, secondCorners, secondPose, directions );
 
-		// Note: A point and a segment too, as a round shape's middle
+		// Note: Also tests a point and a segment, which are the middles of the round shapes
 		const std::vector<Vec3> segment = { firstPose.position, firstPose.position + random.MakeVector() };
 		const std::vector<Vec3> point   = { secondPose.position };
 		if( RunGjk( CornersCollider( segment ), RigidTransform::V_Identity, secondCorners, secondPose ).IsOverlapping() )
@@ -272,7 +272,7 @@ TEST( EpaTests, HullsPartTheShortestWay )
 
 TEST( EpaTests, BoxesInLineAndOfAnySizeWork )
 {
-	// Note: Everything ties here: the same center, faces that only touch, shared corners, one a lot larger
+	// Note: These cases have ties: the same center, faces that only touch, shared corners, and one shape much larger
 	for( const float size : { 0.05f, 1.0f, 50.0f } )
 	{
 		for( const float other : { 0.05f, 1.0f, 50.0f } )
@@ -299,7 +299,7 @@ TEST( EpaTests, BoxesInLineAndOfAnySizeWork )
 
 TEST( EpaTests, ItStaysClosedOnACurve )
 {
-	// Note: A curve always has another point, so its faces get nearly flat against each other
+	// Note: A curve always has one more point, so the faces of the polytope end up almost flat against each other
 	RandomSolids random;
 	u32          overlapping = 0;
 	for( u32 i = 0; i < 10000; ++i )
@@ -317,7 +317,7 @@ TEST( EpaTests, ItStaysClosedOnACurve )
 		epa.Run();
 		ASSERT_LE( epa.GetFaces().size(), 2 * epa.GetPoints().size() - 4 );
 
-		// Note: A bit less exact than with corners, as it stops when rounding gets in the way
+		// Note: Curves are a bit less exact than corners, as EPA stops when the rounding is larger than the progress
 		constexpr float   kTolerance  = 0.002f;
 		const Penetration penetration = epa.GetPenetration();
 		EXPECT_NEAR( GetOverlap( cylinder, firstPose, cylinder, secondPose, penetration.normal ), penetration.depth, kTolerance );

@@ -7,17 +7,18 @@
 
 #include <vector>
 
-// Two shapes and where they touch
+// Two shapes and the points where they touch
 class ContactPairScene : public LabScene
 {
 public:
 	ContactPairScene();
 
-	const char* GetName() const override { return "Contacts of two shapes"; }
-	const char* GetDescription() const override;
+	const char* GetName() const override { return "Contacts"; }
 
 	void Update() override;
 	void DrawWindow() override;
+	bool HasDetails() const override { return true; }
+	void DrawDetails() override;
 	bool RaycastHandle( u32 handle, const Ray& ray, RayHit& outHit ) const override;
 
 private:
@@ -29,6 +30,6 @@ private:
 	ColliderType m_SecondType = ColliderType::Box;
 	bool         m_bShowApart = false;
 
-	// Note: The last update's results, for the window
+	// Note: The results of the last update, for the window
 	std::vector<ContactManifold> m_Manifolds;
 };

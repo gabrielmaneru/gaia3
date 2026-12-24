@@ -22,46 +22,46 @@ struct ResourceFile
 class ResourceManager
 {
 public:
-	// Note: The extra folders are between the engine's and the app's, and a later one wins a name they both have
+	// Note: The extra folders go between the engine's and the app's. When a name is repeated, the last folder wins
 	bool Init( std::string_view commonPath, std::string_view appPath, const std::vector<std::string>& extraPaths = {} );
 	void Shutdown();
 
 	template <typename TResource>
 	shared<TResource> FindResource( std::string_view resourceId, bool forceLoad = false );
 
-	// Note: Finds and loads what it names, or its fallback. False when neither can be, true for an empty name
+	// Note: Finds and loads the resource it names, or its fallback. Returns false when neither works, and true for an empty name
 	bool Resolve( ResourceRefBase& reference );
 	void Resolve( const std::vector<ResourceRefBase*>& references );
 
-	// Note: Finds the references of one made in code and links it, as loading does for those with a file
+	// Note: For a resource made from code. Finds its references and links it, as loading does for the ones with a file
 	bool LinkResource( Resource& resource );
 
 	template <typename TResource>
 	std::vector<std::string> GetResourceNames() const;
 	std::vector<std::string> GetResourceNamesByTypeId( u64 typeId ) const;
 
-	// Note: Empty without one
+	// Note: Empty when there isn't one
 	const std::string& GetAppPath() const { return m_AppPath; }
 	const std::string& GetCommonPath() const { return m_CommonPath; }
 
-	// Note: The common, extra and app folders, in the order they are scanned
+	// Note: The common, extra and app folders, in that order
 	const std::vector<std::string>& GetFolders() const { return m_Folders; }
 
 	template <typename TResource>
 	bool Editor_SaveResourceAs( const shared<TResource>& resource, std::string_view fileName );
 
-	// Note: Named as a scan would, empty for an unknown type or a name already taken
+	// Note: Returns the name of the resource, or an empty one when the type isn't known or the name is taken
 	std::string Editor_AddFile( std::string_view filePath );
 
-	// Note: Every file of one folder, also those another folder's hide, sorted by name
+	// Note: Every file of a folder sorted by name, even those that another folder replaces
 	template <typename TResource>
 	std::vector<ResourceFile> Editor_GetFiles( std::string_view folder ) const;
 
-	// Note: The path of the file an app with only that folder would find, empty without one
+	// Note: The path of the file that an app with only that folder would use. Empty when there is none
 	template <typename TResource>
 	std::string Editor_FindFile( std::string_view resourceId, std::string_view folder ) const;
 
-	// Note: The one the file is in, empty outside them all
+	// Note: The folder that has the file. Empty when it isn't in any
 	std::string Editor_FindFolder( std::string_view filePath ) const;
 
 private:
@@ -70,7 +70,7 @@ private:
 	shared<Resource> FindResourceByTypeId( u64 typeId, std::string_view resourceId, bool forceLoad );
 	shared<Resource> FindRegisteredResource( u64 typeId, std::string_view resourceId ) const;
 
-	// Note: With all its references, and theirs. True for one that is still loading, so two can need each other
+	// Note: Also loads its references, and theirs. Returns true for one that is still loading, as two resources can need each other
 	bool LoadResource( Resource& resource );
 
 	bool IsInTypeFolder( std::string_view filePath, const std::string& folder ) const;

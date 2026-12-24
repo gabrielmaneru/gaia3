@@ -4,7 +4,7 @@
 #include <core/gfx/renderer/rendererTypes.h>
 #include <core/utils/color.h>
 
-// The shared base of the light types
+// The base of the lights
 class LightComponent : public Component, public RenderLight
 {
 	RTTI_DECLARE_DERIVED( LightComponent, Component )
@@ -24,7 +24,7 @@ protected:
 	float m_Intensity = 1.0f;
 };
 
-// A faraway light like the sun, shining along its entity's -Z
+// A light that comes from very far, like the sun. It shines along the -Z of its entity
 class DirectionalLightComponent : public LightComponent
 {
 	RTTI_DECLARE_COMP( DirectionalLightComponent, LightComponent )

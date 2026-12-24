@@ -3,14 +3,13 @@
 #include "labScene.h"
 #include "labShapes.h"
 
-// Two shapes, red when they overlap. A plane or a frustum as the second tells which side the first is on
+// Two shapes, which are red when they overlap. When the second is a plane or a frustum, it shows the side that the first one is on
 class OverlapScene : public LabScene
 {
 public:
 	OverlapScene();
 
 	const char* GetName() const override { return "Overlap"; }
-	const char* GetDescription() const override;
 
 	void Update() override;
 	void DrawWindow() override;
@@ -32,7 +31,7 @@ private:
 	static const char*  GetOutcomeText( Outcome outcome );
 	static const Color& GetOutcomeColor( Outcome outcome );
 
-	// Note: A combo of the shapes the first, or the second, can be
+	// Note: A list with the shapes that can be the first, or the second
 	static void DrawShapeCombo( const char* label, LabShape& inOutShape, bool bSecond );
 
 	u32      m_First       = 0;

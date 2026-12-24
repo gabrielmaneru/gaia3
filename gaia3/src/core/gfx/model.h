@@ -18,7 +18,7 @@ class DrawableWriter;
 class Shader;
 struct Drawable;
 
-// A model as it is drawn: what it is, its buffers and its materials
+// A model ready to draw: its definition, its buffers and its materials
 class Model : public Resource
 {
 	RTTI_DECLARE_RESOURCE( Model )
@@ -30,62 +30,62 @@ public:
 	bool LoadInternal() override;
 	bool UnloadInternal() override;
 
-	// Note: Tangents are worked out when drawData has none. Its materials are set when it is linked, by loading it or by
+	// Note: Computes the tangents when drawData has none. The materials are set when the model is linked, by loading it or with
 	// ResourceManager::LinkResource
 	void Build( ModelDefinition definition, ModelDrawData drawData );
 
-	// Note: Its mtllib libraries, and default when some faces have no material
+	// Note: Counts the libraries of its mtllib lines, and the default one when some faces have no material
 	bool UsesMaterialLibrary( const Material& library ) const;
 
-	// Note: Sub-meshes without a name use the library's first material, missing names the error one
+	// Note: Sub-meshes without a material name use the first of the library. Names that aren't in it use the error material
 	std::vector<const MaterialEntry*> FindMaterials( const Material& library ) const;
 
-	// Note: In model space, as built
+	// Note: In the model's space, without any pose
 	const BoundingBox& GetBounds() const { return m_Definition.bounds; }
 	const TriangleBvh& GetTriangles() const { return m_Definition.triangles; }
 
-	// Note: All empty for a model nothing moves
+	// Note: Both are empty for a model that nothing moves
 	const SkeletonData&      GetSkeletonData() const { return m_Definition.skeletonData; }
 	const MatrixPaletteData& GetPaletteData() const { return m_Definition.palette; }
 	const AnimationLibrary&  GetAnimationLib() const { return m_Definition.animationLib; }
 
-	// Note: As built with a pose that doesn't fit the model, like an empty one
+	// Note: A pose that doesn't fit the model, like an empty one, gives the bounds without a pose
 	BoundingBox GetPosedBounds( const MatrixPalette& pose ) const { return m_Definition.GetPosedBounds( pose ); }
 
-	// Note: For whoever draws it without a skeleton. Empty when its bones at rest leave it as built, which a skin saved in another
-	// pose doesn't
+	// Note: For drawing it without a skeleton. It is empty when the bones at rest don't move anything, which isn't so for a skin that was saved
+	// in another pose
 	const MatrixPalette& GetRestPalette() const { return m_RestPalette; }
 	const PoseBuffer&    GetRestPoseBuffer() const { return m_RestPoseBuffer; }
 
-	// Note: Each sub-mesh's own, in order, for overrides that change only some. A null one isn't drawn
+	// Note: The material of each sub-mesh, in order, for overrides that only change some. A null material isn't drawn
 	std::vector<const MaterialEntry*> GetMaterials() const;
 
-	// Note: One drawable per sub-mesh with a material, the element is its index. overrideMaterials replaces all of them
-	// when it has one per sub-mesh. Each box is the sub-mesh's as posed, placed by the writer's model matrix
+	// Note: Adds one drawable for each sub-mesh with a material, whose element is its index. overrideMaterials replaces all of them when it has
+	// one per sub-mesh. The boxes follow the pose and the writer's model matrix
 	void GatherDrawables( DrawableWriter& writer, const std::vector<const MaterialEntry*>& overrideMaterials, const MatrixPalette* palette = nullptr ) const;
 
-	// Note: The drawable's sub-mesh, its shader and material already bound by the renderer. A pose buffer of another size
-	// than the palette draws it as built
+	// Note: Draws the sub-mesh of the drawable. The renderer already bound its shader and material. A pose buffer that doesn't fit the model is
+	// ignored
 	void Draw( const DrawContext& context, const Drawable& drawable, DrawPass pass, const PoseBuffer* poseBuffer = nullptr ) const;
 
-	// Note: The renderer sets which object it is
+	// Note: The renderer sets the object's id
 	void Editor_DrawPick( const DrawContext& context, const std::vector<const MaterialEntry*>& overrideMaterials, const Shader& pickShader, const PoseBuffer* poseBuffer = nullptr ) const;
 
 protected:
 	void GetReferences( std::vector<ResourceRefBase*>& outReferences ) override;
 	bool LinkInternal() override;
 
-	// Note: Tests fill it without the GPU
+	// Note: Lets the tests fill it without a GPU
 	ModelDefinition m_Definition;
 
 private:
-	// Note: No material uses the default library, a named one the model's own materials first
+	// Note: An empty name uses the default library. Other names look in the model's own materials first
 	const MaterialEntry* FindSlotMaterial( const std::string& slot ) const;
 	const MaterialEntry* FindErrorMaterial() const;
 
 	void BuildRestPalette();
 
-	// Note: False when the pose doesn't fit the model
+	// Note: Returns false when the pose doesn't fit the model
 	bool BindPose( const PoseBuffer* poseBuffer ) const;
 
 	struct SubMesh
@@ -103,11 +103,11 @@ private:
 
 	std::vector<SubMesh> m_SubMeshes;
 
-	// Note: The default one is added when some faces have no material
+	// Note: Has the default library too when some faces have no material
 	std::vector<ResourceRef<Material>> m_Libraries;
 	ResourceRef<Material>              m_DefaultLibrary{ Material::kDefaultName };
 	ResourceRef<Material>              m_ErrorLibrary{ Material::kErrorName };
 
-	// Note: The sub-meshes point into it, so it isn't changed once linked
+	// Note: The sub-meshes point into it, so it can't change once the model is linked
 	std::vector<MaterialEntry> m_OwnMaterials;
 };

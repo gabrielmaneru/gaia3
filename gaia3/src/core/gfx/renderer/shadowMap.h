@@ -7,14 +7,14 @@ struct ShadowView
 {
 	Matrix44 viewProjection;
 
-	// Note: In world units
+	// Note: The size of a texel in the world
 	float texelWorldSize = 0.0f;
 };
 
-// Note: Casters behind the light still cast, the shadow pass clamps their depth
+// Note: Casters behind the light also cast shadows, as the shadow pass clamps their depth
 ShadowView FitShadowToBox( const Vec3& lightPosition, const Vec3& lightDirection, float size, float depth, u32 mapSize );
 
-// Note: Call Destroy while the OpenGL context is alive, the destructor does not release anything
+// Note: The destructor doesn't release anything. Call Destroy while the OpenGL context is alive
 class ShadowMap
 {
 public:

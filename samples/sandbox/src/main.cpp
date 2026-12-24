@@ -74,7 +74,7 @@ void createDefaultLevel( Level* pLevel )
 		pModelComp->SetModel( "cube" );
 	}
 
-	// Create the sun, following its path through the afternoon sky around the cube
+	// Create the sun, on its path through the sky in the afternoon
 	Entity* pSun = pLevel->CreateEntity( "Sun" );
 	{
 		shared<DirectionalLightComponent> pSunLight = pSun->AddComponent<DirectionalLightComponent>();
@@ -88,7 +88,7 @@ void createDefaultLevel( Level* pLevel )
 		pSunPath->SetTime( 15.0f );
 	}
 
-	// Create a warm point light next to the cube, lighting its left side
+	// Create a warm point light next to the cube, on its left side
 	Entity* pLamp = pLevel->CreateEntity( "Point Light" );
 	{
 		pLamp->SetPosition( Vec3( 1.5f, 0.5f, -1.0f ) );
@@ -123,7 +123,7 @@ int main( int argc, char** argv )
 	if( !App::Init( config ) )
 		return 1;
 
-	// If New, create a default sandbox level
+	// Fill a new level with the default sandbox scene
 	{
 		Level* pLevel = App::GetSession().GetCurrentLevel();
 		GAIA_ASSERT( pLevel != nullptr );

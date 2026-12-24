@@ -18,7 +18,7 @@
 
 namespace
 {
-// Note: A lumpy potato, with many more corners than a collider takes
+// Note: A lumpy shape, with many more corners than a collider can have
 std::vector<Vec3> MakePotato()
 {
 	std::mt19937                          generator( 4 );
@@ -107,7 +107,7 @@ TEST( ColliderOperationsTests, AddingWhereItSticksOutTheMostBringsItCloser )
 	}
 	EXPECT_LT( ColliderOperations::FindFarthestPoint( shape.hull, points ).distance, before );
 
-	// Note: Inside, and where there is one already
+	// Note: A point inside, and one where there is already a corner
 	const ConvexHull full = shape.hull;
 	EXPECT_FALSE( ColliderOperations::AddCorner( shape, Vec3::V_Zero ) );
 	EXPECT_FALSE( ColliderOperations::AddCorner( shape, shape.hull.GetCorners()[0] ) );
@@ -149,7 +149,7 @@ TEST( ColliderOperationsTests, MovedCornersArePinnedAndSurviveGenerating )
 		}
 	}
 
-	// Note: Moving it again leaves a single pin, and moving it inside leaves none
+	// Note: Moving the corner again leaves only one pin, and moving it inside leaves none
 	ASSERT_TRUE( ColliderOperations::MoveCorner( shape, moved, corner * Scalar( 1.2f ) ) );
 	EXPECT_EQ( shape.Editor_settings.pinned.size(), 1u );
 	ASSERT_TRUE( ColliderOperations::MoveCorner( shape, corner * Scalar( 1.2f ), Vec3::V_Zero ) );
@@ -189,7 +189,7 @@ TEST( ColliderOperationsTests, ACutLeavesAFlatEnd )
 	EXPECT_TRUE( hasFace( -Vec3::V_Up ) );
 	EXPECT_TRUE( hasFace( Vec3::V_Right ) );
 
-	// Note: A plane that misses it changes nothing, and one with all of it in front leaves nothing
+	// Note: A plane with the whole hull behind it changes nothing, and one with the whole hull in front leaves nothing
 	EXPECT_EQ( ColliderOperations::Cut( hull, Plane( Vec3::V_Up, 50.0f ) ).GetCorners().size(), hull.GetCorners().size() );
 	EXPECT_TRUE( ColliderOperations::Cut( hull, Plane( Vec3::V_Up, -50.0f ) ).IsEmpty() );
 }
@@ -204,7 +204,7 @@ TEST( ColliderOperationsTests, MovingTheModelMovesWhatMakesIt )
 	ASSERT_TRUE( ColliderOperations::MoveCorner( shape, shape.hull.GetCorners()[0], shape.hull.GetCorners()[0] * Scalar( 1.2f ) ) );
 	const Vec3 pinned = shape.Editor_settings.pinned[0];
 
-	// Note: Down turns to +X or -X
+	// Note: This matrix turns the down side to +X or -X
 	const Matrix44 matrix = MakeTranslation( Vec3( 1.0f, 2.0f, 3.0f ) ) * MakeRotation( GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) );
 	const u32      side   = TransformDirection( matrix, -Vec3::V_Up ).x > 0.0f ? 0 : 1;
 	ColliderOperations::Transform( shape, matrix );
@@ -229,7 +229,7 @@ TEST( ColliderOperationsTests, ItIsMadeFromTheWholeModelOrSomeMeshes )
 	EXPECT_TRUE( ColliderOperations::GetModelPoints( source, { "Gone" } ).empty() );
 	EXPECT_TRUE( ColliderOperations::Generate( {}, ColliderSettings() ).IsEmpty() );
 
-	// Note: A cube keeps its six faces at any fit
+	// Note: A cube keeps its six faces with any fit
 	for( const float fit : { 0.0f, 0.5f, 1.0f } )
 	{
 		ColliderSettings settings;
@@ -242,7 +242,7 @@ TEST( ColliderOperationsTests, ItIsMadeFromTheWholeModelOrSomeMeshes )
 
 TEST( ColliderOperationsTests, CuttingInTwoKeepsTheModelBetweenBothHalves )
 {
-	// Note: An L of two boxes, whose hull has a lot that isn't in it
+	// Note: An L made of two boxes. Its hull has a large part that isn't in the model
 	ModelSource source;
 	source.AddMesh( "Foot", PolygonPrimitives::MakeCube( 2.0f ) );
 	source.AddMesh( "Leg", PolygonPrimitives::MakeCube( 2.0f ) );
@@ -263,18 +263,18 @@ TEST( ColliderOperationsTests, CuttingInTwoKeepsTheModelBetweenBothHalves )
 	EXPECT_NEAR( front.hull.GetVolume(), 24.0f, 1e-2f );
 	EXPECT_EQ( front.density, 2.0f );
 
-	// Note: The flat bottom is only the lower one's, and the flat side of both
+	// Note: Only the lower half has the flat bottom, and both have the flat side
 	EXPECT_EQ( behind.Editor_settings.cuts.size(), 2u );
 	ASSERT_EQ( front.Editor_settings.cuts.size(), 1u );
 	EXPECT_EQ( front.Editor_settings.cuts[0].side, 0u );
 
-	// Note: Nothing on one side of it
+	// Note: One of the sides is empty
 	EXPECT_FALSE( ColliderOperations::CutInTwo( shape, source, Plane( Vec3::V_Up, 50.0f ), behind, front ) );
 }
 
 TEST( ColliderOperationsTests, CuttingInsideTheModelLeavesNoHole )
 {
-	// Note: The corner where the three cuts meet is on none of the cube's faces
+	// Note: The corner where the three cuts meet isn't on any face of the cube
 	ModelSource source;
 	source.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ) );
 	const Vec3 axes[3] = { Vec3::V_Right, Vec3::V_Up, Cross( Vec3::V_Right, Vec3::V_Up ) };
@@ -295,7 +295,7 @@ TEST( ColliderOperationsTests, CuttingInsideTheModelLeavesNoHole )
 		EXPECT_NEAR( hull.GetVolume(), size.x * size.y * size.z, 1e-3f );
 	}
 
-	// Note: Planes that meet out of it add nothing
+	// Note: Planes that meet outside of the model don't add anything
 	const ConvexHull whole( ColliderOperations::GetModelPoints( source, {}, { Plane( Vec3::V_Right, 5.0f ), Plane( Vec3::V_Up, 5.0f ), Plane( Cross( Vec3::V_Right, Vec3::V_Up ), 5.0f ) } ) );
 	EXPECT_NEAR( whole.GetVolume(), 8.0f, 1e-3f );
 }
@@ -337,7 +337,7 @@ TEST( ColliderOperationsTests, AShapeStaysOnItsSideWhenItIsMadeAgain )
 		}
 		EXPECT_LT( volume, ConvexHull( ColliderOperations::GetModelPoints( source, {} ) ).GetVolume() * 1.001f );
 
-		// Note: A second cut keeps the first
+		// Note: A second cut keeps the plane of the first one
 		ColliderShape quarters[2];
 		const Plane   second = Plane::FromPointAndNormal( halves[0].hull.GetBounds().GetCenter(), NormalizeSafe( Cross( normal, Vec3( 0.3f, 0.5f, 0.8f ) ) ) );
 		ASSERT_TRUE( ColliderOperations::CutInTwo( halves[0], source, second, quarters[0], quarters[1] ) );
@@ -368,7 +368,7 @@ TEST( ColliderOperationsTests, WhatIsInAnotherShapeDoesNotStickOut )
 	EXPECT_TRUE( ColliderOperations::FindFarthestPoint( data, points ).point == points[2] );
 	EXPECT_EQ( ColliderOperations::FindFarthestPoint( ColliderData(), points ).distance, 0.0f );
 
-	// Note: The same with each other solid in place of the cube
+	// Note: Does the same with each solid that isn't a hull
 	for( const ColliderType type : { ColliderType::Box, ColliderType::Cylinder, ColliderType::Capsule, ColliderType::Sphere } )
 	{
 		ASSERT_TRUE( ColliderOperations::SetType( first, type, source ) );
@@ -402,7 +402,7 @@ TEST( ColliderOperationsTests, TheLabsModelsWork )
 		EXPECT_LT( ColliderOperations::FindFarthestPoint( around, points ).distance, largest * 0.001f );
 		EXPECT_LT( around.GetVolume(), full.GetVolume() * 1.1f );
 
-		// Note: The one kept beside it is for this model
+		// Note: The .collider next to the model is the one that it uses
 		ColliderData keptData;
 		ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/" + name + "_hull.collider", keptData ) );
 		const std::vector<ColliderShape>& kept = keptData.bodies[0].shapes;

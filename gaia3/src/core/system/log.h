@@ -19,22 +19,22 @@ class Log
 public:
 	static void Write( LogLevel level, std::string_view message );
 
-	// Note: Given every message once it is written, like for the tests. Null for none
+	// Note: Gets every message after it is written, like for the tests. Null removes it
 	using Listener = void ( * )( LogLevel level, std::string_view message );
 	static void SetListener( Listener listener );
 
-	// Note: Returns true to stop the program, the default logs the failure and does, tests count the ones they expect
+	// Note: Returns true to stop the program. The default handler logs the failure and stops, and the tests count the ones they expect
 	using AssertHandler = bool ( * )( const char* condition, const char* file, int line );
 
-	// Note: Null goes back to the default
+	// Note: Null goes back to the default handler
 	static void SetAssertHandler( AssertHandler handler );
 
 	static bool ReportAssert( const char* condition, const char* file, int line );
 };
 
-// Messages use the syntax of std::format, like GAIA_INFO( "Loaded {} in {}ms", name, time ). INFO reports normal progress, WARN
-// something wrong whose result is still usable, ERROR a failed operation the caller gets false for, and
-// ASSERT input the caller should never pass, it stops the program in every build, Debug hits a breakpoint first
+// Messages use the syntax of std::format, like GAIA_INFO( "Loaded {} in {}ms", name, time ). INFO is for normal progress, WARN for a problem
+// whose result can still be used, and ERROR for an operation that failed. ASSERT is for something the caller should never do, and stops the
+// program in every build. In Debug it hits a breakpoint first
 #define GAIA_INFO( ... ) ::Log::Write( ::LogLevel::Info, std::format( __VA_ARGS__ ) )
 #define GAIA_WARN( ... ) ::Log::Write( ::LogLevel::Warning, std::format( __VA_ARGS__ ) )
 #define GAIA_ERROR( ... ) ::Log::Write( ::LogLevel::Error, std::format( __VA_ARGS__ ) )

@@ -17,9 +17,9 @@ struct ColliderData;
 struct ModelChanged;
 struct TransformChanged;
 
-// Has the level's PhysicsWorld make an actor for its entity, with a shape that the entity's scale stretches. Static by default, like a
-// wall. A .collider is always a single compound, with several bodies when it has them, and the joints between them. The entity goes with
-// the first one, and the bones of its model with all of them
+// Makes an actor in the level's PhysicsWorld for its entity, with a shape that is scaled with the entity. It is static by default, like a
+// wall. A .collider makes one compound, with one or more bodies and the joints between them. The entity follows the first body, and the
+// bones of its model follow all of them
 class PhysicsComponent : public Component
 {
 	RTTI_DECLARE_COMP( PhysicsComponent, Component )
@@ -30,26 +30,26 @@ public:
 	void Editor_OnPropertyChanged( std::string_view propertyName ) override;
 	void Editor_DrawInspector() override;
 
-	// Note: What its shape is. A game only has the one it was saved with
+	// Note: These set the shape. A game only uses the shape that was saved
 	void Editor_SetSphere( float radius );
 	void Editor_SetBox( const Vec3& size );
 
-	// Note: height is the whole capsule's, round ends included
+	// Note: height is the height of the whole capsule, with its round ends
 	void Editor_SetCapsule( float radius, float height );
 	void Editor_SetCylinder( float radius, float height );
 
-	// Note: The triangles of the entity's ModelComponent, as built. For something that never moves, like a floor or a level's walls
+	// Note: Uses the triangles of the entity's model, without its pose. Only for what never moves, like a floor or the walls of a level
 	void Editor_SetMesh();
 
-	// Note: A .collider's bodies, from the Model Editor. Solid, so they can also move
+	// Note: Uses a .collider made in the Model Editor. Its shapes are solid, so it can also move
 	void Editor_SetCompound( std::string_view colliderName );
 
 	ColliderType GetColliderType() const { return m_ColliderType; }
 
-	// Note: Null unless it is a compound with its file
+	// Note: Null when the shape isn't a compound or its file isn't loaded
 	const ColliderData* GetColliderData() const;
 
-	// Note: Where the bodies are from the entity, which is their pivot. Before the entity's scale
+	// Note: The place of the bodies in the entity, before the entity's scale
 	const RigidTransform& GetLocalPose() const { return m_LocalPose; }
 	void                  SetLocalPose( const RigidTransform& pose );
 
@@ -59,25 +59,25 @@ public:
 	void                  SetRestitution( float restitution );
 	void                  SetRollingFriction( float friction );
 
-	// Note: For every body
+	// Note: Shared by all the bodies
 	BodyType GetBodyType() const { return m_BodyType; }
 	void     SetBodyType( BodyType type );
 	void     SetLockedRotation( bool bX, bool bY, bool bZ );
 	void     SetCanSleep( bool bCanSleep );
 
-	// Note: Whether its bodies push each other, when it has several
+	// Note: Whether the bodies of the actor collide with each other, when it has several
 	void SetSelfCollides( bool bSelfCollides );
 
-	// Note: The whole one, that each body has a share of by its volume and density
+	// Note: The mass of the whole actor. Each body gets a part of it by its volume and density
 	void SetMass( float mass );
 
-	// Note: The ones it has from the first step it takes, on top of any it was given before. They are saved with the level
+	// Note: Added to the velocity of the actor in its first step. Both are saved with the level
 	void SetInitialLinearVelocity( const Vec3& velocity );
 	void SetInitialAngularVelocity( const Vec3& velocity );
 
 protected:
-	// Note: The entity's, null off one. Always the same, but when the shape or the entity's scale changes its other bodies and its joints
-	// are made again at rest, known by their index in the .collider
+	// Note: The actor of the entity, or null without an entity. It is always the same one, but a change of the shape or of the entity's scale
+	// makes its other bodies and its joints again in their rest pose. Their indices are the ones in the .collider
 	PhysicsActor* GetActor() const;
 
 private:
@@ -90,29 +90,29 @@ private:
 
 	PhysicsWorld& GetWorld() const;
 
-	// Note: Everything that the type, the sizes, the local pose or the entity's scale change
+	// Note: Updates what depends on the type, the sizes, the local pose or the entity's scale
 	void UpdateShape();
 
-	// Note: With the entity's scale and its settings, and the number of the body of each shape. A sphere, a capsule and a cylinder stay
-	// round, growing with the largest one across
+	// Note: Uses the entity's scale and the settings of the component. outBodies has the body of each shape. Spheres, capsules and cylinders
+	// stay round, and grow with the largest scale across them
 	unique<Collider> MakeActorCollider( std::vector<u32>& outBodies );
 	unique<Collider> MakeMesh();
 
-	// Note: The ones of the .collider, while every body is in its place at rest
+	// Note: Adds the joints of the .collider. Every body has to be in its rest pose
 	void AddJoints();
 
 	void UpdateLocalPose();
 
-	// Note: The frictions, the restitution and the flags, of each shape that has none in its .collider
+	// Note: Sets the frictions, the restitution and the flags of each shape whose .collider doesn't have its own
 	void UpdateColliderSettings();
 
-	// Note: The type, the locked rotation, the mass, whether they can sleep or touch each other, and the initial velocity
+	// Note: Sets the type, the locked rotation, the mass, whether bodies can sleep or touch each other, and the initial velocity
 	void UpdateBodySettings();
 
-	// Note: Where the entity is
+	// Note: Moves the actor to the entity
 	void UpdateActorPoseFromEntity();
 
-	// Note: Those of the .collider, which only move with several bodies
+	// Note: Sets the bones that the bodies of the .collider move. Only actors with several bodies move bones
 	void SetActorBones();
 
 	ColliderType   m_ColliderType = ColliderType::Box;
@@ -121,10 +121,10 @@ private:
 	float          m_Radius = 0.5f;
 	float          m_Height = 2.0f;
 
-	// Note: Of the local pose in the inspector
+	// Note: For the rotation of the local pose in the inspector
 	Inspector::ShownAngles m_Editor_ShownAngles;
 
-	// Note: Of a compound
+	// Note: Only for a compound
 	ResourceRef<ColliderAsset> m_Collider;
 
 	float          m_Friction        = 0.5f;

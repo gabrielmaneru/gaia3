@@ -27,19 +27,21 @@ enum class EditorIcon
 
 	Sun,
 	PointLight,
-	Camera
+	Camera,
+
+	Star
 };
 
-constexpr int kEditorIconCount = static_cast<int>( EditorIcon::Camera ) + 1;
+constexpr int kEditorIconCount = static_cast<int>( EditorIcon::Star ) + 1;
 
-// Every editor's icons, drawn with ImGui's lines and fills on a 24 by 24 grid, so there is no font or image to load and
-// they stay sharp at any size
+// The icons of every editor. They are drawn with ImGui on a grid of 24 by 24, so there is no font or image to load, and they are sharp at any
+// size
 namespace EditorIcons
 {
-// Note: size is the side of the square it fits in. accent colors what a selection mode picks
+// Note: size is the side of the square around the icon. accent is the color of the part that a selection mode picks
 void Draw( ImDrawList* drawList, EditorIcon icon, const Vec2& center, float size, const ImVec4& color, const ImVec4& accent );
 void Draw( ImDrawList* drawList, EditorIcon icon, const Vec2& center, float size, const ImVec4& color );
 
-// Note: A square as tall as a text button, in the accent color while bActive. True when pressed
+// Note: A square button as tall as a text one, with the accent color while bActive. Returns true when it is pressed
 bool Button( const char* id, EditorIcon icon, const char* tooltip, bool bActive = false, bool bEnabled = true );
 } // namespace EditorIcons

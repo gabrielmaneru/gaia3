@@ -1,26 +1,31 @@
 #pragma once
 
 #include "entityScene.h"
+#include "labEntities.h"
 
 #include <core/math/rigidTransform.h>
 #include <core/physics/physicsWorld.h>
 #include <core/physics/solver/solver.h>
 #include <core/system/types.h>
 
-// Entities that fall, stack, slide and bounce
+// Entities that fall, stack, slide, roll and bounce
 class SolverScene : public EntityScene
 {
 public:
+	SolverScene();
+
 	const char* GetName() const override { return "Solver"; }
-	const char* GetDescription() const override;
 
 	void Update() override;
 	void DrawWindow() override;
+	bool HasDetails() const override { return true; }
+	void DrawDetails() override;
 
-	// Note: Pushes the body under it
+	// Note: Pushes the body that was clicked
 	void OnClicked( const Ray& ray ) override { PushAt( ray, m_Push ); }
 
 private:
+	// Note: In the order that the constructor adds them
 	enum class Setup : u8
 	{
 		Stack,
@@ -29,12 +34,9 @@ private:
 		Hulls,
 		Bounce,
 		Slope,
-		Cylinders,
-		Mesh,
+		Rolling,
 		Compounds,
 		Locked,
-		Rolling,
-		Crowd,
 		Count
 	};
 
@@ -45,27 +47,36 @@ private:
 		Compounds
 	};
 
+	Setup GetOpenSetup() const { return static_cast<Setup>( GetSetup() ); }
+
 	void Build() override;
-	void AddTower( float x, int count, float speed );
+
+	// Note: The space is between each box and the one under it
+	void AddTower( float x, int count, float speed, float space = 0.0f );
 	void AddWalls();
-	void BuildCylinders();
 	void BuildLocked();
 	void BuildRolling();
-	void BuildCrowd();
-	void AddPyramid( const Vec3& place );
-	void DrawRollingEnds() const;
+
+	// Note: Three cylinders that roll down a slope beside the balls
+	void AddRollingCylinders();
+
+	// Note: The color of the locks of a capsule
+	LabTint GetTint( u64 entity ) const;
+	void    DrawLockedArrows() const;
+	void    DrawRollingEnds() const;
 
 	void    AddShapes( int count, float height, Shapes shapes );
 	Entity& AddShape( int index, Shapes shapes, const RigidTransform& pose );
 	void    ThrowBall();
 
-	// Note: With the scene's friction and restitution
+	// Note: Sets the scene's friction and restitution on the entity
 	Entity& Add( Entity& entity );
 
-	Setup          m_Setup           = Setup::Stack;
 	int            m_StackHeight     = 10;
 	float          m_TowerSpeed      = 10.0f;
 	int            m_PileCount       = 100;
+	int            m_HullCount       = 40;
+	int            m_CompoundCount   = 40;
 	float          m_Friction        = 0.5f;
 	float          m_Restitution     = 0.0f;
 	float          m_RollingFriction = 0.01f;
@@ -74,6 +85,6 @@ private:
 	float          m_Push            = 5.0f;
 	SolverSettings m_SolverSettings  = {};
 
-	// Note: The scene draws the colliders itself
+	// Note: The scene draws the colliders itself, so those are off here
 	PhysicsDrawSettings m_DrawSettings;
 };

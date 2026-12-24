@@ -9,7 +9,7 @@
 
 namespace
 {
-// Note: Adds one drawable per element, a unit box at its center, without drawing anything
+// Note: Adds one drawable for each element, with a box of one unit around its center. It draws nothing
 class ElementsRenderable : public Renderable
 {
 public:
@@ -53,7 +53,7 @@ MaterialEntry MakeMaterial( const shared<Shader>& shader, bool bCutout = false )
 	return material;
 }
 
-// Note: Ahead of a camera at the origin looking down -z
+// Note: A point in front of a camera at the origin that looks down -Z
 Vec3 Ahead( float distance )
 {
 	return Vec3::V_Front * Scalar( distance );
@@ -107,7 +107,7 @@ TEST( DrawListTests, SortsByShaderThenMaterialThenFrontToBack )
 	const MaterialEntry  glow  = MakeMaterial( unlit );
 	const MaterialEntry  wood  = MakeMaterial( lit );
 
-	// Note: Shaders and materials number in order of first appearance: lit before unlit, stone, glow, then wood
+	// Note: Shaders and materials are numbered in the order they appear: lit before unlit, and stone, glow and then wood
 	const ElementsRenderable first( { { &stone, Ahead( 5.0f ) }, { &glow, Ahead( 1.0f ) }, { &wood, Ahead( 2.0f ) } } );
 	const ElementsRenderable second( { { &stone, Ahead( 1.0f ) }, { &wood, Ahead( 9.0f ) }, { &glow, Ahead( 4.0f ) } } );
 
@@ -142,7 +142,7 @@ TEST( DrawListTests, TheSameSceneSortsTheSameEveryFrame )
 	const DrawList second = MakeList( { &crates }, kMain );
 	EXPECT_EQ( first.GetQueue( DrawPass::Main, DrawBucket::Opaque ), second.GetQueue( DrawPass::Main, DrawBucket::Opaque ) );
 
-	// Note: Equal keys keep the order they were gathered in
+	// Note: Drawables with the same key keep the order they were added in
 	EXPECT_EQ( GetElements( first, DrawPass::Main, DrawBucket::Opaque ), ( std::vector<u32>{ 0, 2, 3, 1 } ) );
 }
 
@@ -155,7 +155,7 @@ TEST( DrawListTests, ARenderableInBothPassesIsGatheredOnce )
 	DrawList list;
 	list.SetView( DrawPass::Main, Vec3::V_Zero, Vec3::V_Front );
 
-	// Note: A light behind the wall's far end, looking back toward the camera
+	// Note: The light is behind the far end of the wall, and looks back toward the camera
 	list.SetView( DrawPass::Shadow, Ahead( 10.0f ), Vec3::V_Back );
 	list.Gather( wall, kMain | kShadow );
 	list.Sort();
@@ -198,7 +198,7 @@ TEST( DrawListTests, TheShadowPassOrdersByMaterialWithOneShader )
 	const MaterialEntry  glow  = MakeMaterial( unlit );
 	const MaterialEntry  wood  = MakeMaterial( lit );
 
-	// Note: Main would keep both lit materials ahead of glow, the shadow pass draws them in order of first appearance
+	// Note: The main pass would draw both lit materials before glow. The shadow pass uses the order in which the materials appear
 	const ElementsRenderable scene( { { &stone, Ahead( 1.0f ) }, { &glow, Ahead( 2.0f ) }, { &wood, Ahead( 3.0f ) }, { &glow, Ahead( 4.0f ) } } );
 
 	DrawList list;

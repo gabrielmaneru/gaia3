@@ -9,13 +9,13 @@
 
 class RigidBody;
 
-// What each contact point was pushed with in the last step, for the same points to start the next one from
+// The impulses of the last step, for the same contact points to start the next step from
 class LastImpulses
 {
 public:
 	explicit LastImpulses( const std::vector<Contact>& contacts );
 
-	// Note: All the contacts of the same two bodies, from that one to the last
+	// Note: For the contacts of the same two bodies, from firstContact to the last one
 	void Restore( std::vector<Contact>& contacts, u64 firstContact ) const;
 
 private:
@@ -29,7 +29,7 @@ private:
 	{
 		std::vector<PointImpulse> points;
 
-		// Note: Of all its contacts together, as each one turns the same two bodies
+		// Note: For all the contacts of the two bodies together, as each one turns the same bodies
 		Vec3 turn = Vec3::V_Zero;
 	};
 

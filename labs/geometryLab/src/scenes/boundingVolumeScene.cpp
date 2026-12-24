@@ -1,29 +1,32 @@
 #include "boundingVolumeScene.h"
 
+#include "labMath.h"
+
+#include <app/editor/editorIcons.h>
 #include <core/editor/debugDraw.h>
 #include <core/math/boundingBox.h>
+#include <core/math/conversions.h>
 #include <core/math/geometry/boundingVolume.h>
 #include <core/math/mathHelpers.h>
 #include <core/math/matrixTransforms.h>
+#include <core/math/rigidTransform.h>
 #include <core/math/vectorTransforms.h>
 #include <core/utils/color.h>
 
 #include <imgui.h>
 
+#include <math.h>
 #include <random>
 
 BoundingVolumeScene::BoundingVolumeScene()
 {
+	AddSetup( GetName(), "What each method finds around the same points. A star marks the smallest." ).view.distance = 8.0f;
+	SetHelp( "The world's axes matter to the box center and Ritter's spheres and to the axis aligned box, not to the others. The "
+	         "iterative sphere is usually the tightest, and the box center's the loosest. The points of a model are its vertices, "
+	         "from thousands for the teapot to a hundred thousand for the dragon." );
+
 	m_Handle = AddHandle( "Cloud", Vec3::V_Zero );
 	MakeCloud();
-}
-
-const char* BoundingVolumeScene::GetDescription() const
-{
-	return "Each method's volume around the same points. Move, turn or scale the cloud with the gizmo: the world's "
-	       "axes matter to the box center and Ritter's spheres and to the axis aligned box, not to the others. "
-	       "The iterative sphere is usually the tightest, the box center's the loosest. The models' clouds are their "
-	       "vertices, from thousands for the teapot to a hundred thousand for the dragon.";
 }
 
 const char* BoundingVolumeScene::GetCloudName( Cloud cloud )
@@ -51,7 +54,7 @@ const char* BoundingVolumeScene::GetCloudName( Cloud cloud )
 
 LabModel BoundingVolumeScene::GetCloudModel( Cloud cloud )
 {
-	// Note: The models after the cylinder, in Cloud's order
+	// Note: The models of Cloud come after its cylinder, in the same order as in LabModel
 	return static_cast<LabModel>( static_cast<u32>( LabModel::Teapot ) + static_cast<u32>( cloud ) - static_cast<u32>( Cloud::Teapot ) );
 }
 
@@ -105,13 +108,11 @@ void BoundingVolumeScene::MakeCloud()
 	std::normal_distribution<float>       bell( 0.0f, 1.0f );
 
 	m_bMeasured = false;
+	m_Points    = IsModel( m_Cloud ) ? GetLabModel( GetCloudModel( m_Cloud ) ).positions : std::vector<Vec3>();
+	UpdatePath();
 	if( IsModel( m_Cloud ) )
-	{
-		m_Points = GetLabModel( GetCloudModel( m_Cloud ) ).positions;
 		return;
-	}
 
-	m_Points.clear();
 	for( int i = 0; i < m_Count; ++i )
 	{
 		switch( m_Cloud )
@@ -132,6 +133,22 @@ void BoundingVolumeScene::MakeCloud()
 	}
 }
 
+void BoundingVolumeScene::UpdatePath()
+{
+	// Note: Every volume is measured again while the points turn, which takes too long for the largest models
+	constexpr u64 kMostPoints = 10000;
+
+	if( m_Points.size() > kMostPoints )
+	{
+		SetPath( m_Handle, LabPathFn() );
+		return;
+	}
+	SetPath( m_Handle, []( float time ) {
+		const Vec3 euler( 20.0f * sinf( time * 0.3f ), time * 12.0f, 25.0f * sinf( time * 0.4f ) );
+		return ScaledTransform( RigidTransform( Vec3::V_Zero, GetQuatFromEuler( euler ) ), Vec3::V_One );
+	} );
+}
+
 void BoundingVolumeScene::Measure( const Matrix44& matrix )
 {
 	if( m_bMeasured && IsClose( matrix, m_Measured, 0.0f ) )
@@ -146,7 +163,7 @@ void BoundingVolumeScene::Measure( const Matrix44& matrix )
 		m_MovedPoints.push_back( TransformPoint( matrix, point ) );
 	}
 
-	// Note: In Volume's order, the spheres before the boxes
+	// Note: In the order of Volume, where the spheres go before the boxes
 	m_Spheres[0] = GetSphereBoxCenter( m_MovedPoints );
 	m_Spheres[1] = GetSphereRitter( m_MovedPoints );
 	m_Spheres[2] = GetSpherePrincipalAxis( m_MovedPoints );
@@ -173,10 +190,11 @@ void BoundingVolumeScene::Update()
 
 	if( IsModel( m_Cloud ) )
 	{
-		DrawLabModel( GetLabModel( GetCloudModel( m_Cloud ) ), m_MovedPoints, Color::V_LightGray );
+		m_ModelView.Show( GetCloudModel( m_Cloud ), GetHandleMatrix( m_Handle ) );
 	}
 	else
 	{
+		m_ModelView.Hide();
 		for( const Vec3& point : m_MovedPoints )
 		{
 			debugDraw::DrawLine( point - Vec3( 0.02f, 0.0f, 0.0f ), point + Vec3( 0.02f, 0.0f, 0.0f ), Color::V_White );
@@ -200,6 +218,7 @@ void BoundingVolumeScene::Update()
 		debugDraw::DrawOrientedBox( m_OrientedBox, GetVolumeColor( Volume::OrientedBox ) );
 	}
 }
+
 void BoundingVolumeScene::DrawWindow()
 {
 	bool bChanged = false;
@@ -234,15 +253,32 @@ void BoundingVolumeScene::DrawWindow()
 		MakeCloud();
 	}
 
-	// Note: Spheres show their radius, boxes their volume
+	// Note: The radius of the spheres and then the volume of the boxes, with a star after the smallest of each
+	const u32                firstBox = static_cast<u32>( Volume::AxisAlignedBox );
+	const std::vector<float> radii( m_Sizes, m_Sizes + firstBox );
+	const std::vector<float> volumes( m_Sizes + firstBox, m_Sizes + static_cast<u32>( Volume::Count ) );
 	for( u32 i = 0; i < static_cast<u32>( Volume::Count ); ++i )
 	{
 		const Volume volume = static_cast<Volume>( i );
 		const Color& color  = GetVolumeColor( volume );
+		if( i == 0 || i == firstBox )
+		{
+			ImGui::SeparatorText( i == 0 ? "Radius" : "Volume" );
+		}
 		ImGui::PushID( static_cast<int>( i ) );
 		ImGui::Checkbox( "##Shown", &m_bShown[i] );
 		ImGui::SameLine();
-		ImGui::TextColored( ImVec4( color.r, color.g, color.b, 1.0f ), "%-22s %s %.3f", GetVolumeName( volume ), volume < Volume::AxisAlignedBox ? "radius" : "volume", m_Sizes[i] );
+		ImGui::TextColored( ImVec4( color.r, color.g, color.b, 1.0f ), "%-22s %.3f", GetVolumeName( volume ), m_Sizes[i] );
+		if( i < firstBox ? IsSmallestShown( radii, i ) : IsSmallestShown( volumes, i - firstBox ) )
+		{
+			const float size = ImGui::GetTextLineHeight();
+			ImGui::SameLine();
+			ImGui::Dummy( ImVec2( size, size ) );
+			const ImVec2 from = ImGui::GetItemRectMin();
+			const Vec2   center( from.x + size * 0.5f, from.y + size * 0.5f );
+			EditorIcons::Draw( ImGui::GetWindowDrawList(), EditorIcon::Star, center, size, ImVec4( Color::V_Gold.r, Color::V_Gold.g, Color::V_Gold.b, 1.0f ) );
+			ImGui::SetItemTooltip( "The smallest one" );
+		}
 		ImGui::PopID();
 	}
 }

@@ -20,7 +20,7 @@ ConvexHull MakeBox( const Vec3& min, const Vec3& max )
 	return ConvexHull( points );
 }
 
-// Note: How hard it is to turn around a direction, whatever its axes are
+// Note: The inertia around a direction, for any axes of the mass properties
 float GetInertiaAround( const MassProperties& mass, const Vec3& direction )
 {
 	const Vec3 local = mass.axes.Inverse().Rotate( direction );
@@ -41,7 +41,7 @@ TEST( MassPropertiesTests, ABoxMatchesTheKnownOnes )
 
 TEST( MassPropertiesTests, ATetrahedronMatchesTheKnownOnes )
 {
-	// Note: With a corner at the origin and the others 1 along each axis
+	// Note: A tetrahedron with a corner at the origin, and the others at 1 along each axis
 	const MassProperties mass = GetMassProperties( { ConvexHull( { Vec3::V_Zero, Vec3::V_Right, Vec3::V_Up, Vec3::V_Back } ) } );
 
 	EXPECT_NEAR( mass.volume, 1.0f / 6.0f, 1e-5f );
@@ -75,7 +75,7 @@ TEST( MassPropertiesTests, ShapesCountAsOneSolid )
 	EXPECT_TRUE( IsClose( shapes.inertia, whole.inertia, 1e-4f ) );
 }
 
-// Note: Turned each its own way and partly inside each other
+// Note: The solids have different rotations, and some of them overlap
 TEST( MassPropertiesTests, CombiningSolidsIsTheSameAsOneOfAllTheirShapes )
 {
 	std::vector<ConvexHull>     shapes;

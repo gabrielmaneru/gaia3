@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-// A level kept in memory, with the entity ids a .lvl doesn't save
+// A copy of a level in memory. It also has the ids of the entities, which a .lvl file doesn't save
 struct LevelSnapshot
 {
 	Json::Value      levelJson;
@@ -26,13 +26,13 @@ public:
 	explicit Level( std::string_view path, ResourceState state = ResourceState::NotLoaded );
 	~Level();
 
-	// Note: Physics steps with the game, once its components have updated. Then the queued events are sent
+	// Note: Updates the components, then steps the physics, and then sends the queued events
 	void Update( float deltaTime );
 
 	bool LoadInternal() override;
 	bool UnloadInternal() override;
 
-	// Note: While the game is stopped or paused, only the components
+	// Note: Only updates the components. Used while the game is stopped or paused
 	void Editor_Update( float deltaTime );
 	bool Editor_SaveAsInternal( std::string_view path ) override;
 
@@ -42,7 +42,7 @@ public:
 	Entity* CreateEntity( std::string_view entityName );
 	Entity* CloneEntity( u64 id );
 
-	// Note: At once for whoever looks for it. In the middle of an update it is destroyed a bit later, as it can be the one updating
+	// Note: The level stops finding the entity at once. During an update it is destroyed later, as it can be the entity that is updating
 	bool RemoveEntity( u64 id );
 	void ClearEntities();
 
@@ -78,17 +78,17 @@ private:
 		std::function<void( Entity& )> sendFn;
 	};
 
-	// Note: By entity id, and those of an entity in the order they were queued. One queued meanwhile waits for the next
-	// time, and those of a removed entity are dropped
+	// Note: Sends the events by entity id, and the ones of an entity in the order they were queued. Events queued meanwhile wait for the next
+	// call, and the ones of removed entities are dropped
 	void SendQueuedEvents();
 
-	// Note: Those that exist now, as an update can add and remove others
+	// Note: A copy of the list, as an update can add and remove entities
 	std::vector<Entity*> GetEntitiesToUpdate() const;
 	bool                 IsRemoved( const Entity* entity ) const;
 
 	std::string MakeCloneName( std::string_view sourceName ) const;
 
-	// Note: Not saved, the components add their bodies
+	// Note: Not saved, as the components add their actors again
 	PhysicsWorld m_PhysicsWorld;
 
 	ComponentFactory            m_ComponentFactory;
@@ -96,7 +96,7 @@ private:
 	std::vector<unique<Entity>> m_Entities;
 	std::vector<QueuedEvent>    m_QueuedEvents;
 
-	// Note: They wait here for the update to end
+	// Note: Removed during an update, and destroyed when it ends
 	std::vector<unique<Entity>> m_RemovedEntities;
 	bool                        m_bUpdating = false;
 };

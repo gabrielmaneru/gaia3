@@ -2,6 +2,7 @@
 
 #include <app/app.h>
 #include <app/scene/level.h>
+#include <core/math/mathHelpers.h>
 #include <core/physics/physicsActor.h>
 #include <core/physics/physicsWorld.h>
 #include <core/physics/rigidBody.h>
@@ -15,8 +16,9 @@ void EntityScene::Clear()
 		App::GetSession().GetCurrentLevel()->RemoveEntity( entity->GetId() );
 	}
 	m_Entities.clear();
+	m_WaitedTime = 0.0f;
 
-	// Note: So the same scene always goes the same way
+	// Note: Starts the physics again, so the same scene always moves in the same way
 	GetWorld().Reset();
 }
 
@@ -37,6 +39,28 @@ PhysicsWorld& EntityScene::GetWorld() const
 	return App::GetSession().GetCurrentLevel()->GetPhysicsWorld();
 }
 
+bool EntityScene::IsPaused() const
+{
+	return App::GetSession().GetPlayState() == PlayState::Paused;
+}
+
+float EntityScene::GetFrameTime() const
+{
+	// Note: Without a limit, a frame that took long would do too much at once
+	constexpr float kLongestFrame = 0.1f;
+	return IsPaused() ? 0.0f : Min( ImGui::GetIO().DeltaTime, kLongestFrame );
+}
+
+bool EntityScene::HasPassed( float seconds )
+{
+	m_WaitedTime += GetFrameTime();
+	if( m_WaitedTime < seconds )
+		return false;
+
+	m_WaitedTime -= seconds;
+	return true;
+}
+
 void EntityScene::PushAt( const Ray& ray, float impulse )
 {
 	constexpr float kReach = 1000.0f;
@@ -51,7 +75,7 @@ void EntityScene::PushAt( const Ray& ray, float impulse )
 void EntityScene::DrawPauseSettings()
 {
 	Session& session = App::GetSession();
-	bool     bPaused = session.GetPlayState() == PlayState::Paused;
+	bool     bPaused = IsPaused();
 	if( ImGui::Checkbox( "Paused", &bPaused ) )
 	{
 		if( bPaused )

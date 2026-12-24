@@ -48,7 +48,7 @@ void ContactManifold::AddPoint( const Vec3& onFirst, const Vec3& onSecond, const
 void ContactManifold::SetPoints( const std::vector<ContactPoint>& candidates )
 {
 	pointCount = 0;
-	// Note: Resting at no overlap, rounding has some a hair apart, which still hold the body
+	// Note: Points this close to touching also hold the body, as rounding leaves some of them slightly apart
 	constexpr float           kNear = 0.002f;
 	std::vector<ContactPoint> touching;
 	std::vector<ContactPoint> apart;
@@ -93,8 +93,8 @@ void ContactManifold::SetSpreadPoints( const std::vector<ContactPoint>& candidat
 		deepest = Max( deepest, candidate.depth );
 	}
 
-	// Note: The outermost of the deepest, as on a flat floor they all are. Of a few as far out, as the corners of a regular base,
-	// the same one every step
+	// Note: The first point is the outermost of the deepest ones, as on a flat floor all are as deep. If several are as far out, always
+	// the same one, so it doesn't change between steps
 	constexpr float     kSameDepth    = 0.001f;
 	constexpr float     kSameDistance = 1e-5f;
 	const ContactPoint* outermost     = nullptr;
@@ -111,7 +111,7 @@ void ContactManifold::SetSpreadPoints( const std::vector<ContactPoint>& candidat
 	}
 	points[pointCount++] = *outermost;
 
-	// Note: Then the farthest from it
+	// Note: The second point is the farthest from the first
 	const Vec3          first    = outermost->position;
 	const ContactPoint* farthest = &candidates[0];
 	for( const ContactPoint& candidate : candidates )
@@ -120,7 +120,7 @@ void ContactManifold::SetSpreadPoints( const std::vector<ContactPoint>& candidat
 	}
 	points[pointCount++] = *farthest;
 
-	// Note: And the farthest from the line through both, on each side
+	// Note: The last two are the farthest from the line between those, one on each side
 	constexpr float     kMinSpread  = 0.001f;
 	const Vec3          side        = NormalizeSafe( Cross( farthest->position - first, normal ) );
 	const ContactPoint* left        = nullptr;

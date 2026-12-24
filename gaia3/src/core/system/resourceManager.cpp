@@ -16,7 +16,7 @@ std::string RemoveTypeFolder( const std::string& resourceKey, const std::string&
 	return resourceKey.starts_with( folderPrefix ) ? resourceKey.substr( folderPrefix.size() ) : resourceKey;
 }
 
-// Note: Any other file keeps its whole relative path
+// Note: Files outside the folder of their type keep their whole relative path as their name
 std::string BuildResourceKey( const std::filesystem::path& rootPath, const std::filesystem::path& filePath, const std::string& folder )
 {
 	std::error_code       ec;
@@ -40,7 +40,7 @@ bool ResourceManager::Init( std::string_view commonPath, std::string_view appPat
 	m_Folders.push_back( m_AppPath );
 	std::erase( m_Folders, "" );
 
-	// Note: A folder given twice is only the later one
+	// Note: When a folder is given twice, only the last one counts
 	for( u64 i = 0; i < m_Folders.size(); ++i )
 	{
 		for( u64 later = i + 1; later < m_Folders.size(); ++later )
@@ -271,7 +271,7 @@ std::string ResourceManager::Editor_AddFile( std::string_view filePath )
 
 std::string ResourceManager::Editor_FindFolder( std::string_view filePath ) const
 {
-	// Note: The deepest one, when one is inside another
+	// Note: When a folder is inside another, uses the inner one
 	std::string found;
 	u64         fewestSteps = 0;
 	for( const std::string& folder : GetFolders() )
@@ -310,7 +310,7 @@ bool ResourceManager::WinsNameClash( const Resource::TypeDescriptor& descriptor,
 	if( resourceIt == mapIt->second.end() )
 		return true;
 
-	// Note: The type folder wins whatever the scan order, otherwise the later folder does
+	// Note: A file in its type's folder always wins. Otherwise the one from the later folder does
 	const std::string existingPath( resourceIt->second->GetPath() );
 	const bool        bExistingInFolder = IsInTypeFolder( existingPath, descriptor.Folder );
 	const bool        bNewInFolder      = IsInTypeFolder( filePath, descriptor.Folder );
@@ -372,7 +372,7 @@ void ResourceManager::Editor_ReleaseResourceEntries( u64 typeId, const shared<Re
 	const std::string               extension  = std::filesystem::path( previousPath ).extension().string();
 	const Resource::TypeDescriptor* descriptor = Resource::FindResourceTypeByExtension( extension );
 
-	// Note: The previous file is still on disk, so its name stays available as an unloaded resource
+	// Note: The previous file still exists, so its name stays as a resource that isn't loaded
 	ResourceMap& resourceMap = mapIt->second;
 	for( auto it = resourceMap.begin(); it != resourceMap.end(); )
 	{
@@ -416,7 +416,7 @@ std::string ResourceManager::Editor_FindFileByTypeId( u64 typeId, std::string_vi
 	requested.replace_extension();
 	const std::string name = RemoveTypeFolder( requested.generic_string(), descriptor->Folder );
 
-	// Note: By its whole name, or else by the file's alone
+	// Note: Looks for the whole name first, and then only for the name of the file
 	std::string byStem;
 	for( const ResourceFile& file : Editor_GetFilesByTypeId( typeId, folder ) )
 	{

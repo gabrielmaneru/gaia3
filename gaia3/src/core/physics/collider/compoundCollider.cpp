@@ -61,7 +61,7 @@ void CompoundCollider::UpdateFlags()
 		all.detect |= flags.detect;
 	}
 
-	// Note: A type that one shape resolves and another detects gets the strongest
+	// Note: When one shape resolves a type and another detects it, resolve wins
 	all.detect &= ~all.resolve;
 	Collider::SetCollisionFlags( all );
 }
@@ -169,10 +169,10 @@ MassProperties CompoundCollider::GetMassProperties( const std::vector<u32>& shap
 	return result;
 }
 
-void CompoundCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest ) const
+void CompoundCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest, bool bSolid ) const
 {
 	for( const Shape& shape : m_Shapes )
 	{
-		shape.collider->Editor_DebugDraw( pose * shape.pose, color, bDepthTest );
+		shape.collider->Editor_DebugDraw( pose * shape.pose, color, bDepthTest, bSolid );
 	}
 }

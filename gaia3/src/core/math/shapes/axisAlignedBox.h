@@ -5,7 +5,7 @@
 #include <core/math/vector.h>
 #include <core/system/types.h>
 
-// Note: A box along the world's axes, sized by its half size along each. Never empty, unlike a BoundingBox
+// A box along the world's axes, with half its size along each. Unlike a BoundingBox, it is never empty
 struct AxisAlignedBox
 {
 	static constexpr u32 kCornerCount = 8;
@@ -17,7 +17,7 @@ struct AxisAlignedBox
 	{
 	}
 
-	// Note: An empty box gives a box of no size at the origin
+	// Note: An empty box gives one without size at the origin
 	explicit AxisAlignedBox( const BoundingBox& box );
 
 	Vec3 center;
@@ -26,12 +26,12 @@ struct AxisAlignedBox
 	Vec3 GetMin() const { return center - halfSize; }
 	Vec3 GetMax() const { return center + halfSize; }
 
-	// Note: How far it reaches from its center along direction, its half sizes along it. A distance for a unit direction
+	// Note: How far the box goes from its center along direction, which should have length 1
 	float GetReach( const Vec3& direction ) const;
 
-	// Note: Numbered like a BoundingBox's, see BoxTopology
+	// Note: In the order of BoxTopology
 	void GetCorners( Vec3 outCorners[kCornerCount] ) const;
 
-	// Note: The box around the transformed one, exact for moves and scales, larger once turned
+	// Note: The box around the transformed one. It is exact when it is moved or scaled, and larger when it is turned
 	AxisAlignedBox Transformed( const Matrix44& matrix ) const;
 };

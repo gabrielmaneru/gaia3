@@ -80,7 +80,7 @@ TEST( ShaderTests, IncludesArePastedWithLineMarks )
 	std::vector<std::string> sourceNames;
 	ASSERT_TRUE( Shader::ResolveIncludes( "#version 460 core\n#include \"math.glsli\"\nvoid main() {}\n", MakeReader( { { "math.glsli", "float Twice( float x ) { return 2.0 * x; }\n" } } ), source, sourceNames ) );
 
-	// Note: The include starts at its line 1 as source 1, the main file goes on at line 3 as source 0
+	// Note: The include is source 1 and starts at its line 1. The main file is source 0 and goes on at line 3
 	EXPECT_EQ( source, "#version 460 core\n#line 1 1\nfloat Twice( float x ) { return 2.0 * x; }\n#line 3 0\nvoid main() {}\n" );
 	EXPECT_EQ( sourceNames, ( std::vector<std::string>{ "main", "math.glsli" } ) );
 }
@@ -185,7 +185,7 @@ TEST( ShaderTests, TheEngineDefaultShaderHasBothStages )
 	EXPECT_NE( fragment.find( "const int kMaxLights        = " + std::to_string( kMaxLights ) + ";" ), std::string::npos );
 	EXPECT_NE( fragment.find( "u_LightColor" ), std::string::npos );
 
-	// Note: Must match kTangentAttribute in gfx/model.cpp
+	// Note: Must match kTangentAttribute in core/gfx/meshBuffers.cpp
 	EXPECT_NE( vertex.find( "layout( location = 3 ) in vec4 aTangent;" ), std::string::npos );
 	EXPECT_NE( fragment.find( "u_NormalTexture" ), std::string::npos );
 
@@ -225,7 +225,7 @@ TEST( ShaderTests, TheEngineShadowShaderHasBothStages )
 	std::string fragment;
 	ASSERT_TRUE( Shader::SplitStages( text.str(), vertex, fragment ) );
 
-	// Note: The attributes must match gfx/model.cpp, the uniforms MaterialEntry::BindSurface
+	// Note: The attributes must match core/gfx/meshBuffers.cpp, and the uniforms the BindSurface functions of MaterialEntry
 	EXPECT_NE( vertex.find( "layout( location = 0 ) in vec3 aPosition;" ), std::string::npos );
 	EXPECT_NE( vertex.find( "layout( location = 2 ) in vec2 aUV;" ), std::string::npos );
 	EXPECT_NE( vertex.find( "u_ViewProjection" ), std::string::npos );
@@ -245,7 +245,7 @@ TEST( ShaderTests, ThePickShaderWritesTheObjectAndTriangle )
 	std::string fragment;
 	ASSERT_TRUE( Shader::SplitStages( text.str(), vertex, fragment ) );
 
-	// Note: The uniforms must match MaterialEntry::BindSurface and Renderer::Editor_Pick, the output PickBuffer
+	// Note: The uniforms must match MaterialEntry::BindSurface and Renderer::Editor_Pick, and the output must match PickBuffer
 	EXPECT_NE( vertex.find( "layout( location = 0 ) in vec3 aPosition;" ), std::string::npos );
 	EXPECT_NE( vertex.find( "layout( location = 2 ) in vec2 aUV;" ), std::string::npos );
 	EXPECT_NE( vertex.find( "u_ViewProjection" ), std::string::npos );

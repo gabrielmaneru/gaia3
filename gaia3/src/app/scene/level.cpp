@@ -16,7 +16,7 @@ RTTI_DEFINE_RESOURCE( Level,
 
 namespace
 {
-// Note: "Crate (1)" becomes "Crate"
+// Note: Turns "Crate (1)" into "Crate"
 std::string_view RemoveCloneNumber( std::string_view name )
 {
 	const size_t numberStart = name.rfind( " (" );
@@ -316,7 +316,7 @@ Entity* Level::CloneEntity( u64 id )
 
 	Entity* clone = CreateEntity( MakeCloneName( source->GetName() ) );
 
-	// Note: Components read the transform when they are added
+	// Note: Set before adding the components, as they read it when they are added
 	clone->SetTransform( source->GetTransform() );
 
 	Json::Value components;
@@ -340,7 +340,7 @@ std::string Level::MakeCloneName( std::string_view sourceName ) const
 
 	const std::string baseName( RemoveCloneNumber( sourceName ) );
 
-	// Note: Names can repeat, the number only helps to read the Hierarchy
+	// Note: Two entities can have the same name. The number only helps to tell them apart in the Hierarchy
 	u64         cloneNumber = 1;
 	std::string cloneName   = baseName + " (1)";
 	while( isNameTaken( cloneName ) )
@@ -358,7 +358,7 @@ bool Level::RemoveEntity( u64 id )
 	{
 		if( *it != nullptr && ( *it )->GetId() == id )
 		{
-			// Note: Out of the list first of all, so what its components do when removed doesn't find it
+			// Note: Taken out of the list first, so the level doesn't find it while its components are removed
 			unique<Entity> removed = std::move( *it );
 			m_Entities.erase( it );
 			if( m_bUpdating )

@@ -127,11 +127,8 @@ RigidTransform UnTransform( const RigidTransform& transform, const RigidTransfor
 
 Matrix33 MakeLookAtMatrix33( const Vec3& forwardDir, const Vec3& upAxis )
 {
-	// Build a right-handed orthonormal basis from the input direction and
-	// world-up.
-	// - front points toward the camera look direction.
-	// - right is perpendicular to front and up.
-	// - up is recomputed to ensure orthogonality.
+	// Note: front points where the camera looks and right is perpendicular to it and to the world's up. Up is worked out again from both, so
+	// the three are at right angles
 
 	const Vec3 front      = NormalizeSafe( forwardDir, Vec3::V_Front );
 	const Vec3 upAxisNorm = NormalizeSafe( upAxis, Vec3::V_Up );
@@ -139,7 +136,7 @@ Matrix33 MakeLookAtMatrix33( const Vec3& forwardDir, const Vec3& upAxis )
 	Vec3 right = Cross( front, upAxisNorm );
 	if( right.LengthSq() <= 0.0f )
 	{
-		// Note: front and upAxis are parallel, another axis gives the right
+		// Note: When front is parallel to up, another axis gives the right
 		const Vec3 helper = IsClose( front, Vec3::V_Up, eps_6 ) || IsClose( front, Vec3::V_Down, eps_6 ) ? Vec3::V_Right : Vec3::V_Up;
 		right             = Cross( front, helper );
 	}
@@ -147,7 +144,7 @@ Matrix33 MakeLookAtMatrix33( const Vec3& forwardDir, const Vec3& upAxis )
 
 	const Vec3 up = Normalize( Cross( right, front ) );
 
-	// Note: The axes are columns, so the local axes map to world directions and V_Front maps to front
+	// Note: The columns are the axes, so the matrix takes V_Front to front
 	return Matrix33( right, up, -front );
 }
 
@@ -204,10 +201,7 @@ Vec3 TransformDirection( const RigidTransform& transform, const Vec3& direction 
 
 Matrix44 MakePerspective( float fovRadians, float aspectRatio, float nearPlane, float farPlane )
 {
-	// Compute a right-handed perspective projection matrix.
-	// - Input FOV is expected in radians (vertical FOV).
-	// - Matrix layout is column-major with column vectors.
-	// - NDC Z range is [-1, 1] (OpenGL convention).
+	// Note: The usual OpenGL projection, where the depth goes from -1 to 1. The field of view is vertical and in radians
 
 	GAIA_ASSERT( aspectRatio > eps_6 && nearPlane > eps_6 && farPlane > nearPlane );
 
@@ -257,8 +251,8 @@ bool GetNormalMatrix( const Matrix44& matrix, Matrix33& outNormalMatrix )
 
 float GetMaxScale( const Matrix44& matrix )
 {
-	// Note: The largest stretch is the square root of the largest eigenvalue of the columns' dot products, and no
-	// eigenvalue is above the largest row sum of their sizes (Gershgorin). Without shear only the diagonal is left
+	// Note: The largest stretch is the square root of the largest eigenvalue of the columns' dot products. Gershgorin's theorem says that no
+	// eigenvalue is above the largest row sum. Without shear only the diagonal is left, so the result is exact
 	const Vec3 columns[3] = { Vec3( matrix.col[0] ), Vec3( matrix.col[1] ), Vec3( matrix.col[2] ) };
 
 	float largest = 0.0f;
@@ -292,13 +286,13 @@ void SortAxesBySize( Matrix33& axes, Vec3& sizes )
 
 void GetEigenDecomposition( const Matrix33& symmetric, Matrix33& outVectors, Vec3& outValues )
 {
-	// Note: Jacobi's method. Each step turns space in the plane of two axes, by the angle that zeroes the largest entry
-	// off the diagonal. The others shrink overall, so the matrix becomes diagonal, its eigenvalues, and the turns
-	// gathered in the vectors are its eigenvectors. Entries are [column][row], so [q][p] is row p of column q
+	// Note: Jacobi's method. Each step turns the plane of two axes by the angle that makes the largest entry off the diagonal zero. The matrix
+	// becomes diagonal, with the eigenvalues on it, and the product of the turns has the eigenvectors. Entries are [column][row], so
+	// [q][p] is row p of column q
 	Matrix33 matrix = symmetric;
 	Matrix33 vectors;
 
-	// Find the epsilon scale for the stopping test
+	// Note: The size of the matrix, for the test that stops the loop
 	float epsScale = 0.0f;
 	for( int column = 0; column < 3; ++column )
 	{
@@ -310,7 +304,7 @@ void GetEigenDecomposition( const Matrix33& symmetric, Matrix33& outVectors, Vec
 
 	for( int step = 0; step < 50; ++step )
 	{
-		// Pick the largest entry off the diagonal: [0,1] or [0,2] or [1,2]
+		// Note: The largest entry off the diagonal: [0,1], [0,2] or [1,2]
 		int row = 0;
 		int col = 1;
 		if( fabsf( matrix[2][0] ) > fabsf( matrix[col][row] ) )

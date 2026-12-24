@@ -4,14 +4,14 @@
 
 #include <vector>
 
-// Note: object 0 is none
+// Note: 0 is no object
 struct PickPixel
 {
 	u32 object   = 0;
 	u32 triangle = 0;
 };
 
-// Note: Call Destroy while the OpenGL context is alive, the destructor does not release anything
+// Note: The destructor doesn't release anything. Call Destroy while the OpenGL context is alive
 class PickBuffer
 {
 public:
@@ -20,12 +20,12 @@ public:
 
 	void BindAndClear() const;
 
-	// Note: x and y count from the top left like the mouse, outSize is after cutting to the buffer
+	// Note: x and y count from the top left, like the mouse. outSize is smaller when the area goes out of the buffer
 	std::vector<PickPixel> Read( int x, int y, int radius, rect& outSize, int& outCenterX, int& outCenterY ) const;
 
 	rect GetSize() const { return m_Size; }
 
-	// Note: So a click just beside a thin object still hits it
+	// Note: Finds the hit nearest to the center, so a click right beside a thin object still selects it
 	static bool FindNearestHit( const std::vector<PickPixel>& pixels, rect size, int centerX, int centerY, PickPixel& outPixel );
 
 private:

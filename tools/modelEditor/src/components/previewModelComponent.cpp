@@ -33,7 +33,7 @@ void PreviewModelComponent::PrepareDraw()
 
 	m_Model->GetPaletteData().GetPalette( *m_Skeleton, m_Palette );
 
-	// Note: Once a frame, every pass and sub-mesh then only binds it
+	// Note: Uploaded once a frame, and then each pass and sub-mesh only binds it
 	m_PoseBuffer.Upload( m_Palette );
 }
 

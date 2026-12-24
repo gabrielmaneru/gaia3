@@ -47,14 +47,14 @@ protected:
 		return *m_Joints.back();
 	}
 
-	// Note: For a test to go on with another case
+	// Note: Empties the world, for a test with several cases
 	void Clear()
 	{
 		RemoveObjects();
 		m_Joints.clear();
 	}
 
-	// Note: Hanging from the world at start and going along direction, with a weight at its end. The links weigh 1
+	// Note: A chain that hangs from the world at start and goes along direction, with a weight at its end. Each link weighs 1 kg
 	void AddChain( int count, const Vec3& start, const Vec3& direction, float weight = 0.0f )
 	{
 		constexpr float kHalfLink = 0.15f;
@@ -112,7 +112,7 @@ TEST_F( BallJointTests, APendulumSwingsWithItsPeriod )
 	PhysicsActor& ball  = AddObject( new_unique<SphereCollider>( kRadius ), MakePlace( start ) );
 	AddBall( nullptr, &ball, RigidTransform::V_Identity );
 
-	// Note: With the ball's own turn, and what a wide swing takes longer
+	// Note: Includes the inertia of the ball, and the extra time that a wide swing takes
 	const float period  = 2.0f * kPi * sqrtf( ( kLength * kLength + 0.4f * kRadius * kRadius ) / ( 9.81f * kLength ) ) * ( 1.0f + kAngle * kAngle / 16.0f );
 	float       time    = 0.0f;
 	float       lastX   = start.x;
@@ -129,7 +129,7 @@ TEST_F( BallJointTests, APendulumSwingsWithItsPeriod )
 		lastX = place.x;
 	}
 
-	// Note: The first pass is a quarter of a swing after the start
+	// Note: The first time at the bottom is a quarter of a period after the start
 	EXPECT_NEAR( time, period * ( static_cast<float>( kPeriods ) - 0.25f ), period * 0.1f );
 	EXPECT_LT( highest, start.y + 0.0005f );
 }
@@ -171,7 +171,7 @@ TEST_F( BallJointTests, AVeryHeavyWeightDoesNotShakeItsChain )
 	EXPECT_LT( GetFastest(), 0.01f );
 }
 
-// Note: It comes apart when each direction of a joint is solved by itself
+// Note: The chain would break if each direction of a joint was solved on its own
 TEST_F( BallJointTests, AVeryHeavyWeightCanSwingOnAChain )
 {
 	AddChain( 10, Vec3::V_Zero, Vec3::V_Right, 100.0f );
@@ -222,7 +222,7 @@ TEST_F( BallJointTests, StaysInsideItsConeWhenHit )
 	}
 }
 
-// Note: The cone's middle is the first frame's axis, 40 degrees away from how it hangs
+// Note: The middle of the cone is the axis of the first frame, 40 degrees away from where the arm hangs
 TEST_F( BallJointTests, AConeCanLeanToOneSide )
 {
 	PhysicsActor& arm   = AddBox( Vec3( 0.0f, -0.5f, 0.0f ) );
@@ -233,7 +233,7 @@ TEST_F( BallJointTests, AConeCanLeanToOneSide )
 	RunSeconds( 5.0f );
 	EXPECT_NEAR( ToDegrees( joint.GetLean() ), 10.0f, 0.5f );
 
-	// Note: On the side it falls back to
+	// Note: The arm stops at the side of the cone that is nearest to down
 	EXPECT_NEAR( arm.GetCentroid().x, 0.5f * sinf( ToRadians( 30.0f ) ), 0.01f );
 }
 
@@ -386,7 +386,7 @@ TEST_F( BallJointTests, ABodyPutFarAwayComesBackWithoutFlyingOff )
 
 TEST_F( BallJointTests, AJointFarFromTheOriginHoldsAsWell )
 {
-	// Note: To the world on either side
+	// Note: The world can be on either side of the joint
 	for( const bool bWorldIsFirst : { true, false } )
 	{
 		float stretch[2] = {};

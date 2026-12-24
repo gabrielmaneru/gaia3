@@ -3,5 +3,5 @@
 #include <core/model/animationClip.h>
 #include <core/model/skeletonData.h>
 
-// Note: Every bone at rest, then the clip's bones at seconds, layers replacing rather than blending. All at rest without a clip
+// Note: Starts with the rest pose, or only gives that without a clip. Each layer replaces the ones before it for the bones it moves
 void SampleClip( const AnimationClip* clip, double seconds, const SkeletonData& skeletonData, SkeletonPose& outPose );

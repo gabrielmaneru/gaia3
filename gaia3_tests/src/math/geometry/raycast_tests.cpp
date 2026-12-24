@@ -24,7 +24,7 @@ Vec3 GetClosestPoint( const Cylinder& cylinder, const Vec3& point )
 	return segment.a + along * Scalar( Clamp( height, 0.0f, segment.GetLength() ) ) + outward * Scalar( across > cylinder.radius ? cylinder.radius / across : 1.0f );
 }
 
-// Note: Spread values from -1 to 1, the same for the same i
+// Note: A value from -1 to 1, which is always the same for the same i
 float GetSample( int i )
 {
 	return sinf( static_cast<float>( i ) * 12.9898f + 78.233f );
@@ -35,8 +35,8 @@ Vec3 GetSampleVector( int i )
 	return Vec3( GetSample( i ), GetSample( i + 1 ), GetSample( i + 2 ) );
 }
 
-// Note: A ray that misses never reaches the shape, checked with closest points sampled along it. One that hits comes
-// within a tolerance of it there, as a grazing ray can cross it between two samples, and is hit where it enters
+// Note: Follows the ray with small steps and measures the distance to the shape. A ray that misses should never touch it. A ray that hits
+// should come very close to it, as it can cross a corner between two steps, and the hit should be where it enters
 template <typename Shape>
 void ExpectHitsWhereTheRayEnters( const Shape& shape )
 {
@@ -44,7 +44,7 @@ void ExpectHitsWhereTheRayEnters( const Shape& shape )
 	int misses = 0;
 	for( int i = 0; i < 200; ++i )
 	{
-		// Note: From around the shape, aimed at points spread within 2 of the origin, so some miss
+		// Note: The rays start around the shape and go to points within 2 units of the origin, so some miss
 		const Vec3 origin = GetSampleVector( i * 10 ) * Scalar( 4.0f );
 		const Ray  ray( origin, GetSampleVector( i * 10 + 5 ) * Scalar( 2.0f ) - origin );
 
@@ -69,7 +69,7 @@ void ExpectHitsWhereTheRayEnters( const Shape& shape )
 		EXPECT_NEAR( hit.normal.Length(), 1.0f, 1e-4f ) << i;
 		if( hit.distance > 0.0f )
 		{
-			// Note: On the surface, with the ray outside just before it and the normal facing the ray
+			// Note: The hit is on the surface, the ray is outside just before it, and the normal faces the ray
 			EXPECT_TRUE( IsClose( GetClosestPoint( shape, hit.point ), hit.point, 1e-4f ) ) << i;
 			const Vec3 before = ray.GetPoint( hit.distance - 0.01f );
 			EXPECT_GT( before.DistanceSq( GetClosestPoint( shape, before ) ), 0.0f ) << i;
@@ -97,7 +97,7 @@ TEST( RaycastTests, APlaneIsHitFromEitherSide )
 	EXPECT_FALSE( Raycast( Ray( Vec3( 0.0f, 3.0f, 0.0f ), Vec3::V_Up ), plane, hit ) );
 	EXPECT_FALSE( Raycast( Ray( Vec3( 0.0f, 3.0f, 0.0f ), Vec3::V_Right ), plane, hit ) );
 
-	// Note: Starting on it
+	// Note: The ray starts on the plane
 	ASSERT_TRUE( Raycast( Ray( Vec3( 0.0f, 1.0f, 0.0f ), Vec3::V_Down ), plane, hit ) );
 	EXPECT_EQ( hit.distance, 0.0f );
 }
@@ -110,7 +110,7 @@ TEST( RaycastTests, ASphereIsHitWhereTheRayEnters )
 	EXPECT_NEAR( hit.distance, 4.0f, 1e-5f );
 	EXPECT_TRUE( IsClose( hit.normal, Vec3::V_Back, 1e-5f ) );
 
-	// Note: Grazing it, pointing away from it, and passing by
+	// Note: A ray that only touches the sphere, one that goes away from it, and one that passes next to it
 	EXPECT_TRUE( Raycast( Ray( Vec3( 1.0f, 0.0f, 0.0f ), Vec3::V_Front ), sphere, hit ) );
 	EXPECT_NEAR( hit.distance, 5.0f, 1e-3f );
 	EXPECT_FALSE( Raycast( Ray( Vec3::V_Zero, Vec3::V_Back ), sphere, hit ) );
@@ -135,7 +135,7 @@ TEST( RaycastTests, ABoxIsHitOnTheFaceTheRayEnters )
 	ASSERT_TRUE( Raycast( Ray( Vec3( 0.0f, -6.0f, 0.0f ), Vec3( 0.0f, 1.0f, 0.1f ) ), box, hit ) );
 	EXPECT_TRUE( IsClose( hit.normal, Vec3::V_Down, 1e-6f ) );
 
-	// Note: Along a face, outside a face's slab, pointing away, and from inside
+	// Note: A ray along a face, one just outside of that face, one that goes away, and one from inside
 	EXPECT_TRUE( Raycast( Ray( Vec3( 1.0f, 5.0f, 0.0f ), Vec3::V_Down ), box, hit ) );
 	EXPECT_FALSE( Raycast( Ray( Vec3( 1.01f, 5.0f, 0.0f ), Vec3::V_Down ), box, hit ) );
 	EXPECT_FALSE( Raycast( Ray( Vec3( 5.0f, 0.0f, 0.0f ), Vec3::V_Right ), box, hit ) );
@@ -151,7 +151,7 @@ TEST( RaycastTests, AnOrientedBoxIsHitLikeTheTurnedRayHitsItsBox )
 	const OrientedBox box( Vec3( 1.0f, 2.0f, 3.0f ), GetMatrix33FromQuat( GetQuatFromEuler( Vec3( 20.0f, 50.0f, -30.0f ) ) ), Vec3( 1.0f, 0.5f, 0.8f ) );
 	const Ray         ray( Vec3( 6.0f, 4.0f, 1.0f ), box.center - Vec3( 6.0f, 4.0f, 1.0f ) );
 
-	// Note: The same ray in the box's space, against the box at the origin
+	// Note: The same ray in the space of the box, against the box at the origin
 	const Matrix33 toBox = Transpose( box.axes );
 	RayHit         hit;
 	RayHit         local;
@@ -172,7 +172,7 @@ TEST( RaycastTests, ACapsuleIsHitOnItsSideOrItsEnds )
 	EXPECT_NEAR( hit.distance, 4.5f, 1e-5f );
 	EXPECT_TRUE( IsClose( hit.normal, Vec3::V_Right, 1e-5f ) );
 
-	// Note: Down its axis, the top end's sphere is hit first
+	// Note: Down its axis, the ray hits the sphere of the top end first
 	ASSERT_TRUE( Raycast( Ray( Vec3( 0.0f, 5.0f, 0.0f ), Vec3::V_Down ), capsule, hit ) );
 	EXPECT_NEAR( hit.distance, 3.5f, 1e-5f );
 	EXPECT_TRUE( IsClose( hit.normal, Vec3::V_Up, 1e-5f ) );
@@ -185,7 +185,7 @@ TEST( RaycastTests, ACapsuleIsHitOnItsSideOrItsEnds )
 	ASSERT_TRUE( Raycast( Ray( Vec3( 0.2f, 0.0f, 0.0f ), Vec3::V_Up ), capsule, hit ) );
 	EXPECT_EQ( hit.distance, 0.0f );
 
-	// Note: With ends that meet it is a sphere
+	// Note: With both ends at the same place, it is a sphere
 	ASSERT_TRUE( Raycast( Ray( Vec3( 0.0f, 0.0f, 5.0f ), Vec3::V_Front ), Capsule( Segment( Vec3::V_Zero, Vec3::V_Zero ), 1.0f ), hit ) );
 	EXPECT_NEAR( hit.distance, 4.0f, 1e-5f );
 
@@ -210,7 +210,7 @@ TEST( RaycastTests, ACylinderIsHitOnItsSideOrItsCaps )
 	EXPECT_FALSE( Raycast( Ray( Vec3( 0.6f, 5.0f, 0.0f ), Vec3::V_Down ), cylinder, hit ) );
 	EXPECT_FALSE( Raycast( Ray( Vec3( 0.0f, 5.0f, 0.0f ), Vec3::V_Up ), cylinder, hit ) );
 
-	// Note: From past an end and past its side, in through the side
+	// Note: The ray starts above the top cap and out of the side, and enters through the side
 	ASSERT_TRUE( Raycast( Ray( Vec3( 1.5f, 1.5f, 0.0f ), Normalize( Vec3( -1.0f, -1.0f, 0.0f ) ) ), cylinder, hit ) );
 	EXPECT_TRUE( IsClose( hit.point, Vec3( 0.5f, 0.5f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( hit.normal, Vec3::V_Right, 1e-5f ) );
@@ -232,7 +232,7 @@ TEST( RaycastTests, ATriangleIsHitFromEitherSideWithinItsEdges )
 	ASSERT_TRUE( Raycast( Ray( Vec3( 0.0f, -2.0f, 0.0f ), Vec3::V_Up ), triangle, hit ) );
 	EXPECT_TRUE( IsClose( hit.normal, Vec3::V_Down, 1e-6f ) );
 
-	// Note: On a corner and an edge, just outside, parallel, and with no area
+	// Note: Rays that hit a corner and an edge, one just outside, a parallel one, and a triangle without area
 	EXPECT_TRUE( Raycast( Ray( Vec3( 1.0f, 2.0f, -1.0f ), Vec3::V_Down ), triangle, hit ) );
 	EXPECT_TRUE( Raycast( Ray( Vec3( 0.0f, 2.0f, -1.0f ), Vec3::V_Down ), triangle, hit ) );
 	EXPECT_FALSE( Raycast( Ray( Vec3( 0.0f, 2.0f, -1.01f ), Vec3::V_Down ), triangle, hit ) );
@@ -252,7 +252,7 @@ TEST( RaycastTests, AMeshGivesItsNearestTriangle )
 	EXPECT_NEAR( hit.distance, 4.5f, 1e-5f );
 	EXPECT_TRUE( IsClose( hit.normal, Vec3::V_Back, 1e-5f ) );
 
-	// Note: The hit triangle is on the front face, as its corners are all at z 0.5
+	// Note: The triangle that was hit is on the front face, as all its corners have a z of 0.5
 	ASSERT_LT( triangle * 3 + 2, data.indices.size() );
 	for( u32 corner = 0; corner < 3; ++corner )
 	{
@@ -265,19 +265,19 @@ TEST( RaycastTests, AMeshGivesItsNearestTriangle )
 
 TEST( RaycastTests, AScreenRayGoesFromTheNearPlaneThroughThePixel )
 {
-	// Note: Looking down -Z, a right angle across, from 1 to 10
+	// Note: Looks down -Z with 90 degrees of view, from 1 to 10
 	const Matrix44 projection = MakePerspective( ToRadians( 90.0f ), 1.0f, 1.0f, 10.0f );
 	Ray            ray;
 	ASSERT_TRUE( MakeScreenRay( projection, Vec2( 50.0f, 50.0f ), Vec2( 100.0f, 100.0f ), ray ) );
 	EXPECT_TRUE( IsClose( ray.origin, Vec3( 0.0f, 0.0f, -1.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( ray.direction, Vec3::V_Front, 1e-5f ) );
 
-	// Note: The top left pixel's ray is along the frustum's top left edge
+	// Note: The ray of the top left pixel goes along the top left edge of the frustum
 	ASSERT_TRUE( MakeScreenRay( projection, Vec2::V_Zero, Vec2( 100.0f, 100.0f ), ray ) );
 	EXPECT_TRUE( IsClose( ray.origin, Vec3( -1.0f, 1.0f, -1.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( ray.direction, Normalize( Vec3( -1.0f, 1.0f, -1.0f ) ), 1e-5f ) );
 
-	// Note: A moved camera's view is in the view projection
+	// Note: When the camera moves, its view is part of the matrix
 	const Matrix44 view = Inverse( MakeTranslation( Vec3( 0.0f, 0.0f, 5.0f ) ) );
 	ASSERT_TRUE( MakeScreenRay( projection * view, Vec2( 50.0f, 50.0f ), Vec2( 100.0f, 100.0f ), ray ) );
 	EXPECT_TRUE( IsClose( ray.origin, Vec3( 0.0f, 0.0f, 4.0f ), 1e-4f ) );

@@ -2,16 +2,16 @@
 
 #include <string>
 
-// Small widgets every panel of the Model Editor draws the same way
+// Small widgets that all the panels of the Model Editor share
 namespace PanelWidgets
 {
-// Note: For the last item drawn
+// Note: The tooltip of the last item that was drawn
 void ShowTooltip( const std::string& text );
 void ShowWrappedNote( const std::string& text );
 
-// Note: As wide as the panel. True when pressed
+// Note: Is as wide as the panel. Returns true when it is pressed
 bool ToolButton( const char* label, const char* tooltip );
 
-// Note: Grows with its rows up to a few of them and scrolls from there. Always ended with ImGui::EndChild
+// Note: Grows up to a few rows, and then scrolls. Always needs ImGui::EndChild after it
 void BeginList( const char* id );
 } // namespace PanelWidgets

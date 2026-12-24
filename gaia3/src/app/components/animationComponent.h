@@ -9,9 +9,9 @@
 
 class ModelComponent;
 
-// Plays a clip of the ModelComponent's model on the same entity, giving the entity a pose for its skeleton as the game
-// advances. Without a ModelComponent, or with a model nothing moves, it does nothing.
-// While the bodies of a PhysicsComponent move the bones it goes on, but its poses aren't shown
+// Plays a clip of the model that the entity's ModelComponent has, and poses the entity's skeleton with it. Without a ModelComponent, or with
+// a model that nothing moves, it does nothing. While the bodies of a PhysicsComponent move the bones, the clip still advances but isn't
+// shown
 class AnimationComponent : public Component
 {
 	RTTI_DECLARE_COMP( AnimationComponent, Component )
@@ -26,24 +26,24 @@ public:
 	void Editor_OnPropertyChanged( std::string_view propertyName ) override;
 	void Editor_DrawInspector() override;
 
-	// Note: An empty name shows the model at rest
+	// Note: An empty name shows the rest pose
 	void SetAnimation( std::string_view clipName );
 	void SetLoopAnimation( bool bLoop ) { m_bLoopAnimation = bLoop; }
 	void SetAnimationSpeed( float speed ) { m_AnimationSpeed = speed; }
 
-	// Note: Seconds into the clip
+	// Note: The seconds since the start of the clip
 	double GetAnimationTime() const { return m_AnimationTime; }
 
-	// Note: How it wants the bones this frame. With an actor it is the one that decides
+	// Note: Sets the pose that the animation wants this frame. With an actor, the actor decides which bones use it
 	void SetPose( const SkeletonPose& pose );
 
-	// Note: For its entity, which only leaves it the skeleton while there is no actor
+	// Note: Only for the entity, which gives the skeleton to this component when there is no actor
 	const Skeleton*  GetSkeleton() const { return m_Skeleton.get(); }
 	void             SetSkeleton( unique<Skeleton> skeleton ) { m_Skeleton = std::move( skeleton ); }
 	unique<Skeleton> TakeSkeleton() { return std::move( m_Skeleton ); }
 
 private:
-	// Note: Looked up every time, a level can list the components in any order
+	// Note: Looked up each time, as a level can have its components in any order
 	ModelComponent* FindModelComponent() const;
 
 	// Note: A negative speed plays backwards

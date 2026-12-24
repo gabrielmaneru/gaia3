@@ -6,8 +6,7 @@
 
 struct TransformChanged;
 
-// The shared base of the camera types, a perspective lens seeing from its entity's transform. Each type gives its
-// own near and far planes
+// The base of the cameras: a perspective camera placed at its entity. Each derived type gives its own near and far planes
 class CameraComponent : public Component, public RenderCamera
 {
 	RTTI_DECLARE_DERIVED( CameraComponent, Component )
@@ -15,7 +14,7 @@ public:
 	void OnAddComponent() override;
 	void OnRemoveComponent() override;
 
-	// Note: It moves the same whether the game advances or not
+	// Note: The camera moves in the same way while the game is stopped or paused
 	void Editor_Update( float deltaTime ) override { Update( deltaTime ); }
 
 	Matrix44 GetProjectionMatrix( rect canvas ) const override;
@@ -36,7 +35,7 @@ protected:
 	float m_HorizontalFOV = 90.0f; // deg
 };
 
-// A camera flying freely: right mouse looks around, WASD moves, Q and E go down and up
+// A camera that flies freely. The right mouse button looks around, WASD moves, and Q and E go down and up
 class FreeCameraComponent : public CameraComponent
 {
 	RTTI_DECLARE_COMP( FreeCameraComponent, CameraComponent )
@@ -57,7 +56,7 @@ public:
 	float GetPitch() const { return m_Pitch; }
 	void  SetRotationAngles( float yaw, float pitch );
 
-	// Note: Shared by every free camera and not saved, the editor's Settings menu changes them
+	// Note: Shared by all the free cameras and not saved. The editor's Settings menu changes them
 	static float GetLinearSpeed() { return m_LinearSpeed; }
 	static float GetAngularSpeed() { return m_AngularSpeed; }
 	static void  SetLinearSpeed( float speed ) { m_LinearSpeed = speed; }
@@ -74,17 +73,17 @@ private:
 	float m_NearPlane = 0.01f;
 	float m_FarPlane  = 100.0f;
 
-	// Note: Runtime only, the saved orientation is the entity's rotation
+	// Note: Not saved, as the entity's rotation already has the orientation
 	float m_Yaw{ 0.0f };   // deg
 	float m_Pitch{ 0.0f }; // deg
 
-	// Note: Units per frame and degrees per pixel of mouse movement
+	// Note: In units per frame, and in degrees per pixel of mouse movement
 	static float m_LinearSpeed;
 	static float m_AngularSpeed;
 };
 
-// A camera turning around a target point: right drag orbits, middle drag pans, the wheel zooms. Orthographic or
-// perspective, both seeing the target's plane the same size
+// A camera that turns around a target point. Dragging the right button orbits, dragging the middle one pans, and the wheel zooms. It can be
+// orthographic or perspective, and both show the plane of the target at the same size
 class OrbitCameraComponent : public CameraComponent
 {
 	RTTI_DECLARE_COMP( OrbitCameraComponent, CameraComponent )
@@ -101,16 +100,16 @@ public:
 	float       GetYaw() const { return m_Yaw; }
 	float       GetPitch() const { return m_Pitch; }
 
-	// Note: 0 yaw looks along -Z, negative pitch looks down, -90 straight down with -Z up the screen
+	// Note: A yaw of 0 looks along -Z. A negative pitch looks down, and -90 looks straight down with -Z at the top of the screen
 	void SetOrbit( const Vec3& target, float distance, float yaw, float pitch );
 
 	bool IsOrthographic() const { return m_bOrthographic; }
 	void SetOrthographic( bool bOrthographic ) { m_bOrthographic = bOrthographic; }
 
-	// Note: Half the width seen at the target, the whole orthographic view
+	// Note: Half of the width that the camera sees at the distance of the target
 	float GetViewHalfWidth() const;
 
-	// Note: Follow the distance, so a close or far orbit keeps its depth precision
+	// Note: The planes scale with the distance, so the depth is as precise near the target as far from it
 	float GetNearPlane() const override { return m_Distance * 0.001f; }
 	float GetFarPlane() const override { return m_Distance * 100.0f; }
 
@@ -128,7 +127,7 @@ private:
 
 	bool m_bOrthographic = false;
 
-	// Note: Degrees per pixel of mouse movement, and how much each wheel step brings the camera closer
+	// Note: Degrees per pixel of mouse movement, and how much each step of the wheel changes the distance
 	static constexpr float kOrbitSpeed = 0.3f;
 	static constexpr float kZoomStep   = 0.85f;
 };

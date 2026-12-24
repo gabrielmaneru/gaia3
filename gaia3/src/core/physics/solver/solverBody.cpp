@@ -61,7 +61,7 @@ void SolverBody::UpdatePose( float stepTime )
 
 void SolverBody::UpdateOrientation( float stepTime )
 {
-	// Note: Without rounding, so one that doesn't turn never leans
+	// Note: Avoids rounding, so a body that doesn't turn never leans
 	if( m_AngularVelocity == Vec3::V_Zero )
 		return;
 
@@ -71,12 +71,12 @@ void SolverBody::UpdateOrientation( float stepTime )
 		return;
 	}
 
-	// Note: A body left alone keeps its angular momentum, so its velocity changes as its axes turn, like a thrown racket
+	// Note: A free body keeps its angular momentum, so its velocity changes as its axes turn, like a thrown racket
 	const Quat axes            = GetInertiaAxes();
 	const Vec3 localMomentum   = axes.Inverse().Rotate( m_AngularVelocity ) * m_Mass.inertia;
 	const Vec3 angularMomentum = axes.Rotate( localMomentum );
 
-	// Note: In smaller pieces when it turns a lot in one step. A locked one needs smaller ones, as its turns aren't exact
+	// Note: Fast turns are split in smaller ones. Locked bodies need even smaller ones, as their turns aren't exact
 	constexpr float kMaxPieces = 16.0f;
 	const float     maxTurn    = m_Mass.HasLockedRotation() ? 0.1f : 0.5f;
 	const float     pieces     = Clamp( ceilf( m_AngularVelocity.Length() * stepTime / maxTurn ), 1.0f, kMaxPieces );
@@ -94,14 +94,14 @@ void SolverBody::UpdateOrientation( float stepTime )
 	}
 }
 
-// Note: A solid that turns as easily around two of its axes has an exact answer: it goes around its momentum while it spins around
-// the third one. Any other is that and a small turn around one of the two, half before and half after. Each turn is exact, so it
-// doesn't gain energy however thin it is
+// Note: When two inertia axes are equal, there is an exact answer: the body goes around its momentum while it spins around the third axis. For
+// any other body, this adds a small turn around one of the two, half before and half after. Each turn is exact, so even a thin body
+// doesn't gain energy
 void SolverBody::TurnFreely( const Vec3& angularMomentum, float stepTime )
 {
 	const Vec3 inverse( 1.0f / m_Mass.inertia.x, 1.0f / m_Mass.inertia.y, 1.0f / m_Mass.inertia.z );
 
-	// Note: The two most alike are the ones after the third
+	// Note: The third axis is the one that isn't in the most similar pair
 	u32 third = 0;
 	for( u32 i = 1; i < 3; ++i )
 	{
@@ -114,7 +114,7 @@ void SolverBody::TurnFreely( const Vec3& angularMomentum, float stepTime )
 	const float shared = inverse[( third + 2 ) % 3];
 
 	auto turnAroundFn = [&]( u32 axis, float time ) {
-		// Note: As in a cube or a rod, where it would turn nothing
+		// Note: In a cube or a rod this turn does nothing
 		if( inverse[axis] == shared )
 			return;
 
@@ -133,11 +133,11 @@ void SolverBody::TurnFreely( const Vec3& angularMomentum, float stepTime )
 
 void SolverBody::TurnLocked( const Vec3& angularMomentum, float stepTime )
 {
-	// Note: Halfway only to know the velocity there, as the one from the start makes it spin ever faster
+	// Note: Turns half the step only to get the velocity there. The velocity at the start would make it spin faster and faster
 	const Quat startOrientation = m_Pose.rotation;
 	SetOrientation( Turn( startOrientation, m_AngularVelocity, stepTime * 0.5f ) );
 	const Vec3 halfVelocity = ApplyInverseInertia( angularMomentum );
 
-	// Note: The whole step, from the start again
+	// Note: Then takes the whole step from the start
 	SetOrientation( Turn( startOrientation, halfVelocity, stepTime ) );
 }

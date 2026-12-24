@@ -4,7 +4,7 @@
 
 namespace
 {
-// Note: For its 3 corners, then its 3 edges, and the last one for all of it
+// Note: Enough for the 3 corners, the 3 edges and the whole triangle
 constexpr u32 kFeatureBits  = 3;
 constexpr u32 kWholeFeature = ( 1u << kFeatureBits ) - 1;
 } // namespace

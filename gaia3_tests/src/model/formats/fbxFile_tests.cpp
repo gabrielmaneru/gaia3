@@ -68,7 +68,7 @@ FbxNode MakeLink( const std::string& kind, i64 child, i64 parent, const std::str
 	return link;
 }
 
-// Note: Pre-rotated square under a group turned a quarter around Y, bConnectWood leaves wood out of its materials
+// Note: A square with a pre-rotation, in a group turned 90 degrees around Y. Without bConnectWood, wood isn't one of its materials
 FbxDocument MakeSmallFbx( bool bConnectWood = true )
 {
 	FbxDocument document;
@@ -137,7 +137,7 @@ FbxDocument MakeSkinnedFbx()
 	objects.children.push_back( MakeNode( "AnimationCurveNode", { FbxProperty::MakeInt64( 72 ), FbxProperty::MakeString( MakeName( "T", "AnimCurveNode" ) ), FbxProperty::MakeString( "" ) }, { MakeNode( "Properties70", {}, { MakeP( "d|X", "Number", { FbxProperty::MakeDouble( 0.0 ) } ), MakeP( "d|Y", "Number", { FbxProperty::MakeDouble( 3.0 ) } ), MakeP( "d|Z", "Number", { FbxProperty::MakeDouble( 0.0 ) } ) } ) } ) );
 	objects.children.push_back( MakeNode( "AnimationCurve", { FbxProperty::MakeInt64( 73 ), FbxProperty::MakeString( MakeName( "", "AnimCurve" ) ), FbxProperty::MakeString( "" ) }, { MakeNode( "Default", { FbxProperty::MakeDouble( 0.0 ) } ), MakeNode( "KeyTime", { MakeInt64s( { 0, AnimationClip::kTicksPerSecond } ) } ), MakeNode( "KeyValueFloat", { MakeFloats( { 0.0f, 2.0f } ) } ), MakeNode( "KeyAttrFlags", { MakeInts( { 260 } ) } ), MakeNode( "KeyAttrDataFloat", { MakeFloats( { 0.0f, 0.0f, 0.0f, 0.0f } ) } ), MakeNode( "KeyAttrRefCount", { MakeInts( { 2 } ) } ) } ) );
 
-	// Note: Definitions count the third model, as a file the FBX SDK wrote would
+	// Note: The template counts a third model, like a file from the FBX SDK would
 	FbxNode& definitions                                                = *document.FindNode( "Definitions" );
 	definitions.FindChild( "Count" )->properties[0].integer             = 7;
 	definitions.children[1].FindChild( "Count" )->properties[0].integer = 3;
@@ -149,8 +149,8 @@ FbxDocument MakeSkinnedFbx()
 	return document;
 }
 
-// Note: The skinned square with its bone turned in ZYX and the clip turning it around Z, or sliding the pre-rotated
-// square when bAnimateSquare
+// Note: The skinned square, whose bone is turned in ZYX order and by the clip around Z. With bAnimateSquare, the clip moves the square with the
+// pre-rotation instead
 FbxDocument MakeAnimatedFbx( bool bAnimateSquare )
 {
 	FbxDocument document = MakeSkinnedFbx();
@@ -256,7 +256,7 @@ void ExpectSameGeometry( const PolygonMesh& actual, const PolygonMesh& expected 
 	EXPECT_EQ( actual.weights, expected.weights );
 }
 
-// Note: Rest places within epsilon, as angles go through Euler angles and back, the rest exactly
+// Note: The rest transforms are compared within epsilon, as they are saved as Euler angles. Everything else has to be equal
 void ExpectSameSource( const ModelSource& actual, const ModelSource& expected, float epsilon = 1e-5f )
 {
 	EXPECT_TRUE( IsClose( actual.skeleton.rootMatrix, expected.skeleton.rootMatrix, 1e-6f ) );
@@ -348,7 +348,7 @@ PolygonMesh MakeTriangle( const std::string& slot )
 	return triangle;
 }
 
-// Note: Made in code, a skinned triangle on an arm of two joints under a group, with a clip turning the elbow
+// Note: A skinned triangle on an arm of two joints, in a group, with a clip that turns the elbow
 ModelSource MakeArm()
 {
 	ModelSource source;
@@ -388,7 +388,7 @@ ModelSource MakeArm()
 	return source;
 }
 
-// Note: Every bone's object matrix through the clip, sampled at its frames and between them
+// Note: The largest difference between the object matrices of all the bones during the clip, at its frames and between them
 float GetPoseDistance( const ModelSource& a, const ModelSource& b, u64 clip )
 {
 	float        distance = 0.0f;
@@ -432,7 +432,7 @@ TEST( FbxFileImportTests, ModelsBecomeBonesUnderTheirParents )
 
 TEST( FbxFileImportTests, TransformsFollowTheFbxFormula )
 {
-	// Note: Pre-rotation -90 around X takes up to back, the group's quarter turn takes X to -Z
+	// Note: The pre-rotation of -90 around X takes up to back, and the quarter turn of the group takes X to -Z
 	ScopedTempDir     directory;
 	const ModelSource source = ImportDocument( MakeSmallFbx(), directory );
 	const u32         square = source.FindBone( "Square" );
@@ -486,7 +486,7 @@ TEST( FbxFileImportTests, MaterialsTakeTheirColorsAndTextures )
 
 TEST( FbxFileImportTests, AxesAndUnitsBecomeTheRootMatrix )
 {
-	// Note: 100 up the file's Z is a meter up the engine's Y
+	// Note: 100 units along the file's Z are one meter along the engine's Y
 	FbxDocument document = MakeSmallFbx();
 	FbxNode&    settings = document.FindNode( "GlobalSettings" )->children[0];
 	settings.children    = { MakeP( "UpAxis", "int", { FbxProperty::MakeInt32( 2 ) } ), MakeP( "FrontAxis", "int", { FbxProperty::MakeInt32( 1 ) } ), MakeP( "FrontAxisSign", "int", { FbxProperty::MakeInt32( -1 ) } ), MakeP( "UnitScaleFactor", "double", { FbxProperty::MakeDouble( 1.0 ) } ) };
@@ -511,7 +511,7 @@ TEST( FbxFileImportTests, UnitsOrAxesThatSquashTheModelFallBackToCentimeters )
 	EXPECT_TRUE( IsClose( TransformPoint( flat.skeleton.rootMatrix, Vec3( 100.0f, 0.0f, 0.0f ) ), Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( log.Contains( "warning: FbxFile: a unit scale of 0" ) );
 
-	// Note: Up and front on the same axis leave one engine axis with nothing
+	// Note: Up and front are the same axis here, so one of the engine's axes has none
 	settings.children          = { MakeP( "UpAxis", "int", { FbxProperty::MakeInt32( 1 ) } ), MakeP( "FrontAxis", "int", { FbxProperty::MakeInt32( 1 ) } ) };
 	const ModelSource sameAxes = ImportDocument( document, directory );
 	EXPECT_TRUE( sameAxes.skeleton.rootMatrix.IsInvertible() );
@@ -572,7 +572,7 @@ TEST( FbxFileImportTests, APlainBoneKeepsItsCurvesAndRotationOrder )
 
 TEST( FbxFileImportTests, ABoneWithPivotsOrPreRotationsIsBakedOnceAFrame )
 {
-	// Note: The square's translation slides 0 to 2 along X, 3 up where the curve node holds it, under its pre-rotation, at 30 frames a second
+	// Note: The square moves from 0 to 2 along X, and stays 3 up, where its curve node has it. It has its pre-rotation, at 30 frames per second
 	ScopedTempDir     directory;
 	const ModelSource source = ImportDocument( MakeAnimatedFbx( true ), directory );
 	const u32         square = source.FindBone( "Square" );
@@ -598,7 +598,7 @@ TEST( FbxFileImportTests, ABoneWithPivotsOrPreRotationsIsBakedOnceAFrame )
 
 TEST( FbxFileImportTests, AnimatedBonesMoveTheirVertices )
 {
-	// Note: The group's quarter turn takes X to -Z
+	// Note: The quarter turn of the group takes X to -Z
 	ScopedTempDir     directory;
 	const ModelSource source = ImportDocument( MakeSkinnedFbx(), directory );
 	ModelDefinition   definition;
@@ -641,7 +641,7 @@ TEST( FbxFileExportTests, AModelMadeInCodeComesBackTheSame )
 	const ModelSource source = MakeArm();
 	const ModelSource loaded = WriteAndRead( source, directory );
 
-	// Note: A texture is found by its file name wherever it was, and replaces the color it is connected to
+	// Note: Textures are found by file name in any folder, and replace the color that they are connected to
 	ModelSource expected                 = source;
 	expected.materials[0].diffuseTexture = "skin.png";
 	expected.materials[0].diffuseColor   = Color::V_White;
@@ -677,7 +677,7 @@ TEST( FbxFileExportTests, TheDocumentIsLaidOutAsTheFbxSdkWritesIt )
 		EXPECT_NE( document.FindNode( name ), nullptr ) << name;
 	}
 
-	// Note: Joints have a skeleton attribute, the group a null one, the mesh's model its geometry
+	// Note: Joints have a skeleton attribute, the group has a null one, and the model of the mesh has its geometry
 	EXPECT_EQ( CountObjects( document, "Model" ), 4 );
 	EXPECT_EQ( CountObjects( document, "NodeAttribute" ), 3 );
 	EXPECT_EQ( CountObjects( document, "Geometry" ), 1 );
@@ -698,7 +698,7 @@ TEST( FbxFileExportTests, TheDocumentIsLaidOutAsTheFbxSdkWritesIt )
 	}
 	EXPECT_EQ( document.FindNode( "Definitions" )->FindChild( "Count" )->properties[0].integer, total );
 
-	// Note: Every connection joins objects the file has, or the scene's root
+	// Note: Both ends of every connection have to be objects of the file, or the root of the scene
 	std::vector<i64> ids = { 0 };
 	for( const FbxNode& object : document.FindNode( "Objects" )->children )
 	{
@@ -729,7 +729,7 @@ TEST( FbxFileExportTests, WritingIsTheSameEveryTime )
 
 TEST( FbxFileExportTests, RotationsInAnotherOrderAreTurnedToTheBones )
 {
-	// Note: The copy turns the elbow in XYZ, the bone is written in ZYX, so the copy is sampled once a frame
+	// Note: The copy turns the elbow in XYZ, but the bone is written in ZYX, so the channel is sampled once a frame
 	ModelSource   source                     = MakeArm();
 	AnimationClip copy                       = source.animationLib.clips[0];
 	copy.name                                = "Copy";
@@ -746,7 +746,7 @@ TEST( FbxFileExportTests, RotationsInAnotherOrderAreTurnedToTheBones )
 	EXPECT_EQ( turned.curves[0]->keys.size(), 25u );
 	EXPECT_EQ( loaded.animationLib.clips[0].layers[0].channels[0].curves[2]->keys, source.animationLib.clips[0].layers[0].channels[0].curves[2]->keys );
 
-	// Note: Straight between frames, so only near the curve
+	// Note: Between frames the keys are linear, so the pose is only close to the original
 	EXPECT_LT( GetPoseDistance( loaded, source, 0 ), 1e-5f );
 	EXPECT_LT( GetPoseDistance( loaded, source, 1 ), 1e-2f );
 }
@@ -761,7 +761,7 @@ TEST( FbxFileExportTests, TheRootMatrixBecomesAxesAndUnits )
 	const ModelSource source = ImportDocument( document, directory );
 	EXPECT_TRUE( IsClose( WriteAndRead( source, directory ).skeleton.rootMatrix, source.skeleton.rootMatrix, 1e-7f ) );
 
-	// Note: A root that turns part way keeps only its axes and size
+	// Note: A root matrix with a turn that isn't a swap of axes only keeps its axes and size
 	ModelSource turned         = source;
 	turned.skeleton.rootMatrix = GetMatrix44FromScaledTransform( ScaledTransform( Vec3::V_Zero, GetQuatFromEuler( Vec3( 0.0f, 30.0f, 0.0f ) ), Vec3::V_One ) );
 	LogCapture log;

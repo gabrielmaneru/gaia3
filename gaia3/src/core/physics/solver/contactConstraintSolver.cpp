@@ -66,7 +66,7 @@ void ContactConstraintSolver::WarmStart()
 			const PointConstraint& point   = constraint.points[i];
 			ContactImpulse&        impulse = constraint.impulses[i];
 
-			// Note: The normal can have turned since the last step
+			// Note: Removes the part along the normal, which can have turned since the last step
 			impulse.friction -= constraint.normal * Scalar( impulse.friction.Dot( constraint.normal ) );
 
 			point.normal.Push( *constraint.first, *constraint.second, impulse.normal );
@@ -94,7 +94,7 @@ void ContactConstraintSolver::ClearImpulses()
 
 void ContactConstraintSolver::Solve( bool bPushOut )
 {
-	// Note: The normals last, as bodies going into each other is worse than sliding
+	// Note: The normals go last and hold best, as overlapping is worse than sliding
 	for( ContactConstraint& constraint : m_Constraints )
 	{
 		SolveRolling( constraint );
@@ -111,7 +111,7 @@ void ContactConstraintSolver::Solve( bool bPushOut )
 
 void ContactConstraintSolver::Bounce()
 {
-	// Note: Slower hits don't bounce, or a body at rest never would be
+	// Note: Slower hits don't bounce, or a body would never come to rest
 	constexpr float kMinHitSpeed = 0.5f;
 
 	for( ContactConstraint& constraint : m_Constraints )
@@ -162,7 +162,7 @@ void ContactConstraintSolver::SolveFriction( ContactConstraint& constraint, u32 
 	const PointConstraint& point   = constraint.points[pointIndex];
 	ContactImpulse&        impulse = constraint.impulses[pointIndex];
 
-	// Note: As much as it takes to stop the sliding, up to a share of how hard they press
+	// Note: The impulse that stops the sliding, limited by how hard the bodies press
 	Vec3 friction = impulse.friction;
 	for( const ConstraintAxis& tangent : point.tangents )
 	{
@@ -190,12 +190,12 @@ void ContactConstraintSolver::SolveNormal( ContactConstraint& constraint, u32 po
 	ConstraintSpring spring;
 	if( depth < 0.0f )
 	{
-		// Note: Apart, they can still get closer by the gap between them
+		// Note: The bodies are apart, so they can still approach as far as the gap
 		spring.speed = depth / m_SubstepTime;
 	}
 	else if( bPushOut && depth > 0.0f )
 	{
-		// Note: Damped so much it only creeps out, as a stiff push shakes tall stacks
+		// Note: With so much damping it moves out slowly, as a stiff push shakes tall stacks
 		constexpr float kMaxFrequency = 360.0f;
 		constexpr float kDamping      = 10.0f;
 		constexpr float kMaxSpeed     = 3.0f;
@@ -210,7 +210,7 @@ void ContactConstraintSolver::PushApart( ContactConstraint& constraint, u32 poin
 	PointConstraint& point   = constraint.points[pointIndex];
 	ContactImpulse&  impulse = constraint.impulses[pointIndex];
 
-	// Note: One pass can take back what another pushed too much, but all of them together never pull
+	// Note: A pass can take back what another one pushed too much, but the total never pulls
 	const float speed  = point.normal.GetSpeed( *constraint.first, *constraint.second );
 	const float pushed = Max( impulse.normal + ( spring.speed - speed ) * point.normal.mass * spring.stiffness - impulse.normal * spring.give, 0.0f );
 	point.normal.Push( *constraint.first, *constraint.second, pushed - impulse.normal );

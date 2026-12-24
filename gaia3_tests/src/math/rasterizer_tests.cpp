@@ -11,7 +11,7 @@
 
 namespace
 {
-// Note: With no camera, clip space is the points' space, so -0.5 and 0.5 land at 25 and 75 pixels
+// Note: Without a camera, the space of the points is the clip space, so -0.5 and 0.5 are at 25 and 75 pixels
 ScreenProjection MakeFlatProjection()
 {
 	ScreenProjection projection;
@@ -19,7 +19,7 @@ ScreenProjection MakeFlatProjection()
 	return projection;
 }
 
-// Note: Six away, from above and to the right, so three faces of a two unit cube show and corner 0 is hidden
+// Note: The camera is 6 units away, above and to the right. It sees three faces of a cube of 2 units, and doesn't see corner 0
 ScreenProjection MakeCubeProjection( bool bOrthographic )
 {
 	const Vec3            look = Normalize( Vec3( -0.5f, -0.4f, -0.77f ) );
@@ -83,7 +83,7 @@ TEST( RasterizerTests, APixelsRayGoesBackThroughWhatItShows )
 		Vec3 direction;
 		ASSERT_TRUE( projection.GetPixelRay( pixel, origin, direction ) );
 
-		// Note: The point is on the ray, so no part of it is off to the side
+		// Note: The point is on the ray, so the offset has no part to the side
 		const Vec3 offset = point - origin;
 		EXPECT_GT( Dot( offset, direction ), 0.0f );
 		EXPECT_TRUE( IsClose( offset, direction * Scalar( Dot( offset, direction ) ), 1e-3f ) );
@@ -117,7 +117,7 @@ TEST( RasterizerTests, ADepthMapHidesWhatIsBehindTheNearestFaces )
 		DepthMap               depthMap;
 		depthMap.Build( positions, indices, projection, screen );
 
-		// Note: Corner 0, -1 -1 -1, is the one away from the camera
+		// Note: Corner 0, at -1 -1 -1, is the farthest from the camera
 		for( u32 i = 0; i < BoxTopology::kVertexCount; ++i )
 		{
 			Vec2  pixel;
@@ -126,7 +126,7 @@ TEST( RasterizerTests, ADepthMapHidesWhatIsBehindTheNearestFaces )
 			EXPECT_EQ( depthMap.IsVisible( pixel, depth, 1e-3f ), i != 0 ) << "corner " << i;
 		}
 
-		// Note: The three faces toward the camera, two triangles each, none touching the hidden corner
+		// Note: The three faces that look at the camera have two triangles each, and none has the hidden corner
 		const std::vector<u32> seen = depthMap.GetSeenTriangles();
 		EXPECT_EQ( seen.size(), 6u );
 		for( const u32 triangle : seen )
@@ -134,7 +134,7 @@ TEST( RasterizerTests, ADepthMapHidesWhatIsBehindTheNearestFaces )
 			EXPECT_TRUE( indices[triangle * 3] != 0 && indices[triangle * 3 + 1] != 0 && indices[triangle * 3 + 2] != 0 ) << "triangle " << triangle;
 		}
 
-		// Note: Outside the map nothing is hidden
+		// Note: Outside of the map, nothing hides a point
 		EXPECT_TRUE( depthMap.IsVisible( Vec2( -10.0f, -10.0f ), 1000.0f, 0.0f ) );
 	}
 }

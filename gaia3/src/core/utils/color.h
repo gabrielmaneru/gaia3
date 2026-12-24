@@ -2,7 +2,7 @@
 
 #include <core/system/types.h>
 
-// Note: Above 1 for a light's color times its intensity
+// Note: The values can be above 1, like for a light's color multiplied by its intensity
 struct Color
 {
 	constexpr Color() = default;
@@ -11,7 +11,7 @@ struct Color
 	{
 	}
 
-	// Note: From 0xRRGGBB, or 0xRRGGBBAA with alpha last
+	// Note: From 0xRRGGBB. The other function takes 0xRRGGBBAA
 	static constexpr Color FromHexRGB( u32 hex, float alpha = 1.0f )
 	{
 		return Color( ( ( hex >> 16 ) & 0xFF ) / 255.0f, ( ( hex >> 8 ) & 0xFF ) / 255.0f, ( hex & 0xFF ) / 255.0f, alpha );
@@ -21,12 +21,12 @@ struct Color
 	bool operator==( const Color& rhs ) const;
 	bool operator!=( const Color& rhs ) const;
 
-	// Note: Keeps alpha
+	// Note: Doesn't change the alpha
 	Color operator*( float s ) const;
 
 	Color WithAlpha( float alpha ) const;
 
-	// Note: The CSS colors of the same name, except V_Green (pure green), V_DarkGray (darker than V_Gray) and V_Charcoal
+	// Note: The CSS colors with those names, except V_Green (pure green), V_DarkGray (darker than V_Gray) and V_Charcoal
 	static const Color V_White;
 	static const Color V_Black;
 	static const Color V_Charcoal;
@@ -58,7 +58,7 @@ struct Color
 	float a = 1.0f;
 };
 
-// Note: Known when compiling, so globals in any file can use them
+// Note: constexpr, so globals of any file can use them
 inline constexpr Color Color::V_White      = FromHexRGB( 0xFFFFFF );
 inline constexpr Color Color::V_Black      = FromHexRGB( 0x000000 );
 inline constexpr Color Color::V_Charcoal   = FromHexRGB( 0x1A1A1A );

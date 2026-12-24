@@ -3,25 +3,25 @@
 #include <core/math/rigidTransform.h>
 #include <core/physics/bodyMass.h>
 
-// What the solver moves of a RigidBody, only during a step, in the space of its island. That is anywhere near it with the world's axes, so
-// all is small and as exact wherever the island is. One that is in several islands has one of these in each
+// The solver's copy of a RigidBody during a step, in the space of its island. That space is near the island and has the world's axes, so it
+// is as exact anywhere. A body in several islands has a copy in each
 class SolverBody
 {
 public:
 	SolverBody() = default;
 	SolverBody( const BodyMass& mass, const RigidTransform& pose );
 
-	// Note: The world, for what is locked to it. Its centroid is at the origin of the island
+	// Note: The world, for joints that hold something to it. Its centroid is at the island's origin
 	static SolverBody MakeWorld( const Vec3& origin );
 
 	const RigidTransform& GetPose() const { return m_Pose; }
 	const Quat&           GetOrientation() const { return m_Pose.rotation; }
 	const Vec3&           GetCentroid() const { return m_CentroidPose.position; }
 
-	// Note: How far a point of the body's space is from its centroid, along the world's axes
+	// Note: From the centroid to a point of the body's space, along the world's axes
 	Vec3 GetFromCentroid( const Vec3& point ) const { return m_Pose.rotation.Rotate( point - m_Mass.centroid ); }
 
-	// Note: A Static one has none, even if its body does for when it changes type
+	// Note: Zero for a Static body, even if its RigidBody keeps one for when its type changes
 	const Vec3& GetLinearVelocity() const { return m_LinearVelocity; }
 	const Vec3& GetAngularVelocity() const { return m_AngularVelocity; }
 	void        SetVelocity( const Vec3& linear, const Vec3& angular )
@@ -35,7 +35,7 @@ public:
 		m_AngularVelocity = m_Mass.HasLockedRotation() ? m_Mass.RemoveLocked( m_AngularVelocity + angular ) : m_AngularVelocity + angular;
 	}
 
-	// Note: The same for the whole step
+	// Note: They stay the same for the whole step
 	void SetForces( const Vec3& force, const Vec3& torque )
 	{
 		m_Force  = force;
@@ -52,7 +52,7 @@ private:
 	Quat GetInertiaAxes() const { return m_CentroidPose.rotation; }
 	void SetOrientation( const Quat& orientation );
 
-	// Note: With the centroid at a place
+	// Note: The body's pose with its centroid at that place
 	RigidTransform GetPoseAround( const Vec3& centroid, const Quat& orientation ) const;
 
 	void UpdateOrientation( float stepTime );
@@ -62,7 +62,7 @@ private:
 	BodyMass       m_Mass;
 	RigidTransform m_Pose;
 
-	// Note: Its centroid and the axes of its inertia, as the solver asks for them all the time
+	// Note: The place of the centroid and the inertia axes, kept because the solver uses them all the time
 	RigidTransform m_CentroidPose;
 
 	Vec3 m_LinearVelocity;

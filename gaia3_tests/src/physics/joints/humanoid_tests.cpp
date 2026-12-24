@@ -10,7 +10,7 @@
 #include <core/physics/joints/ballJoint.h>
 #include <core/physics/joints/hingeJoint.h>
 
-// The humanoid the labs share, the only asset with a skeleton and the bodies and joints of a ragdoll
+// The humanoid that the labs share, which is the only asset with a skeleton and the bodies and joints of a ragdoll
 class HumanoidTests : public JointTests
 {
 protected:
@@ -20,7 +20,7 @@ protected:
 		ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/humanoid.collider", m_Data ) );
 	}
 
-	// Note: Their pose is the model's
+	// Note: The bodies have the pose of the model
 	void AddRagdoll( const RigidTransform& place )
 	{
 		constexpr float kLiters = 1000.0f;
@@ -40,12 +40,12 @@ protected:
 		}
 		for( const ColliderJoint& joint : m_Data.joints )
 		{
-			// Note: Each one is made where the model is
+			// Note: The joints are made in the pose of the model
 			AddJoint( MakeJoint( joint, m_Objects[firstObject + joint.first], 0, m_Objects[firstObject + joint.second], 0, RigidTransform() ) );
 		}
 	}
 
-	// Note: In radians, 0 inside its limits
+	// Note: How far the joint is out of its limits, in radians. 0 when it is inside
 	static float GetPastLimit( const Joint& joint )
 	{
 		if( const BallJoint* ball = dynamic_cast<const BallJoint*>( &joint ) )
@@ -72,7 +72,7 @@ TEST_F( HumanoidTests, EachBodyMovesTheBoneOfItsLabel )
 		EXPECT_TRUE( m_Source.bones[body.bone].bJoint );
 	}
 
-	// Note: Each one turns around the bone of its second body, held to the bone above
+	// Note: Each joint is at the bone of its second body, and joins it to the body of a bone above
 	for( const ColliderJoint& joint : m_Data.joints )
 	{
 		const u32 bone = m_Data.bodies[joint.second].bone;
@@ -83,7 +83,7 @@ TEST_F( HumanoidTests, EachBodyMovesTheBoneOfItsLabel )
 
 TEST_F( HumanoidTests, LooksToTheFront )
 {
-	// Note: Its toes are ahead of its ankle, and its right hand is at the right
+	// Note: The toes are in front of the ankle, and the right hand is on the right
 	for( const ColliderBody& body : m_Data.bodies )
 	{
 		const Vec3 bone( m_Source.GetBoneMatrix( body.bone ).col[3] );
@@ -100,7 +100,7 @@ TEST_F( HumanoidTests, LooksToTheFront )
 
 TEST_F( HumanoidTests, ItsShapesAreAroundTheModel )
 {
-	// Note: Its neck goes a bit into its chest
+	// Note: The neck goes a bit into the chest
 	constexpr float kReach = 0.05f;
 
 	ModelDefinition definition;

@@ -46,7 +46,7 @@ TEST( ModelDrawDataTests, TangentsFollowTheTextureU )
 
 TEST( ModelDrawDataTests, TangentsFollowARotatedTexture )
 {
-	// Note: U runs up the square and V to the left, a quarter turn
+	// Note: U goes up the square and V to the left, which is a quarter turn
 	ModelDrawData data = MakeSquare( []( const Vec3& p ) { return Vec2( p.y, 1.0f - p.x ); } );
 
 	data.ComputeTangents();
@@ -59,7 +59,7 @@ TEST( ModelDrawDataTests, TangentsFollowARotatedTexture )
 
 TEST( ModelDrawDataTests, MirroredUVsFlipTheBitangent )
 {
-	// Note: U runs to the left, so V is on the other side of cross( normal, tangent )
+	// Note: U goes to the left, so V is on the other side of cross( normal, tangent )
 	ModelDrawData data = MakeSquare( []( const Vec3& p ) { return Vec2( 1.0f - p.x, p.y ); } );
 
 	data.ComputeTangents();
@@ -107,7 +107,7 @@ TEST( ModelDrawDataTests, TheEngineShapesGetTangentsAlongTheirSurface )
 
 TEST( ModelDrawDataTests, TheEngineShapesFaceTheirNormals )
 {
-	// Note: Otherwise culling hides the lit side
+	// Note: Otherwise culling would hide the side with the light
 	for( const char* shape : { "cube", "tetrahedron", "octahedron", "icosahedron", "dodecahedron", "sphere", "cylinder", "capsule", "quad", "triangle", "plane" } )
 	{
 		ModelDefinition definition;
@@ -143,7 +143,7 @@ TEST( ModelDrawDataTests, RoundShapesMeasureAsTheCollidersByDefault )
 
 TEST( ModelDrawDataTests, FlatShapesFaceTheViewerAndThePlaneFacesUp )
 {
-	// Note: The camera looks down -Z, so flat shapes face +Z like glTF models
+	// Note: The camera looks down -Z, so the flat shapes face +Z, like in glTF models
 	for( const char* shape : { "quad", "triangle" } )
 	{
 		ModelDefinition definition;
@@ -178,7 +178,7 @@ ModelDrawData MakeTwoMeshes()
 	    Vec3( 0.0f, 0.0f, 0.0f ),  Vec3( 1.0f, 0.0f, 0.0f ),  Vec3( 0.0f, 1.0f, 0.0f ),
 	    Vec3( 2.0f, 0.0f, 0.0f ),  Vec3( 3.0f, 0.0f, 0.0f ),  Vec3( 2.0f, 0.0f, 1.0f ),
 	    Vec3( -5.0f, 4.0f, 2.0f ), Vec3( -4.0f, 4.0f, 2.0f ), Vec3( -5.0f, 6.0f, 3.0f ),
-	    Vec3( 100.0f, 100.0f, 100.0f ), // Not used by any triangle
+	    Vec3( 100.0f, 100.0f, 100.0f ), // No triangle uses it
 	};
 	// clang-format on
 	data.indices = { 0, 1, 2, 3, 4, 5, 6, 7, 8 };

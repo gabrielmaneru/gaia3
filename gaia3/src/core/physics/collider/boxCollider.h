@@ -25,7 +25,7 @@ public:
 
 	MassProperties GetMassProperties() const override;
 
-	void Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest ) const override;
+	void Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest, bool bSolid = false ) const override;
 
 private:
 	Vec3 m_HalfSize;

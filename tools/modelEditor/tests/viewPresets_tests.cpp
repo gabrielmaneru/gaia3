@@ -17,7 +17,7 @@ Vec3 GetLook( ViewPreset view )
 }
 } // namespace
 
-// Note: At that side of a model, so the other way than the side is
+// Note: The camera looks at that side of the model, so it looks in the opposite direction
 TEST( ViewPresetsTests, EachViewLooksAtItsSide )
 {
 	EXPECT_TRUE( IsClose( GetLook( ViewPreset::Front ), Vec3::V_Back, 1e-6f ) );
@@ -38,7 +38,7 @@ TEST( ViewPresetsTests, AnglesFindTheirViewAndAnyOtherIsUser )
 		EXPECT_EQ( ViewPresets::Find( yaw, pitch ), static_cast<ViewPreset>( i ) ) << ViewPresets::GetName( static_cast<ViewPreset>( i ) );
 	}
 
-	// Note: Whole turns apart are the same view, a turned top view isn't one
+	// Note: Angles that differ by whole turns are the same view. A top view that is turned isn't a preset
 	EXPECT_EQ( ViewPresets::Find( 360.0f, 0.0f ), ViewPreset::Back );
 	EXPECT_EQ( ViewPresets::Find( -180.0f, 0.0f ), ViewPreset::Front );
 	EXPECT_EQ( ViewPresets::Find( -270.0f, 0.0f ), ViewPreset::Right );

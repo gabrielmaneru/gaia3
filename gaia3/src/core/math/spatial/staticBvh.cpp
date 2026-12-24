@@ -29,7 +29,7 @@ u32 StaticBvh::SplitBySurfaceArea( const std::vector<BoundingBox>& bounds, const
 	u32        bestSplit = 0;
 	for( int axis = 0; axis < 3; ++axis )
 	{
-		// Note: Every center at the same place on this axis, so no split along it
+		// Note: All the centers are at the same place on this axis, so it can't split them
 		if( extent[axis] <= 0.0f )
 			continue;
 
@@ -42,7 +42,7 @@ u32 StaticBvh::SplitBySurfaceArea( const std::vector<BoundingBox>& bounds, const
 			++bin.count;
 		}
 
-		// Note: The cost of the bins from each one to the last, then each split adds the bins before it
+		// Note: First the cost of each bin and all the ones after it. Then each split adds the bins before it
 		float       afterCost[kBinCount] = {};
 		BoundingBox after;
 		u32         afterCount = 0;
@@ -72,14 +72,14 @@ u32 StaticBvh::SplitBySurfaceArea( const std::vector<BoundingBox>& bounds, const
 		}
 	}
 
-	// Note: Every center at one point, so any split is as good as another
+	// Note: All the centers are at the same point, so any split works
 	if( bestAxis < 0 )
 		return count / 2;
 
 	const float scale         = static_cast<float>( kBinCount ) / extent[bestAxis];
 	auto        isBeforeSplit = [&]( u32 item ) { return GetBin( centers[item][bestAxis], centerBounds.min[bestAxis], scale ) < bestSplit; };
 
-	// Note: From both ends to the middle, swapping the items on the wrong side of the split
+	// Note: Goes from both ends to the middle, swapping the items that are on the wrong side
 	u32 left  = first;
 	u32 right = first + count;
 	while( true )
@@ -116,7 +116,7 @@ void StaticBvh::Build( const std::vector<BoundingBox>& bounds )
 		centers.push_back( bounds[i].GetCenter() );
 	}
 
-	// Note: A node for its items from first in order, each leaf holding one, so 2 count - 1 nodes in all
+	// Note: A node to fill with count items of order, from first. Each leaf has one item, so there are 2 * count - 1 nodes
 	struct Range
 	{
 		u32 node;
@@ -159,7 +159,7 @@ void StaticBvh::Build( const std::vector<BoundingBox>& bounds )
 		ranges.push_back( { first + 1, range.first + split, range.count - split } );
 	}
 
-	// Note: Children come after their parent, so from the last node back each child's height is already set
+	// Note: Children come after their parent, so going backwards their height is always ready
 	for( u32 node = static_cast<u32>( m_Nodes.size() ); node-- > 0; )
 	{
 		if( !IsLeaf( node ) )

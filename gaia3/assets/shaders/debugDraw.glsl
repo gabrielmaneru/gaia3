@@ -1,9 +1,9 @@
-// Draws the editor's debug lines and triangles, each vertex with its own color and alpha
+// Draws the editor's debug lines and triangles, with a color and an alpha for each vertex
 
 #type vertex
 #version 460 core
 
-// Note: Must match the attribute locations in editor/debugDraw.cpp
+// Note: Must match the attribute locations in core/editor/debugDraw.cpp
 layout( location = 0 ) in vec3 aPosition;
 layout( location = 1 ) in vec4 aColor;
 

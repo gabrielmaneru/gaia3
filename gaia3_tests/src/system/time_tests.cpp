@@ -2,7 +2,7 @@
 
 #include <core/system/time.h>
 
-// Note: Time is shared by every test, so each one starts it again when done
+// Note: Every test shares Time, so each one starts it again at the end
 TEST( TimeTests, AdvancingCountsTheFrameAndAddsItsTime )
 {
 	Time::Start();

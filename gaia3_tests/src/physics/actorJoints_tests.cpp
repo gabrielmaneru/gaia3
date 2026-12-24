@@ -23,7 +23,7 @@ RigidTransform MakePlace( const Vec3& position )
 	return RigidTransform( position, Quat::V_Identity );
 }
 
-// Actors that are parents, children or locked onto others
+// Actors that are parents or children of others, or joined to them with a lock
 class ActorJointsTests : public testing::Test
 {
 protected:
@@ -39,13 +39,13 @@ protected:
 		return MakeJointAt<BallJoint>( first, &second, MakePlace( position ) );
 	}
 
-	// Note: Halfway between both
+	// Note: The joint is halfway between both actors
 	static unique<BallJoint> MakeBallBetween( PhysicsActor& first, PhysicsActor& second )
 	{
 		return MakeBall( &first, second, ( first.GetPose().position + second.GetPose().position ) * Scalar( 0.5f ) );
 	}
 
-	// Note: Down from top and locked to the world there. Each link is a child of the one above
+	// Note: A chain that hangs from the world at top. Each link is a child of the one above
 	std::vector<PhysicsActor*> AddChain( const Vec3& top, int count )
 	{
 		std::vector<PhysicsActor*> links;
@@ -103,7 +103,7 @@ TEST_F( ActorJointsTests, AChainReadsFromTopToBottomAndBack )
 		EXPECT_EQ( links[i - 1]->GetChildren()[0].joint.get(), links[i]->GetParentJoint() ) << i;
 	}
 
-	// Note: The world has them in the order of the chain, so it is solved from its top
+	// Note: The world has the joints in the order of the chain, so they are solved from the top
 	const std::vector<Joint*> joints = m_World.GetJoints();
 	ASSERT_EQ( joints.size(), 4u );
 	for( u64 i = 0; i < joints.size(); ++i )
@@ -125,7 +125,7 @@ TEST_F( ActorJointsTests, TheyAreAlwaysATree )
 	EXPECT_FALSE( other.CanAddChild( other ) );
 	EXPECT_FALSE( links[2]->CanAddChild( *links[0] ) );
 
-	// Note: A refused one is only a lock, and the tree stays as it was
+	// Note: A child that isn't accepted is still joined, and the tree of parents doesn't change
 	ExpectAsserts expected( 2 );
 	other.AddChild( *links[1], MakeBallBetween( other, *links[1] ) );
 	links[2]->AddChild( *links[0], MakeBallBetween( *links[2], *links[0] ) );
@@ -182,7 +182,7 @@ TEST_F( ActorJointsTests, ATableHangsFromFourChains )
 	EXPECT_TRUE( IsClose( table.GetPose().position, Vec3( 0.0f, kEnd - halfSize.y, 0.0f ), 0.01f ) );
 	EXPECT_GT( table.GetPose().rotation.Rotate( Vec3::V_Up ).y, 0.9999f );
 
-	// Note: It tilts, but the other three hold it
+	// Note: The table tilts, but the other three ropes hold it
 	table.RemoveJoint( table.GetJoint( 0 ) );
 	RunSeconds( 5.0f );
 	EXPECT_EQ( table.GetJointCount(), 3u );
@@ -212,7 +212,7 @@ TEST_F( ActorJointsTests, ADoorSwingsTheSameAsAChild )
 		const HingeJoint& joint = door.AddJoint( MakeJointAt<HingeJoint>( nullptr, &door, hinge ) );
 		if( bChild )
 		{
-			// Note: With a rope that is never tight
+			// Note: The door is a child of the wall, by a rope that is never tight
 			PhysicsActor&       wall = AddActor( m_World, new_unique<BoxCollider>( halfSize ), MakePlace( wallPlace ), BodyType::Static );
 			unique<SpringJoint> rope = MakeJointAt<SpringJoint>( &wall, &door, wallPlace, Vec3::V_Zero );
 			rope->SetSpring( 0.0f, 0.0f );
@@ -241,7 +241,7 @@ TEST_F( ActorJointsTests, PlacingItTakesItsLocksToTheWorldAlong )
 	EXPECT_TRUE( IsClose( moved, Vec3( 3.0f, 1.2f, 0.0f ), 1e-3f ) );
 	EXPECT_LT( ( held.GetSecondWorldFrame().position - moved ).Length(), 1e-3f );
 
-	// Note: What is joined to it isn't placed, so the joint brings it. Physics never moves the place
+	// Note: Placing the parent doesn't place its children, but the joint brings them. The physics doesn't move the place of the joint
 	RunSeconds( 5.0f );
 	EXPECT_EQ( held.GetFirstWorldFrame().position, moved );
 	EXPECT_LT( GetMostStretched(), 0.01f );
@@ -331,7 +331,7 @@ TEST_F( ActorJointsTests, JointsOfOthersFollowABodyThatStartsAgain )
 	actor.AddChild( child, new_unique<BallJoint>( &actor, 2, &child, 0, RigidTransform() ) );
 	other.AddJoint( new_unique<BallJoint>( &actor, 1, &other, 0, RigidTransform() ) );
 
-	// Note: Only the one between its own bodies goes
+	// Note: Only removes the joint between the bodies of the actor that go away
 	const RigidBody* third = &actor.GetBody( 2 );
 	actor.SetCollider( makeBoxes( 3 ), { 0, 1, 2 } );
 	EXPECT_EQ( &actor.GetBody( 2 ), third );
@@ -339,7 +339,7 @@ TEST_F( ActorJointsTests, JointsOfOthersFollowABodyThatStartsAgain )
 	EXPECT_EQ( child.GetParent(), &actor );
 	RunSeconds( 1.0f );
 
-	// Note: Without a third body, what it held goes
+	// Note: Without a third body, its joint is also removed
 	actor.SetCollider( makeBoxes( 2 ), { 0, 1 } );
 	EXPECT_EQ( child.GetParent(), nullptr );
 	EXPECT_TRUE( actor.GetChildren().empty() );

@@ -6,10 +6,10 @@
 float ToRadians( float degrees );
 float ToDegrees( float radians );
 
-// Note: 0 at minValue to 1 at maxValue, clamped, asserts maxValue is above minValue
+// Note: Goes from 0 at minValue to 1 at maxValue, and is clamped outside them. Asserts that maxValue is larger
 float Ramp( float value, float minValue, float maxValue );
 
-// Note: Mixed types need the type spelled out, like Min<u64>( a, b )
+// Note: To mix two types, give the one to use, like Min<u64>( a, b )
 template <typename T>
 constexpr T Min( const T& a, const T& b )
 {
@@ -44,12 +44,12 @@ bool IsClose( const Vec3& a, const Vec3& b, float epsilon );
 bool IsClose( const Vec4& a, const Vec4& b, float epsilon );
 bool IsClose( const Matrix44& a, const Matrix44& b, float epsilon );
 
-// Note: Degrees moved by whole turns to the nearest reference, so a rotation doesn't spin the long way
+// Note: Moves an angle in degrees by whole turns to be as near as possible to reference, so a rotation doesn't go the long way
 float GetNearestTurn( float degrees, float reference );
 Vec3  GetNearestTurn( const Vec3& degrees, const Vec3& reference );
 
-// Note: Degrees within epsilon, whole turns apart counting the same
+// Note: Whether two angles in degrees are the same within epsilon. Whole turns don't count
 bool IsSameAngle( float a, float b, float epsilon );
 
-// Note: A power of ten giving at least minLines across span, for drawing a grid
+// Note: The power of ten that gives at least minLines lines across span, to draw a grid
 float GetGridStep( float span, float minLines );

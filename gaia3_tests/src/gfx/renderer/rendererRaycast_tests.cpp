@@ -11,7 +11,7 @@
 
 namespace
 {
-// Note: A model that is a box around its entity's position, drawing nothing, that rays hit
+// Note: A component whose model is a box around the position of its entity. Rays can hit it, and it draws nothing
 class BoxRenderComponent : public ModelComponent
 {
 	RTTI_DECLARE_COMP( BoxRenderComponent, ModelComponent )
@@ -81,7 +81,7 @@ TEST( RendererRaycastTests, DropToSurfaceRestsItOnWhatIsBelow )
 	EXPECT_FLOAT_EQ( crate->GetPosition().x, 1.0f );
 	EXPECT_FLOAT_EQ( crate->GetPosition().z, -2.0f );
 
-	// Note: Nothing under the floor, it stays
+	// Note: There is nothing under the floor, so it doesn't move
 	EXPECT_FALSE( LevelEditor::DropToSurface( *floor ) );
 	EXPECT_EQ( floor->GetPosition(), Vec3::V_Zero );
 }

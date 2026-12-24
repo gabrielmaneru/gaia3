@@ -41,7 +41,7 @@ bool ValueFromJson( const Json::Value& inValue, RigidTransform& outValue );
 bool ValueToJson( const ScaledTransform& value, Json::Value& outValue );
 bool ValueFromJson( const Json::Value& inValue, ScaledTransform& outValue );
 
-// Note: Alpha may be left out, it is then opaque
+// Note: The alpha can be missing, and then it is opaque
 bool ValueToJson( const Color& value, Json::Value& outValue );
 bool ValueFromJson( const Json::Value& inValue, Color& outValue );
 

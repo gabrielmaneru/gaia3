@@ -70,7 +70,7 @@ void RigidBody::GatherForces( float deltaTime )
 
 void RigidBody::AverageForces( float gatheredTime )
 {
-	// Note: A faster step rate can leave a step to take without any time since the last one
+	// Note: With more steps than frames, a step can start right after another, without new forces
 	if( gatheredTime <= 0.0f )
 		return;
 
@@ -108,7 +108,7 @@ SolverBody RigidBody::MakeSolverBody( const RigidTransform& pose ) const
 
 void RigidBody::TakeVelocityFromSolver( const SolverBody& solved, const Quat& previousOrientation )
 {
-	// Note: One that nothing changed stays exactly the same, however long it goes on
+	// Note: A body that didn't turn stays exactly the same, without rounding
 	const Quat& orientation = solved.GetOrientation();
 	const bool  bTurned     = orientation != previousOrientation;
 	if( bTurned || solved.GetLinearVelocity() != previousOrientation.Rotate( m_LinearVelocity ) )
@@ -123,7 +123,7 @@ void RigidBody::TakeVelocityFromSolver( const SolverBody& solved, const Quat& pr
 
 bool RigidBody::IsAtRest() const
 {
-	// Note: Longer than anything thrown up or swinging stays at its highest point
+	// Note: Longer than something thrown up or swinging stays still at its highest point
 	constexpr float kTimeToRest = 0.5f;
 	return m_Mass.type == BodyType::Static || m_StillTime >= kTimeToRest;
 }
@@ -139,13 +139,13 @@ void RigidBody::UpdateStillTime( float stepTime )
 {
 	constexpr float kStillSpeed = 0.05f;
 
-	// Note: A slow Kinematic one is slow on purpose
+	// Note: A Kinematic body only rests when it doesn't move at all, as a slow one is slow on purpose
 	const float speed  = GetOverallSpeed();
 	const bool  bStill = m_Mass.type == BodyType::Dynamic ? speed < kStillSpeed : speed == 0.0f;
 	m_StillTime        = bStill && m_bCanSleep ? m_StillTime + stepTime : 0.0f;
 }
 
-// Note: How fast it would move without turning, with the same energy
+// Note: The speed that would have the same energy without turning
 float RigidBody::GetOverallSpeed() const
 {
 	const Vec3  turning  = m_Mass.inertiaAxes.Inverse().Rotate( m_AngularVelocity );

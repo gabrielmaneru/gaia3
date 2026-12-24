@@ -24,7 +24,7 @@
 
 namespace
 {
-// Note: name, name.001, name.002 like Blender
+// Note: Gives name, name.001, name.002... like Blender
 std::string GetUniqueBoneName( const ModelSource& source, std::string_view name )
 {
 	std::string unique( name );
@@ -52,13 +52,14 @@ Vec3 GetPolygonNormal( const PolygonMesh& mesh, const Polygon& polygon )
 	return ::GetPolygonNormal( GetPolygonPoints( mesh, polygon ) );
 }
 
-// Note: In radians
+// Note: The angle of the polygon at the vertex, in radians
 float GetVertexAngle( const PolygonMesh& mesh, const Polygon& polygon, u32 vertex )
 {
 	auto pointAt = [&]( u32 offset ) { return mesh.positions[mesh.vertices[polygon.firstVertex + ( vertex + offset ) % polygon.vertexCount].position]; };
 	return GetCornerAngle( pointAt( polygon.vertexCount - 1 ), pointAt( 0 ), pointAt( 1 ) );
 }
-// Note: Where they share more sides than that one the outline folds back, those folds are taken out
+// Note: Joins the polygon to the outline along the side from-to. When they share more sides, the outline folds over them, and this removes the
+// folds
 std::vector<PolygonVertex> AddToOutline( const PolygonMesh& mesh, const std::vector<PolygonVertex>& outline, const Polygon& polygon, u32 from, u32 to )
 {
 	const u64 count = outline.size();
@@ -93,7 +94,7 @@ std::vector<PolygonVertex> AddToOutline( const PolygonMesh& mesh, const std::vec
 		joined.push_back( mesh.vertices[polygon.firstVertex + ( start + k ) % polygon.vertexCount] );
 	}
 
-	// Note: A vertex whose neighbors are the same position is the tip of a fold
+	// Note: A vertex with the same position before and after it is the tip of a fold
 	bool bFolded = true;
 	while( bFolded && joined.size() >= 3 )
 	{
@@ -113,7 +114,7 @@ std::vector<PolygonVertex> AddToOutline( const PolygonMesh& mesh, const std::vec
 	return joined;
 }
 
-// Note: A straight vertex counts too, a position used twice doesn't
+// Note: Straight vertices are allowed, and repeated positions aren't
 bool IsConvexOutline( const PolygonMesh& mesh, const std::vector<PolygonVertex>& outline, const Vec3& normal )
 {
 	std::unordered_set<u32> positions;
@@ -128,7 +129,7 @@ bool IsConvexOutline( const PolygonMesh& mesh, const std::vector<PolygonVertex>&
 	return IsConvexPolygon( points, normal );
 }
 
-// Note: Drawing spreads UVs evenly over each triangle, so joined faces must share one such mapping
+// Note: How a flat face maps positions to UVs. Faces can only join when they share the same map, or the texture would change
 struct PlanarUVMap
 {
 	bool bUsable = false;
@@ -140,7 +141,7 @@ struct PlanarUVMap
 	std::array<Vec2, 3> uvs;
 };
 
-// Note: Vertices 0, 1 and the first after them that isn't in line with them
+// Note: Uses the vertices 0 and 1, and the first one after them that isn't on the same line
 PlanarUVMap GetPlanarUVMap( const PolygonMesh& mesh, const Polygon& polygon )
 {
 	PlanarUVMap map;
@@ -173,7 +174,7 @@ PlanarUVMap GetPlanarUVMap( const PolygonMesh& mesh, const Polygon& polygon )
 	return map;
 }
 
-// Note: Files often write UVs to four decimals, so a little off still counts
+// Note: Has some tolerance, as files often write UVs with four decimals
 bool FollowsPlanarUVMap( const PolygonMesh& mesh, const PlanarUVMap& map, const Polygon& polygon )
 {
 	if( !map.bUsable )
@@ -187,7 +188,7 @@ bool FollowsPlanarUVMap( const PolygonMesh& mesh, const PlanarUVMap& map, const 
 		if( !map.bHasUVs )
 			continue;
 
-		// Note: Where the position sits along the two edges, then the UV the same distance along theirs
+		// Note: Finds the position as weights of the two edges, and the UV should have the same weights
 		Vec2 along;
 		GetPlanarCoordinates( map.origin, map.edge1, map.edge2, mesh.positions[vertex.position], along );
 		const Vec2 error = map.uvs[0] + ( map.uvs[1] - map.uvs[0] ) * Scalar( along.x ) + ( map.uvs[2] - map.uvs[0] ) * Scalar( along.y ) - mesh.uvs[vertex.uv];
@@ -196,7 +197,7 @@ bool FollowsPlanarUVMap( const PolygonMesh& mesh, const PlanarUVMap& map, const 
 	}
 	return true;
 }
-// Note: The exact bits, so equal normals share one entry
+// Note: Compares the exact bits, so that equal normals share one entry
 std::array<u32, 3> GetBits( const Vec3& value )
 {
 	std::array<u32, 3> bits;
@@ -211,7 +212,7 @@ struct BitsHasher
 	u64 operator()( const std::array<u32, 3>& bits ) const { return ( static_cast<u64>( bits[0] ) * 73856093u ) ^ ( static_cast<u64>( bits[1] ) * 19349663u ) ^ ( static_cast<u64>( bits[2] ) * 83492791u ); }
 };
 
-// Note: Returns each old index's new one, kNoIndex for dropped
+// Note: Removes the values that aren't used. Returns the new index of each one, or kNoIndex when it was removed
 template <typename T>
 std::vector<u32> Compact( std::vector<T>& stream, const std::vector<bool>& bUsed )
 {
@@ -280,7 +281,7 @@ struct CellHasher
 	u64 operator()( const std::array<i64, 3>& cell ) const { return ( static_cast<u64>( cell[0] ) * 73856093u ) ^ ( static_cast<u64>( cell[1] ) * 19349663u ) ^ ( static_cast<u64>( cell[2] ) * 83492791u ); }
 };
 
-// Note: Vertices on the same position as the one before them collapse into it, and faces left with under three go
+// Note: Removes the vertices that have the same position as the one before them, and the faces that are left with less than three
 void CollapseRepeatedVertices( PolygonMesh& mesh )
 {
 	for( Polygon& polygon : mesh.polygons )
@@ -327,7 +328,7 @@ std::vector<u32> GetPolygonsUsing( const PolygonMesh& mesh, const std::vector<bo
 	return polygons;
 }
 
-// Note: Only candidates no face uses any more go, so loose vertices elsewhere stay. Returns each old position's new one
+// Note: Removes the candidates that no face uses anymore. Other loose vertices stay. Returns the new index of each position
 std::vector<u32> RemoveLeftPositions( PolygonMesh& mesh, const std::vector<bool>& bCandidates )
 {
 	std::vector<bool> bKeep( mesh.positions.size(), true );
@@ -367,7 +368,7 @@ std::vector<u32> RemoveLeftPositions( PolygonMesh& mesh, const std::vector<bool>
 	return newPosition;
 }
 
-// Note: The faces marked go, with the positions only they used
+// Note: Removes the marked faces, and the positions that only they used
 bool DeleteMarkedPolygons( PolygonMesh& mesh, const std::vector<bool>& bDelete, std::vector<bool> bCandidates )
 {
 	bool bAny = false;
@@ -384,7 +385,7 @@ bool DeleteMarkedPolygons( PolygonMesh& mesh, const std::vector<bool>& bDelete, 
 		}
 	}
 
-	// Note: KeepPolygons goes through them in order, so the count tells which one it is at
+	// Note: KeepPolygons goes over the polygons in order, so counting gives the index of each one
 	u32 next = 0;
 	KeepPolygons( mesh, [&bDelete, &next]( const Polygon& ) { return !bDelete[next++]; } );
 	const u64 before = mesh.positions.size();
@@ -392,7 +393,7 @@ bool DeleteMarkedPolygons( PolygonMesh& mesh, const std::vector<bool>& bDelete, 
 	return bAny || mesh.positions.size() != before;
 }
 
-// Note: Each bone's weight averaged over the positions, then scaled to add up to 1
+// Note: The average weight of each bone over the positions, scaled to add up to 1
 std::vector<VertexWeight> AverageWeights( const PolygonMesh& mesh, const std::vector<u32>& positions )
 {
 	std::vector<VertexWeight> average;
@@ -430,7 +431,7 @@ std::vector<PolygonEdge> ModelOperations::GetEdges( const PolygonMesh& mesh )
 			const u32 from = mesh.vertices[polygon.firstVertex + i].position;
 			const u32 to   = mesh.vertices[polygon.firstVertex + ( i + 1 ) % polygon.vertexCount].position;
 
-			// Note: A polygon that repeats a position has a side of no length
+			// Note: A side between a position and itself has no length
 			if( from == to )
 				continue;
 
@@ -466,7 +467,7 @@ void ModelOperations::AutoSmooth( PolygonMesh& mesh, float smoothingAngle, const
 {
 	const bool bAll = polygonIndices.empty();
 
-	// Note: Only the polygons around the smoothed ones need a normal, so smoothing a few faces stays quick
+	// Note: Only computes the normals of the polygons around the smoothed ones, so smoothing a few faces is fast
 	std::vector<bool> bPositionNeeded( mesh.positions.size(), bAll );
 	for( const u32 polygonIndex : polygonIndices )
 	{
@@ -501,7 +502,7 @@ void ModelOperations::AutoSmooth( PolygonMesh& mesh, float smoothingAngle, const
 		}
 	}
 
-	// Note: A small allowance, so polygons exactly at the limit still count
+	// Note: The small tolerance includes the polygons that are exactly at the limit
 	const float minimumCosine = cosf( ToRadians( Clamp( smoothingAngle, 0.0f, 180.0f ) ) ) - 1e-4f;
 
 	std::unordered_map<std::array<u32, 3>, u32, BitsHasher> normalLookup;
@@ -520,7 +521,7 @@ void ModelOperations::AutoSmooth( PolygonMesh& mesh, float smoothingAngle, const
 				}
 			}
 
-			// Note: Faces that cancel out fall back to this face's own normal, then to up
+			// Note: When the normals of the faces cancel out, uses the one of this face, and up when it has none
 			Vec3 normal = NormalizeSafe( sum );
 			if( normal.IsZero() )
 			{
@@ -531,7 +532,7 @@ void ModelOperations::AutoSmooth( PolygonMesh& mesh, float smoothingAngle, const
 				normal = Vec3::V_Up;
 			}
 
-			// Note: Equal normals share one entry, as OBJ files keep them
+			// Note: Equal normals share one entry, like in OBJ files
 			const auto [lookupIt, bNew] = normalLookup.try_emplace( GetBits( normal ), static_cast<u32>( mesh.normals.size() ) );
 			if( bNew )
 			{
@@ -574,7 +575,7 @@ u64 ModelOperations::MergeByDistance( PolygonMesh& mesh, float distance, float s
 		}
 	}
 
-	// Note: Found in its own and the 26 cells around it
+	// Note: Looks in the cell of the position and in the 26 around it
 	std::unordered_map<std::array<i64, 3>, std::vector<u32>, CellHasher> keptInCell;
 	std::vector<u32>                                                     mergedInto( mesh.positions.size() );
 	std::vector<bool>                                                    bTouched( mesh.positions.size(), false );
@@ -632,7 +633,7 @@ u64 ModelOperations::MergeByDistance( PolygonMesh& mesh, float distance, float s
 
 	CollapseRepeatedVertices( mesh );
 
-	// Note: The seam they closed may now be smooth
+	// Note: The faces at both sides of a closed seam can now be smooth
 	const std::vector<u32> touchedPolygons = GetPolygonsUsing( mesh, bTouched );
 
 	RemoveUnused( mesh );
@@ -715,7 +716,7 @@ u64 ModelOperations::Triangulate( PolygonMesh& mesh, const std::vector<u32>& pol
 			outFirstTriangles->push_back( static_cast<u32>( polygons.size() ) );
 		}
 
-		// Note: The same fan as PolygonMesh::BuildDrawData, so nothing on screen moves
+		// Note: Uses the same triangles as PolygonMesh::BuildDrawData, so the model looks the same
 		for( u32 i = 1; i + 1 < polygon.vertexCount; ++i )
 		{
 			Polygon triangle     = polygon;
@@ -764,7 +765,7 @@ u64 ModelOperations::MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float s
 		}
 	}
 
-	// Note: Only when nothing else uses the side, they run along it in opposite directions, and nothing would show a seam
+	// Note: Two faces can join when they are flat together, only they use the side, in opposite directions, and there is no seam of material or UVs
 	const float minimumCosine = cosf( ToRadians( Clamp( flatAngle, 0.0f, 180.0f ) ) ) - 1e-5f;
 	auto        canJoin       = [&]( u32 polygon, u32 vertex, u32 other, u32 otherVertex ) {
 		const Polygon& a = mesh.polygons[polygon];
@@ -781,8 +782,8 @@ u64 ModelOperations::MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float s
 		return from.position == otherTo.position && to.position == otherFrom.position && from.uv == otherTo.uv && to.uv == otherFrom.uv;
 	};
 
-	// Each group grows from a face one neighbor at a time, keeping its outline, and a face only joins when the
-	// outline stays one convex polygon the fan can draw, so a shape that can't be one polygon becomes several
+	// Each group starts with a face and adds its neighbors one at a time, updating its outline. A face only joins when the outline is still a
+	// convex polygon, which can be drawn as a fan. So a shape that can't be one polygon ends up as several
 	std::vector<u32>                        groupOf( polygonCount, PolygonVertex::kNoIndex );
 	std::vector<std::vector<u32>>           groups;
 	std::vector<std::vector<PolygonVertex>> outlines;
@@ -817,7 +818,7 @@ u64 ModelOperations::MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float s
 				if( sharers.size() != 2 )
 					continue;
 
-				// Note: Compared with the first face too, so a gentle curve doesn't creep in
+				// Note: Also compares with the first face, so a gentle curve doesn't become one face
 				const auto& [other, otherVertex] = sharers[0].first == polygon ? sharers[1] : sharers[0];
 				if( other == polygon || groupOf[other] != PolygonVertex::kNoIndex || !canJoin( polygon, vertex, other, otherVertex ) || Dot( polygonNormals[seed], polygonNormals[other] ) < minimumCosine )
 					continue;
@@ -838,7 +839,7 @@ u64 ModelOperations::MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float s
 		groups.push_back( std::move( members ) );
 	}
 
-	// Note: Each joined group goes where its first face was
+	// Note: Each joined face takes the place of the first face of its group
 	std::vector<Polygon>       polygons;
 	std::vector<PolygonVertex> vertices;
 	std::vector<u32>           joinedPolygons;
@@ -873,7 +874,7 @@ u64 ModelOperations::MergeFlatFaces( PolygonMesh& mesh, float flatAngle, float s
 	mesh.polygons = std::move( polygons );
 	mesh.vertices = std::move( vertices );
 
-	// Note: The kept vertices' normals were made for faces now gone, so they get new ones
+	// Note: The normals of these vertices were made for faces that don't exist anymore, so they are made again
 	if( !mesh.normals.empty() )
 	{
 		AutoSmooth( mesh, smoothingAngle, joinedPolygons );
@@ -951,7 +952,7 @@ bool ModelOperations::MergeVertices( PolygonMesh& mesh, const std::vector<u32>& 
 		}
 	}
 
-	// Note: Collapse joins the selected positions an edge links, each group to its own middle, like Blender's Merge
+	// Note: With bCollapse, each group of selected positions that edges join goes to its own middle, like Merge in Blender
 	std::vector<u32> group( mesh.positions.size() );
 	for( u32 i = 0; i < group.size(); ++i )
 	{
@@ -1042,7 +1043,7 @@ bool ModelOperations::ExtrudeFaces( PolygonMesh& mesh, const std::vector<u32>& p
 		}
 	}
 
-	// Note: A side of the region is one no other selected face runs back along
+	// Note: A side is on the border of the region when no other selected face has it in the opposite direction
 	std::set<std::pair<u32, u32>> selectedSides;
 	for( u32 polygonIndex = 0; polygonIndex < mesh.polygons.size(); ++polygonIndex )
 	{
@@ -1053,7 +1054,7 @@ bool ModelOperations::ExtrudeFaces( PolygonMesh& mesh, const std::vector<u32>& p
 		}
 	}
 
-	// Note: Each selected face gets copies of its positions to move, shared across the region unless individual
+	// Note: Each selected face gets copies of its positions to move. The faces share the copies, unless bIndividual
 	const u64                    oldCount = mesh.positions.size();
 	std::vector<bool>            bOld( oldCount, false );
 	std::unordered_map<u32, u32> regionCopies;
@@ -1081,7 +1082,7 @@ bool ModelOperations::ExtrudeFaces( PolygonMesh& mesh, const std::vector<u32>& p
 			return copyIt->second;
 		};
 
-		// Note: A side quad runs along the old edge then back along the moved one, facing out like its neighbors
+		// Note: Each side quad goes along the old edge and comes back along the moved one, so it faces out like the faces around
 		const Polygon                    polygon = mesh.polygons[polygonIndex];
 		const std::vector<PolygonVertex> old( mesh.vertices.begin() + polygon.firstVertex, mesh.vertices.begin() + polygon.firstVertex + polygon.vertexCount );
 		for( u32 i = 0; i < polygon.vertexCount; ++i )
@@ -1114,7 +1115,7 @@ bool ModelOperations::ExtrudeFaces( PolygonMesh& mesh, const std::vector<u32>& p
 	mesh.vertices.insert( mesh.vertices.end(), sideVertices.begin(), sideVertices.end() );
 	mesh.polygons.insert( mesh.polygons.end(), sides.begin(), sides.end() );
 
-	// Note: Positions only the region used are inside it now, nothing uses them
+	// Note: The positions inside the region aren't used anymore, so they are removed
 	bOld.resize( mesh.positions.size(), false );
 	const std::vector<u32> newPosition = RemoveLeftPositions( mesh, bOld );
 	for( u32& position : outMovedPositions )
@@ -1161,7 +1162,7 @@ std::vector<VertexWeight> BlendWeights( const std::vector<VertexWeight>& from, c
 	return blended;
 }
 
-// Note: 0 when a loop cut crosses a quad's first and third sides, 1 for its second and fourth
+// Note: Returns 0 when the cut crosses the first and third sides of the quad, and 1 when it crosses the second and fourth
 u32 PickCutSides( const PolygonMesh& mesh, const Polygon& polygon, ModelOperations::CutAxis axis )
 {
 	const std::vector<Vec3> p        = GetPolygonPoints( mesh, polygon );
@@ -1180,7 +1181,7 @@ u32 PickCutSides( const PolygonMesh& mesh, const Polygon& polygon, ModelOperatio
 	return alignment( along[1] ) > alignment( along[0] ) ? 1 : 0;
 }
 
-// Note: One of the new points along a cut UV side, counted from a
+// Note: A new point along a side with its UVs, counted from a
 struct CutPoint
 {
 	u32 a    = 0;
@@ -1229,8 +1230,8 @@ bool ModelOperations::SubdivideFaces( PolygonMesh& mesh, const std::vector<u32>&
 		}
 	}
 
-	// Note: -1 for a face that isn't cut. Auto carries a quad's cut across the side it cuts to the quad there, so it runs
-	// round like a loop
+	// Note: The sides that the cut of each face crosses, or -1 when it isn't cut. With Auto, the cut goes on to the quad across each of those
+	// sides, so it goes around like a loop
 	std::vector<int> cutSides( mesh.polygons.size(), -1 );
 	for( u32 seed = 0; cuts > 0 && seed < mesh.polygons.size(); ++seed )
 	{
@@ -1261,7 +1262,7 @@ bool ModelOperations::SubdivideFaces( PolygonMesh& mesh, const std::vector<u32>&
 		}
 	}
 
-	// Note: Each cut side's new positions, from its lower position to its higher
+	// Note: The new positions of each side that is cut, from the end with the lower index to the other one
 	std::map<Side, std::vector<u32>> cutPoints;
 	for( u32 polygonIndex = 0; polygonIndex < mesh.polygons.size(); ++polygonIndex )
 	{
@@ -1284,7 +1285,7 @@ bool ModelOperations::SubdivideFaces( PolygonMesh& mesh, const std::vector<u32>&
 	if( cutPoints.empty() )
 		return false;
 
-	// Note: The vertex k of cuts + 1 steps from a to b along a cut side, its UV shared by the faces sharing a and b's
+	// Note: The vertex at step k of cuts + 1 from a to b. Faces that share the UVs of a and b also share the new one
 	std::map<CutPoint, u32> uvPoints;
 	auto                    pointOn = [&]( const PolygonVertex& a, const PolygonVertex& b, u32 k ) {
 		if( k == 0 || k == cuts + 1 )
@@ -1308,7 +1309,7 @@ bool ModelOperations::SubdivideFaces( PolygonMesh& mesh, const std::vector<u32>&
 		return vertex;
 	};
 
-	// Note: A whole side that was cut, on any face, gets the new vertices along it
+	// Note: Every face that has a side that was cut gets the new vertices on it
 	std::vector<PolygonVertex> vertices;
 	std::vector<Polygon>       polygons;
 	std::vector<u32>           touched;
@@ -1348,7 +1349,7 @@ bool ModelOperations::SubdivideFaces( PolygonMesh& mesh, const std::vector<u32>&
 		}
 		else
 		{
-			// Note: Band by band from the first cut side's start, counter-clockwise like the quad
+			// Note: Makes the bands in order from the start of the first side that is cut, counterclockwise like the quad
 			PolygonVertex quad[4];
 			for( u32 i = 0; i < 4; ++i )
 			{
@@ -1439,7 +1440,7 @@ Matrix44 ModelOperations::PlaceOnFace( const std::vector<Vec3>& corners, Primiti
 		}
 	}
 
-	// Note: Within a thousandth of the longest
+	// Note: The lengths are equal within a thousandth of the longest
 	auto isEven = []( const std::vector<float>& lengths ) {
 		float shortest = lengths[0];
 		float longest  = lengths[0];
@@ -1459,7 +1460,7 @@ Matrix44 ModelOperations::PlaceOnFace( const std::vector<Vec3>& corners, Primiti
 		spokes.push_back( center.Distance( corners[i] ) );
 	}
 
-	// Note: A rectangle's corners are all as far from its center, its opposite sides as long
+	// Note: In a rectangle, all the corners are at the same distance from the center, and opposite sides have the same length
 	PrimitiveParameters& p = inOutParameters;
 	if( p.shape == PrimitiveShape::Cube && count == 4 && isEven( spokes ) && isEven( { sides[0], sides[2] } ) && isEven( { sides[1], sides[3] } ) )
 	{
@@ -1470,8 +1471,8 @@ Matrix44 ModelOperations::PlaceOnFace( const std::vector<Vec3>& corners, Primiti
 	}
 	else if( p.shape != PrimitiveShape::Cube && count >= 5 && isEven( spokes ) && isEven( sides ) )
 	{
-		// Note: Its first side vertex is on its +Z. A sphere's equator, an even number of rings down, is the face's
-		// outline, so it caps a cylinder like a capsule's end
+		// Note: The first vertex of a cylinder or sphere is on +Z, so it goes to the first corner. An even number of rings gives the sphere an
+		// equator, which matches the outline of the face like the end of a capsule
 		axes[2]    = NormalizeSafe( corners[0] - center );
 		axes[1]    = normal;
 		axes[0]    = Cross( normal, axes[2] );
@@ -1529,10 +1530,10 @@ u64 ModelOperations::GetEdgeCount( const ModelSource& source )
 
 void ModelOperations::Transform( ModelSource& source, const Matrix44& transform )
 {
-	// Note: Leave the bone's space, transform in the model's, come back
+	// Note: Takes the geometry to the model's space, transforms it, and takes it back to the space of the bone
 	for( u32 meshIndex = 0; meshIndex < source.meshes.size(); ++meshIndex )
 	{
-		// Note: A bone squashed flat has no space of its own to move its vertices in
+		// Note: A bone with a scale of 0 is left out, as its space has no inverse
 		const Matrix44 model = source.GetMeshMatrix( meshIndex );
 		if( !model.IsInvertible() )
 			continue;
@@ -1615,7 +1616,7 @@ bool ModelOperations::RenameBone( ModelSource& source, u32 bone, std::string_vie
 
 namespace
 {
-// Note: Up to float rounding, relative to how big the values are
+// Note: Allows for rounding, compared to the size of the values
 bool IsCloseMatrix( const Matrix44& a, const Matrix44& b )
 {
 	for( int column = 0; column < 4; ++column )
@@ -1631,7 +1632,7 @@ bool IsCloseMatrix( const Matrix44& a, const Matrix44& b )
 	return true;
 }
 
-// Note: A new key takes the interpolation of its neighbor, false when the key already had that value
+// Note: A new key copies the interpolation of the key before it. Returns false when there was already a key with that value
 bool SetCurveKey( AnimationClip::Curve& curve, i64 time, float value )
 {
 	auto keyIt = std::lower_bound( curve.keys.begin(), curve.keys.end(), time, []( const AnimationClip::Key& key, i64 value ) { return key.time < value; } );
@@ -1673,7 +1674,7 @@ void ForEachCurve( AnimationClip& clip, u32 bone, const std::function<void( Anim
 	}
 }
 
-// Note: Where it was bound when it is, bInModel false gives the space below the root matrix like bind matrices
+// Note: Where the bone was bound, or where it is when it isn't bound. Without bInModel it leaves out the root matrix, like bind matrices do
 Matrix44 GetBindOrModelMatrix( const ModelSource& source, u32 bone, bool bInModel = true )
 {
 	const bool     bBound = bone < source.bones.size() && source.bones[bone].bBound;
@@ -1681,7 +1682,7 @@ Matrix44 GetBindOrModelMatrix( const ModelSource& source, u32 bone, bool bInMode
 	return bInModel ? model : Inverse( source.skeleton.rootMatrix ) * model;
 }
 
-// Note: Where the mesh was bound, from a bone already in its skin, or else where it is, below the root matrix
+// Note: Where the mesh was bound, from a bone of its skin, or where it is when it has no skin. Without the root matrix
 Matrix44 GetMeshBindPlace( const ModelSource& source, const ModelSource::Mesh& mesh )
 {
 	const std::vector<ModelSource::SkinBone>& bound = mesh.skin.bones;
@@ -1698,7 +1699,7 @@ u32 FindSkinBone( const ModelSource::Mesh& mesh, u32 bone )
 	return ModelSource::kNoIndex;
 }
 
-// Note: Bound where the bone is, kNoIndex for a bone squashed flat, which has no space to bind the mesh in
+// Note: Binds the bone where it is now. Returns kNoIndex for a bone with a scale of 0, as its space has no inverse
 u32 AddSkinBone( const ModelSource& source, ModelSource::Mesh& mesh, u32 bone )
 {
 	const Matrix44 boneBind = GetBindOrModelMatrix( source, bone, false );
@@ -1713,7 +1714,7 @@ u32 AddSkinBone( const ModelSource& source, ModelSource::Mesh& mesh, u32 bone )
 	return static_cast<u32>( mesh.skin.bones.size() - 1 );
 }
 
-// Note: True for the bone itself too
+// Note: Also true when bone is the ancestor itself
 bool IsUnder( const ModelSource& source, u32 bone, u32 ancestor )
 {
 	const u64 count = source.GetBoneCount();
@@ -1726,7 +1727,7 @@ bool IsUnder( const ModelSource& source, u32 bone, u32 ancestor )
 	return false;
 }
 
-// Note: Like Blender's, Arm.L to Arm.R, L_Arm to R_Arm, LeftArm to RightArm. Empty for a name without a side
+// Note: Changes the side like Blender: Arm.L to Arm.R, L_Arm to R_Arm, LeftArm to RightArm. Empty for a name without a side
 std::string GetMirroredName( const std::string& name )
 {
 	constexpr std::pair<const char*, const char*> kEnds[]     = { { ".L", ".R" }, { "_L", "_R" }, { ".l", ".r" }, { "_l", "_r" } };
@@ -1838,7 +1839,7 @@ u32 ModelOperations::JoinMeshes( ModelSource& source, u32 target, const std::vec
 		PolygonMesh moved = source.meshes[other].geometry;
 		Transform( moved, Inverse( targetMatrix ) * source.GetMeshMatrix( other ) );
 
-		// Note: Each weight names a bone of the other's skin, it gets the target's for the same bone
+		// Note: The weights have indices into the skin of the other mesh, and get the ones of the same bones in the target's skin
 		ModelSource::Mesh&                     into     = source.meshes[target];
 		const ModelSource::Skin                skin     = source.meshes[other].skin;
 		PolygonMesh&                           geometry = into.geometry;
@@ -1888,7 +1889,7 @@ u32 ModelOperations::JoinMeshes( ModelSource& source, u32 target, const std::vec
 	if( std::none_of( bJoined.begin(), bJoined.end(), []( bool bValue ) { return bValue; } ) )
 		return ModelSource::kNoIndex;
 
-	// Note: From the last, so the indices still to go stay right. A joint stays, it may move other things
+	// Note: Goes from the last mesh, so the other indices don't change. The bone of a mesh stays when it is a joint, as it can move other things
 	u32 targetBone = source.meshes[target].bone;
 	for( u32 other = static_cast<u32>( bJoined.size() ); other-- > 0; )
 	{
@@ -1921,7 +1922,7 @@ bool ModelOperations::SetMeshPivot( ModelSource& source, u32 meshIndex, const Ma
 	if( source.bones[bone].bBound || !old.IsInvertible() )
 		return false;
 
-	// Note: The children are put back where they were, as moving the bone carries them
+	// Note: Saves where the children are to put them back, as they move with the bone
 	std::vector<std::pair<u32, Matrix44>> children;
 	for( u32 child = 0; child < source.GetBoneCount(); ++child )
 	{
@@ -1972,7 +1973,7 @@ bool ModelOperations::DeleteBone( ModelSource& source, u32 bone )
 	}
 	newIndex[bone] = ModelSource::kNoIndex;
 
-	// Note: A child takes over its parent's transform, so it stays where it was
+	// Note: Adds the parent's transform to each child, so they stay where they are
 	std::vector<BoneData>& bones   = source.skeleton.bones;
 	const BoneData         removed = bones[bone];
 	for( BoneData& child : bones )
@@ -2001,7 +2002,7 @@ bool ModelOperations::SetBoneModelMatrix( ModelSource& source, u32 bone, const M
 	if( bone >= count || !source.skeleton.rootMatrix.IsInvertible() )
 		return false;
 
-	// Note: Below the root matrix, where bind matrices are
+	// Note: Works without the root matrix, like the bind matrices
 	BoneData&                 data         = source.skeleton.bones[bone];
 	ModelSource::BoneDetails& details      = source.bones[bone];
 	const Matrix44            fromModel    = Inverse( source.skeleton.rootMatrix );
@@ -2009,7 +2010,7 @@ bool ModelOperations::SetBoneModelMatrix( ModelSource& source, u32 bone, const M
 	const Matrix44            parentMatrix = data.parent < count ? fromModel * source.GetBoneMatrix( data.parent ) : Matrix44();
 	const Matrix44            rest         = fromModel * source.GetBoneMatrix( bone );
 
-	// Note: A bone can't be squashed flat, nor placed inside a parent or a bind matrix that is
+	// Note: A scale of 0 has no inverse, so it isn't accepted in the bone, in its parent or in its bind matrix
 	if( !matrix.IsInvertible() || !parentMatrix.IsInvertible() || ( details.bBound && !details.bindMatrix.IsInvertible() ) )
 		return false;
 
@@ -2020,7 +2021,7 @@ bool ModelOperations::SetBoneModelMatrix( ModelSource& source, u32 bone, const M
 	if( !details.bBound )
 		return true;
 
-	// Note: The bone and everything under it move from where they were bound by the same matrix
+	// Note: The bind matrices of the bone and of all the bones under it move together
 	const Matrix44    move = matrix * Inverse( details.bindMatrix );
 	std::vector<bool> bMoves( count, false );
 	for( u64 i = 0; i < count; ++i )
@@ -2045,12 +2046,12 @@ bool ModelOperations::SetBoneModelMatrix( ModelSource& source, u32 bone, const M
 		}
 	}
 
-	// Note: Where the mesh was bound stays, only the bone it is seen from moves
+	// Note: The mesh is still bound at the same place, but its matrix is in the space of the bone, which moved
 	for( ModelSource::Mesh& mesh : source.meshes )
 	{
 		for( ModelSource::SkinBone& skinBone : mesh.skin.bones )
 		{
-			// Note: A bone bound squashed flat has no space to see the mesh from, it is left as read
+			// Note: A bind matrix with a scale of 0 has no inverse, so it isn't changed
 			if( skinBone.bone < count && bMoves[skinBone.bone] && skinBone.boneBindMatrix.IsInvertible() )
 			{
 				const Matrix44 meshPlace = skinBone.boneBindMatrix * skinBone.meshBindMatrix;
@@ -2092,7 +2093,7 @@ u32 ModelOperations::AddMesh( ModelSource& source, std::string_view name, Polygo
 	const u32 meshIndex = source.AddMesh( GetUniqueBoneName( source, name ), std::move( geometry ) );
 	const u32 bone      = source.meshes[meshIndex].bone;
 
-	// Note: The bone undoes the root matrix, which takes the file's units and axes to the engine's
+	// Note: The root matrix converts the units and axes of the file to the engine's, and this undoes it
 	source.skeleton.bones[bone].defaultTransform = GetScaledTransformFromMatrix44( Inverse( source.skeleton.rootMatrix ) * placement );
 	return bone;
 }
@@ -2106,7 +2107,7 @@ bool ModelOperations::SetBoneWeight( ModelSource& source, u32 meshIndex, const s
 	PolygonMesh&       geometry = mesh.geometry;
 	weight                      = Clamp( weight, 0.0f, 1.0f );
 
-	// Note: Only added to the skin when the weight puts the bone on something
+	// Note: The bone is only added to the skin when it is going to have some weight
 	u32 skinBone = FindSkinBone( mesh, bone );
 	if( skinBone == ModelSource::kNoIndex )
 	{
@@ -2194,7 +2195,7 @@ bool ModelOperations::SetBoneParent( ModelSource& source, u32 bone, u32 parent )
 	if( !parentMatrix.IsInvertible() )
 		return false;
 
-	// Note: Bind matrices are in the model, so a bound bone stays bound where it was
+	// Note: Bind matrices don't depend on the parent, so a bound bone is still bound at the same place
 	// Todo: Its keys stay in the old parent's space, so a clip moves it from the new one
 	BoneData& data        = source.skeleton.bones[bone];
 	data.defaultTransform = GetScaledTransformFromMatrix44( Inverse( parentMatrix ) * source.GetBoneMatrix( bone ) );
@@ -2207,7 +2208,7 @@ bool ModelOperations::SetAutomaticWeights( ModelSource& source, u32 meshIndex, f
 	if( meshIndex >= source.meshes.size() )
 		return false;
 
-	// Note: Joints squashed flat have no space to bind in, they are left out like those that don't deform
+	// Note: Joints with a scale of 0 can't be bound, so they are left out like the ones that don't deform
 	const u32         count = static_cast<u32>( source.GetBoneCount() );
 	std::vector<bool> bDeforms( count, false );
 	std::vector<Vec3> heads( count );
@@ -2218,8 +2219,8 @@ bool ModelOperations::SetAutomaticWeights( ModelSource& source, u32 meshIndex, f
 		bDeforms[bone]        = source.bones[bone].bJoint && source.bones[bone].Editor_bDeform && matrix.IsInvertible();
 	}
 
-	// Note: A joint is the bone from it to each child joint, which it swings, like Blender's head and tail. One without
-	// children carries on its parent's way for half its parent's length, like a hand past the wrist
+	// Note: Each joint has a line to each of its child joints, which is the part that it moves, like the head and tail of a bone in Blender. One
+	// without children goes on in the direction of its parent for half of that length, like a hand after the wrist
 	struct Segment
 	{
 		u32  joint = 0;
@@ -2270,9 +2271,9 @@ bool ModelOperations::SetAutomaticWeights( ModelSource& source, u32 meshIndex, f
 		geometry.weights[position].push_back( VertexWeight{ skinBone[joint], weight } );
 	};
 
-	// Note: A rough take on Blender's Automatic Weights. Each vertex is all its nearest bone's, but within the blend of
-	// either end, as a share of the bone's length, it shades into the bone on the other side of that joint, half and half
-	// right on the joint, so a limb bends smoothly there and nowhere else. At most three bones per vertex
+	// Note: A simple version of Blender's Automatic Weights. A vertex follows its nearest bone. Near an end of the bone, within blend of its
+	// length, it also follows the bone at the other side of that joint, up to half of the weight at the joint itself. So a limb only bends
+	// around its joints, and a vertex has three bones at most
 	blend = Clamp( blend, 0.0f, 0.5f );
 	geometry.weights.assign( geometry.positions.size(), {} );
 	for( u32 position = 0; position < geometry.positions.size(); ++position )
@@ -2306,7 +2307,7 @@ bool ModelOperations::SetAutomaticWeights( ModelSource& source, u32 meshIndex, f
 }
 u64 ModelOperations::SymmetrizeBones( ModelSource& source, const std::vector<u32>& bones )
 {
-	// Note: Parents first, so a new bone finds its parent's mirror already there
+	// Note: Parents go first, so the mirrored parent already exists when a bone needs it
 	const u64                        count = source.GetBoneCount();
 	std::vector<std::pair<u64, u32>> order;
 	for( const u32 bone : bones )
@@ -2323,7 +2324,7 @@ u64 ModelOperations::SymmetrizeBones( ModelSource& source, const std::vector<u32
 	}
 	std::sort( order.begin(), order.end() );
 
-	// Note: Across the model's X, mirrored on both sides so the matrix stays a turn and keeps its handedness
+	// Note: Mirrors across X on both sides of the matrix, so it is still a rotation and not a mirror
 	const Matrix44 mirror = MakeScale( Vec3( -1.0f, 1.0f, 1.0f ) );
 	u64            done   = 0;
 	for( const auto& [depth, bone] : order )
@@ -2337,7 +2338,7 @@ u64 ModelOperations::SymmetrizeBones( ModelSource& source, const std::vector<u32
 			continue;
 		}
 
-		// Note: Under its parent's mirror where there is one, a middle bone like a spine is its own
+		// Note: Hangs from the mirrored parent. When the parent has no side, like a spine, both sides hang from it
 		u32               parent       = source.skeleton.bones[bone].parent;
 		const std::string parentMirror = parent < count ? GetMirroredName( source.skeleton.bones[parent].name ) : std::string();
 		if( !parentMirror.empty() && source.FindBone( parentMirror ) != ModelSource::kNoIndex )
@@ -2366,7 +2367,7 @@ bool ModelOperations::KeyBoneTransform( ModelSource& source, u64 clipIndex, u32 
 		clip.layers.push_back( AnimationClip::Layer{ "BaseLayer" } );
 	}
 
-	// Note: Keys go in the first layer, a rotation keeps the order it is animated in there, a new one turns in XYZ
+	// Note: The keys go in the first layer. A channel that exists keeps its rotation order, and a new one uses XYZ
 	std::vector<AnimationClip::Channel>& channels    = clip.layers[0].channels;
 	auto                                 findChannel = [&channels, bone]( AnimationClip::Target target ) {
 		return std::find_if( channels.begin(), channels.end(), [bone, target]( const AnimationClip::Channel& channel ) { return channel.bone == bone && channel.target == target; } );
@@ -2374,7 +2375,7 @@ bool ModelOperations::KeyBoneTransform( ModelSource& source, u64 clipIndex, u32 
 	const auto       rotationIt = findChannel( AnimationClip::Target::Rotation );
 	const EulerOrder order      = rotationIt != channels.end() ? rotationIt->rotationOrder : EulerOrder::XYZ;
 
-	// Note: Its rest with its channels on top, as sampling poses it
+	// Note: The current pose is the rest pose with the channels over it, like in the sampling
 	const ScaledTransform& rest          = source.skeleton.bones[bone].defaultTransform;
 	const Vec3             restValues[3] = { rest.position, GetEulerFromQuat( rest.rotation, order ), rest.scale };
 	Vec3                   current[3]    = { restValues[0], restValues[1], restValues[2] };
@@ -2393,7 +2394,7 @@ bool ModelOperations::KeyBoneTransform( ModelSource& source, u64 clipIndex, u32 
 	}
 	Vec3 wanted[3] = { local.position, GetEulerFromQuat( local.rotation, order ), local.scale };
 
-	// Note: The nearest whole number of turns from where it was, so the key doesn't spin the long way
+	// Note: Adds the whole turns that bring the angle closest to the current one, so the key doesn't spin the long way
 	wanted[1] = GetNearestTurn( wanted[1], current[1] );
 
 	bool bChanged = false;
@@ -2409,7 +2410,7 @@ bool ModelOperations::KeyBoneTransform( ModelSource& source, u64 clipIndex, u32 
 		if( bSame && !bKeyAll )
 			continue;
 
-		// Note: A new channel holds the rest where it has no curve
+		// Note: In a new channel, the axes without a curve keep the value of the rest pose
 		auto channelIt = findChannel( static_cast<AnimationClip::Target>( target ) );
 		if( channelIt == channels.end() )
 		{
@@ -2506,7 +2507,7 @@ u32 ModelOperations::SplitSubMesh( ModelSource& source, u32 meshIndex, u64 subMe
 	if( subMeshIndex >= slots.size() || slots.size() < 2 )
 		return ModelSource::kNoIndex;
 
-	// Note: Both keep every stream, then each drops what it no longer uses
+	// Note: Both meshes start with all the data, and then each one removes what it doesn't use
 	const std::string slot = slots[subMeshIndex];
 	ModelSource::Mesh split;
 	split.name     = mesh.name + "_" + ( slot.empty() ? std::string( "default" ) : slot );
@@ -2517,7 +2518,7 @@ u32 ModelOperations::SplitSubMesh( ModelSource& source, u32 meshIndex, u64 subMe
 	RemoveUnused( split.geometry );
 	RemoveUnused( source.meshes[meshIndex].geometry );
 
-	// Note: Where the mesh's bone is and bound as it was
+	// Note: The new bone is at the same place as the mesh's bone, and bound like it
 	const u32                      sourceBone = source.meshes[meshIndex].bone;
 	const BoneData                 bone       = source.skeleton.bones[sourceBone];
 	const ModelSource::BoneDetails details    = source.bones[sourceBone];
@@ -2525,7 +2526,7 @@ u32 ModelOperations::SplitSubMesh( ModelSource& source, u32 meshIndex, u64 subMe
 	source.bones[split.bone]                  = details;
 	source.meshes.push_back( std::move( split ) );
 
-	// Note: Its keys too, so it moves as the mesh did
+	// Note: The new bone gets the same keys, so it moves like the mesh did
 	const u32 added = static_cast<u32>( source.GetBoneCount() - 1 );
 	for( AnimationClip& clip : source.animationLib.clips )
 	{

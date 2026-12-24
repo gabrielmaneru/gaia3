@@ -137,7 +137,7 @@ TEST( FbxDocumentTests, TheFileStartsAndEndsLikeTheFbxSdkWritesIt )
 	EXPECT_EQ( std::memcmp( bytes.data(), "Kaydara FBX Binary  \0\x1a\0", 23 ), 0 );
 	EXPECT_EQ( ReadU32( bytes, 23 ), 7400u );
 
-	// Note: The version again 136 bytes before the end, then 120 zeros and the magic end
+	// Note: The end of the file has the version again, then 120 zeros, and then the 16 bytes that end every FBX
 	EXPECT_EQ( ReadU32( bytes, bytes.size() - 140 ), 7400u );
 	EXPECT_EQ( bytes[bytes.size() - 16], 0xf8 );
 	EXPECT_EQ( bytes.back(), 0x0b );
@@ -174,7 +174,7 @@ TEST( FbxDocumentTests, AnEmptyListIsOnlyWrittenWhenTheFileHadOne )
 	document.nodes[0].bEndsWithNullRecord = true;
 	const u64 with                        = document.WriteBytes().size();
 
-	// Note: The empty record adds 13 bytes, padding before the footer can take up to 16 back
+	// Note: The empty record adds 13 bytes, and the padding before the footer can be up to 16 bytes shorter
 	EXPECT_NE( with, without );
 	EXPECT_TRUE( RoundTrip( document ).nodes[0].bEndsWithNullRecord );
 }

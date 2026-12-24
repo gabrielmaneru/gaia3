@@ -40,7 +40,7 @@ OrientedBox BoxCollider::GetBox() const
 	return OrientedBox( Vec3::V_Zero, Matrix33::V_Identity, m_HalfSize );
 }
 
-void BoxCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest ) const
+void BoxCollider::Editor_DebugDraw( const RigidTransform& pose, const Color& color, bool bDepthTest, bool bSolid ) const
 {
-	debugDraw::DrawOrientedBox( GetBox().Transformed( pose ), color, bDepthTest );
+	debugDraw::DrawOrientedBox( GetBox().Transformed( pose ), color, bDepthTest, bSolid );
 }

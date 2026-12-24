@@ -2,7 +2,7 @@
 
 #include <core/math/spatial/bvh.h>
 
-// Note: Opens Bvh's protected helpers to the tests
+// Note: Gives the tests access to the protected functions of Bvh
 struct TestBvh : Bvh
 {
 	using Bvh::BoundsOverlap;

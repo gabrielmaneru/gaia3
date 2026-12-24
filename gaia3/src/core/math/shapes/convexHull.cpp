@@ -13,7 +13,7 @@ namespace
 {
 constexpr u32 kNoIndex = HalfEdgeMesh::kNoIndex;
 
-// Note: Faces count as flat together, and corners as on a line, within this share of how thick the solid is
+// Note: How far, compared to the size of the solid, faces can be from flat and corners from a line to count as such
 constexpr float kFlatness = 0.0005f;
 
 float GetSize( const std::vector<Vec3>& points )
@@ -27,7 +27,7 @@ float GetSize( const std::vector<Vec3>& points )
 	return Max( Max( size.x, size.y ), size.z );
 }
 
-// Note: In doubles, as a float can't tell which way a thin triangle faces
+// Note: In doubles, as floats can't tell which way a thin triangle faces
 struct FacePlane
 {
 	double x        = 0.0;
@@ -38,8 +38,8 @@ struct FacePlane
 	double GetSignedDistance( const Vec3& point ) const { return x * point.x + y * point.y + z * point.z - distance; }
 };
 
-// QuickHull: from a tetrahedron, the point that sticks out the most takes the place of the faces it sees, until none is out.
-// It works on triangles, and those that are flat together become one face at the end
+// The QuickHull algorithm: starts from a tetrahedron, and each step adds the point that sticks out the most and replaces the faces that see
+// it, until no point is outside. It works with triangles, and the ones that are flat together are merged at the end
 class HullBuilder
 {
 public:
@@ -100,18 +100,18 @@ public:
 private:
 	struct Face
 	{
-		// Note: kNoIndex once it is gone
+		// Note: kNoIndex once the face is removed
 		u32       halfEdge = kNoIndex;
 		FacePlane plane;
 
-		// Note: The points in front that no other face has
+		// Note: The points in front of this face. Each point is only in one face
 		std::vector<u32> outside;
 		u32              farthest         = kNoIndex;
 		double           farthestPriority = 0.0;
 		bool             bSeen            = false;
 	};
 
-	// Note: From the first point, to keep the numbers small
+	// Note: Measured from the first point, to keep the numbers small
 	FacePlane MakePlane( const std::vector<u32>& loop ) const
 	{
 		const Vec3& origin = m_Points[loop[0]];
@@ -148,7 +148,7 @@ private:
 		return plane;
 	}
 
-	// Note: The points of a face's corners
+	// Note: The points of a face's corners, in order
 	std::vector<u32> GetLoop( u32 first ) const
 	{
 		std::vector<u32> loop;
@@ -177,7 +177,7 @@ private:
 		m_HalfEdges[second].twin = first;
 	}
 
-	// Note: In the place of one that is gone when there is any. A triangle's half-edges are in a row
+	// Note: Reuses the place of a removed face when there is one. The half-edges of a triangle are next to each other
 	u32 AddFace( u32 a, u32 b, u32 c )
 	{
 		u32 face = static_cast<u32>( m_Faces.size() );
@@ -203,11 +203,11 @@ private:
 
 	double GetPriority( u32 point, double distance ) const
 	{
-		// Note: No distance is larger than twice the size, so every pinned point comes before the others
+		// Note: No distance is larger than twice the size, so every pinned point goes before the others
 		return point < m_PinnedCount ? distance + m_Size * 2.0 : distance;
 	}
 
-	// Note: To the face it sticks out of the most, or nowhere when it is inside
+	// Note: Gives the point to the face it sticks out of the most, or to none when it is inside
 	void GivePoint( u32 point, const std::vector<u32>& faces )
 	{
 		constexpr double kTouching = 2e-6;
@@ -235,7 +235,7 @@ private:
 		}
 	}
 
-	// Note: The two ends of the longest axis, the point farthest from their line and the one farthest from those three
+	// Note: Takes both ends along the longest axis, the point farthest from that line, and the point farthest from those three
 	bool MakeTetrahedron()
 	{
 		u32   a      = 0;
@@ -286,7 +286,7 @@ private:
 			}
 		}
 
-		// Note: There is no solid around points within a hair of a plane
+		// Note: Points this close to a plane don't make a solid
 		constexpr double kMinThickness = 1e-5;
 		if( farthest < m_Size * kMinThickness || fabs( height ) < m_Size * kMinThickness )
 			return false;
@@ -327,8 +327,8 @@ private:
 		return best;
 	}
 
-	// Note: Goes through the edges to every face the point sees. The horizon is what is around them, in order, as the
-	// half-edges of the faces that stay
+	// Note: Goes over the edges to every face that the point sees. The horizon is the border around them, in order, as half-edges of the
+	// faces that stay
 	void FindHorizon( u32 point, u32 entry )
 	{
 		constexpr double kCoplanar = 1e-10;
@@ -357,7 +357,7 @@ private:
 		} while( halfEdge != entry );
 	}
 
-	// Note: Rounding can break it for a point almost on the surface
+	// Note: For a point almost on the surface, rounding can break the ring
 	bool IsHorizonARing() const
 	{
 		std::vector<u32> corners;
@@ -371,7 +371,7 @@ private:
 			corners.push_back( current.corner );
 		}
 
-		// Note: Sorted, so a corner it goes through twice is next to itself
+		// Note: Sorted, so that a repeated corner is next to itself
 		std::sort( corners.begin(), corners.end() );
 		for( u64 i = 1; i < corners.size(); ++i )
 		{
@@ -381,7 +381,7 @@ private:
 		return corners.size() >= 3;
 	}
 
-	// Note: The face's farthest point. False when it is left out
+	// Note: Adds the farthest point of the face. Returns false when the point is left out
 	bool AddCorner( u32 fromFace )
 	{
 		const u32 point = m_Faces[fromFace].farthest;
@@ -399,7 +399,7 @@ private:
 			return false;
 		}
 
-		// Note: The edges are read first, as the new triangles take the place of the ones that go
+		// Note: The edges are read first, as the new triangles reuse the places of the removed faces
 		std::vector<std::pair<u32, u32>> edges;
 		for( const u32 halfEdge : m_Horizon )
 		{
@@ -450,7 +450,7 @@ private:
 		}
 	}
 
-	// Note: Whether a face turns left at the corner, or goes almost straight
+	// Note: Whether the face turns left at the corner, or is almost straight there
 	bool TurnsLeft( u32 previous, u32 corner, u32 next, const FacePlane& plane ) const
 	{
 		constexpr float kStraight = -1e-3f;
@@ -460,7 +460,7 @@ private:
 		return Dot( Cross( before, after ), normal ) > kStraight;
 	}
 
-	// Note: The corner the half-edge starts from. It is left in the middle of a line once the half-edge goes
+	// Note: For the corner where the half-edge starts. With fewer edges, removing this one would leave it in the middle of a line
 	bool HasThreeEdges( u32 halfEdge ) const
 	{
 		u32 last = halfEdge;
@@ -471,7 +471,7 @@ private:
 		return last == halfEdge;
 	}
 
-	// Note: The corner between the half-edge and the next one, with a single other face across both
+	// Note: Removes the corner between this half-edge and the next one, which is between the same two faces
 	void RemoveMiddleCorner( u32 halfEdge )
 	{
 		const u32 next       = m_HalfEdges[halfEdge].next;
@@ -488,7 +488,7 @@ private:
 		m_HalfEdges[across].face                       = kNoIndex;
 	}
 
-	// Note: The two faces of an edge become one when they are flat together and it stays convex
+	// Note: Merges the two faces of an edge when they are flat together and the result is convex
 	bool MergeAcross( u32 halfEdge )
 	{
 		const double flatDistance = m_Thickness * kFlatness;
@@ -517,7 +517,7 @@ private:
 				return false;
 		}
 
-		// Note: At both ends of the edge. Where a corner goes away the face across loses a side, and needs three left
+		// Note: Checks both ends of the edge. If a corner goes away, the face across loses a side, and it needs at least three
 		const u32 ends[2][2]     = { { before, twinNext }, { twinBefore, next } };
 		bool      bRemoves[2]    = {};
 		u32       acrossFaces[2] = {};
@@ -566,7 +566,7 @@ private:
 		}
 		if( bRemoves[1] )
 		{
-			// Note: The first one may have removed twinBefore
+			// Note: The first call may have removed twinBefore
 			RemoveMiddleCorner( GetPrevious( next ) );
 		}
 		return true;
@@ -581,7 +581,7 @@ private:
 	std::vector<Face>                   m_Faces;
 	std::vector<u32>                    m_FreeFaces;
 
-	// Note: Of the last FindHorizon
+	// Note: The faces found by the last FindHorizon
 	std::vector<u32> m_Seen;
 	std::vector<u32> m_Horizon;
 };
@@ -607,7 +607,7 @@ ConvexHull ConvexHull::FromFaces( std::vector<Vec3> corners, const std::vector<s
 	if( !hull.Build( std::move( corners ), faces ) )
 		return ConvexHull();
 
-	// Note: Twice what merging faces can leave a corner out of them
+	// Note: Merging faces can leave a corner out of them by the tolerance, so this allows twice as much
 	const float tolerance = GetSize( hull.GetCorners() ) * kFlatness * 2.0f;
 	for( const Vec3& corner : hull.GetCorners() )
 	{
@@ -633,7 +633,7 @@ bool ConvexHull::Build( std::vector<Vec3> corners, const std::vector<std::vector
 
 	for( u32 face = 0; face < m_Mesh.GetFaceCount(); ++face )
 	{
-		// Note: From its first corner, as a float loses the small differences between corners far from the origin
+		// Note: Measured from the first corner, as a float would lose the small differences between corners far from the origin
 		const std::vector<Vec3> points = m_Mesh.GetFacePoints( face );
 		Vec3                    normal = Vec3::V_Zero;
 		for( u64 i = 1; i + 1 < points.size(); ++i )
@@ -668,7 +668,7 @@ float ConvexHull::GetVolume() const
 	if( IsEmpty() )
 		return 0.0f;
 
-	// Note: A pyramid from one corner to each face
+	// Note: Each face makes a pyramid with one of the corners
 	const Vec3 origin = GetCorners()[0];
 	float      volume = 0.0f;
 	for( u32 face = 0; face < m_Mesh.GetFaceCount(); ++face )

@@ -12,16 +12,16 @@
 
 struct AnimationClip
 {
-	// Note: Fine enough to land on a whole frame at any common frame rate
+	// Note: Small enough that whole frames of any common frame rate fall on a tick
 	static constexpr i64 kTicksPerSecond = 46186158000;
 
-	// A key of a curve, its time in ticks
+	// A key of a curve. Its time is in ticks
 	struct Key
 	{
-		// Constant holds the value until the next key, or jumps to it with kConstantNext. Cubic follows the slopes:
-		// kTangentUser ones stored in data, data[0] leaving this key and data[1] arriving at the next, in value per
-		// second, or else ones worked out from the keys around (kTangentAuto, the same bit as kConstantNext).
-		// kTangentClamp keeps a peak or a dip flat, kTangentBreak lets a key's two slopes differ
+		// Constant keeps the value until the next key, or jumps to the next value with kConstantNext. Cubic follows slopes. With kTangentUser they
+		// are in data, where data[0] leaves this key and data[1] arrives at the next, in value per second. With kTangentAuto, which is the same
+		// bit as kConstantNext, they come from the keys around. kTangentClamp keeps a peak or a dip flat, and kTangentBreak lets the two slopes of
+		// a key differ
 		static constexpr i32 kConstant      = 0x02;
 		static constexpr i32 kLinear        = 0x04;
 		static constexpr i32 kCubic         = 0x08;
@@ -46,10 +46,10 @@ struct AnimationClip
 		float            defaultValue = 0.0f;
 		std::vector<Key> keys;
 
-		// Note: Holds the first and last keys' values outside them
+		// Note: Before the first key and after the last, it keeps their value
 		float Sample( i64 time ) const;
 
-		// Note: In value per second
+		// Note: Both in value per second
 		double GetArrivingSlope( u64 index ) const;
 		double GetLeavingSlope( u64 index ) const;
 	};
@@ -68,10 +68,10 @@ struct AnimationClip
 		u32    bone   = kNoBone;
 		Target target = Target::Position;
 
-		// Note: Only for a rotation, its curves are Euler angles in degrees turned in this order
+		// Note: Only for a rotation. Its curves are Euler angles in degrees, applied in this order
 		EulerOrder rotationOrder = EulerOrder::XYZ;
 
-		// Note: The value where an axis has no curve
+		// Note: The value of an axis without a curve
 		Vec3                                defaultValue = Vec3::V_Zero;
 		std::array<std::optional<Curve>, 3> curves;
 
@@ -94,12 +94,12 @@ struct AnimationClip
 	i64 GetTime( double seconds ) const { return start + static_cast<i64>( seconds * static_cast<double>( kTicksPerSecond ) ); }
 };
 
-// A model's clips, one per model resource
+// All the clips of a model
 struct AnimationLibrary
 {
 	std::vector<AnimationClip> clips;
 
-	// Note: The frames keys land on
+	// Note: The frame rate that keys are placed at
 	double frameRate = 30.0;
 
 	bool IsEmpty() const { return clips.empty(); }

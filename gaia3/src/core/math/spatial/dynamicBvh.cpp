@@ -49,7 +49,7 @@ bool DynamicBvh::Move( u32 leaf, const BoundingBox& bounds, const Vec3& displace
 
 	RemoveLeaf( leaf );
 
-	// Note: Twice the move ahead, on the side it goes
+	// Note: Grows by twice the displacement, on the side it moves to
 	BoundingBox fat;
 	fat.min = bounds.min - Vec3( Scalar( m_Margin ) );
 	fat.max = bounds.max + Vec3( Scalar( m_Margin ) );
@@ -109,7 +109,7 @@ void DynamicBvh::InsertLeaf( u32 leaf )
 		return;
 	}
 
-	// Note: Going down costs the area each node above grows by, and stopping makes a new parent over the node
+	// Note: Going down costs the area that the nodes above grow by. Stopping costs a new parent over this node
 	const BoundingBox leafBounds = m_Nodes[leaf].bounds;
 	u32               sibling    = m_Root;
 	while( !IsLeaf( sibling ) )
@@ -200,8 +200,8 @@ u32 DynamicBvh::Balance( u32 node )
 	if( IsLeaf( node ) || m_Nodes[node].height < 2 )
 		return node;
 
-	// Note: The taller child, up, turns up into node's place. Node keeps its other child and takes up's shorter child,
-	// and up holds node and its own taller child
+	// Note: The taller child, called up, takes the place of node. Then node takes the shorter child of up and keeps its other one, and up has node
+	// and its own taller child
 	const u32 children[2] = { m_Nodes[node].children[0], m_Nodes[node].children[1] };
 	const int difference  = m_Nodes[children[1]].height - m_Nodes[children[0]].height;
 	if( difference >= -1 && difference <= 1 )

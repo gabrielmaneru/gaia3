@@ -22,7 +22,7 @@ std::string GetLowerExtension( std::string_view path )
 	return ToLower( std::filesystem::path( path ).extension().string() );
 }
 
-// Note: FBX can't point at .mtl libraries, so the library materials the meshes use are copied into the model
+// Note: FBX files can't name .mtl libraries, so the materials that the meshes use are copied from them into the model
 void AddLibraryMaterials( ModelSource& source )
 {
 	ResourceManager& manager = App::GetSession().GetResourceManager();
@@ -42,7 +42,7 @@ void AddLibraryMaterials( ModelSource& source )
 	}
 }
 
-// Note: Exported again they can be in another order, and their bodies follow them
+// Note: The bones can be in another order when the file is exported again, so the bodies find them by name
 void WarnAboutMissingBones( EditableModelSource& source )
 {
 	for( const std::string& label : BodyOperations::FindBones( source.collider, source ) )
@@ -54,7 +54,7 @@ void WarnAboutMissingBones( EditableModelSource& source )
 
 void EditableModel::WarnAboutObjLosses() const
 {
-	// Note: OBJ keeps polygons and material names only
+	// Note: OBJ files only keep the polygons and the names of the materials
 	u64 bonesWithoutMesh = 0;
 	for( u32 bone = 0; bone < m_Source.GetBoneCount(); ++bone )
 	{
@@ -75,7 +75,7 @@ EditableModel::~EditableModel()
 
 bool EditableModel::Import( std::string_view pathView )
 {
-	// Note: A copy, the path may be this model's own and is replaced below
+	// Note: Copied, as pathView can point to this model's own path, which is replaced below
 	const std::string path( pathView );
 
 	const std::string extension = GetLowerExtension( path );
@@ -96,7 +96,7 @@ bool EditableModel::Import( std::string_view pathView )
 		return false;
 	}
 
-	// Note: The one beside it, as another folder can have a different model with the same name
+	// Note: Uses the collider in the same assets folder, as another folder can have a different model with the same name
 	EditableModelSource    model( std::move( source ) );
 	const ResourceManager& manager  = App::GetSession().GetResourceManager();
 	const std::string      collider = manager.Editor_FindFile<ColliderAsset>( std::filesystem::path( path ).stem().string(), manager.Editor_FindFolder( path ) );
@@ -191,7 +191,7 @@ bool EditableModel::SaveAs( std::string_view path )
 	if( !GModelFile::Save( filePath.string(), m_Source ) )
 		return false;
 
-	// Note: The GPU model keeps the old name, it is only a copy to draw
+	// Note: The GPU model keeps its old name, which doesn't matter as it is only used to draw
 	m_SourcePath = filePath.string();
 	m_Name       = filePath.stem().string();
 	m_bModified  = false;
@@ -263,7 +263,7 @@ bool EditableModel::ApplyToCollider( std::string_view label, const std::function
 
 	PushUndoStep( Step{ std::string( label ), std::move( before ) } );
 
-	// Note: Its first joint needs a skeleton to bend
+	// Note: The first joint gives the model a skeleton, as the bodies can be bent to test it
 	if( !m_Source.collider.joints.empty() && m_Definition.skeletonData.IsEmpty() )
 		return Rebuild( false );
 
@@ -296,7 +296,7 @@ void EditableModel::SetMeshHidden( u32 meshIndex, bool bHidden )
 	if( meshIndex >= m_Source.meshes.size() )
 		return;
 
-	// Note: The same mesh is the one at the index with the name, in a step from before it was added or deleted it isn't
+	// Note: The same mesh has the same index and name in an undo step. In a step from before it was added or deleted it can't be found
 	const std::string name = m_Source.meshes[meshIndex].name;
 	auto              hide = [&]( EditableModelSource& source ) {
 		if( meshIndex < source.meshes.size() && source.meshes[meshIndex].name == name )
@@ -396,10 +396,10 @@ bool EditableModel::Redo()
 
 bool EditableModel::Rebuild( bool bCountEdges )
 {
-	// Note: An edit that adds or removes meshes through ModelOperations rather than EditableModelSource leaves them behind
+	// Note: Fails when an edit adds or removes meshes with ModelOperations instead of the functions of EditableModelSource
 	GAIA_ASSERT( m_Source.meshStates.size() == m_Source.meshes.size() );
 
-	// Note: The joints of its collider can be bent, which moves its bones
+	// Note: With joints the bodies can be bent, which moves the bones, so the model needs a skeleton
 	m_Source.Build( m_Definition, m_DrawData, &m_Lookups, !m_Source.collider.joints.empty() );
 	++m_Revision;
 	if( bCountEdges )
@@ -409,7 +409,7 @@ bool EditableModel::Rebuild( bool bCountEdges )
 
 	if( m_GpuModel == nullptr )
 	{
-		// Note: Made from data, so it isn't one of the ResourceManager's models
+		// Note: Made from data, so the ResourceManager doesn't know it
 		m_GpuModel = new_shared<Model>( m_SourcePath, ResourceState::New );
 	}
 
@@ -419,7 +419,7 @@ bool EditableModel::Rebuild( bool bCountEdges )
 
 void EditableModel::ReleaseGpuModel()
 {
-	// Note: Now, as the preview still has it until it is given another one
+	// Note: Released now, as the preview still holds the model until it gets the next one
 	if( m_GpuModel != nullptr )
 	{
 		m_GpuModel->UnloadInternal();

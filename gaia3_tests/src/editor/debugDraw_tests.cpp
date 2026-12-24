@@ -2,6 +2,7 @@
 #include <core/editor/debugDraw.h>
 #include <core/math/conversions.h>
 #include <core/math/geometry/polygon.h>
+#include <core/math/mathDefines.h>
 #include <core/math/mathHelpers.h>
 #include <core/math/matrixTransforms.h>
 #include <core/math/quaternionTransforms.h>
@@ -231,7 +232,7 @@ TEST( EditorDebugDrawTests, ACapsuleIsDrawnOnItsSurface )
 	EditorDebugDraw editorDebugDraw;
 	editorDebugDraw.AddCapsule( capsule, Color::V_White );
 
-	// Note: Two circles, four sides and four half circles
+	// Note: Two circles, four side lines and four half circles
 	const std::vector<EditorDebugDraw::Line>& lines = editorDebugDraw.GetLines( true );
 	EXPECT_EQ( lines.size(), 2u * 32u + 4u + 4u * 16u );
 	for( const EditorDebugDraw::Line& line : lines )
@@ -240,7 +241,7 @@ TEST( EditorDebugDrawTests, ACapsuleIsDrawnOnItsSurface )
 		EXPECT_NEAR( sqrtf( GetDistanceToSegmentSq( line.to, capsule.segment.a, capsule.segment.b ) ), capsule.radius, 1e-5f );
 	}
 
-	// Note: With its ends together it is a sphere
+	// Note: With both ends at the same point, it is a sphere
 	EditorDebugDraw sphereDraw;
 	sphereDraw.AddCapsule( Capsule( Segment( Vec3::V_One, Vec3::V_One ), 0.5f ), Color::V_White );
 	EXPECT_EQ( sphereDraw.GetLines( true ).size(), 3u * 32u );
@@ -261,6 +262,64 @@ TEST( EditorDebugDrawTests, ACylinderIsItsCapsAndFainterSides )
 	}
 	EXPECT_TRUE( lines.front().color == Color::V_White );
 	EXPECT_LT( lines.back().color.a, 1.0f );
+}
+
+// Note: Each triangle has to be on the surface and look away from the middle. Their areas add up to a bit less than the round shape's
+TEST( EditorDebugDrawTests, ASolidRoundShapeIsTheTrianglesOfItsSurface )
+{
+	const Segment segment( Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 2.0f, 2.0f ) );
+	const float   radius = 0.5f;
+	const float   length = segment.a.Distance( segment.b );
+	const Quat    turn   = GetQuatFromEuler( Vec3( 10.0f, 20.0f, 30.0f ) );
+
+	auto checkSurface = [&]( const EditorDebugDraw& draw, const Vec3& a, const Vec3& b, float expectedArea ) {
+		EXPECT_TRUE( draw.GetLines( true ).empty() );
+		EXPECT_TRUE( draw.GetTriangles( false ).empty() );
+		float area = 0.0f;
+		for( const EditorDebugDraw::Triangle& triangle : draw.GetTriangles( true ) )
+		{
+			const Vec3 normal = Cross( triangle.b - triangle.a, triangle.c - triangle.a );
+			EXPECT_GT( normal.Length(), 1e-6f );
+			EXPECT_GT( normal.Dot( ( triangle.a + triangle.b + triangle.c ) / Scalar( 3.0f ) - ( a + b ) * Scalar( 0.5f ) ), 0.0f );
+			area += normal.Length() * 0.5f;
+		}
+		EXPECT_LT( area, expectedArea );
+		EXPECT_GT( area, expectedArea * 0.98f );
+	};
+	auto checkDistance = [&]( const EditorDebugDraw& draw, const Vec3& a, const Vec3& b ) {
+		for( const EditorDebugDraw::Triangle& triangle : draw.GetTriangles( true ) )
+		{
+			for( const Vec3& point : { triangle.a, triangle.b, triangle.c } )
+			{
+				EXPECT_NEAR( sqrtf( GetDistanceToSegmentSq( point, a, b ) ), radius, 1e-5f );
+			}
+		}
+	};
+
+	const float     sphereArea = 4.0f * kPi * radius * radius;
+	const float     sideArea   = 2.0f * kPi * radius * length;
+	EditorDebugDraw sphere;
+	sphere.AddSphere( Sphere( segment.a, radius ), turn, Color::V_White, true, true );
+	checkSurface( sphere, segment.a, segment.a, sphereArea );
+	checkDistance( sphere, segment.a, segment.a );
+
+	EditorDebugDraw capsule;
+	capsule.AddCapsule( Capsule( segment, radius ), turn, Color::V_White, true, true );
+	checkSurface( capsule, segment.a, segment.b, sphereArea + sideArea );
+	checkDistance( capsule, segment.a, segment.b );
+
+	EditorDebugDraw point;
+	point.AddCapsule( Capsule( Segment( segment.a, segment.a ), radius ), turn, Color::V_White, true, true );
+	EXPECT_EQ( point.GetTriangles( true ).size(), sphere.GetTriangles( true ).size() );
+
+	EditorDebugDraw cylinder;
+	cylinder.AddCylinder( Cylinder( segment, radius ), turn, Color::V_White, true, true );
+	checkSurface( cylinder, segment.a, segment.b, sideArea + 2.0f * kPi * radius * radius );
+
+	// Note: Nor do they leave an outline for later
+	const u64 before = sphere.GetLines( true ).size();
+	sphere.AddOutlines( MakePerspective( 1.0f, 1.5f, 0.1f, 100.0f ) );
+	EXPECT_EQ( sphere.GetLines( true ).size(), before );
 }
 
 TEST( EditorDebugDrawTests, AFrustumIsTheEdgesBetweenItsCorners )
@@ -286,7 +345,7 @@ TEST( EditorDebugDrawTests, ARayIsALineWithAnArrowhead )
 	EXPECT_TRUE( IsClose( lines[0].to, Vec3( 1.0f, 1.0f, -9.0f ), 1e-6f ) );
 	for( size_t i = 1; i < lines.size(); ++i )
 	{
-		// Note: Back from the tip, a little to the side
+		// Note: The lines of the arrowhead go back from the tip and a bit to the side
 		EXPECT_TRUE( lines[i].from == lines[0].to );
 		EXPECT_NEAR( lines[i].to.z, -8.0f, 1e-5f );
 	}
@@ -300,14 +359,24 @@ TEST( EditorDebugDrawTests, APlaneIsASquareOnItWithItsNormal )
 	editorDebugDraw.AddPlane( plane, center, 4.0f, Color::V_White );
 
 	const std::vector<EditorDebugDraw::Line>& lines = editorDebugDraw.GetLines( true );
-	ASSERT_EQ( lines.size(), 5u );
+	ASSERT_GT( lines.size(), 5u );
 	for( size_t i = 0; i < 4; ++i )
 	{
 		EXPECT_NEAR( plane.GetSignedDistance( lines[i].from ), 0.0f, 1e-5f );
 		EXPECT_NEAR( lines[i].from.Distance( lines[i].to ), 4.0f, 1e-5f );
 	}
 
-	// Note: The normal starts at the point of the plane nearest center
+	// Note: The dashes go on along the plane, out of the square
+	const Vec3 middle = lines[4].from;
+	for( size_t i = 5; i < lines.size(); ++i )
+	{
+		EXPECT_NEAR( plane.GetSignedDistance( lines[i].from ), 0.0f, 1e-5f );
+		EXPECT_NEAR( plane.GetSignedDistance( lines[i].to ), 0.0f, 1e-5f );
+		EXPECT_GT( lines[i].from.Distance( middle ), lines[0].from.Distance( middle ) );
+		EXPECT_GT( lines[i].to.Distance( middle ), lines[i].from.Distance( middle ) );
+	}
+
+	// Note: The normal starts at the point of the plane that is nearest to center
 	const EditorDebugDraw::Line& normal = lines[4];
 	EXPECT_NEAR( plane.GetSignedDistance( normal.from ), 0.0f, 1e-5f );
 	EXPECT_TRUE( IsClose( Normalize( center - normal.from ), plane.normal, 1e-5f ) );
@@ -338,7 +407,7 @@ TEST( EditorDebugDrawTests, LinesInsideARoundShapeTurnWithIt )
 	}
 }
 
-// Note: Edge-on is where the line from the eye only grazes the surface, at a right angle to its normal
+// Note: At the outline, the line from the eye only touches the surface, so it is at a right angle to the normal there
 TEST( EditorDebugDrawTests, OutlinesAreWhereAShapeIsSeenEdgeOn )
 {
 	const Sphere   sphere( Vec3( 1.0f, -0.5f, 0.0f ), 0.7f );
@@ -369,7 +438,7 @@ TEST( EditorDebugDrawTests, OutlinesAreWhereAShapeIsSeenEdgeOn )
 				checkPoint( sphereDraw.GetLines( true )[i].from, sphere.center, sphere.radius );
 			}
 
-			// Note: Only its two sides, from one cap to the other
+			// Note: The outline of a cylinder is only its two side lines, from one cap to the other
 			EditorDebugDraw cylinderDraw;
 			cylinderDraw.AddCylinder( cylinder, Quat::V_Identity, Color::V_White );
 			const u64 cylinderInside = cylinderDraw.GetLines( true ).size();
@@ -405,7 +474,7 @@ TEST( EditorDebugDrawTests, OutlinesAreWhereAShapeIsSeenEdgeOn )
 	}
 }
 
-// Note: Looking along a capsule only its near end is seen, as a circle
+// Note: Along its axis, the outline of a capsule is only the circle of its near end
 TEST( EditorDebugDrawTests, OutlinesAlsoWorkAlongACapsuleOrCylinderAndInsideASphere )
 {
 	const Matrix44  projection = MakePerspective( 1.0f, 1.5f, 0.1f, 100.0f );
@@ -416,7 +485,7 @@ TEST( EditorDebugDrawTests, OutlinesAlsoWorkAlongACapsuleOrCylinderAndInsideASph
 	ASSERT_EQ( along.GetLines( true ).size(), inside + 32u );
 	EXPECT_GT( along.GetLines( true ).back().to.z, -4.0f );
 
-	// Note: And a cylinder only its caps, which are always drawn
+	// Note: Along its axis, a cylinder has no outline, as its caps are always drawn
 	EditorDebugDraw alongCylinder;
 	alongCylinder.AddCylinder( Cylinder( Segment( Vec3( 0.0f, 0.0f, -6.0f ), Vec3( 0.0f, 0.0f, -4.0f ) ), 0.5f ), Quat::V_Identity, Color::V_White );
 	const u64 cylinderLines = alongCylinder.GetLines( true ).size();
@@ -428,7 +497,7 @@ TEST( EditorDebugDrawTests, OutlinesAlsoWorkAlongACapsuleOrCylinderAndInsideASph
 	around.AddOutlines( projection );
 	EXPECT_EQ( around.GetLines( true ).size(), 3u * 32u );
 
-	// Note: Each is drawn once
+	// Note: Each outline is only drawn once
 	around.AddOutlines( projection );
 	EXPECT_EQ( around.GetLines( true ).size(), 3u * 32u );
 }

@@ -460,7 +460,7 @@ TEST( ObjFileExportTests, VerticesOnlyWriteWhatTheyHave )
 
 TEST( ObjFileExportTests, NumbersComeBackExactly )
 {
-	// Note: Values with no short decimal form, which a fixed number of digits would round
+	// Note: These values need many decimals, so writing a fixed number of digits would round them
 	ModelSource source                  = MakeSingleMesh( "numbers", { PolygonVertex{ 0 }, PolygonVertex{ 1 }, PolygonVertex{ 2 } }, { Polygon{ 0, 3, "" } } );
 	source.meshes[0].geometry.positions = { Vec3( 0.1f, 1.0f / 3.0f, 123456.789f ), Vec3( -1e-8f, 3.4e38f, 0.0f ), Vec3( 2.0f / 3.0f, -0.0f, 7.0f ) };
 
@@ -492,7 +492,7 @@ TEST( ObjFileExportTests, MaterialsAreOnlyNamedWhenTheyChange )
 
 TEST( ObjFileExportTests, MeshesAreWrittenWhereTheirBonesPlaceThem )
 {
-	// Note: OBJ has no hierarchy, a mesh under a moved bone comes back on a root bone at the same place
+	// Note: OBJ files have no hierarchy, so a mesh under a bone that moves it is read back on a root bone at the same place
 	ModelSource source     = MakeSingleMesh( "child", { PolygonVertex{ 0 }, PolygonVertex{ 1 }, PolygonVertex{ 2 } }, { Polygon{ 0, 3, "" } } );
 	const u32   group      = source.AddBone( "group", ModelSource::kNoIndex, ScaledTransform( Vec3( 10.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
 	BoneData&   child      = source.skeleton.bones[source.meshes[0].bone];
@@ -521,7 +521,7 @@ TEST( ObjFileExportTests, TheEngineModelsComeBackTheSame )
 	}
 }
 
-// Note: So the bodies of a .collider can move them apart, like a car and its door
+// Note: With a skeleton, the bodies of a .collider can move each part, like a car and its door
 TEST( ObjFileImportTests, OnlyAModelOfSeveralPartsGetsASkeleton )
 {
 	const ImportResult one = ImportObjText( std::string( kTriangle ) + "o Part0\nf 1 2 3\n" );
@@ -543,7 +543,7 @@ TEST( ObjFileExportTests, AMissingFolderFails )
 
 TEST( ObjFileImportTests, TheBoneShapeRunsFromJointToJointFacingOut )
 {
-	// Note: From one joint at the origin to the next at 0 1 0
+	// Note: Two joints, one at the origin and the next at 0 1 0
 	ModelSource source;
 	ASSERT_TRUE( ObjFile::Import( GAIA3_ASSETS_PATH "models/bone.obj", source ) );
 	ASSERT_EQ( source.meshes.size(), 1u );

@@ -121,7 +121,7 @@ void Input::KeyCallback( GLFWwindow* windowHandle, int key, int, int action, int
 	if( windowHandle == nullptr )
 		return;
 
-	// Note: GLFW reports keys it does not recognize, like some media keys, as GLFW_KEY_UNKNOWN
+	// Note: GLFW gives GLFW_KEY_UNKNOWN for the keys it doesn't know, like some media keys
 	if( key == GLFW_KEY_UNKNOWN )
 		return;
 
@@ -173,6 +173,6 @@ void Input::ScrollCallback( GLFWwindow* windowHandle, double, double yOffset )
 	if( windowHandle == nullptr )
 		return;
 
-	// Note: Added up, a fast roll can send several steps in one frame
+	// Note: Added up, as a fast turn of the wheel can send several steps in a frame
 	m_MouseWheel += static_cast<float>( yOffset );
 }

@@ -14,7 +14,7 @@ bool PickBuffer::Resize( rect size )
 
 	Destroy();
 
-	// Note: Renderbuffers, the pass is only read back, never sampled
+	// Note: Renderbuffers, as the result is only read back and never sampled
 	glGenRenderbuffers( 1, &m_IdBuffer );
 	glBindRenderbuffer( GL_RENDERBUFFER, m_IdBuffer );
 	glRenderbufferStorage( GL_RENDERBUFFER, GL_RG32UI, size.x, size.y );
@@ -74,7 +74,7 @@ std::vector<PickPixel> PickBuffer::Read( int x, int y, int radius, rect& outSize
 	if( m_Framebuffer == 0 )
 		return {};
 
-	// Note: OpenGL counts rows from the bottom, the mouse from the top
+	// Note: OpenGL counts rows from the bottom, and the mouse from the top
 	const int glY    = m_Size.y - 1 - y;
 	const int left   = Max( x - radius, 0 );
 	const int right  = Min( x + radius, m_Size.x - 1 );

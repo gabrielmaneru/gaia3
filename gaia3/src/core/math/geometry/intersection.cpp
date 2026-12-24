@@ -11,13 +11,13 @@
 namespace
 {
 
-// Note: Whether the boxes' shadows on axis are apart
+// Note: Whether the two boxes have a gap between them along axis
 bool IsSeparatingAxis( const Vec3& axis, const OrientedBox& first, const OrientedBox& second )
 {
 	return fabsf( ( second.center - first.center ).Dot( axis ) ) > first.GetReach( axis ) + second.GetReach( axis );
 }
 
-// Note: Whether the shadows on axis of the triangle and of the box at the origin are apart
+// Note: Whether the triangle and the box at the origin have a gap between them along axis
 bool IsSeparatingAxis( const Vec3& axis, const Vec3 corners[3], const AxisAlignedBox& box )
 {
 	const float a     = corners[0].Dot( axis );
@@ -27,7 +27,7 @@ bool IsSeparatingAxis( const Vec3& axis, const Vec3 corners[3], const AxisAligne
 	return Min( a, Min( b, c ) ) > reach || Max( a, Max( b, c ) ) < -reach;
 }
 
-// Note: The triangle's corners in the space of a box at the origin
+// Note: The corners are in the space of the box, which is at the origin
 bool IntersectsBoxAtOrigin( const Vec3 corners[3], const AxisAlignedBox& box )
 {
 	const Vec3 boxAxes[3] = { Vec3::V_Right, Vec3::V_Up, Vec3::V_Back };
@@ -37,7 +37,7 @@ bool IntersectsBoxAtOrigin( const Vec3 corners[3], const AxisAlignedBox& box )
 			return false;
 	}
 
-	// Note: A triangle with no area has no normal, the zero axis never separates and the edges still test it
+	// Note: A triangle without area has no normal. The zero axis never separates, and its edges are still tested
 	const Vec3 edges[3] = { corners[1] - corners[0], corners[2] - corners[1], corners[0] - corners[2] };
 	if( IsSeparatingAxis( Cross( edges[0], edges[1] ), corners, box ) )
 		return false;
@@ -46,7 +46,7 @@ bool IntersectsBoxAtOrigin( const Vec3 corners[3], const AxisAlignedBox& box )
 	{
 		for( const Vec3& boxAxis : boxAxes )
 		{
-			// Note: An edge along a box axis adds nothing, the other two edges' crosses already test that direction
+			// Note: An edge along a box axis gives a zero axis. The other two edges already test that direction
 			const Vec3 axis = Cross( edge, boxAxis );
 			if( axis.LengthSq() <= eps_6 * edge.LengthSq() )
 				continue;
@@ -58,7 +58,19 @@ bool IntersectsBoxAtOrigin( const Vec3 corners[3], const AxisAlignedBox& box )
 	return true;
 }
 
-// Note: The lowest and highest signed distance of a shape from a plane
+// Note: Whether the two triangles have a gap between them along axis
+bool IsSeparatingAxis( const Vec3& axis, const Triangle& first, const Triangle& second )
+{
+	// Note: From a corner of the first, so rounding is the same far from the origin
+	const float a = ( first.b - first.a ).Dot( axis );
+	const float b = ( first.c - first.a ).Dot( axis );
+	const float c = ( second.a - first.a ).Dot( axis );
+	const float d = ( second.b - first.a ).Dot( axis );
+	const float e = ( second.c - first.a ).Dot( axis );
+	return Min( c, Min( d, e ) ) > Max( 0.0f, Max( a, b ) ) || Max( c, Max( d, e ) ) < Min( 0.0f, Min( a, b ) );
+}
+
+// Note: The lowest and highest distance from a plane to a shape
 struct Span
 {
 	float lowest  = 0.0f;
@@ -106,6 +118,16 @@ Span GetSpan( const Plane& plane, const Capsule& capsule )
 	return Span{ span.lowest - capsule.radius, span.highest + capsule.radius };
 }
 
+Span GetSpan( const Plane& plane, const Cylinder& cylinder )
+{
+	// Note: The caps reach as far as the part of the normal that goes across the cylinder
+	const Vec3  axis   = NormalizeSafe( cylinder.segment.b - cylinder.segment.a, Vec3::V_Up );
+	const float along  = plane.normal.Dot( axis );
+	const float across = cylinder.radius * sqrtf( Max( 1.0f - along * along, 0.0f ) );
+	const Span  span   = GetSpan( plane, cylinder.segment );
+	return Span{ span.lowest - across, span.highest + across };
+}
+
 PlaneSide GetSide( const Span& span )
 {
 	if( span.lowest > 0.0f )
@@ -115,7 +137,7 @@ PlaneSide GetSide( const Span& span )
 	return PlaneSide::Crossing;
 }
 
-// Note: The frustum's planes face inward, so a shape fully behind one is outside
+// Note: The planes of the frustum face inward, so a shape fully behind one of them is outside
 template <typename Shape>
 FrustumSide GetSideOf( const Frustum& frustum, const Shape& shape )
 {
@@ -160,7 +182,7 @@ bool Intersects( const OrientedBox& first, const OrientedBox& second )
 	{
 		for( int j = 0; j < 3; ++j )
 		{
-			// Note: Its length is the sine between the two axes
+			// Note: The length of the cross product is the sine of the angle between both axes
 			const Vec3 axis = Cross( first.axes[i], second.axes[j] );
 			if( axis.LengthSq() <= eps_6 )
 				continue;
@@ -170,6 +192,11 @@ bool Intersects( const OrientedBox& first, const OrientedBox& second )
 		}
 	}
 	return true;
+}
+
+bool Intersects( const AxisAlignedBox& first, const OrientedBox& second )
+{
+	return Intersects( OrientedBox( first.center, Matrix33(), first.halfSize ), second );
 }
 
 bool Intersects( const Capsule& first, const Capsule& second )
@@ -218,6 +245,44 @@ bool Intersects( const Triangle& triangle, const Sphere& sphere )
 	return GetClosestPoint( triangle, sphere.center ).DistanceSq( sphere.center ) <= sphere.radius * sphere.radius;
 }
 
+bool Intersects( const Triangle& triangle, const Capsule& capsule )
+{
+	Vec3 onSegment;
+	Vec3 onTriangle;
+	GetClosestPoints( capsule.segment, triangle, onSegment, onTriangle );
+	return onSegment.DistanceSq( onTriangle ) <= capsule.radius * capsule.radius;
+}
+
+bool Intersects( const Triangle& first, const Triangle& second )
+{
+	const Vec3 firstEdges[3]  = { first.b - first.a, first.c - first.b, first.a - first.c };
+	const Vec3 secondEdges[3] = { second.b - second.a, second.c - second.b, second.a - second.c };
+	const Vec3 firstNormal    = Cross( firstEdges[0], firstEdges[1] );
+	const Vec3 secondNormal   = Cross( secondEdges[0], secondEdges[1] );
+	if( IsSeparatingAxis( firstNormal, first, second ) || IsSeparatingAxis( secondNormal, first, second ) )
+		return false;
+
+	for( const Vec3& firstEdge : firstEdges )
+	{
+		// Note: On the same plane every cross product of two edges is the normal, so the sides are what separates them
+		if( IsSeparatingAxis( Cross( firstNormal, firstEdge ), first, second ) )
+			return false;
+
+		for( const Vec3& secondEdge : secondEdges )
+		{
+			const Vec3 axis = Cross( firstEdge, secondEdge );
+			if( axis.LengthSq() > eps_6 * firstEdge.LengthSq() * secondEdge.LengthSq() && IsSeparatingAxis( axis, first, second ) )
+				return false;
+		}
+	}
+	for( const Vec3& secondEdge : secondEdges )
+	{
+		if( IsSeparatingAxis( Cross( secondNormal, secondEdge ), first, second ) )
+			return false;
+	}
+	return true;
+}
+
 bool Intersects( const Triangle& triangle, const AxisAlignedBox& box )
 {
 	const Vec3 corners[3] = { triangle.a - box.center, triangle.b - box.center, triangle.c - box.center };
@@ -261,6 +326,11 @@ PlaneSide GetPlaneSide( const Plane& plane, const Capsule& capsule )
 	return GetSide( GetSpan( plane, capsule ) );
 }
 
+PlaneSide GetPlaneSide( const Plane& plane, const Cylinder& cylinder )
+{
+	return GetSide( GetSpan( plane, cylinder ) );
+}
+
 FrustumSide GetFrustumSide( const Frustum& frustum, const Vec3& point )
 {
 	for( const Plane& plane : frustum.planes )
@@ -284,4 +354,19 @@ FrustumSide GetFrustumSide( const Frustum& frustum, const AxisAlignedBox& box )
 FrustumSide GetFrustumSide( const Frustum& frustum, const OrientedBox& box )
 {
 	return GetSideOf( frustum, box );
+}
+
+FrustumSide GetFrustumSide( const Frustum& frustum, const Capsule& capsule )
+{
+	return GetSideOf( frustum, capsule );
+}
+
+FrustumSide GetFrustumSide( const Frustum& frustum, const Triangle& triangle )
+{
+	return GetSideOf( frustum, triangle );
+}
+
+FrustumSide GetFrustumSide( const Frustum& frustum, const Cylinder& cylinder )
+{
+	return GetSideOf( frustum, cylinder );
 }
