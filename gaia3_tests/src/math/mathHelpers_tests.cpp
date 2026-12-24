@@ -56,6 +56,19 @@ TEST( MathHelpersTests, RampClampsOutsideTheRange )
 	EXPECT_FLOAT_EQ( Ramp( 10.0f, 2.0f, 6.0f ), 1.0f );
 }
 
+TEST( MathHelpersTests, SmoothStepStartsAndEndsSlowly )
+{
+	EXPECT_EQ( SmoothStep( 0.0f ), 0.0f );
+	EXPECT_FLOAT_EQ( SmoothStep( 0.5f ), 0.5f );
+	EXPECT_EQ( SmoothStep( 1.0f ), 1.0f );
+	EXPECT_LT( SmoothStep( 0.1f ), 0.05f );
+	EXPECT_GT( SmoothStep( 0.9f ), 0.95f );
+
+	// Note: Clamped outside the range
+	EXPECT_EQ( SmoothStep( -1.0f ), 0.0f );
+	EXPECT_EQ( SmoothStep( 2.0f ), 1.0f );
+}
+
 TEST( MathHelpersTests, RampAssertsForEmptyOrInvertedRanges )
 {
 	ExpectAsserts expected( 2 );

@@ -923,6 +923,46 @@ TEST_F( MultiBodyTests, SettingTheTimeOfAnAnimationShowsThatMoment )
 	EXPECT_NEAR( animation.GetAnimationTime(), 0.7, 1e-6 );
 }
 
+TEST_F( MultiBodyTests, AnAnimationFadesToTheNextOne )
+{
+	m_Model.m_Definition.animationLib.clips = { MakeHoldClip( "first", Vec3::V_Zero ), MakeHoldClip( "second", Vec3( 4.0f, 0.0f, 0.0f ) ) };
+	Entity&             entity              = *m_Level.CreateEntity( "Animated" );
+	BonesComponent&     bones               = *entity.AddComponent<BonesComponent>();
+	AnimationComponent& animation           = *entity.AddComponent<AnimationComponent>();
+
+	// Note: Without a model there is nothing to fade
+	for( int i = 0; i < 10; ++i )
+	{
+		animation.SetAnimation( i % 2 == 0 ? "second" : "first", 1.0f );
+	}
+	EXPECT_EQ( animation.GetCrossfade().GetClipCount(), 1u );
+
+	bones.SetModel( &m_Model );
+	const auto getPlaceFn = [&entity]() { return entity.GetSkeleton()->GetPose().bones[0].position.x; };
+	m_Level.Update( 0.25f );
+	EXPECT_FLOAT_EQ( getPlaceFn(), 0.0f );
+
+	// Note: As in a level saved before there were fades, it jumps
+	animation.SetAnimation( "second" );
+	m_Level.Update( 0.25f );
+	EXPECT_FLOAT_EQ( getPlaceFn(), 4.0f );
+
+	animation.SetFadeSeconds( 0.5f );
+	animation.SetAnimation( "first" );
+	m_Level.Update( 0.25f );
+	EXPECT_FLOAT_EQ( getPlaceFn(), 2.0f );
+
+	// Note: The seconds of the call go before the ones of the component
+	animation.SetAnimation( "second", 0.0f );
+	m_Level.Update( 0.25f );
+	EXPECT_FLOAT_EQ( getPlaceFn(), 4.0f );
+
+	animation.SetAnimation( "first" );
+	m_Level.Update( 0.125f );
+	animation.SetAnimationTime( 0.0 );
+	EXPECT_FLOAT_EQ( getPlaceFn(), 0.0f );
+}
+
 TEST_F( MultiBodyTests, SwappingTheModelStartsItsNewBonesAtRest )
 {
 	BonesModel other;

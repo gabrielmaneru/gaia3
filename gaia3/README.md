@@ -47,7 +47,7 @@ An entity has one component of each type, and only one light, one camera and one
 | Component | What it does |
 |---|---|
 | `ModelComponent` | Draws a model, with an optional material override. The other components ask it for the model |
-| `AnimationComponent` | Plays a clip of the entity's model, looping or once, at any speed and from any moment |
+| `AnimationComponent` | Plays a clip of the entity's model, looping or once, at any speed and from any moment. **Fade** is how many seconds it takes to change to another clip, and 0 jumps |
 | `FreeCameraComponent`, `OrbitCameraComponent` | The camera, flying or around a target |
 | `DirectionalLightComponent`, `PointLightComponent` | Lights. A directional one can cast shadows |
 | `PhysicsComponent` | Makes the entity solid, see [Physics](#physics) |
@@ -250,7 +250,7 @@ src/
 │   ├── editor/        EditorShell, LevelEditor, gizmo, Inspector widgets
 │   └── scene/         Session, Level, Entity, Component
 └── core/              What it is built on
-    ├── animation/     Poses a skeleton from a clip
+    ├── animation/     Poses a skeleton from a clip, or from several that fade
     ├── editor/        Debug shapes, for anything to draw itself
     ├── gfx/           Model, Material, Shader, Texture, Framebuffer
     │   └── renderer/  Renderer, draw list, shadow map and picking

@@ -563,6 +563,7 @@ TEST( AnimationComponentTests, TheAnimationIsSaved )
 	animation->SetAnimation( "fly" );
 	animation->SetLoopAnimation( false );
 	animation->SetAnimationSpeed( 2.0f );
+	animation->SetFadeSeconds( 0.25f );
 
 	Json::Value json;
 	ASSERT_TRUE( entity->SerializeComponents( json ) );
@@ -570,6 +571,7 @@ TEST( AnimationComponentTests, TheAnimationIsSaved )
 	EXPECT_EQ( json[0]["m_Data"]["m_Animation"].asString(), "fly" );
 	EXPECT_FALSE( json[0]["m_Data"]["m_bLoopAnimation"].asBool() );
 	EXPECT_FLOAT_EQ( json[0]["m_Data"]["m_AnimationSpeed"].asFloat(), 2.0f );
+	EXPECT_FLOAT_EQ( json[0]["m_Data"]["m_FadeSeconds"].asFloat(), 0.25f );
 }
 
 TEST( AnimationComponentTests, WithoutAModelComponentItDoesNothing )

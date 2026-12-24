@@ -1,7 +1,10 @@
 # Create gaia3_tests executable
 add_executable(gaia3_tests
+    src/animation/clipPlayer_tests.cpp
     src/animation/clipSampling_tests.cpp
+    src/animation/crossfade_tests.cpp
     src/animation/humanoidClips_tests.cpp
+    src/animation/poseBlending_tests.cpp
     src/components/components_tests.cpp
     src/components/light_tests.cpp
     src/components/multiBody_tests.cpp

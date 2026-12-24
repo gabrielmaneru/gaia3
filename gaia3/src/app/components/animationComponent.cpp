@@ -3,18 +3,17 @@
 #include <app/components/modelComponent.h>
 #include <app/editor/inspector.h>
 #include <app/scene/entity.h>
-#include <core/animation/clipSampling.h>
 #include <core/gfx/model.h>
 #include <core/math/mathHelpers.h>
 #include <core/physics/physicsActor.h>
 
-#include <cmath>
 #include <vector>
 
 RTTI_DEFINE_COMP( AnimationComponent,
                   RTTI_PROPERTY( m_Animation ),
                   RTTI_PROPERTY( m_bLoopAnimation ),
-                  RTTI_PROPERTY( m_AnimationSpeed ) )
+                  RTTI_PROPERTY( m_AnimationSpeed ),
+                  RTTI_PROPERTY( m_FadeSeconds ) )
 
 void AnimationComponent::OnAddComponent()
 {
@@ -29,14 +28,20 @@ void AnimationComponent::OnRemoveComponent()
 
 void AnimationComponent::Update( float deltaTime )
 {
-	SetAnimationTime( m_AnimationTime + static_cast<double>( deltaTime ) * static_cast<double>( m_AnimationSpeed ) );
+	const Model* model = FindModelWithBones();
+	if( model == nullptr )
+		return;
+
+	UpdateCrossfade();
+	m_Crossfade.Advance( deltaTime, model->GetAnimationLib() );
+	ShowCrossfade( *model );
 }
 
 void AnimationComponent::Editor_OnPropertyChanged( std::string_view propertyName )
 {
 	if( propertyName == "m_Animation" )
 	{
-		m_AnimationTime = 0.0;
+		m_Crossfade.Play( m_Animation, 0.0f );
 	}
 }
 
@@ -74,44 +79,33 @@ void AnimationComponent::Editor_DrawInspector()
 	}
 	Inspector::EditBool( "Loop", m_bLoopAnimation );
 	Inspector::EditFloat( "Speed", m_AnimationSpeed, 0.01f );
+	if( Inspector::EditFloat( "Fade", m_FadeSeconds, 0.01f ) )
+	{
+		m_FadeSeconds = Max( m_FadeSeconds, 0.0f );
+	}
 }
 
 void AnimationComponent::SetAnimation( std::string_view clipName )
 {
-	m_Animation     = clipName;
-	m_AnimationTime = 0.0;
+	SetAnimation( clipName, m_FadeSeconds );
+}
+
+void AnimationComponent::SetAnimation( std::string_view clipName, float fadeSeconds )
+{
+	// Note: Without a model the time doesn't advance, so a fade would never end
+	m_Animation = clipName;
+	m_Crossfade.Play( m_Animation, FindModelWithBones() != nullptr ? fadeSeconds : 0.0f );
 }
 
 void AnimationComponent::SetAnimationTime( double seconds )
 {
-	const ModelComponent* modelComponent = FindModelComponent();
-	const Model*          model          = modelComponent != nullptr ? modelComponent->GetModel() : nullptr;
-	if( model == nullptr || model->GetSkeletonData().IsEmpty() )
+	const Model* model = FindModelWithBones();
+	if( model == nullptr )
 		return;
 
-	const AnimationLibrary& animationLib = model->GetAnimationLib();
-	const AnimationClip*    clip         = m_Animation.empty() ? nullptr : animationLib.FindClip( m_Animation );
-	if( clip != nullptr )
-	{
-		const double length = clip->GetLength();
-		m_AnimationTime     = seconds;
-		if( m_bLoopAnimation && length > 0.0 )
-		{
-			m_AnimationTime = std::fmod( m_AnimationTime, length );
-			if( m_AnimationTime < 0.0 )
-			{
-				m_AnimationTime += length;
-			}
-		}
-		else
-		{
-			m_AnimationTime = Clamp( m_AnimationTime, 0.0, length );
-		}
-	}
-
-	SkeletonPose pose;
-	SampleClip( clip, m_AnimationTime, model->GetSkeletonData(), pose );
-	SetPose( pose );
+	UpdateCrossfade();
+	m_Crossfade.SetTime( seconds, model->GetAnimationLib() );
+	ShowCrossfade( *model );
 }
 
 void AnimationComponent::SetPose( const SkeletonPose& pose )
@@ -130,4 +124,28 @@ void AnimationComponent::SetPose( const SkeletonPose& pose )
 ModelComponent* AnimationComponent::FindModelComponent() const
 {
 	return HasOwner() ? GetOwner()->GetComponent<ModelComponent>() : nullptr;
+}
+
+const Model* AnimationComponent::FindModelWithBones() const
+{
+	const ModelComponent* modelComponent = FindModelComponent();
+	const Model*          model          = modelComponent != nullptr ? modelComponent->GetModel() : nullptr;
+	return model != nullptr && !model->GetSkeletonData().IsEmpty() ? model : nullptr;
+}
+
+void AnimationComponent::UpdateCrossfade()
+{
+	if( m_Crossfade.GetClipCount() == 0 || m_Crossfade.GetClip() != m_Animation )
+	{
+		m_Crossfade.Play( m_Animation, 0.0f );
+	}
+	m_Crossfade.SetLoop( m_bLoopAnimation );
+	m_Crossfade.SetSpeed( m_AnimationSpeed );
+}
+
+void AnimationComponent::ShowCrossfade( const Model& model )
+{
+	SkeletonPose pose;
+	m_Crossfade.GetPose( model.GetAnimationLib(), model.GetSkeletonData(), pose );
+	SetPose( pose );
 }

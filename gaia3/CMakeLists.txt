@@ -17,7 +17,10 @@ add_library(gaia3 STATIC
     src/app/scene/entity.cpp
     src/app/scene/level.cpp
     src/app/scene/session.cpp
+    src/core/animation/clipPlayer.cpp
     src/core/animation/clipSampling.cpp
+    src/core/animation/crossfade.cpp
+    src/core/animation/poseBlending.cpp
     src/core/editor/debugDraw.cpp
     src/core/gfx/framebuffer.cpp
     src/core/gfx/material.cpp

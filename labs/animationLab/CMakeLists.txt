@@ -4,6 +4,7 @@ include(../_common/addLab.cmake)
 add_lab(animationLab
     src/main.cpp
     src/scenes/clipsScene.cpp
+    src/scenes/crossfadeScene.cpp
 )
 
 # Note: Opens a real window, so it needs a GPU. It fails when a setup crashes or logs an error

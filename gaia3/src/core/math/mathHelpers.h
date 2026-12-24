@@ -9,6 +9,9 @@ float ToDegrees( float radians );
 // Note: Goes from 0 at minValue to 1 at maxValue, and is clamped outside them. Asserts that maxValue is larger
 float Ramp( float value, float minValue, float maxValue );
 
+// Note: Goes from 0 to 1 with t, but starts and ends slowly. It is clamped outside them
+float SmoothStep( float t );
+
 // Note: To mix two types, give the one to use, like Min<u64>( a, b )
 template <typename T>
 constexpr T Min( const T& a, const T& b )

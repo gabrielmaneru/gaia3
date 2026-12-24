@@ -21,6 +21,12 @@ float Ramp( float value, float minValue, float maxValue )
 	return Clamp( ( value - minValue ) / ( maxValue - minValue ), 0.0f, 1.0f );
 }
 
+float SmoothStep( float t )
+{
+	const float inside = Clamp( t, 0.0f, 1.0f );
+	return inside * inside * ( 3.0f - 2.0f * inside );
+}
+
 Vec2 Min( const Vec2& a, const Vec2& b )
 {
 	return Vec2( Min( a.x, b.x ), Min( a.y, b.y ) );
