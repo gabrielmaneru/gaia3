@@ -6,6 +6,7 @@
 #include <app/components/modelComponent.h>
 #include <app/components/physicsComponent.h>
 #include <app/scene/level.h>
+#include <core/animation/clipSampling.h>
 #include <core/gfx/model.h>
 #include <core/math/conversions.h>
 #include <core/math/mathHelpers.h>
@@ -74,15 +75,15 @@ static PhysicsActor& GetActor( const PhysicsComponent& component )
 	return *component.GetOwner()->GetActor();
 }
 
-// Entities with several bodies. Most tests use the humanoid that the labs share
+// Entities with several bodies. Most tests use the engine's humanoid
 class MultiBodyTests : public testing::Test
 {
 protected:
 	void SetUp() override
 	{
-		ASSERT_TRUE( App::GetSession().Init( "", "", LABS_ASSETS_PATH ) );
-		ASSERT_TRUE( FbxFile::Import( LABS_ASSETS_PATH "models/humanoid.fbx", m_Source ) );
-		ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/humanoid.collider", m_Data ) );
+		ASSERT_TRUE( App::GetSession().Init( "", "", GAIA3_ASSETS_PATH ) );
+		ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", m_Source ) );
+		ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "colliders/humanoid.collider", m_Data ) );
 		m_Model.m_Definition.skeletonData = m_Source.skeleton;
 	}
 	void TearDown() override
@@ -867,6 +868,59 @@ TEST_F( MultiBodyTests, TheSkeletonChangesHandsInItsPose )
 	EXPECT_TRUE( IsClose( skeleton->GetObjectMatrix( m_Data.bodies[1].bone ), last, 1e-7f ) );
 	ASSERT_TRUE( entity.RemoveComponent<AnimationComponent>() );
 	EXPECT_EQ( entity.GetSkeleton(), nullptr );
+}
+
+TEST_F( MultiBodyTests, SettingTheTimeOfAnAnimationShowsThatMoment )
+{
+	m_Model.m_Definition.animationLib = m_Source.animationLib;
+	Entity& entity                    = *m_Level.CreateEntity( "Animated" );
+	entity.AddComponent<BonesComponent>()->SetModel( &m_Model );
+	AnimationComponent& animation = *entity.AddComponent<AnimationComponent>();
+
+	// Note: Without a clip there is no time to set
+	animation.SetAnimationTime( 0.5 );
+	EXPECT_EQ( animation.GetAnimationTime(), 0.0 );
+
+	animation.SetAnimation( "walk" );
+	const AnimationClip& walk   = *m_Source.animationLib.FindClip( "walk" );
+	const double         length = walk.GetLength();
+	struct Case
+	{
+		double seconds;
+		double inLoop;
+		double once;
+	};
+	const Case cases[] = {
+	    { 0.3, 0.3, 0.3 },
+	    { 0.0, 0.0, 0.0 },
+	    { length + 0.2, 0.2, length },
+	    { length * 3.0 + 0.2, 0.2, length },
+	    { -0.2, length - 0.2, 0.0 },
+	};
+	for( const Case& each : cases )
+	{
+		for( const bool bLoop : { true, false } )
+		{
+			// Note: Nothing updates the level, as when it is paused
+			animation.SetLoopAnimation( bLoop );
+			animation.SetAnimationTime( each.seconds );
+			const double expected = bLoop ? each.inLoop : each.once;
+			EXPECT_NEAR( animation.GetAnimationTime(), expected, 1e-9 ) << each.seconds << " loop " << bLoop;
+
+			SkeletonPose pose;
+			SampleClip( &walk, animation.GetAnimationTime(), m_Source.skeleton, pose );
+			for( u64 bone = 0; bone < pose.bones.size(); ++bone )
+			{
+				EXPECT_EQ( entity.GetSkeleton()->GetPose().bones[bone].rotation, pose.bones[bone].rotation ) << each.seconds << " bone " << bone;
+			}
+		}
+	}
+
+	// Note: It plays on from there
+	animation.SetAnimationTime( 0.5 );
+	animation.SetAnimationSpeed( 2.0f );
+	m_Level.Update( 0.1f );
+	EXPECT_NEAR( animation.GetAnimationTime(), 0.7, 1e-6 );
 }
 
 TEST_F( MultiBodyTests, SwappingTheModelStartsItsNewBonesAtRest )

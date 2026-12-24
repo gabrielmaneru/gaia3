@@ -55,6 +55,9 @@ struct LabSetup
 	// Note: To see how the colliders fit their models. The models stay while the wireframe is on
 	bool bKeepsModels = false;
 
+	// Note: The sun only has shadows in an area this wide, around the middle of the scene. The smaller it is, the sharper they are
+	float shadowSize = 40.0f;
+
 	LabView view;
 };
 

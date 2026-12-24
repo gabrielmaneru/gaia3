@@ -71,6 +71,7 @@ The details are in the [engine guide](gaia3/README.md).
 | **Sandbox**, in `samples/` | The level editor on a small level. The reference for using the engine |
 | **Geometry Lab**, in `labs/` | The geometry library, one scene per topic |
 | **Physics Lab**, in `labs/` | How the physics works, one scene per topic |
+| **Animation Lab**, in `labs/` | How models are animated, one scene per topic |
 | **Model Editor**, in `tools/` | Builds and edits models: polygons, materials, bones, weights, animation and colliders. See its [guide](tools/modelEditor/README.md) |
 
 ### The labs
@@ -97,6 +98,10 @@ A **lab** shows one part of the engine, one interactive scene at a time.
 | Sensors | A scanner made of rays, a zone that detects what enters it, and an overlap with a sphere |
 | Solver | Stacks, piles, bounces, friction, rolling friction, compounds and locked rotation |
 | Joints | Pendulums, chains, a door with a motor, springs, a crane, ragdolls and sleeping |
+
+| Animation Lab | What it shows |
+|---|---|
+| Clips | The humanoid playing its clips over a floor that moves at their speed, with its bones in the details |
 
 Every scene moves by itself, and **Animate** stops the ones with shapes to move. Click a shape to move it with the gizmo, or a body to push it in the scenes that have them. Its settings are in the **Scene** window, where **Details** adds the numbers behind it. The **Scenes** window lists the scenes, with an arrow on those that have several setups. **Reload** opens the current one again, with the settings it starts with.
 
@@ -148,6 +153,10 @@ cmake --build out/build/x64-Debug
 
 ```bash
 ./out/build/x64-Debug/labs/physicsLab/physicsLab.exe
+```
+
+```bash
+./out/build/x64-Debug/labs/animationLab/animationLab.exe
 ```
 
 ```bash
@@ -258,7 +267,7 @@ gaia3/
 ├── gaia3/              The engine, a static library, and its common assets
 ├── gaia3_tests/        Its tests
 ├── samples/sandbox/    Sample app
-├── labs/               Geometry Lab and Physics Lab, with what they share in _common
+├── labs/               Geometry, Physics and Animation Labs, with what they share in _common
 └── tools/modelEditor/  Model Editor, and its tests
 ```
 

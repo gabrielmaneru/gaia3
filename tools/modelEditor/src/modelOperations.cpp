@@ -1,5 +1,7 @@
 #include "modelOperations.h"
 
+#include "curveOperations.h"
+
 #include <core/math/boundingBox.h>
 #include <core/math/conversions.h>
 #include <core/math/geometry/polygon.h>
@@ -25,16 +27,26 @@
 namespace
 {
 // Note: Gives name, name.001, name.002... like Blender
-std::string GetUniqueBoneName( const ModelSource& source, std::string_view name )
+std::string GetUniqueName( std::string_view name, const std::function<bool( std::string_view )>& isTakenFn )
 {
 	std::string unique( name );
-	for( int number = 1; source.FindBone( unique ) != ModelSource::kNoIndex; ++number )
+	for( int number = 1; isTakenFn( unique ); ++number )
 	{
 		char suffix[16] = {};
 		std::snprintf( suffix, sizeof( suffix ), ".%03d", number );
 		unique = std::string( name ) + suffix;
 	}
 	return unique;
+}
+
+std::string GetUniqueBoneName( const ModelSource& source, std::string_view name )
+{
+	return GetUniqueName( name, [&source]( std::string_view other ) { return source.FindBone( other ) != ModelSource::kNoIndex; } );
+}
+
+std::string GetUniqueClipName( const ModelSource& source, std::string_view name )
+{
+	return GetUniqueName( name, [&source]( std::string_view other ) { return source.animationLib.FindClip( other ) != nullptr; } );
 }
 
 std::vector<Vec3> GetPolygonPoints( const PolygonMesh& mesh, const Polygon& polygon )
@@ -1405,7 +1417,7 @@ float GetHeight( const PrimitiveParameters& parameters )
 {
 	if( parameters.shape == PrimitiveShape::Cube )
 		return parameters.size.y;
-	if( parameters.shape == PrimitiveShape::Cylinder )
+	if( parameters.shape == PrimitiveShape::Cylinder || parameters.shape == PrimitiveShape::Capsule )
 		return parameters.depth;
 
 	return parameters.radius * 2.0f;
@@ -1479,6 +1491,11 @@ Matrix44 ModelOperations::PlaceOnFace( const std::vector<Vec3>& corners, Primiti
 		p.radius   = spokes[0];
 		p.segments = static_cast<u32>( count );
 		p.rings += p.shape == PrimitiveShape::UVSphere ? p.rings % 2 : 0;
+		if( p.shape == PrimitiveShape::Capsule )
+		{
+			// Note: Long enough for its two round ends
+			p.depth = Max( p.depth, p.radius * 4.0f );
+		}
 	}
 
 	const bool  bOnEquator = p.shape == PrimitiveShape::UVSphere && p.segments == count && isEven( spokes ) && count >= 5;
@@ -2353,6 +2370,117 @@ u64 ModelOperations::SymmetrizeBones( ModelSource& source, const std::vector<u32
 		}
 	}
 	return done;
+}
+
+u32 ModelOperations::AddClip( ModelSource& source )
+{
+	if( source.GetBoneCount() == 0 )
+		return ModelSource::kNoIndex;
+
+	// Note: Ends on a whole frame, as some frame rates don't have one at the second
+	const double  frameRate = source.animationLib.frameRate;
+	AnimationClip clip;
+	clip.name = GetUniqueClipName( source, "Clip" );
+	clip.stop = std::llround( std::round( frameRate ) * static_cast<double>( AnimationClip::kTicksPerSecond ) / frameRate );
+	clip.layers.push_back( AnimationClip::Layer{ "BaseLayer" } );
+	source.animationLib.clips.push_back( std::move( clip ) );
+	return static_cast<u32>( source.animationLib.clips.size() - 1 );
+}
+
+u32 ModelOperations::DuplicateClip( ModelSource& source, u64 clipIndex )
+{
+	std::vector<AnimationClip>& clips = source.animationLib.clips;
+	if( clipIndex >= clips.size() )
+		return ModelSource::kNoIndex;
+
+	AnimationClip copy = clips[clipIndex];
+	copy.name          = GetUniqueClipName( source, copy.name );
+	clips.push_back( std::move( copy ) );
+	return static_cast<u32>( clips.size() - 1 );
+}
+
+bool ModelOperations::RenameClip( ModelSource& source, u64 clipIndex, std::string_view name )
+{
+	if( clipIndex >= source.animationLib.clips.size() || name.empty() || source.animationLib.FindClip( name ) != nullptr )
+		return false;
+
+	source.animationLib.clips[clipIndex].name = std::string( name );
+	return true;
+}
+
+bool ModelOperations::DeleteClip( ModelSource& source, u64 clipIndex )
+{
+	std::vector<AnimationClip>& clips = source.animationLib.clips;
+	if( clipIndex >= clips.size() )
+		return false;
+
+	clips.erase( clips.begin() + static_cast<i64>( clipIndex ) );
+	return true;
+}
+
+namespace
+{
+void MatchCurveEnds( AnimationClip::Curve& curve, i64 start, i64 stop, bool bAngle )
+{
+	constexpr float kTurn = 360.0f;
+
+	// Note: With one key the value never changes, so the ends are already the same
+	if( curve.keys.size() < 2 )
+		return;
+
+	const u64           first   = CurveOperations::InsertKey( curve, start );
+	const u64           last    = CurveOperations::InsertKey( curve, stop );
+	const float         value   = curve.keys[first].value;
+	const float         turns   = bAngle ? std::round( ( curve.keys[last].value - value ) / kTurn ) : 0.0f;
+	AnimationClip::Key& lastKey = curve.keys[last];
+	lastKey.value               = value + turns * kTurn;
+
+	// Note: The automatic slope that the key would have if the clip went on after its end, from the keys at both sides of it
+	const AnimationClip::Key& next     = curve.keys[first + 1];
+	const AnimationClip::Key& previous = curve.keys[last - 1];
+	const double              rise     = static_cast<double>( next.value - value ) + static_cast<double>( lastKey.value - previous.value );
+	const double              seconds  = static_cast<double>( next.time - start + stop - previous.time ) / static_cast<double>( AnimationClip::kTicksPerSecond );
+	const double              slope    = rise / seconds;
+
+	// Note: Only a cubic key has slopes. The one that arrives at the last key belongs to the key before it
+	const bool bCubicEnd = CurveOperations::GetInterpolation( curve, last - 1 ) == AnimationClip::Key::kCubic;
+	if( CurveOperations::GetInterpolation( curve, first ) == AnimationClip::Key::kCubic )
+	{
+		CurveOperations::SetSlopes( curve, first, slope, slope );
+	}
+	if( bCubicEnd )
+	{
+		CurveOperations::SetSlopes( curve, last, slope, slope );
+	}
+}
+} // namespace
+
+bool ModelOperations::MatchClipEnds( ModelSource& source, u64 clipIndex )
+{
+	if( clipIndex >= source.animationLib.clips.size() )
+		return false;
+
+	AnimationClip& clip = source.animationLib.clips[clipIndex];
+	if( clip.stop <= clip.start )
+		return false;
+
+	bool bChanged = false;
+	for( AnimationClip::Layer& layer : clip.layers )
+	{
+		for( AnimationClip::Channel& channel : layer.channels )
+		{
+			for( std::optional<AnimationClip::Curve>& curve : channel.curves )
+			{
+				if( !curve.has_value() )
+					continue;
+
+				const std::vector<AnimationClip::Key> before = curve->keys;
+				MatchCurveEnds( *curve, clip.start, clip.stop, channel.target == AnimationClip::Target::Rotation );
+				bChanged |= curve->keys != before;
+			}
+		}
+	}
+	return bChanged;
 }
 
 bool ModelOperations::KeyBoneTransform( ModelSource& source, u64 clipIndex, u32 bone, i64 time, const ScaledTransform& local, bool bKeyAll )

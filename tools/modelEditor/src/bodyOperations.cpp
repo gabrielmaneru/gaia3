@@ -120,7 +120,8 @@ ColliderShape MakeCapsule( const std::vector<Vec3>& points, const Vec3& axis )
 	return capsule;
 }
 
-// Note: Tries the axes of the bone, the directions to its children and the one to the middle of its points, and keeps the smallest capsule.
+// Note: Tries the axes of the bone, the direction to the middle of its points and the one to its child, and keeps the smallest capsule. A bone
+// with several children, like a chest, isn't a limb that goes to one of them.
 // Returns false when the points don't have any thickness
 bool FitCapsule( const ModelSource& source, u32 bone, const std::vector<Vec3>& points, ColliderShape& outCapsule )
 {
@@ -131,12 +132,17 @@ bool FitCapsule( const ModelSource& source, u32 bone, const std::vector<Vec3>& p
 	const Matrix44    rest = GetRestMatrix( source, bone );
 	const Vec3        joint( rest.col[3] );
 	std::vector<Vec3> directions = { Vec3( rest.col[0] ), Vec3( rest.col[1] ), Vec3( rest.col[2] ), GetCentroid( points ) - joint };
+	std::vector<Vec3> toChildren;
 	for( u32 child = 0; child < source.GetBoneCount(); ++child )
 	{
 		if( source.skeleton.bones[child].parent == bone )
 		{
-			directions.push_back( Vec3( GetRestMatrix( source, child ).col[3] ) - joint );
+			toChildren.push_back( Vec3( GetRestMatrix( source, child ).col[3] ) - joint );
 		}
+	}
+	if( toChildren.size() == 1 )
+	{
+		directions.push_back( toChildren[0] );
 	}
 
 	float least = FLT_MAX;

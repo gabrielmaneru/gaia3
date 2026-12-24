@@ -29,6 +29,11 @@ enum class EditorIcon
 	PointLight,
 	Camera,
 
+	Add,
+	Duplicate,
+	Rename,
+	Delete,
+
 	Star
 };
 

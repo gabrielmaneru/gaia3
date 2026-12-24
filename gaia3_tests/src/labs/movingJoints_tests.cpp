@@ -61,13 +61,13 @@ TEST_F( MovingJointsTests, ARagdollHangsFromACraneByOneHand )
 	constexpr u32   kHand = 11;
 
 	ColliderData data;
-	ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/humanoid.collider", data ) );
+	ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "colliders/humanoid.collider", data ) );
 
 	AddFloor();
 	const Vec3    place( 0.0f, 1.0f, 0.0f );
 	PhysicsActor& crane = AddCrane( place + Vec3( 0.0f, 0.06f, 0.0f ) );
 
-	const Vec3 hand( 0.235f, 0.74f, 0.0f );
+	const Vec3 hand( 0.205f, 0.69f, 0.0f );
 	const Quat turn = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) );
 
 	unique<CompoundCollider> collider = new_unique<CompoundCollider>();

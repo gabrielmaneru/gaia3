@@ -3,7 +3,6 @@ include(../_common/addLab.cmake)
 # Create physicsLab executable
 add_lab(physicsLab
     src/driftingScene.cpp
-    src/entityScene.cpp
     src/labColliders.cpp
     src/labEntities.cpp
     src/main.cpp

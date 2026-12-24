@@ -553,24 +553,23 @@ void LabEditor::ReloadScene()
 
 void LabEditor::OpenLevel()
 {
-	// Note: The shadow map covers an area around the middle of the scene, large enough for all the scenes
 	constexpr float kSunDistance  = 25.0f;
-	constexpr float kShadowSize   = 40.0f;
 	const Vec3      kSunDirection = Normalize( Vec3( -0.4f, -0.8f, -0.6f ) );
 
 	Session& session = App::GetSession();
 	session.Editor_NewLevel();
 	session.Play();
 
-	Level&         level = *session.GetCurrentLevel();
-	const LabView& view  = GetScene().GetSetups()[GetScene().GetSetup()].view;
+	Level&          level = *session.GetCurrentLevel();
+	const LabSetup& setup = GetScene().GetSetups()[GetScene().GetSetup()];
+	const LabView&  view  = setup.view;
 	level.CreateEntity( "Camera" )->AddComponent<OrbitCameraComponent>()->SetOrbit( view.target, view.distance, view.yaw, view.pitch );
 
 	Entity* sun = level.CreateEntity( "Sun" );
 	sun->SetPosition( -kSunDirection * Scalar( kSunDistance ) );
 	sun->SetRotation( MakeLookAtQuat( kSunDirection, Vec3::V_Up ) );
 	const shared<DirectionalLightComponent> light = sun->AddComponent<DirectionalLightComponent>();
-	light->SetShadowSize( kShadowSize );
+	light->SetShadowSize( setup.shadowSize );
 	light->SetShadowDepth( kSunDistance * 2.0f );
 
 	// Note: A weak light from the other side, so the parts without sun can be seen

@@ -10,14 +10,27 @@
 #include <core/physics/joints/ballJoint.h>
 #include <core/physics/joints/hingeJoint.h>
 
-// The humanoid that the labs share, which is the only asset with a skeleton and the bodies and joints of a ragdoll
+namespace
+{
+BoundingBox GetPointsBounds( const std::vector<Vec3>& points )
+{
+	BoundingBox bounds;
+	for( const Vec3& point : points )
+	{
+		bounds.Add( point );
+	}
+	return bounds;
+}
+} // namespace
+
+// The humanoid of the engine, which is the only asset with a skeleton and the bodies and joints of a ragdoll
 class HumanoidTests : public JointTests
 {
 protected:
 	void SetUp() override
 	{
-		ASSERT_TRUE( FbxFile::Import( LABS_ASSETS_PATH "models/humanoid.fbx", m_Source ) );
-		ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/humanoid.collider", m_Data ) );
+		ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", m_Source ) );
+		ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "colliders/humanoid.collider", m_Data ) );
 	}
 
 	// Note: The bodies have the pose of the model
@@ -100,17 +113,23 @@ TEST_F( HumanoidTests, LooksToTheFront )
 
 TEST_F( HumanoidTests, ItsShapesAreAroundTheModel )
 {
-	// Note: The neck goes a bit into the chest
 	constexpr float kReach = 0.05f;
 
-	ModelDefinition definition;
-	ModelDrawData   model;
-	m_Source.Build( definition, model );
-	ASSERT_EQ( model.boneIndices.size(), model.positions.size() );
+	// Note: Without the balls of the joints, which go into the next body. The toes have no body, so they count as part of the foot
+	const PolygonMesh&       mesh = m_Source.meshes[0].geometry;
 	std::vector<BoundingBox> modelBounds( m_Source.GetBoneCount() );
-	for( u64 i = 0; i < model.positions.size(); ++i )
+	for( const Polygon& polygon : mesh.polygons )
 	{
-		modelBounds[definition.palette.entries[model.boneIndices[i][0]].bone].Add( model.positions[i] );
+		if( polygon.materialSlot == "Joints" )
+			continue;
+
+		for( u32 i = 0; i < polygon.vertexCount; ++i )
+		{
+			const u32       position = mesh.vertices[polygon.firstVertex + i].position;
+			const u32       bone     = mesh.weights[position][0].bone;
+			const BoneData& data     = m_Source.skeleton.bones[bone];
+			modelBounds[data.name.starts_with( "Toes" ) ? data.parent : bone].Add( mesh.positions[position] );
+		}
 	}
 
 	for( const ColliderBody& body : m_Data.bodies )
@@ -121,6 +140,81 @@ TEST_F( HumanoidTests, ItsShapesAreAroundTheModel )
 		EXPECT_TRUE( IsClose( modelBounds[body.bone].min, bounds.min, kReach ) ) << body.Editor_label;
 		EXPECT_TRUE( IsClose( modelBounds[body.bone].max, bounds.max, kReach ) ) << body.Editor_label;
 	}
+}
+
+TEST_F( HumanoidTests, ItsLimbsTurnAroundTheirBalls )
+{
+	constexpr float kTolerance = 0.005f;
+
+	// Note: The ball of each joint belongs to the bone above. The hips are left out, as the pelvis also has the ball of the waist
+	const PolygonMesh& mesh = m_Source.meshes[0].geometry;
+	for( const char* name : { "UpperArm.R", "Forearm.R", "Hand.R", "Shin.R", "Foot.R" } )
+	{
+		const u32   bone = m_Source.FindBone( name );
+		BoundingBox ball;
+		for( const Polygon& polygon : mesh.polygons )
+		{
+			for( u32 i = 0; i < polygon.vertexCount; ++i )
+			{
+				const u32 position = mesh.vertices[polygon.firstVertex + i].position;
+				if( polygon.materialSlot == "Joints" && mesh.weights[position][0].bone == m_Source.skeleton.bones[bone].parent && mesh.positions[position].x > 0.0f )
+				{
+					ball.Add( mesh.positions[position] );
+				}
+			}
+		}
+		EXPECT_TRUE( IsClose( ball.GetCenter(), Vec3( m_Source.GetBoneMatrix( bone ).col[3] ), kTolerance ) ) << name;
+	}
+}
+
+TEST_F( HumanoidTests, BothSidesAreTheSame )
+{
+	for( const char* name : { "UpperArm", "Forearm", "Hand", "Thigh", "Shin", "Foot", "Toes" } )
+	{
+		const u32 left  = m_Source.FindBone( std::string( name ) + ".L" );
+		const u32 right = m_Source.FindBone( std::string( name ) + ".R" );
+		ASSERT_NE( left, ModelSource::kNoIndex ) << name;
+		ASSERT_NE( right, ModelSource::kNoIndex ) << name;
+		const Vec3 place( m_Source.GetBoneMatrix( left ).col[3] );
+		EXPECT_TRUE( IsClose( Vec3( m_Source.GetBoneMatrix( right ).col[3] ), Vec3( -place.x, place.y, place.z ), 1e-4f ) ) << name;
+	}
+
+	const BoundingBox bounds = GetPointsBounds( m_Source.meshes[0].geometry.positions );
+	EXPECT_NEAR( bounds.min.x, -bounds.max.x, 1e-4f );
+}
+
+TEST_F( HumanoidTests, StandsOnTheGroundWithItsToesInFrontOfItsFeet )
+{
+	const BoundingBox bounds = GetPointsBounds( m_Source.meshes[0].geometry.positions );
+	EXPECT_NEAR( bounds.min.y, 0.0f, 1e-3f );
+	EXPECT_NEAR( bounds.max.y, 1.8f, 1e-3f );
+	for( const char* side : { ".L", ".R" } )
+	{
+		const u32 foot = m_Source.FindBone( std::string( "Foot" ) + side );
+		const u32 toes = m_Source.FindBone( std::string( "Toes" ) + side );
+		ASSERT_NE( toes, ModelSource::kNoIndex );
+		EXPECT_EQ( m_Source.skeleton.bones[toes].parent, foot );
+		EXPECT_GT( m_Source.skeleton.bones[toes].defaultTransform.position.Dot( Vec3::V_Front ), 0.05f );
+	}
+}
+
+TEST_F( HumanoidTests, EachPointFollowsOneBoneAndHasAPlaceInTheTexture )
+{
+	const PolygonMesh& mesh = m_Source.meshes[0].geometry;
+	ASSERT_EQ( mesh.weights.size(), mesh.positions.size() );
+	for( const std::vector<VertexWeight>& weights : mesh.weights )
+	{
+		ASSERT_EQ( weights.size(), 1u );
+		EXPECT_FLOAT_EQ( weights[0].weight, 1.0f );
+	}
+	ASSERT_FALSE( mesh.uvs.empty() );
+	for( const Vec2& uv : mesh.uvs )
+	{
+		EXPECT_TRUE( uv.x >= 0.0f && uv.x <= 1.0f && uv.y >= 0.0f && uv.y <= 1.0f );
+	}
+
+	// Note: The labs color its materials by their names
+	EXPECT_EQ( mesh.GetMaterialSlots(), ( std::vector<std::string>{ "Body", "Joints", "Limbs" } ) );
 }
 
 TEST_F( HumanoidTests, StandsInsideItsLimits )

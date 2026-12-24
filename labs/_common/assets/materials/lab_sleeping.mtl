@@ -14,3 +14,8 @@ newmtl Limbs
 Kd 0.11 0.18 0.23
 Pr 0.6
 Pm 0
+
+newmtl Joints
+Kd 0.05 0.08 0.10
+Pr 0.6
+Pm 0

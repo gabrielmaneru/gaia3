@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <map>
 #include <utility>
 
@@ -193,9 +194,86 @@ TEST( PolygonPrimitivesTests, ACylindersHeightSegmentsAreRingsAlongItsSides )
 	ExpectClosed( cylinder );
 }
 
+TEST( PolygonPrimitivesTests, ATaperedBoxHasFlatSidesThatLeanToItsTop )
+{
+	const PolygonMesh box = PolygonPrimitives::MakeBox( Vec3( 4.0f, 2.0f, 2.0f ), Vec2( 0.5f, 1.5f ) );
+
+	for( const Vec3& position : box.positions )
+	{
+		EXPECT_FLOAT_EQ( fabsf( position.x ), position.y > 0.0f ? 1.0f : 2.0f );
+		EXPECT_FLOAT_EQ( fabsf( position.z ), position.y > 0.0f ? 1.5f : 1.0f );
+	}
+	for( const Polygon& polygon : box.polygons )
+	{
+		// Note: The left and right sides look up, and the front and back ones down
+		const Vec3 normal = box.normals[box.vertices[polygon.firstVertex].normal];
+		EXPECT_TRUE( IsClose( normal, GetPolygonNormal( GetPolygonPoints( box, polygon ) ), 1e-6f ) );
+		if( fabsf( normal.y ) < 0.9f )
+		{
+			EXPECT_EQ( normal.y > 0.0f, fabsf( normal.x ) > 0.1f );
+		}
+	}
+	ExpectWellFormed( box );
+	ExpectClosed( box );
+}
+
+TEST( PolygonPrimitivesTests, ATaperedCylinderChangesItsRadiusEvenly )
+{
+	const PolygonMesh cylinder = PolygonPrimitives::MakeCylinder( 1.0f, 2.0f, 8, 2, 0.5f );
+
+	const float kRadii[] = { 0.5f, 0.75f, 1.0f };
+	for( u32 i = 0; i < 24; ++i )
+	{
+		EXPECT_NEAR( hypotf( cylinder.positions[i].x, cylinder.positions[i].z ), kRadii[i / 8], 1e-6f );
+	}
+
+	// Note: Each normal is square to the side, from the bottom to the top of its corner
+	for( u32 segment = 0; segment < 8; ++segment )
+	{
+		EXPECT_NEAR( Dot( cylinder.normals[segment], cylinder.positions[segment] - cylinder.positions[16 + segment] ), 0.0f, 1e-6f );
+	}
+	ExpectWellFormed( cylinder );
+	ExpectClosed( cylinder );
+}
+
+TEST( PolygonPrimitivesTests, ACapsuleIsTwoSpheresAndTheConeThatTouchesBoth )
+{
+	for( const float topScale : { 1.0f, 0.4f, 1.8f } )
+	{
+		SCOPED_TRACE( topScale );
+		const float       radius    = 0.5f;
+		const float       topRadius = radius * topScale;
+		const PolygonMesh capsule   = PolygonPrimitives::MakeCapsule( radius, 3.0f, 8, 3, topScale );
+
+		// Note: Two poles, four rings for each end, and the bands between them
+		EXPECT_EQ( capsule.positions.size(), 2u + 6u * 8u );
+		EXPECT_EQ( capsule.polygons.size(), 7u * 8u );
+		EXPECT_NEAR( GetBounds( capsule ).max.y, 1.5f, 1e-6f );
+		EXPECT_NEAR( GetBounds( capsule ).min.y, -1.5f, 1e-6f );
+
+		// Note: Each point is on its sphere, along its normal
+		const Vec3 top( 0.0f, 1.5f - topRadius, 0.0f );
+		const Vec3 bottom( 0.0f, radius - 1.5f, 0.0f );
+		for( u64 i = 0; i < capsule.positions.size(); ++i )
+		{
+			const bool bTop = i < 25;
+			EXPECT_TRUE( IsClose( capsule.positions[i], ( bTop ? top : bottom ) + capsule.normals[i] * Scalar( bTop ? topRadius : radius ), 1e-5f ) ) << i;
+		}
+
+		// Note: The side is square to the normal, which is the same at both ends
+		for( u32 segment = 0; segment < 8; ++segment )
+		{
+			EXPECT_TRUE( IsClose( capsule.normals[17 + segment], capsule.normals[25 + segment], 1e-6f ) );
+			EXPECT_NEAR( Dot( capsule.normals[17 + segment], capsule.positions[17 + segment] - capsule.positions[25 + segment] ), 0.0f, 1e-5f );
+		}
+		ExpectWellFormed( capsule );
+		ExpectClosed( capsule );
+	}
+}
+
 TEST( PolygonPrimitivesTests, ParametersMakeEachShapeOrNothing )
 {
-	for( const PrimitiveShape shape : { PrimitiveShape::Cube, PrimitiveShape::UVSphere, PrimitiveShape::Cylinder } )
+	for( const PrimitiveShape shape : { PrimitiveShape::Cube, PrimitiveShape::UVSphere, PrimitiveShape::Cylinder, PrimitiveShape::Capsule } )
 	{
 		SCOPED_TRACE( PolygonPrimitives::GetName( shape ) );
 		const PrimitiveParameters parameters = PrimitiveParameters::Make( shape );
@@ -208,6 +286,18 @@ TEST( PolygonPrimitivesTests, ParametersMakeEachShapeOrNothing )
 	PrimitiveParameters flat = PrimitiveParameters::Make( PrimitiveShape::Cylinder );
 	flat.depth               = 0.0f;
 	EXPECT_TRUE( PolygonPrimitives::Make( flat ).polygons.empty() );
+
+	PrimitiveParameters pointed = PrimitiveParameters::Make( PrimitiveShape::Cube );
+	pointed.topScale.y          = 0.0f;
+	EXPECT_TRUE( PolygonPrimitives::Make( pointed ).polygons.empty() );
+
+	// Note: Both round ends have to fit in the length
+	PrimitiveParameters capsule = PrimitiveParameters::Make( PrimitiveShape::Capsule );
+	capsule.radius              = capsule.depth * 0.5f;
+	EXPECT_TRUE( PolygonPrimitives::Make( capsule ).polygons.empty() );
+	capsule.radius     = capsule.depth * 0.25f;
+	capsule.topScale.x = 2.0f;
+	EXPECT_TRUE( PolygonPrimitives::Make( capsule ).polygons.empty() );
 	EXPECT_TRUE( PolygonPrimitives::Make( PrimitiveParameters() ).polygons.empty() );
 	EXPECT_STREQ( PolygonPrimitives::GetName( PrimitiveShape::None ), "" );
 }

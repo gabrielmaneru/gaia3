@@ -29,34 +29,7 @@ void AnimationComponent::OnRemoveComponent()
 
 void AnimationComponent::Update( float deltaTime )
 {
-	const ModelComponent* modelComponent = FindModelComponent();
-	const Model*          model          = modelComponent != nullptr ? modelComponent->GetModel() : nullptr;
-	if( model == nullptr || model->GetSkeletonData().IsEmpty() )
-		return;
-
-	const AnimationLibrary& animationLib = model->GetAnimationLib();
-	const AnimationClip*    clip         = m_Animation.empty() ? nullptr : animationLib.FindClip( m_Animation );
-	if( clip != nullptr )
-	{
-		const double length = clip->GetLength();
-		m_AnimationTime += static_cast<double>( deltaTime ) * static_cast<double>( m_AnimationSpeed );
-		if( m_bLoopAnimation && length > 0.0 )
-		{
-			m_AnimationTime = std::fmod( m_AnimationTime, length );
-			if( m_AnimationTime < 0.0 )
-			{
-				m_AnimationTime += length;
-			}
-		}
-		else
-		{
-			m_AnimationTime = Clamp( m_AnimationTime, 0.0, length );
-		}
-	}
-
-	SkeletonPose pose;
-	SampleClip( clip, m_AnimationTime, model->GetSkeletonData(), pose );
-	SetPose( pose );
+	SetAnimationTime( m_AnimationTime + static_cast<double>( deltaTime ) * static_cast<double>( m_AnimationSpeed ) );
 }
 
 void AnimationComponent::Editor_OnPropertyChanged( std::string_view propertyName )
@@ -103,6 +76,44 @@ void AnimationComponent::Editor_DrawInspector()
 	Inspector::EditFloat( "Speed", m_AnimationSpeed, 0.01f );
 }
 
+void AnimationComponent::SetAnimation( std::string_view clipName )
+{
+	m_Animation     = clipName;
+	m_AnimationTime = 0.0;
+}
+
+void AnimationComponent::SetAnimationTime( double seconds )
+{
+	const ModelComponent* modelComponent = FindModelComponent();
+	const Model*          model          = modelComponent != nullptr ? modelComponent->GetModel() : nullptr;
+	if( model == nullptr || model->GetSkeletonData().IsEmpty() )
+		return;
+
+	const AnimationLibrary& animationLib = model->GetAnimationLib();
+	const AnimationClip*    clip         = m_Animation.empty() ? nullptr : animationLib.FindClip( m_Animation );
+	if( clip != nullptr )
+	{
+		const double length = clip->GetLength();
+		m_AnimationTime     = seconds;
+		if( m_bLoopAnimation && length > 0.0 )
+		{
+			m_AnimationTime = std::fmod( m_AnimationTime, length );
+			if( m_AnimationTime < 0.0 )
+			{
+				m_AnimationTime += length;
+			}
+		}
+		else
+		{
+			m_AnimationTime = Clamp( m_AnimationTime, 0.0, length );
+		}
+	}
+
+	SkeletonPose pose;
+	SampleClip( clip, m_AnimationTime, model->GetSkeletonData(), pose );
+	SetPose( pose );
+}
+
 void AnimationComponent::SetPose( const SkeletonPose& pose )
 {
 	PhysicsActor* actor = HasOwner() ? GetOwner()->GetActor() : nullptr;
@@ -114,12 +125,6 @@ void AnimationComponent::SetPose( const SkeletonPose& pose )
 	{
 		m_Skeleton->SetPose( pose );
 	}
-}
-
-void AnimationComponent::SetAnimation( std::string_view clipName )
-{
-	m_Animation     = clipName;
-	m_AnimationTime = 0.0;
 }
 
 ModelComponent* AnimationComponent::FindModelComponent() const

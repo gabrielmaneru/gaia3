@@ -109,6 +109,12 @@ private:
 
 	void DrawContents( u32 bone );
 	void DrawClipPicker();
+
+	// Note: Shows the clip from its start. -1 shows the model at rest
+	void ShowClip( int clipIndex );
+
+	void DrawClipButtons();
+	void DrawRenamePopup();
 	void DrawPlayback( const AnimationClip& clip );
 	void DrawEndField( const AnimationClip& clip );
 	void DrawKeyButtons( const AnimationClip& clip, u32 bone );
@@ -149,6 +155,9 @@ private:
 	bool     m_bLoop     = true;
 	double   m_Time      = 0.0;
 	Skeleton m_Skeleton;
+
+	// Note: What is being typed in the Rename popup
+	char m_RenameName[128] = {};
 
 	// Note: The transform of each bone in its parent, for the test pose
 	bool         m_bTestPose = false;

@@ -65,7 +65,7 @@ bool GModelFile::Save( std::string_view path, const EditableModelSource& source 
 	{
 		const EditableModelSource::MeshState& state = source.meshStates[meshIndex];
 		const PrimitiveParameters&            p     = state.primitive;
-		children.push_back( MakeNode( "Mesh", { FbxProperty::MakeInt32( static_cast<i32>( source.meshes[meshIndex].bone ) ), FbxProperty::MakeInt32( state.bHidden ? 1 : 0 ), FbxProperty::MakeInt32( static_cast<i32>( p.shape ) ), FbxProperty::MakeDouble( p.size.x ), FbxProperty::MakeDouble( p.size.y ), FbxProperty::MakeDouble( p.size.z ), FbxProperty::MakeDouble( p.radius ), FbxProperty::MakeDouble( p.depth ), FbxProperty::MakeInt32( static_cast<i32>( p.segments ) ), FbxProperty::MakeInt32( static_cast<i32>( p.rings ) ) } ) );
+		children.push_back( MakeNode( "Mesh", { FbxProperty::MakeInt32( static_cast<i32>( source.meshes[meshIndex].bone ) ), FbxProperty::MakeInt32( state.bHidden ? 1 : 0 ), FbxProperty::MakeInt32( static_cast<i32>( p.shape ) ), FbxProperty::MakeDouble( p.size.x ), FbxProperty::MakeDouble( p.size.y ), FbxProperty::MakeDouble( p.size.z ), FbxProperty::MakeDouble( p.radius ), FbxProperty::MakeDouble( p.depth ), FbxProperty::MakeInt32( static_cast<i32>( p.segments ) ), FbxProperty::MakeInt32( static_cast<i32>( p.rings ) ), FbxProperty::MakeDouble( p.topScale.x ), FbxProperty::MakeDouble( p.topScale.y ) } ) );
 	}
 
 	if( !source.collider.IsEmpty() )
@@ -148,6 +148,10 @@ bool GModelFile::Load( std::string_view path, EditableModelSource& outSource )
 			p.depth                               = static_cast<float>( GetNumber( child, 7 ) );
 			p.segments                            = static_cast<u32>( GetInteger( child, 8 ) );
 			p.rings                               = static_cast<u32>( GetInteger( child, 9 ) );
+			if( child.properties.size() >= 12 )
+			{
+				p.topScale = Vec2( static_cast<float>( GetNumber( child, 10 ) ), static_cast<float>( GetNumber( child, 11 ) ) );
+			}
 		}
 	}
 

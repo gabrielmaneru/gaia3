@@ -1306,6 +1306,153 @@ TEST( ModelOperationsTests, KeyingARotationKeepsTheOrderItIsAnimatedIn )
 	}
 }
 
+TEST( ModelOperationsTests, ANewClipIsEmptyAndLastsASecond )
+{
+	ModelSource source                    = MakeThreeMeshes();
+	source.animationLib.frameRate         = 30000.0 / 1001.0;
+	const std::vector<AnimationClip>& all = source.animationLib.clips;
+	EXPECT_EQ( ModelOperations::AddClip( source ), 0u );
+	EXPECT_EQ( ModelOperations::AddClip( source ), 1u );
+	ASSERT_EQ( all.size(), 2u );
+	EXPECT_EQ( all[0].name, "Clip" );
+	EXPECT_EQ( all[1].name, "Clip.001" );
+
+	// Note: The nearest whole frame to a second, which is the 30th
+	EXPECT_NEAR( all[0].GetLength(), 1.001, 1e-9 );
+	EXPECT_TRUE( ModelOperations::GetKeyTimes( all[0], ModelSource::kNoIndex ).empty() );
+	EXPECT_TRUE( IsClose( GetPosedPosition( source, 1, 0.5 ), Vec3( source.GetBoneMatrix( 1 ).col[3] ), 1e-5f ) );
+
+	ModelSource empty;
+	EXPECT_EQ( ModelOperations::AddClip( empty ), ModelSource::kNoIndex );
+}
+
+TEST( ModelOperationsTests, ADuplicatedClipHasItsOwnKeys )
+{
+	ModelSource source = MakeClipMeshes();
+	ASSERT_TRUE( ModelOperations::KeyBoneTransform( source, 0, 1, kSecond / 2, source.skeleton.bones[1].defaultTransform, true ) );
+	ASSERT_EQ( ModelOperations::DuplicateClip( source, 0 ), 1u );
+	EXPECT_EQ( ModelOperations::DuplicateClip( source, 5 ), ModelSource::kNoIndex );
+
+	const std::vector<AnimationClip>& clips = source.animationLib.clips;
+	EXPECT_EQ( clips[1].name, "wave.001" );
+	EXPECT_EQ( clips[1].stop, clips[0].stop );
+	EXPECT_EQ( ModelOperations::GetKeyTimes( clips[1], 1 ), ModelOperations::GetKeyTimes( clips[0], 1 ) );
+
+	ASSERT_TRUE( ModelOperations::DeleteKeys( source, 1, 1, kSecond / 2 ) );
+	EXPECT_EQ( ModelOperations::GetKeyTimes( clips[0], 1 ), ( std::vector<i64>{ 0, kSecond / 2 } ) );
+}
+
+TEST( ModelOperationsTests, ClipNamesArentEmptyOrRepeated )
+{
+	ModelSource source = MakeClipMeshes();
+	ModelOperations::AddClip( source );
+	EXPECT_FALSE( ModelOperations::RenameClip( source, 1, "" ) );
+	EXPECT_FALSE( ModelOperations::RenameClip( source, 1, "wave" ) );
+	EXPECT_FALSE( ModelOperations::RenameClip( source, 2, "walk" ) );
+	EXPECT_TRUE( ModelOperations::RenameClip( source, 1, "walk" ) );
+	EXPECT_EQ( source.animationLib.clips[0].name, "wave" );
+	EXPECT_EQ( source.animationLib.clips[1].name, "walk" );
+}
+
+TEST( ModelOperationsTests, AClipCanBeDeleted )
+{
+	ModelSource source = MakeClipMeshes();
+	ModelOperations::AddClip( source );
+	EXPECT_FALSE( ModelOperations::DeleteClip( source, 2 ) );
+	EXPECT_TRUE( ModelOperations::DeleteClip( source, 0 ) );
+	ASSERT_EQ( source.animationLib.clips.size(), 1u );
+	EXPECT_EQ( source.animationLib.clips[0].name, "Clip" );
+}
+
+namespace
+{
+// Note: Moves bone 1 up and down in a second. It starts in the middle of its way up, where it is the fastest, and doesn't end where it starts
+ModelSource MakeLoop()
+{
+	ModelSource            source  = MakeClipMeshes();
+	AnimationClip::Channel channel = MakeChannel( 1, AnimationClip::Target::Position );
+	AnimationClip::Curve   curve;
+	const float            kValues[] = { 0.0f, 1.0f, 0.0f, -1.0f };
+	for( int i = 0; i < 4; ++i )
+	{
+		curve.keys.push_back( AnimationClip::Key{ kSecond / 4 * i, kValues[i], AnimationClip::Key::kCubic | AnimationClip::Key::kTangentAuto } );
+	}
+	channel.curves[1] = curve;
+	source.animationLib.clips[0].layers[0].channels.push_back( channel );
+	return source;
+}
+
+const AnimationClip::Curve& GetLoopCurve( const ModelSource& source )
+{
+	return *source.animationLib.clips[0].layers[0].channels[0].curves[1];
+}
+} // namespace
+
+TEST( ModelOperationsTests, MatchedEndsLoopAtTheSameSpeed )
+{
+	ModelSource                 source  = MakeLoop();
+	const AnimationClip::Curve& curve   = GetLoopCurve( source );
+	auto                        getStep = [&curve]( i64 from ) { return curve.Sample( from + kSecond / 100 ) - curve.Sample( from ); };
+	EXPECT_NEAR( getStep( 0 ), 0.0f, 0.01f );
+	ASSERT_TRUE( ModelOperations::MatchClipEnds( source, 0 ) );
+
+	ASSERT_EQ( curve.keys.size(), 5u );
+	EXPECT_EQ( curve.keys[4].time, kSecond );
+	EXPECT_FLOAT_EQ( curve.keys[4].value, curve.keys[0].value );
+
+	// Note: The slope of the keys at both sides, which go from -1 to 1 in half a second
+	EXPECT_NEAR( curve.GetLeavingSlope( 0 ), 4.0, 1e-4 );
+	EXPECT_NEAR( curve.GetArrivingSlope( 4 ), 4.0, 1e-4 );
+	EXPECT_NEAR( getStep( 0 ), 0.04f, 0.002f );
+	EXPECT_NEAR( getStep( kSecond - kSecond / 100 ), getStep( 0 ), 0.001f );
+
+	// Note: The keys in the middle stay
+	EXPECT_FLOAT_EQ( curve.Sample( kSecond / 4 ), 1.0f );
+	EXPECT_FLOAT_EQ( curve.Sample( kSecond * 3 / 4 ), -1.0f );
+
+	EXPECT_FALSE( ModelOperations::MatchClipEnds( source, 0 ) );
+	EXPECT_FALSE( ModelOperations::MatchClipEnds( source, 1 ) );
+}
+
+TEST( ModelOperationsTests, MatchedEndsKeepWholeTurns )
+{
+	// Note: A wheel that turns a bit less than twice, and the same curve as a position
+	ModelSource             source   = MakeLoop();
+	AnimationClip::Channel& position = source.animationLib.clips[0].layers[0].channels[0];
+	position.curves[1]->keys         = { AnimationClip::Key{ 0, 10.0f, AnimationClip::Key::kLinear }, AnimationClip::Key{ kSecond, 700.0f, AnimationClip::Key::kLinear } };
+	AnimationClip::Channel rotation  = position;
+	rotation.target                  = AnimationClip::Target::Rotation;
+	source.animationLib.clips[0].layers[0].channels.push_back( rotation );
+	ASSERT_TRUE( ModelOperations::MatchClipEnds( source, 0 ) );
+
+	const std::vector<AnimationClip::Channel>& channels = source.animationLib.clips[0].layers[0].channels;
+	EXPECT_FLOAT_EQ( channels[0].curves[1]->keys[1].value, 10.0f );
+	EXPECT_FLOAT_EQ( channels[1].curves[1]->keys[1].value, 730.0f );
+
+	// Note: Linear keys stay linear
+	EXPECT_EQ( channels[1].curves[1]->keys[0].flags, AnimationClip::Key::kLinear );
+}
+
+TEST( ModelOperationsTests, MatchedEndsUseTheTimesOfTheClip )
+{
+	// Note: The clip plays from the first quarter to the third, with keys outside
+	ModelSource    source = MakeLoop();
+	AnimationClip& clip   = source.animationLib.clips[0];
+	clip.start            = kSecond / 8;
+	clip.stop             = kSecond * 5 / 8;
+	ASSERT_TRUE( ModelOperations::MatchClipEnds( source, 0 ) );
+
+	const AnimationClip::Curve& curve = GetLoopCurve( source );
+	EXPECT_FLOAT_EQ( curve.Sample( clip.start ), curve.Sample( clip.stop ) );
+	EXPECT_FLOAT_EQ( curve.keys.front().value, 0.0f );
+	EXPECT_FLOAT_EQ( curve.keys.back().value, -1.0f );
+	EXPECT_EQ( curve.keys.size(), 6u );
+
+	// Note: One key is always the same, so there is nothing to match
+	source.animationLib.clips[0].layers[0].channels[0].curves[1]->keys.resize( 1 );
+	EXPECT_FALSE( ModelOperations::MatchClipEnds( source, 0 ) );
+}
+
 TEST( ModelOperationsTests, KeysCanBeDeletedAndMoved )
 {
 	ModelSource source = MakeClipMeshes();
@@ -1426,6 +1573,18 @@ TEST( ModelOperationsTests, ACubeOnASideFaceStandsOutAlongItsNormalWithTheFacesW
 		const Vec3 moved = TransformPoint( placed, corner );
 		EXPECT_TRUE( std::any_of( corners.begin(), corners.end(), [&moved]( const Vec3& other ) { return IsClose( moved, other, 1e-4f ); } ) );
 	}
+}
+
+TEST( ModelOperationsTests, ACapsuleOnACylindersTopIsLongEnoughForItsEnds )
+{
+	const PolygonMesh   below = PolygonPrimitives::MakeCylinder( 1.5f, 2.0f, 12 );
+	PrimitiveParameters added = PrimitiveParameters::Make( PrimitiveShape::Capsule );
+
+	const Matrix44 placed = ModelOperations::PlaceOnFace( GetCorners( below, FindFaceFacing( below, Vec3( 0.0f, 1.0f, 0.0f ) ) ), added );
+	EXPECT_FLOAT_EQ( added.radius, 1.5f );
+	EXPECT_EQ( added.segments, 12u );
+	EXPECT_FALSE( PolygonPrimitives::Make( added ).polygons.empty() );
+	EXPECT_TRUE( IsClose( TransformPoint( placed, Vec3( 0.0f, added.depth * -0.5f, 0.0f ) ), Vec3( 0.0f, 1.0f, 0.0f ), 1e-5f ) );
 }
 
 TEST( ModelOperationsTests, ACylinderOnACylindersTopMatchesItExactly )

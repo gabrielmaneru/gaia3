@@ -204,8 +204,8 @@ TEST( BodyOperationsTests, BonesOfASkinnedModelGiveItsBodiesAndJoints )
 {
 	ModelSource  source;
 	ColliderData byHand;
-	ASSERT_TRUE( FbxFile::Import( LABS_ASSETS_PATH "models/humanoid.fbx", source ) );
-	ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/humanoid.collider", byHand ) );
+	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) );
+	ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "colliders/humanoid.collider", byHand ) );
 	EXPECT_TRUE( BodyOperations::FindBones( byHand, source ).empty() );
 
 	std::vector<u32> bones;
@@ -225,6 +225,12 @@ TEST( BodyOperationsTests, BonesOfASkinnedModelGiveItsBodiesAndJoints )
 			{
 				EXPECT_TRUE( IsClose( BodyOperations::GetMiddle( body ), BodyOperations::GetMiddle( other ), 0.05f ) ) << body.Editor_label;
 			}
+		}
+
+		// Note: The chest doesn't lean to one of the arms
+		if( body.Editor_label == "Chest" )
+		{
+			EXPECT_NEAR( BodyOperations::GetMiddle( body ).x, 0.0f, 1e-3f );
 		}
 	}
 	for( const ColliderJoint& joint : made.joints )

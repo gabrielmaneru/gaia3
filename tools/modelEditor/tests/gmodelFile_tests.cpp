@@ -29,6 +29,7 @@ TEST( GModelFileTests, ASavedModelLoadsBackWithWhatOnlyTheEditorKeeps )
 		PrimitiveParameters parameters = PrimitiveParameters::Make( shape );
 		parameters.radius              = 0.3f;
 		parameters.size                = Vec3( 1.0f, 2.0f, 3.0f );
+		parameters.topScale            = Vec2( 0.5f, 0.75f );
 		saved.AddMesh( PolygonPrimitives::GetName( shape ), PolygonPrimitives::Make( parameters ), MakeTranslation( Vec3( 1.0f, 2.0f, 3.0f ) ), parameters );
 	}
 	saved.meshStates[1].bHidden = true;
@@ -82,6 +83,7 @@ TEST( GModelFileTests, ASavedModelLoadsBackWithWhatOnlyTheEditorKeeps )
 	EXPECT_EQ( loaded.meshStates[1].primitive.shape, PrimitiveShape::Cylinder );
 	EXPECT_FLOAT_EQ( loaded.meshStates[1].primitive.radius, 0.3f );
 	EXPECT_EQ( loaded.meshStates[1].primitive.segments, 32u );
+	EXPECT_TRUE( loaded.meshStates[1].primitive.topScale == Vec2( 0.5f, 0.75f ) );
 
 	ASSERT_EQ( loaded.materials.size(), 1u );
 	EXPECT_EQ( loaded.materials[0].name, "metal" );

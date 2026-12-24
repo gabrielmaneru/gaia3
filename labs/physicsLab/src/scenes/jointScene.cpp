@@ -20,7 +20,7 @@ namespace
 constexpr float kFloorHeight = -3.0f;
 constexpr float kTop         = 2.0f;
 
-// Note: The ball joints of the labs' humanoid, by their order in its collider. The others are the hinges of its knees and elbows
+// Note: The ball joints of the engine's humanoid, by their order in its collider. The others are the hinges of its knees and elbows
 struct Limb
 {
 	const char* name;
@@ -60,7 +60,7 @@ JointScene::JointScene()
 	ragdoll.view.target   = Vec3( 0.0f, -1.5f, 1.0f );
 	ragdoll.view.distance = 8.0f;
 	ragdoll.view.yaw      = 150.0f;
-	SetHelp( "They come from the labs' humanoid.collider: hinges at its knees and elbows, and ball joints at the others. Click it to "
+	SetHelp( "They come from the engine's humanoid.collider: hinges at its knees and elbows, and ball joints at the others. Click it to "
 	         "push it, or drop it in another pose." );
 
 	LabSetup& hanging     = AddSetup( "Hanging ragdoll", "The crane swings it until its shoulders and hips reach their limits." );
@@ -188,7 +188,7 @@ void JointScene::BuildHanging()
 	constexpr float kSpace = 0.06f;
 
 	// Note: Where the tip of its right hand is, from the point between its feet
-	const Vec3 hand( 0.235f, 0.74f, 0.0f );
+	const Vec3 hand( 0.205f, 0.69f, 0.0f );
 
 	// Note: It starts lying on its left side, so all of it is under the crane
 	const Vec3 place( 0.0f, 1.0f, 0.0f );

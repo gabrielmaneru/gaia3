@@ -26,7 +26,7 @@ public:
 //     MaterialLibraries: one string per library
 //     NoDeform: the bones that don't deform (int32 each)
 //     Mesh: its bone (int32), hidden (int32), then its primitive: shape (int32), size x y z, radius and depth
-//           (doubles), segments and rings (int32)
+//           (doubles), segments and rings (int32), and the top's scale along X and Z (doubles), 1 when missing
 //     Collider: the text of its .collider, only when it has shapes
 //
 // Each Mesh is found by its bone, as FBX keeps the order of the bones

@@ -57,7 +57,7 @@ A **mesh** is an object of the file. A **sub-mesh** is the part of it with one m
 
 ## Modeling
 
-**Add** makes a cube, a UV sphere or a cylinder. Its sizes can be changed in the Inspector until you edit its polygons.
+**Add** makes a cube, a UV sphere, a cylinder or a capsule. Its sizes can be changed in the Inspector until you edit its polygons. All but the sphere can have a top smaller or larger than the bottom, for shapes like a cone or a limb.
 
 The rest is in the Viewport's right-click menu:
 
@@ -142,11 +142,12 @@ With vertices selected, the Inspector lists the bones that move them and their w
 
 ## Animation
 
-The clips are the ones the model was imported with. Pick one in the **Timeline** and press **Play**. **Rest** goes back to editing the model.
+Pick a clip in the **Timeline** and press **Play**. **Rest** goes back to editing the model. The buttons next to the list make a new clip, duplicate the one that is shown, rename it and delete it. Two clips can't have the same name, as levels find them by it.
 
 - **Key** saves the selected bone's place on the current frame. With **Auto Key** on, moving a bone does it for you.
 - **Keys** shows the frames that have one, and they can be dragged.
 - **Curves** shows the bone's values over time, where keys and their slopes can be dragged. **Insert Key** adds one without changing the curve.
+- **Match Ends** makes a loop: the clip ends as it starts, at the same speed, so it doesn't stop there.
 
 ## Shortcuts
 

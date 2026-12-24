@@ -34,6 +34,10 @@ public:
 	// Note: The seconds since the start of the clip
 	double GetAnimationTime() const { return m_AnimationTime; }
 
+	// Note: Shows that moment at once, also while the game is paused. Outside the clip, a loop goes around and the others stay at the nearest end.
+	// Without a clip it does nothing
+	void SetAnimationTime( double seconds );
+
 	// Note: Sets the pose that the animation wants this frame. With an actor, the actor decides which bones use it
 	void SetPose( const SkeletonPose& pose );
 

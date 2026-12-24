@@ -131,8 +131,8 @@ TEST( EditableModelSourceTests, TheColliderFollowsTheModel )
 TEST( EditableModelSourceTests, TurningAroundTakesTheBonesTheSkinAndTheCollider )
 {
 	EditableModelSource source;
-	ASSERT_TRUE( FbxFile::Import( LABS_ASSETS_PATH "models/humanoid.fbx", source ) );
-	ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/humanoid.collider", source.collider ) );
+	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) );
+	ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "colliders/humanoid.collider", source.collider ) );
 	const ColliderData before = source.collider;
 	const u32          hand   = source.FindBone( "Hand.L" );
 	ModelDefinition    modelBeforeDefinition;

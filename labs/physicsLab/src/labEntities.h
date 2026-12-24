@@ -29,7 +29,7 @@ Entity& AddLabMesh( const char* modelName, float size, const RigidTransform& pos
 // Note: One of the labs' models made of simple shapes, with the .collider that has the same name
 Entity& AddLabCompound( const char* name, const RigidTransform& pose );
 
-// Note: The labs' humanoid, with the bodies and joints of its .collider. It is standing, and pose is the point between its feet
+// Note: The engine's humanoid, with the bodies and joints of its .collider. It is standing, and pose is the point between its feet
 Entity& AddLabRagdoll( const RigidTransform& pose );
 
 // Note: The color of what a scene marks. None is the usual one

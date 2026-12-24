@@ -23,6 +23,7 @@ endif()
 
 # 3. Samples, labs and tools
 if(GAIA3_BUILD_SAMPLES)
+    add_subdirectory(labs/animationLab)
     add_subdirectory(labs/geometryLab)
     add_subdirectory(labs/physicsLab)
     add_subdirectory(samples/sandbox)

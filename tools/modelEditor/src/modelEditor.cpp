@@ -3320,6 +3320,12 @@ void ModelEditor::DrawPrimitiveProperties( int bone )
 		bChanged |= ImGui::DragFloat( id.c_str(), &value, 0.01f, 0.001f, 1000.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp );
 		ShowTooltip( tooltip );
 	};
+	auto editTop = [&bChanged]( const char* label, float& value ) {
+		Inspector::PropertyLabel( label );
+		const std::string id = std::string( "##" ) + label;
+		bChanged |= ImGui::DragFloat( id.c_str(), &value, 0.005f, 0.01f, 100.0f, "x %.2f", ImGuiSliderFlags_AlwaysClamp );
+		ShowTooltip( "How many times the bottom's size. Under 1 it gets thinner toward the top" );
+	};
 	auto editCount = [&bChanged]( const char* label, u32& value, int minimum, const char* tooltip ) {
 		Inspector::PropertyLabel( label );
 		const std::string id    = std::string( "##" ) + label;
@@ -3338,6 +3344,8 @@ void ModelEditor::DrawPrimitiveProperties( int bone )
 		editLength( "Width", parameters.size.x, "Along X, in the mesh's own space" );
 		editLength( "Height", parameters.size.y, "Along Y" );
 		editLength( "Depth", parameters.size.z, "Along Z" );
+		editTop( "Top width", parameters.topScale.x );
+		editTop( "Top depth", parameters.topScale.y );
 		break;
 	case PrimitiveShape::UVSphere:
 		editLength( "Radius", parameters.radius, "From the center to the surface" );
@@ -3345,10 +3353,18 @@ void ModelEditor::DrawPrimitiveProperties( int bone )
 		editCount( "Rings", parameters.rings, 2, "Bands of faces from pole to pole" );
 		break;
 	case PrimitiveShape::Cylinder:
-		editLength( "Radius", parameters.radius, "From the axis to the sides" );
+		editLength( "Radius", parameters.radius, "From the axis to the sides, at the bottom" );
+		editTop( "Top radius", parameters.topScale.x );
 		editLength( "Depth", parameters.depth, "From one cap to the other, along Y" );
 		editCount( "Sides", parameters.segments, 3, "Vertices around each cap" );
 		editCount( "Height segments", parameters.rings, 1, "Bands of faces along the sides, each a loop that can be scaled on its own" );
+		break;
+	case PrimitiveShape::Capsule:
+		editLength( "Radius", parameters.radius, "Of the round end at the bottom. Both ends have to fit in the depth" );
+		editTop( "Top radius", parameters.topScale.x );
+		editLength( "Depth", parameters.depth, "From end to end, along Y" );
+		editCount( "Sides", parameters.segments, 3, "Faces around it" );
+		editCount( "Rings", parameters.rings, 1, "Bands of faces of each round end" );
 		break;
 	default:
 		break;
@@ -3588,6 +3604,7 @@ void ModelEditor::DrawAddMenuItems( const Vec3& position, const std::vector<Vec3
 	    { "Cube", PrimitiveShape::Cube, "A cube of six quads, each face with the whole texture" },
 	    { "UV Sphere", PrimitiveShape::UVSphere, "A sphere of quads with a triangle fan at each pole, smooth, like Blender's UV Sphere" },
 	    { "Cylinder", PrimitiveShape::Cylinder, "A cylinder of smooth quad sides with a flat cap at each end" },
+	    { "Capsule", PrimitiveShape::Capsule, "A cylinder with round ends, which can have different sizes" },
 	};
 	for( const ShapeItem& item : items )
 	{

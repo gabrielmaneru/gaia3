@@ -6,12 +6,14 @@
 #include "panelWidgets.h"
 
 #include <app/editor/editorIcons.h>
+#include <app/editor/editorShell.h>
 #include <app/editor/editorStyle.h>
 #include <app/editor/inspector.h>
 #include <core/animation/clipSampling.h>
 #include <core/math/mathHelpers.h>
 #include <core/math/matrixTransforms.h>
 #include <core/math/quaternionTransforms.h>
+#include <core/system/log.h>
 #include <core/system/time.h>
 #include <core/utils/containers.h>
 
@@ -20,6 +22,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <optional>
 #include <string>
 
@@ -76,6 +79,8 @@ struct AnimationPanel::KeyHandles
 
 namespace
 {
+constexpr const char* kRenamePopup = "Rename Clip";
+
 const char* GetClipLabel( const AnimationClip& clip )
 {
 	return clip.name.empty() ? "(unnamed clip)" : clip.name.c_str();
@@ -435,18 +440,14 @@ void AnimationPanel::Draw( int selectedBone )
 
 void AnimationPanel::DrawContents( u32 bone )
 {
-	if( m_Model.GetSource().animationLib.clips.empty() )
-	{
-		ImGui::TextDisabled( "The model has no animation clips" );
-		return;
-	}
-
 	DrawClipPicker();
+	ImGui::SameLine();
+	DrawClipButtons();
 	ImGui::SameLine();
 	const AnimationClip* clip = GetShownClip();
 	if( clip == nullptr )
 	{
-		ImGui::TextDisabled( "Pick a clip to play and key it" );
+		ImGui::TextDisabled( m_Model.GetSource().animationLib.IsEmpty() ? "The model has no clips yet" : "Pick a clip to play and key it" );
 		return;
 	}
 
@@ -481,8 +482,7 @@ void AnimationPanel::DrawClipPicker()
 	{
 		if( ImGui::Selectable( "Rest", shown == nullptr ) )
 		{
-			m_ClipIndex = -1;
-			m_bPlaying  = false;
+			ShowClip( -1 );
 		}
 
 		const std::vector<AnimationClip>& clips = m_Model.GetSource().animationLib.clips;
@@ -491,14 +491,77 @@ void AnimationPanel::DrawClipPicker()
 			ImGui::PushID( i );
 			if( ImGui::Selectable( GetClipLabel( clips[i] ), i == m_ClipIndex ) && i != m_ClipIndex )
 			{
-				m_ClipIndex = i;
-				m_Time      = 0.0;
+				ShowClip( i );
 			}
 			ImGui::PopID();
 		}
 		ImGui::EndCombo();
 	}
 	ShowTooltip( "Rest shows the model as it is edited, its skeleton where it was bound. A clip poses the model and its skeleton. Picking and the selection's outlines stay at rest" );
+}
+
+void AnimationPanel::ShowClip( int clipIndex )
+{
+	m_ClipIndex = clipIndex;
+	m_Time      = 0.0;
+	m_bPlaying  = m_bPlaying && clipIndex >= 0;
+}
+
+void AnimationPanel::DrawClipButtons()
+{
+	const u64  clipIndex = static_cast<u64>( m_ClipIndex );
+	const bool bShown    = IsClipShown();
+	if( EditorIcons::Button( "NewClip", EditorIcon::Add, "New clip, empty and one second long", false, m_Model.GetSource().GetBoneCount() > 0 ) )
+	{
+		u32 added = ModelSource::kNoIndex;
+		if( m_Model.Apply( "New Clip", [&added]( ModelSource& source ) { return ( added = ModelOperations::AddClip( source ) ) != ModelSource::kNoIndex; } ) )
+		{
+			ShowClip( static_cast<int>( added ) );
+		}
+	}
+
+	ImGui::SameLine();
+	if( EditorIcons::Button( "DuplicateClip", EditorIcon::Duplicate, "Duplicate the clip, with its keys", false, bShown ) )
+	{
+		u32 added = ModelSource::kNoIndex;
+		if( m_Model.Apply( "Duplicate Clip", [clipIndex, &added]( ModelSource& source ) { return ( added = ModelOperations::DuplicateClip( source, clipIndex ) ) != ModelSource::kNoIndex; } ) )
+		{
+			ShowClip( static_cast<int>( added ) );
+		}
+	}
+
+	ImGui::SameLine();
+	if( EditorIcons::Button( "RenameClip", EditorIcon::Rename, "Rename the clip. Levels find it by its name", false, bShown ) )
+	{
+		std::strncpy( m_RenameName, GetShownClip()->name.c_str(), sizeof( m_RenameName ) - 1 );
+		m_RenameName[sizeof( m_RenameName ) - 1] = '\0';
+		ImGui::OpenPopup( kRenamePopup );
+	}
+	DrawRenamePopup();
+
+	// Note: Goes back to rest, so undoing it doesn't show another clip
+	ImGui::SameLine();
+	if( EditorIcons::Button( "DeleteClip", EditorIcon::Delete, "Delete the clip", false, bShown ) && m_Model.Apply( "Delete Clip", [clipIndex]( ModelSource& source ) { return ModelOperations::DeleteClip( source, clipIndex ); } ) )
+	{
+		ShowClip( -1 );
+	}
+}
+
+void AnimationPanel::DrawRenamePopup()
+{
+	if( !ImGui::BeginPopupModal( kRenamePopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+		return;
+
+	const AnimationClip* clip = GetShownClip();
+	if( EditorShell::DrawNamePrompt( "Rename", m_RenameName, sizeof( m_RenameName ) ) && clip != nullptr && clip->name != m_RenameName )
+	{
+		const u64 clipIndex = static_cast<u64>( m_ClipIndex );
+		if( !m_Model.Apply( "Rename Clip", [this, clipIndex]( ModelSource& source ) { return ModelOperations::RenameClip( source, clipIndex, m_RenameName ); } ) )
+		{
+			GAIA_ERROR( "Model Editor: can't rename the clip to \"{}\", the name is empty or taken", m_RenameName );
+		}
+	}
+	ImGui::EndPopup();
 }
 
 void AnimationPanel::DrawPlayback( const AnimationClip& clip )
@@ -581,6 +644,13 @@ void AnimationPanel::DrawKeyButtons( const AnimationClip& clip, u32 bone )
 	}
 	ImGui::EndDisabled();
 	ShowTooltip( bEveryBone ? "Removes every bone's keys at the current frame" : "Removes the selected bone's keys at the current frame" );
+
+	ImGui::SameLine();
+	if( ImGui::Button( "Match Ends" ) )
+	{
+		m_Model.Apply( "Match Ends", [clipIndex]( ModelSource& source ) { return ModelOperations::MatchClipEnds( source, clipIndex ); } );
+	}
+	ShowTooltip( "Ends the clip as it starts, at the same speed, so it loops without a stop. It changes every bone's keys at the last frame" );
 
 	ImGui::SameLine();
 	if( bEveryBone )

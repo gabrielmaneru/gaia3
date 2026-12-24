@@ -206,6 +206,29 @@ void EditorIcons::Draw( ImDrawList* drawList, EditorIcon icon, const Vec2& cente
 		pen.Fill( { { 2.5f, 7.0f }, { 15.0f, 7.0f }, { 15.0f, 17.5f }, { 2.5f, 17.5f } } );
 		pen.Fill( { { 16.5f, 11.0f }, { 22.0f, 7.5f }, { 22.0f, 17.0f }, { 16.5f, 13.5f } } );
 		break;
+	case EditorIcon::Add:
+		pen.Line( { 12.0f, 4.0f }, { 12.0f, 20.0f }, 3.0f );
+		pen.Line( { 4.0f, 12.0f }, { 20.0f, 12.0f }, 3.0f );
+		break;
+	case EditorIcon::Duplicate:
+		// Note: A page in front of another, of which only two sides are seen
+		pen.Outline( { { 9.0f, 8.0f }, { 20.0f, 8.0f }, { 20.0f, 21.0f }, { 9.0f, 21.0f } } );
+		pen.Line( { 4.0f, 3.0f }, { 15.0f, 3.0f } );
+		pen.Line( { 4.0f, 3.0f }, { 4.0f, 16.0f } );
+		break;
+	case EditorIcon::Rename:
+		// Note: A pencil, with its tip down to the left
+		pen.Fill( { { 15.0f, 5.0f }, { 19.0f, 9.0f }, { 8.5f, 19.5f }, { 3.5f, 20.5f }, { 4.5f, 15.5f } } );
+		pen.Fill( { { 16.2f, 3.8f }, { 18.0f, 2.0f }, { 22.0f, 6.0f }, { 20.2f, 7.8f } } );
+		break;
+	case EditorIcon::Delete:
+		// Note: A bin with its lid
+		pen.Line( { 4.0f, 6.0f }, { 20.0f, 6.0f } );
+		pen.Line( { 9.5f, 3.0f }, { 14.5f, 3.0f } );
+		pen.Outline( { { 6.0f, 6.0f }, { 18.0f, 6.0f }, { 17.0f, 21.0f }, { 7.0f, 21.0f } } );
+		pen.Line( { 10.0f, 9.5f }, { 10.0f, 17.5f } );
+		pen.Line( { 14.0f, 9.5f }, { 14.0f, 17.5f } );
+		break;
 	case EditorIcon::Star:
 		pen.Fill( { { 12.0f, 2.5f }, { 14.5f, 9.1f }, { 21.5f, 9.4f }, { 16.0f, 13.8f }, { 17.9f, 20.6f }, { 12.0f, 16.7f }, { 6.1f, 20.6f }, { 8.0f, 13.8f }, { 2.5f, 9.4f }, { 9.5f, 9.1f } } );
 		break;

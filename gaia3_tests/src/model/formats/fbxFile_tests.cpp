@@ -751,6 +751,24 @@ TEST( FbxFileExportTests, RotationsInAnotherOrderAreTurnedToTheBones )
 	EXPECT_LT( GetPoseDistance( loaded, source, 1 ), 1e-2f );
 }
 
+TEST( FbxFileExportTests, AClipWithoutKeysIsKept )
+{
+	ModelSource   source = MakeArm();
+	AnimationClip empty;
+	empty.name = "Clip";
+	empty.stop = AnimationClip::kTicksPerSecond;
+	empty.layers.push_back( AnimationClip::Layer{ "BaseLayer" } );
+	source.animationLib.clips.push_back( empty );
+
+	ScopedTempDir     directory;
+	const ModelSource loaded = WriteAndRead( source, directory );
+	ASSERT_EQ( loaded.animationLib.clips.size(), 2u );
+	EXPECT_EQ( loaded.animationLib.clips[1].name, "Clip" );
+	EXPECT_EQ( loaded.animationLib.clips[1].stop, empty.stop );
+	ASSERT_EQ( loaded.animationLib.clips[1].layers.size(), 1u );
+	EXPECT_TRUE( loaded.animationLib.clips[1].layers[0].channels.empty() );
+}
+
 TEST( FbxFileExportTests, TheRootMatrixBecomesAxesAndUnits )
 {
 	FbxDocument document = MakeSmallFbx();

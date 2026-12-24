@@ -47,7 +47,7 @@ An entity has one component of each type, and only one light, one camera and one
 | Component | What it does |
 |---|---|
 | `ModelComponent` | Draws a model, with an optional material override. The other components ask it for the model |
-| `AnimationComponent` | Plays a clip of the entity's model, looping or once, at any speed |
+| `AnimationComponent` | Plays a clip of the entity's model, looping or once, at any speed and from any moment |
 | `FreeCameraComponent`, `OrbitCameraComponent` | The camera, flying or around a target |
 | `DirectionalLightComponent`, `PointLightComponent` | Lights. A directional one can cast shadows |
 | `PhysicsComponent` | Makes the entity solid, see [Physics](#physics) |
@@ -158,6 +158,25 @@ The engine has these:
 | `plane`, `quad`, `triangle` | 1 across, `plane` lying and the other two standing |
 | `capsule`, `cylinder` | 1 across and 2 tall |
 | `bone` | 1 long, how the Model Editor draws a bone |
+| `humanoid` | 1.8 tall, see below |
+
+### The humanoid
+
+The engine's default character: a low-poly mannequin that looks to `-Z`, made of simple shapes. Its limbs are tapered capsules, the rest is tapered boxes and prisms, and there are balls at the joints. It is one skinned mesh with 17 bones, named like `UpperArm.L` and `Foot.R`, and each part follows only one of them. Its materials are `Body`, `Limbs` and `Joints`.
+
+`humanoid.collider` has a body for each bone except the toes, and 14 joints between them: hinges at the knees and elbows, and balls at the others. An entity with the model and a Dynamic `PhysicsComponent` with that collider is a ragdoll.
+
+Its clips are loops that play in place:
+
+| Clip | Length | What it does |
+|---|---|---|
+| `tpose` | 1 s | Stands with its arms straight out to the sides |
+| `idle` | 4 s | Stands and breathes |
+| `walk` | 1 s | Walks, for an entity that moves at 1.4 m/s |
+| `run` | 0.67 s | Runs, for one that moves at 4 m/s |
+| `wave` | 2 s | Stands and waves with the right hand |
+
+In `walk` and `run` the left foot lands at the start, and the right one half way. The joints stay inside the limits of the ragdoll.
 
 ## Materials
 

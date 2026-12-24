@@ -89,7 +89,7 @@ u64 RemoveDoubledFaces( PolygonMesh& mesh );
 
 // Note: Where to place a primitive on a face, given its corners in order. The bottom goes on the middle of the face, and up is the normal of
 // the face, aligned with the axes on a floor. A cube takes the width and depth of a rectangle. On a regular polygon with five sides or
-// more, a cylinder takes its radius and number of sides, and so does a sphere, whose center goes on the face
+// more, a cylinder or a capsule takes its radius and number of sides, and so does a sphere, whose center goes on the face
 Matrix44 PlaceOnFace( const std::vector<Vec3>& corners, PrimitiveParameters& inOutParameters );
 
 bool HasJoints( const ModelSource& source );
@@ -151,6 +151,21 @@ bool SetAutomaticWeights( ModelSource& source, u32 meshIndex, float blend = 0.25
 // Note: For each joint with a side in its name, like Arm.L or LeftArm, moves the joint of the other side to its mirror across X, or adds it when
 // it doesn't exist. Like Symmetrize in Blender. Returns how many it moved or added
 u64 SymmetrizeBones( ModelSource& source, const std::vector<u32>& bones );
+
+// Note: Adds an empty clip of a second, which shows the model at rest. Returns its index, or kNoIndex for a model without bones. Clips are named
+// like bones: Clip, Clip.001
+u32 AddClip( ModelSource& source );
+
+// Note: Returns the index of the copy, or kNoIndex when there is no such clip
+u32 DuplicateClip( ModelSource& source, u64 clipIndex );
+
+// Note: Returns false when the name is empty or another clip has it, as clips are found by their name
+bool RenameClip( ModelSource& source, u64 clipIndex, std::string_view name );
+
+bool DeleteClip( ModelSource& source, u64 clipIndex );
+
+// Note: Makes the clip a loop: its last frame gets the values and slopes of the first. An angle can end some whole turns away, like a wheel's
+bool MatchClipEnds( ModelSource& source, u64 clipIndex );
 
 // Note: Only adds keys for the values that changed, like Auto Key in 3ds Max. With bKeyAll adds keys for every value, like Set Key
 bool KeyBoneTransform( ModelSource& source, u64 clipIndex, u32 bone, i64 time, const ScaledTransform& local, bool bKeyAll = false );

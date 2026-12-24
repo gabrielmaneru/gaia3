@@ -2,6 +2,7 @@
 function(add_lab name)
     add_executable(${name}
         ${ARGN}
+        ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/entityScene.cpp
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/labEditor.cpp
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/labModels.cpp
         ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/src/labScene.cpp
