@@ -45,7 +45,7 @@ public:
 	bool               SetMaterialOverride( std::string_view libraryName );
 	const std::string& GetMaterialOverride() const { return m_MaterialOverride.GetName(); }
 
-	// Note: Null when there is no model or it isn't loaded. Virtual so the tests can give their own model
+	// Note: Null when there is no model or it isn't loaded. Virtual so a component can give its own model
 	virtual const Model* GetModel() const;
 
 	// Note: The palette of the entity's skeleton, computed once a frame. Without a skeleton it is the one of the rest pose

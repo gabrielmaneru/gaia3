@@ -207,7 +207,7 @@ TEST( FbxDocumentTests, BrokenFilesFailWithoutAPartialDocument )
 TEST( FbxDocumentTests, WritingAndReadingAFile )
 {
 	ScopedTempDir     directory;
-	const std::string path     = directory.PathTo( "saved.fbx" );
+	const std::string path     = directory.PathTo( "testSaved.fbx" );
 	const FbxDocument document = MakeEveryType( 7400 );
 	ASSERT_TRUE( document.Write( path ) );
 

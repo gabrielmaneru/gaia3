@@ -149,7 +149,7 @@ TEST( PolygonPrimitivesTests, ShapesKeepTheirFacesThroughFbxAndObj )
 	source.AddMesh( "Cylinder", PolygonPrimitives::MakeCylinder( 1.0f, 2.0f, 12 ) );
 
 	ScopedTempDir directory;
-	for( const char* name : { "shapes.fbx", "shapes.obj" } )
+	for( const char* name : { "testShapes.fbx", "testShapes.obj" } )
 	{
 		SCOPED_TRACE( name );
 		const std::string path = directory.GetPath() + "/" + name;

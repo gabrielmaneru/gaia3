@@ -1,5 +1,6 @@
 #include "../physics/testActors.h"
 #include "testHelpers.h"
+#include "testHumanoid.h"
 #include "testSkinning.h"
 
 #include <app/app.h>
@@ -109,8 +110,8 @@ protected:
 	void SetUp() override
 	{
 		ASSERT_TRUE( App::GetSession().Init( "", "", GAIA3_ASSETS_PATH ) );
-		ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", m_Source ) );
-		ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "colliders/humanoid.collider", m_Data ) );
+		ASSERT_TRUE( FbxFile::Import( kHumanoidModel, m_Source ) );
+		ASSERT_TRUE( ColliderAsset::ReadFile( kHumanoidCollider, m_Data ) );
 		m_Model.m_Definition.skeletonData = m_Source.skeleton;
 		m_Model.m_Definition.dofData      = DofData( m_Source.skeleton );
 	}
@@ -1282,7 +1283,7 @@ protected:
 				shape.pose.position = Vec3( static_cast<float>( i ) * ( bOverlapping ? 0.5f : 2.0f ), 0.0f, 0.0f );
 				data.bodies.emplace_back().shapes.push_back( shape );
 			}
-			ASSERT_TRUE( ColliderAsset::Editor_WriteFile( m_Directory.PathTo( bOverlapping ? "colliders/over.collider" : "colliders/apart.collider" ), data ) );
+			ASSERT_TRUE( ColliderAsset::Editor_WriteFile( m_Directory.PathTo( bOverlapping ? "colliders/testOver.collider" : "colliders/testApart.collider" ), data ) );
 		}
 		ASSERT_TRUE( App::GetSession().Init( "", "", m_Directory.GetPath() ) );
 		m_Level.GetPhysicsWorld().SetGravity( Vec3::V_Zero );
@@ -1316,13 +1317,13 @@ protected:
 
 TEST_F( TwoBoxesTests, ThoseThatOverlapAtRestNeverPushEachOther )
 {
-	PhysicsComponent& component = Add( "over" );
+	PhysicsComponent& component = Add( "testOver" );
 	RunSteps( 30 );
 	EXPECT_TRUE( m_Level.GetPhysicsWorld().GetPairs().empty() );
 	EXPECT_TRUE( GetActor( component ).GetBodyPose( 1 ) == GetActor( component ).GetBodyPose( 0 ) );
 
 	// Note: Makes the bodies again, now apart from each other
-	component.Editor_SetCompound( "apart" );
+	component.Editor_SetCompound( "testApart" );
 	GetActor( component ).SetBodyLinearVelocity( 1, Vec3( -3.0f, 0.0f, 0.0f ) );
 	RunSteps( 60 );
 	EXPECT_LT( GetActor( component ).GetBodyLinearVelocity( 0 ).x, -1.0f );
@@ -1331,7 +1332,7 @@ TEST_F( TwoBoxesTests, ThoseThatOverlapAtRestNeverPushEachOther )
 
 TEST_F( TwoBoxesTests, AContactIsInTheSpaceOfTheBodyThatTouches )
 {
-	PhysicsActor& actor = GetActor( Add( "apart" ) );
+	PhysicsActor& actor = GetActor( Add( "testApart" ) );
 
 	// Note: The box is at 2, 0, 0 of the body, so it goes to 2, 1, 0 of the world
 	actor.SetBodyPose( 1, RigidTransform( Vec3( 2.0f, -1.0f, 0.0f ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, 90.0f ) ) ) );
@@ -1355,7 +1356,7 @@ TEST_F( TwoBoxesTests, AContactIsInTheSpaceOfTheBodyThatTouches )
 
 TEST_F( TwoBoxesTests, AJointFromOutsideStaysWithTheFirstBody )
 {
-	PhysicsComponent& component = Add( "apart" );
+	PhysicsComponent& component = Add( "testApart" );
 	GetActor( component ).AddJoint( MakeJointAt<SpringJoint>( nullptr, &GetActor( component ), Vec3( 0.0f, 2.0f, 0.0f ), Vec3::V_Zero ) );
 	component.GetOwner()->SetScale( Vec3( 2.0f, 2.0f, 2.0f ) );
 	EXPECT_EQ( GetActor( component ).GetJointCount(), 1u );

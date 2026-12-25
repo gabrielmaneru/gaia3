@@ -233,14 +233,14 @@ public:
 
 TEST_F( EditorTests, ClickingAModelSelectsItsEntity )
 {
-	Entity*                sponza = GetSessionLevel()->CreateEntity( "Sponza" );
-	shared<ModelComponent> model  = sponza->AddComponent<ModelComponent>();
+	Entity*                house = GetSessionLevel()->CreateEntity( "House" );
+	shared<ModelComponent> model = house->AddComponent<ModelComponent>();
 	GetSessionLevel()->CreateEntity( "Other" );
 
 	ClickableLevelEditor editor;
 	editor.OnViewportPicked( PickResult{ model.get(), 1234 }, Vec2( 10.0f, 20.0f ) );
 
-	EXPECT_EQ( editor.GetSelectedEntity(), sponza );
+	EXPECT_EQ( editor.GetSelectedEntity(), house );
 }
 
 TEST_F( EditorTests, ClickingEmptySpaceClearsTheSelection )
@@ -358,7 +358,7 @@ TEST( EditorLevelTests, OpenLevelClearsTheSelection )
 	{
 		Level saved;
 		saved.CreateEntity( "Other" );
-		ASSERT_TRUE( saved.Editor_SaveAs( directory.PathTo( "other.lvl" ) ) );
+		ASSERT_TRUE( saved.Editor_SaveAs( directory.PathTo( "testOther.lvl" ) ) );
 	}
 
 	ASSERT_TRUE( App::GetSession().Init( "", "", directory.GetPath() ) );
@@ -366,7 +366,7 @@ TEST( EditorLevelTests, OpenLevelClearsTheSelection )
 	LevelEditor editor;
 	editor.SelectEntity( App::GetSession().GetCurrentLevel()->CreateEntity( "Selected" ) );
 
-	EXPECT_TRUE( editor.OpenLevel( "other" ) );
+	EXPECT_TRUE( editor.OpenLevel( "testOther" ) );
 	EXPECT_EQ( editor.GetSelectedEntity(), nullptr );
 
 	App::GetSession().Shutdown();
@@ -395,8 +395,8 @@ TEST( EditorLevelTests, SaveLevelAsAddsTheLevelExtension )
 
 	LevelEditor editor;
 
-	EXPECT_TRUE( editor.SaveLevelAs( "named" ) );
-	EXPECT_TRUE( std::filesystem::exists( directory.PathTo( "levels/named.lvl" ) ) );
+	EXPECT_TRUE( editor.SaveLevelAs( "testNamed" ) );
+	EXPECT_TRUE( std::filesystem::exists( directory.PathTo( "levels/testNamed.lvl" ) ) );
 
 	App::GetSession().Shutdown();
 }
@@ -408,9 +408,9 @@ TEST( EditorLevelTests, SaveLevelAsKeepsAnExistingExtension )
 
 	LevelEditor editor;
 
-	EXPECT_TRUE( editor.SaveLevelAs( "named.lvl" ) );
-	EXPECT_TRUE( std::filesystem::exists( directory.PathTo( "levels/named.lvl" ) ) );
-	EXPECT_FALSE( std::filesystem::exists( directory.PathTo( "levels/named.lvl.lvl" ) ) );
+	EXPECT_TRUE( editor.SaveLevelAs( "testNamed.lvl" ) );
+	EXPECT_TRUE( std::filesystem::exists( directory.PathTo( "levels/testNamed.lvl" ) ) );
+	EXPECT_FALSE( std::filesystem::exists( directory.PathTo( "levels/testNamed.lvl.lvl" ) ) );
 
 	App::GetSession().Shutdown();
 }

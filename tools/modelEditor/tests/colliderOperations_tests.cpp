@@ -303,7 +303,7 @@ TEST( ColliderOperationsTests, CuttingInsideTheModelLeavesNoHole )
 TEST( ColliderOperationsTests, AShapeStaysOnItsSideWhenItIsMadeAgain )
 {
 	ModelSource source;
-	ASSERT_TRUE( ObjFile::Import( LABS_ASSETS_PATH "models/teapot.obj", source ) );
+	ASSERT_TRUE( ObjFile::Import( LABS_ASSETS_PATH "props/teapot/teapot.obj", source ) );
 	ColliderShape shape;
 	shape.hull = ColliderOperations::Generate( ColliderOperations::GetModelPoints( source, {} ), shape.Editor_settings );
 
@@ -383,7 +383,7 @@ TEST( ColliderOperationsTests, TheLabsModelsWork )
 	{
 		SCOPED_TRACE( name );
 		ModelSource source;
-		ASSERT_TRUE( ObjFile::Import( LABS_ASSETS_PATH "models/" + name + ".obj", source ) );
+		ASSERT_TRUE( ObjFile::Import( LABS_ASSETS_PATH "props/" + name + "/" + name + ".obj", source ) );
 		const std::vector<Vec3> points = ColliderOperations::GetModelPoints( source, {} );
 		const ConvexHull        full( points );
 		ASSERT_FALSE( full.IsEmpty() );
@@ -404,7 +404,7 @@ TEST( ColliderOperationsTests, TheLabsModelsWork )
 
 		// Note: The .collider next to the model is the one that it uses
 		ColliderData keptData;
-		ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/" + name + "_hull.collider", keptData ) );
+		ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "props/" + name + "/" + name + "_hull.collider", keptData ) );
 		const std::vector<ColliderShape>& kept = keptData.bodies[0].shapes;
 		ASSERT_EQ( kept.size(), 1u );
 		ExpectConvex( kept[0].hull );
@@ -413,7 +413,7 @@ TEST( ColliderOperationsTests, TheLabsModelsWork )
 			continue;
 
 		ColliderData data;
-		ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "colliders/" + name + "_comp.collider", data ) );
+		ASSERT_TRUE( ColliderAsset::ReadFile( LABS_ASSETS_PATH "props/" + name + "/" + name + "_comp.collider", data ) );
 		const std::vector<ColliderShape>& shapes = data.bodies[0].shapes;
 		EXPECT_GT( shapes.size(), 1u );
 		float volume = 0.0f;

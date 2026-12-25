@@ -330,7 +330,7 @@ TEST( CrossfadeTests, AClipOnlyWritesTheDofsInItsMask )
 TEST( CrossfadeTests, WavingWithOneArmLeavesTheRestOfTheRunAsItIs )
 {
 	ModelSource source;
-	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) );
+	ASSERT_TRUE( FbxFile::Import( kHumanoidModel, source ) );
 
 	const u32 arm    = source.skeleton.FindBone( "UpperArm.R" );
 	const u32 armEnd = source.skeleton.bones[arm].end;
@@ -430,7 +430,7 @@ TEST( CrossfadeTests, TheHumanoidChangesClipsAsSmoothlyAsItMoves )
 	constexpr int   kStarts = 8;
 
 	ModelSource source;
-	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) );
+	ASSERT_TRUE( FbxFile::Import( kHumanoidModel, source ) );
 
 	// Note: Plays the first clip from some moment, and changes to the others half a fade apart. Gives the largest change of speed in m/s
 	const auto getRoughestFn = [&]( const std::vector<const char*>& clips, float start ) {

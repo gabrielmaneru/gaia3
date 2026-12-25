@@ -1,4 +1,5 @@
 #include "testHelpers.h"
+#include "testHumanoid.h"
 
 #include <core/animation/animationPose.h>
 #include <core/math/conversions.h>
@@ -81,7 +82,7 @@ TEST( DofDataTests, AModelHasTheRestPoseOfItsBones )
 {
 	ModelDefinition definition;
 	ModelDrawData   drawData;
-	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", definition, drawData ) );
+	ASSERT_TRUE( FbxFile::Import( kHumanoidModel, definition, drawData ) );
 
 	ASSERT_EQ( definition.dofData.defaults.size(), definition.skeletonData.GetBoneCount() );
 	for( size_t i = 0; i < definition.dofData.defaults.size(); ++i )

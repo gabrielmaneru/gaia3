@@ -530,7 +530,7 @@ TEST( ModelOperationsTests, MergingFlatFacesJoinsARingAroundAHoleInPieces )
 
 TEST( ModelOperationsTests, MergingFlatFacesKeepsMirroredTextures )
 {
-	// Note: The UVs are mirrored at the middle, like in the roof tiles of Sponza. Joined, one texture would stretch over both faces
+	// Note: The UVs are mirrored at the middle. Joined, one texture would stretch over both faces
 	auto makeSquares = []( bool bMirrored ) {
 		PolygonMesh mesh;
 		mesh.positions   = { Vec3( 0.0f, 0.0f, 0.0f ), Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 0.0f, 0.0f ), Vec3( 0.0f, 0.0f, -1.0f ), Vec3( 1.0f, 0.0f, -1.0f ), Vec3( 2.0f, 0.0f, -1.0f ) };

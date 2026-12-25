@@ -48,7 +48,7 @@ MaterialEntry MakeMaterial( const shared<Shader>& shader, bool bCutout = false )
 	material.shader.Set( shader );
 	if( bCutout )
 	{
-		material.data.opacityTexture = "mask";
+		material.data.opacityTexture = "testMask";
 	}
 	return material;
 }

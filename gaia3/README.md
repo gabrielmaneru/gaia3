@@ -122,7 +122,7 @@ if( GetOwner()->GetLevel()->GetPhysicsWorld().Raycast( ray, 50.0f, hit ) )
 
 ## Resources
 
-| Type | Folder | Files |
+| Type | Shared folder | Files |
 |---|---|---|
 | `Level` | `levels/` | `.lvl` |
 | `Model` | `models/` | `.obj`, `.fbx` |
@@ -131,13 +131,24 @@ if( GetOwner()->GetLevel()->GetPhysicsWorld().Raycast( ray, 50.0f, hit ) )
 | `Shader`, `ShaderInclude` | `shaders/` | `.glsl`, `.glsli` |
 | `Texture` | `textures/` | `.bmp`, `.png`, `.jpg`, `.jpeg`, `.tga` |
 
-Resources are found by name, so `models/cube.obj` is `cube`, and an app's replace the engine's with the same name.
+What belongs to one thing goes together in its own folder, and what many things share goes in the folder of its type:
+
+```text
+assets/
+├── characters/humanoid/    humanoid.fbx and humanoid.collider
+├── models/                 cube.obj, sphere.obj...
+└── materials/, shaders/, textures/...
+```
+
+A resource is found by the name of its file, in any folder, so both `humanoid` and `cube` are enough, and moving a file doesn't break a level. Each type has its own names. An app's resources replace the engine's with the same name.
+
+When two files of a type have the same name in one assets folder, the first by path keeps it. The other is found by its path, like `props/crate/wood.png`, and the log warns about it.
 
 An app can also read other assets folders, with `AppConfig::extraPaths`. They replace the engine's, and the app's own replace theirs. Saving always writes to the app's own.
 
 A component keeps one as a `ResourceRef<Model>`, which saves its name and shows a dropdown in the Inspector.
 
-A new type declares its folder and file extensions:
+A new type declares its shared folder and its file extensions:
 
 ```cpp
 RTTI_DEFINE_RESOURCE( Level,
@@ -162,7 +173,7 @@ The engine has these:
 
 ### The humanoid
 
-The engine's default character: a low-poly mannequin that looks to `-Z`, made of simple shapes. Its limbs are tapered capsules, the rest is tapered boxes and prisms, and there are balls at the joints. It is one skinned mesh with 17 bones, named like `UpperArm.L` and `Foot.R`, and each part follows only one of them. Its materials are `Body`, `Limbs` and `Joints`.
+The engine's default character, in `characters/humanoid`: a low-poly mannequin that looks to `-Z`, made of simple shapes. Its limbs are tapered capsules, the rest is tapered boxes and prisms, and there are balls at the joints. It is one skinned mesh with 17 bones, named like `UpperArm.L` and `Foot.R`, and each part follows only one of them. Its materials are `Body`, `Limbs` and `Joints`.
 
 `humanoid.collider` has a body for each bone except the toes, and 14 joints between them: hinges at the knees and elbows, and balls at the others. An entity with the model and a Dynamic `PhysicsComponent` with that collider is a ragdoll.
 

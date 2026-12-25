@@ -32,7 +32,7 @@ SettingsResult ReadSettingsText( const std::string& text )
 	ScopedTempDir directory;
 
 	SettingsResult result;
-	result.bAllUsed = Texture::ReadImportSettings( directory.Write( "image.png.meta", text ), result.settings );
+	result.bAllUsed = Texture::ReadImportSettings( directory.Write( "testImage.png.meta", text ), result.settings );
 	return result;
 }
 } // namespace
@@ -42,7 +42,7 @@ TEST( TextureTests, ReadsABmpAsRGBA )
 	ScopedTempDir directory;
 
 	TextureData image;
-	ASSERT_TRUE( Texture::ReadImage( directory.Write( "pixels.bmp", MakeTwoPixelBmp() ), image ) );
+	ASSERT_TRUE( Texture::ReadImage( directory.Write( "testPixels.bmp", MakeTwoPixelBmp() ), image ) );
 
 	EXPECT_EQ( image.width, 2u );
 	EXPECT_EQ( image.height, 1u );
@@ -60,7 +60,7 @@ TEST( TextureTests, ReadsATgaAsRGBA )
 
 	ScopedTempDir directory;
 	TextureData   image;
-	ASSERT_TRUE( Texture::ReadImage( directory.Write( "pixels.tga", std::string( reinterpret_cast<const char*>( bytes ), sizeof( bytes ) ) ), image ) );
+	ASSERT_TRUE( Texture::ReadImage( directory.Write( "testPixels.tga", std::string( reinterpret_cast<const char*>( bytes ), sizeof( bytes ) ) ), image ) );
 
 	EXPECT_EQ( image.width, 2u );
 	EXPECT_EQ( image.height, 1u );
@@ -83,8 +83,8 @@ TEST( TextureTests, ReportsTheChannelsOfTheFile )
 	ScopedTempDir directory;
 	TextureData   rgba;
 	TextureData   rgb;
-	ASSERT_TRUE( Texture::ReadImage( directory.Write( "rgba.tga", std::string( reinterpret_cast<const char*>( withAlpha ), sizeof( withAlpha ) ) ), rgba ) );
-	ASSERT_TRUE( Texture::ReadImage( directory.Write( "rgb.tga", std::string( reinterpret_cast<const char*>( withoutAlpha ), sizeof( withoutAlpha ) ) ), rgb ) );
+	ASSERT_TRUE( Texture::ReadImage( directory.Write( "testRgba.tga", std::string( reinterpret_cast<const char*>( withAlpha ), sizeof( withAlpha ) ) ), rgba ) );
+	ASSERT_TRUE( Texture::ReadImage( directory.Write( "testRgb.tga", std::string( reinterpret_cast<const char*>( withoutAlpha ), sizeof( withoutAlpha ) ) ), rgb ) );
 
 	EXPECT_EQ( rgba.fileChannels, 4u );
 	EXPECT_EQ( rgba.pixels, ( std::vector<u8>{ 255, 0, 0, 0, 0, 255, 0, 255 } ) );
@@ -94,7 +94,7 @@ TEST( TextureTests, ReportsTheChannelsOfTheFile )
 
 TEST( TextureTests, AnUnloadedTextureHasNoAlphaChannel )
 {
-	const Texture texture( "textures/leaf.tga" );
+	const Texture texture( "textures/testLeaf.tga" );
 
 	EXPECT_FALSE( texture.HasAlphaChannel() );
 }
@@ -124,7 +124,7 @@ TEST( TextureTests, FilesThatAreNotImagesFail )
 	ScopedTempDir directory;
 	TextureData   image;
 
-	EXPECT_FALSE( Texture::ReadImage( directory.Write( "fake.png", "not an image" ), image ) );
+	EXPECT_FALSE( Texture::ReadImage( directory.Write( "testFake.png", "not an image" ), image ) );
 }
 
 TEST( TextureTests, WithoutImportSettingsTheDefaultsStay )

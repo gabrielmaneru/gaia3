@@ -76,7 +76,7 @@ protected:
 	void GetReferences( std::vector<ResourceRefBase*>& outReferences ) override;
 	bool LinkInternal() override;
 
-	// Note: Lets the tests fill it without a GPU
+	// Note: Its data doesn't need a GPU, so a derived model can fill it by hand
 	ModelDefinition m_Definition;
 
 private:

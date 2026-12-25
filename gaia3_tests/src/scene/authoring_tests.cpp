@@ -190,7 +190,7 @@ TEST( LevelCloneTests, EntitiesCanShareAName )
 TEST( LevelCloneTests, EntitiesWithTheSameNameSurviveSaving )
 {
 	ScopedTempDir     directory;
-	const std::string path = directory.PathTo( "same.lvl" );
+	const std::string path = directory.PathTo( "testSame.lvl" );
 	{
 		Level saved;
 		saved.CreateEntity( "Same" );
@@ -218,7 +218,7 @@ TEST( LevelCloneTests, CloningAnUnknownEntityFails )
 TEST( LevelCloneTests, ClonesAreSavedLikeAnyOtherEntity )
 {
 	ScopedTempDir     directory;
-	const std::string path = directory.PathTo( "clones.lvl" );
+	const std::string path = directory.PathTo( "testClones.lvl" );
 	{
 		Level   saved;
 		Entity* source = saved.CreateEntity( "Source" );
@@ -254,12 +254,12 @@ TEST( SessionNewLevelTests, NewLevelUnloadsALevelFromDisk )
 	{
 		Level saved;
 		saved.CreateEntity( "Saved" );
-		ASSERT_TRUE( saved.Editor_SaveAs( directory.PathTo( "start.lvl" ) ) );
+		ASSERT_TRUE( saved.Editor_SaveAs( directory.PathTo( "testStart.lvl" ) ) );
 	}
 
 	Session session;
-	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
-	const shared<Level> previous = session.GetResourceManager().FindResource<Level>( "start" );
+	ASSERT_TRUE( session.Init( "testStart.lvl", "", directory.GetPath() ) );
+	const shared<Level> previous = session.GetResourceManager().FindResource<Level>( "testStart" );
 
 	session.Editor_NewLevel();
 
@@ -338,9 +338,9 @@ TEST_F( AuthoringTests, AnAuthoredLevelSurvivesSavingAndLoading )
 	entity->SetPosition( Vec3( 1.0f, 2.0f, 3.0f ) );
 	entity->Editor_AddComponentByName( "HealthComponent" );
 
-	ASSERT_TRUE( m_Editor.SaveLevelAs( "authored" ) );
+	ASSERT_TRUE( m_Editor.SaveLevelAs( "testAuthored" ) );
 	m_Editor.NewLevel();
-	ASSERT_TRUE( m_Editor.OpenLevel( "authored" ) );
+	ASSERT_TRUE( m_Editor.OpenLevel( "testAuthored" ) );
 
 	ASSERT_EQ( m_Editor.GetLevel()->GetEntities().size(), 1u );
 	const unique<Entity>& loaded = m_Editor.GetLevel()->GetEntities()[0];

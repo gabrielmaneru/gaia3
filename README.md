@@ -308,4 +308,4 @@ gaia3 is released under the [MIT License](LICENSE.md). What others made keeps it
 
 - The libraries above
 - The editor's font, [Cascadia Mono](https://github.com/microsoft/cascadia-code), under the [SIL Open Font License](gaia3/assets/fonts/LICENSE_OFL.txt)
-- The [labs' models](labs/_common/assets/models/README.md). The Stanford bunny and dragon can't be used commercially without Stanford's permission
+- The [labs' models](labs/_common/assets/README.md). The Stanford bunny and dragon can't be used commercially without Stanford's permission

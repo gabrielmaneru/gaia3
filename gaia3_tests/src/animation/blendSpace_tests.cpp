@@ -309,7 +309,7 @@ TEST( BlendPlayerTests, TheHumanoidsFeetGoAtTheSpeedOfTheGround )
 	constexpr float kFrame = 1.0f / 120.0f;
 
 	ModelSource source;
-	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) );
+	ASSERT_TRUE( FbxFile::Import( kHumanoidModel, source ) );
 
 	// Note: When the foot leaves the ground in each clip, as part of it
 	const float leaves[] = { 0.6f, 0.6f, 0.6f, 0.42f, 0.3f };
@@ -351,7 +351,7 @@ TEST( BlendPlayerTests, TheHumanoidStartsAndStopsAsSmoothlyAsItRuns )
 	constexpr int   kStarts = 8;
 
 	ModelSource source;
-	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) );
+	ASSERT_TRUE( FbxFile::Import( kHumanoidModel, source ) );
 
 	// Note: Goes from one speed to the other from some moment, and back
 	const auto getRoughestFn = [&]( float from, float to, float start ) {
@@ -389,7 +389,7 @@ TEST( BlendPlayerTests, TheHumanoidWavesAndMovesAgainAsSmoothlyAsItRuns )
 	constexpr int   kStarts = 8;
 
 	ModelSource source;
-	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) );
+	ASSERT_TRUE( FbxFile::Import( kHumanoidModel, source ) );
 
 	const auto getRoughestFn = [&]( float speed, float start, bool bWaves ) {
 		Crossfade fade;

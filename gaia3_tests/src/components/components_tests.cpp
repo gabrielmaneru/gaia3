@@ -157,7 +157,7 @@ TEST( FreeCameraComponentTests, PlanesAreSavedAndUsedByTheProjection )
 TEST( FreeCameraComponentTests, SavedLevelRestoresWhereTheCameraWasLooking )
 {
 	ScopedTempDir     directory;
-	const std::string path = directory.PathTo( "camera.lvl" );
+	const std::string path = directory.PathTo( "testCamera.lvl" );
 	{
 		Level   saved;
 		Entity* entity = saved.CreateEntity( "Camera" );
@@ -181,7 +181,7 @@ TEST( FreeCameraComponentTests, YawAndPitchInOldLevelFilesAreIgnored )
 {
 	ScopedTempDir directory;
 
-	Level level( directory.Write( "old.lvl", R"({
+	Level level( directory.Write( "testOld.lvl", R"({
 		"m_Entities": [ {
 			"m_Name": "Camera",
 			"m_SerializedComponents": [ { "m_TypeName": "FreeCameraComponent", "m_Data": { "m_Yaw": 10.0, "m_Pitch": 5.0 } } ]
@@ -219,7 +219,7 @@ TEST( FreeCameraComponentTests, SpeedsInOldLevelFilesAreIgnored )
 {
 	ScopedTempDir directory;
 
-	Level level( directory.Write( "old.lvl", R"({
+	Level level( directory.Write( "testOld.lvl", R"({
 		"m_Entities": [ {
 			"m_Name": "Camera",
 			"m_SerializedComponents": [ { "m_TypeName": "FreeCameraComponent", "m_Data": { "m_LinearSpeed": 3.0, "m_AngularSpeed": 4.0 } } ]
@@ -546,7 +546,7 @@ TEST( ModelComponentTests, NoAnimationIsSavedWithTheModel )
 {
 	Level   level;
 	Entity* entity = level.CreateEntity( "Model" );
-	entity->AddComponent<ModelComponent>()->SetModel( "cube" );
+	entity->AddComponent<ModelComponent>()->SetModel( "testCube" );
 
 	Json::Value json;
 	ASSERT_TRUE( entity->SerializeComponents( json ) );
@@ -614,7 +614,7 @@ TEST( AnimationComponentTests, ALevelLoadsItBeforeOrAfterTheModel )
 {
 	ScopedTempDir directory;
 
-	Level level( directory.Write( "animated.lvl", R"({
+	Level level( directory.Write( "testAnimated.lvl", R"({
 		"m_Entities": [ {
 			"m_Name": "Animated",
 			"m_SerializedComponents": [
@@ -638,7 +638,7 @@ TEST( AnimationComponentTests, OldLevelsWithTheAnimationOnTheModelStillLoad )
 {
 	ScopedTempDir directory;
 
-	Level level( directory.Write( "old.lvl", R"({
+	Level level( directory.Write( "testOld.lvl", R"({
 		"m_Entities": [ {
 			"m_Name": "Old",
 			"m_SerializedComponents": [ { "m_TypeName": "ModelComponent", "m_Data": { "m_Model": "missing", "m_Animation": "fly", "m_AnimationSpeed": 2.0 } } ]
@@ -654,13 +654,13 @@ TEST( ModelComponentTests, ModelIsSavedAsAResourceName )
 {
 	Level   level;
 	Entity* entity = level.CreateEntity( "Model" );
-	entity->AddComponent<ModelComponent>()->SetModel( "cube.obj" );
+	entity->AddComponent<ModelComponent>()->SetModel( "testCube.obj" );
 
 	Json::Value json;
 	ASSERT_TRUE( entity->SerializeComponents( json ) );
 
 	EXPECT_EQ( json[0]["m_TypeName"].asString(), "ModelComponent" );
-	EXPECT_EQ( json[0]["m_Data"]["m_Model"].asString(), "cube.obj" );
+	EXPECT_EQ( json[0]["m_Data"]["m_Model"].asString(), "testCube.obj" );
 }
 
 TEST( ModelComponentTests, EmptyModelIsValidAndLogsNothing )
@@ -721,13 +721,13 @@ TEST( ModelComponentTests, MaterialOverrideIsSavedAsAResourceName )
 	Level                  level;
 	Entity*                entity = level.CreateEntity( "Model" );
 	shared<ModelComponent> model  = entity->AddComponent<ModelComponent>();
-	model->SetModel( "cube" );
+	model->SetModel( "testCube" );
 	model->SetMaterialOverride( "error" );
 
 	Json::Value json;
 	ASSERT_TRUE( entity->SerializeComponents( json ) );
 
-	EXPECT_EQ( json[0]["m_Data"]["m_Model"].asString(), "cube" );
+	EXPECT_EQ( json[0]["m_Data"]["m_Model"].asString(), "testCube" );
 	EXPECT_EQ( json[0]["m_Data"]["m_MaterialOverride"].asString(), "error" );
 }
 
@@ -769,13 +769,13 @@ TEST( ModelComponentTests, ChangingTheModelClearsTheMaterialOverride )
 	Entity* entity = level.CreateEntity( "Model" );
 
 	shared<ModelComponent> model = entity->AddComponent<ModelComponent>();
-	model->SetModel( "first" );
+	model->SetModel( "testFirst" );
 	model->SetMaterialOverride( "error" );
-	model->SetModel( "second" );
+	model->SetModel( "testSecond" );
 
 	Json::Value json;
 	ASSERT_TRUE( entity->SerializeComponents( json ) );
-	EXPECT_EQ( json[0]["m_Data"]["m_Model"].asString(), "second" );
+	EXPECT_EQ( json[0]["m_Data"]["m_Model"].asString(), "testSecond" );
 	EXPECT_EQ( json[0]["m_Data"]["m_MaterialOverride"].asString(), "" );
 }
 
@@ -785,9 +785,9 @@ TEST( ModelComponentTests, SettingTheSameModelKeepsTheMaterialOverride )
 	Entity* entity = level.CreateEntity( "Model" );
 
 	shared<ModelComponent> model = entity->AddComponent<ModelComponent>();
-	model->SetModel( "first" );
+	model->SetModel( "testFirst" );
 	model->SetMaterialOverride( "error" );
-	model->SetModel( "first" );
+	model->SetModel( "testFirst" );
 
 	Json::Value json;
 	ASSERT_TRUE( entity->SerializeComponents( json ) );
@@ -817,9 +817,9 @@ TEST( ModelComponentTests, AModelWithoutAResourceIsNeverCulled )
 
 TEST( ModelComponentTests, AnUnloadedModelUsesNoMaterialLibrary )
 {
-	const Model model( "models/sponza.obj" );
+	const Model model( "models/testHouse.obj" );
 
-	EXPECT_FALSE( model.UsesMaterialLibrary( Material( "models/sponza.mtl" ) ) );
+	EXPECT_FALSE( model.UsesMaterialLibrary( Material( "models/testHouse.mtl" ) ) );
 }
 
 TEST( ModelComponentTests, SetMaterialOverrideWithoutAnEntityLoadsNothing )
@@ -896,12 +896,12 @@ TEST( ModelComponentTests, SetModelSavesTheNewName )
 	Entity* entity = level.CreateEntity( "Model" );
 
 	shared<ModelComponent> model = entity->AddComponent<ModelComponent>();
-	model->SetModel( "first" );
-	model->SetModel( "second" );
+	model->SetModel( "testFirst" );
+	model->SetModel( "testSecond" );
 
 	Json::Value json;
 	ASSERT_TRUE( entity->SerializeComponents( json ) );
-	EXPECT_EQ( json[0]["m_Data"]["m_Model"].asString(), "second" );
+	EXPECT_EQ( json[0]["m_Data"]["m_Model"].asString(), "testSecond" );
 }
 
 TEST( ModelComponentTests, ChangingThePropertyResolvesTheNewModel )

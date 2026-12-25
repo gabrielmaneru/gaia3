@@ -140,7 +140,6 @@ void ModelComponent::ResolveMaterialOverride()
 
 bool ModelComponent::IsModelLibrary( std::string_view libraryName ) const
 {
-	// Note: "models/sponza" and "sponza" are the same library when both find the same file
 	const shared<Material> library = App::GetSession().GetResourceManager().FindResource<Material>( libraryName );
 	return library != nullptr && GetModel() != nullptr && GetModel()->UsesMaterialLibrary( *library );
 }

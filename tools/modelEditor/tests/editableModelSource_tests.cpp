@@ -131,8 +131,8 @@ TEST( EditableModelSourceTests, TheColliderFollowsTheModel )
 TEST( EditableModelSourceTests, TurningAroundTakesTheBonesTheSkinAndTheCollider )
 {
 	EditableModelSource source;
-	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) );
-	ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "colliders/humanoid.collider", source.collider ) );
+	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "characters/humanoid/humanoid.fbx", source ) );
+	ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "characters/humanoid/humanoid.collider", source.collider ) );
 	const ColliderData before = source.collider;
 	const u32          hand   = source.FindBone( "Hand.L" );
 	ModelDefinition    modelBeforeDefinition;
@@ -198,8 +198,8 @@ TEST( EditableModelSourceTests, JoiningKeepsTheOtherMeshesStatesAndMakesTheTarge
 TEST( EditableModelSourceTests, TheBodiesFollowTheirBonesWhenTheyAreSorted )
 {
 	EditableModelSource source;
-	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) );
-	ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "colliders/humanoid.collider", source.collider ) );
+	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "characters/humanoid/humanoid.fbx", source ) );
+	ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "characters/humanoid/humanoid.collider", source.collider ) );
 	source.collider.bodies.emplace_back();
 	const auto expectSameNames = [&source]() {
 		for( const ColliderBody& body : source.collider.bodies )

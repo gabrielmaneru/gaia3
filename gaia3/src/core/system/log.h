@@ -19,11 +19,11 @@ class Log
 public:
 	static void Write( LogLevel level, std::string_view message );
 
-	// Note: Gets every message after it is written, like for the tests. Null removes it
+	// Note: Gets every message after it is written. Null removes it
 	using Listener = void ( * )( LogLevel level, std::string_view message );
 	static void SetListener( Listener listener );
 
-	// Note: Returns true to stop the program. The default handler logs the failure and stops, and the tests count the ones they expect
+	// Note: Returns true to stop the program. The default handler logs the failure and stops
 	using AssertHandler = bool ( * )( const char* condition, const char* file, int line );
 
 	// Note: Null goes back to the default handler

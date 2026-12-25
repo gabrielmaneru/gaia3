@@ -78,25 +78,25 @@ TEST( ShaderTests, IncludesArePastedWithLineMarks )
 {
 	std::string              source;
 	std::vector<std::string> sourceNames;
-	ASSERT_TRUE( Shader::ResolveIncludes( "#version 460 core\n#include \"math.glsli\"\nvoid main() {}\n", MakeReader( { { "math.glsli", "float Twice( float x ) { return 2.0 * x; }\n" } } ), source, sourceNames ) );
+	ASSERT_TRUE( Shader::ResolveIncludes( "#version 460 core\n#include \"testMath.glsli\"\nvoid main() {}\n", MakeReader( { { "testMath.glsli", "float Twice( float x ) { return 2.0 * x; }\n" } } ), source, sourceNames ) );
 
 	// Note: The include is source 1 and starts at its line 1. The main file is source 0 and goes on at line 3
 	EXPECT_EQ( source, "#version 460 core\n#line 1 1\nfloat Twice( float x ) { return 2.0 * x; }\n#line 3 0\nvoid main() {}\n" );
-	EXPECT_EQ( sourceNames, ( std::vector<std::string>{ "main", "math.glsli" } ) );
+	EXPECT_EQ( sourceNames, ( std::vector<std::string>{ "main", "testMath.glsli" } ) );
 }
 
 TEST( ShaderTests, IncludesCanIncludeOthersAndArePastedOnce )
 {
 	const Shader::IncludeReaderFn reader = MakeReader( {
-	    { "lighting.glsli", "#include \"math.glsli\"\nvec3 Light() { return vec3( Twice( 1.0 ) ); }\n" },
-	    { "math.glsli", "float Twice( float x ) { return 2.0 * x; }\n" },
+	    { "testLighting.glsli", "#include \"testMath.glsli\"\nvec3 Light() { return vec3( Twice( 1.0 ) ); }\n" },
+	    { "testMath.glsli", "float Twice( float x ) { return 2.0 * x; }\n" },
 	} );
 
 	std::string              source;
 	std::vector<std::string> sourceNames;
-	ASSERT_TRUE( Shader::ResolveIncludes( "#include \"math.glsli\"\n#include \"lighting.glsli\"\n", reader, source, sourceNames ) );
+	ASSERT_TRUE( Shader::ResolveIncludes( "#include \"testMath.glsli\"\n#include \"testLighting.glsli\"\n", reader, source, sourceNames ) );
 
-	EXPECT_EQ( sourceNames, ( std::vector<std::string>{ "main", "math.glsli", "lighting.glsli" } ) );
+	EXPECT_EQ( sourceNames, ( std::vector<std::string>{ "main", "testMath.glsli", "testLighting.glsli" } ) );
 
 	const u64 first = source.find( "float Twice" );
 	ASSERT_NE( first, std::string::npos );
@@ -108,13 +108,13 @@ TEST( ShaderTests, IncludesCanIncludeOthersAndArePastedOnce )
 TEST( ShaderTests, IncludesThatIncludeEachOtherStop )
 {
 	const Shader::IncludeReaderFn reader = MakeReader( {
-	    { "a.glsli", "#include \"b.glsli\"\nfloat A;\n" },
-	    { "b.glsli", "#include \"a.glsli\"\nfloat B;\n" },
+	    { "testA.glsli", "#include \"testB.glsli\"\nfloat A;\n" },
+	    { "testB.glsli", "#include \"testA.glsli\"\nfloat B;\n" },
 	} );
 
 	std::string              source;
 	std::vector<std::string> sourceNames;
-	ASSERT_TRUE( Shader::ResolveIncludes( "#include \"a.glsli\"\n", reader, source, sourceNames ) );
+	ASSERT_TRUE( Shader::ResolveIncludes( "#include \"testA.glsli\"\n", reader, source, sourceNames ) );
 	EXPECT_EQ( sourceNames.size(), 3u );
 }
 
@@ -259,13 +259,13 @@ TEST( ShaderTests, ThePickShaderWritesTheObjectAndTriangle )
 TEST( ShaderTests, IncludesThatIncludeEachOtherAreFound )
 {
 	ScopedTempDir directory;
-	directory.Write( "a.glsli", "#include \"b.glsli\"\nA\n" );
-	directory.Write( "b.glsli", "B\n#include \"a.glsli\"\n" );
+	directory.Write( "testA.glsli", "#include \"testB.glsli\"\nA\n" );
+	directory.Write( "testB.glsli", "B\n#include \"testA.glsli\"\n" );
 
 	ResourceManager manager;
 	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
 
-	const shared<ShaderInclude> a = manager.FindResource<ShaderInclude>( "a.glsli", true );
+	const shared<ShaderInclude> a = manager.FindResource<ShaderInclude>( "testA.glsli", true );
 	ASSERT_NE( a, nullptr );
 	ASSERT_EQ( a->GetIncludes().size(), 1u );
 
@@ -278,14 +278,14 @@ TEST( ShaderTests, IncludesThatIncludeEachOtherAreFound )
 TEST( ShaderTests, AMissingIncludeOfAnIncludeIsReportedWhereItIs )
 {
 	ScopedTempDir directory;
-	directory.Write( "water.glsl", "#type vertex\nA\n#type fragment\n#include \"waves.glsli\"\nB\n" );
-	directory.Write( "waves.glsli", "C\n#include \"missing.glsli\"\n" );
+	directory.Write( "testWater.glsl", "#type vertex\nA\n#type fragment\n#include \"testWaves.glsli\"\nB\n" );
+	directory.Write( "testWaves.glsli", "C\n#include \"missing.glsli\"\n" );
 
 	ResourceManager manager;
 	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
 
 	LogCapture log;
-	EXPECT_EQ( manager.FindResource<Shader>( "water", true ), nullptr );
-	EXPECT_TRUE( log.Contains( "error: Shader: waves.glsli line 2: include missing.glsli is not available" ) );
-	EXPECT_TRUE( log.Contains( "error: Shader water: an include could not be pasted" ) );
+	EXPECT_EQ( manager.FindResource<Shader>( "testWater", true ), nullptr );
+	EXPECT_TRUE( log.Contains( "error: Shader: testWaves.glsli line 2: include missing.glsli is not available" ) );
+	EXPECT_TRUE( log.Contains( "error: Shader testWater: an include could not be pasted" ) );
 }

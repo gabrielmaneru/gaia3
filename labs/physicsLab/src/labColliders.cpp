@@ -32,7 +32,8 @@ const std::vector<ColliderShape>& GetLabShapes( LabModel model )
 	ColliderData& data = files[static_cast<u32>( model )];
 	if( data.IsEmpty() )
 	{
-		ColliderAsset::ReadFile( std::string( LABS_ASSETS_PATH "colliders/" ) + kFiles[static_cast<u32>( model )] + "_hull.collider", data );
+		const std::string name = kFiles[static_cast<u32>( model )];
+		ColliderAsset::ReadFile( LABS_ASSETS_PATH "props/" + name + "/" + name + "_hull.collider", data );
 	}
 	static const std::vector<ColliderShape> kNone;
 	return data.IsEmpty() ? kNone : data.bodies[0].shapes;

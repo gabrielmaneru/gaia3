@@ -209,7 +209,7 @@ TEST( LevelTests, GetComponentsSpansAllEntities )
 TEST( LevelTests, SaveAsMarksTheLevelAsLoaded )
 {
 	ScopedTempDir     directory;
-	const std::string path = directory.PathTo( "level.lvl" );
+	const std::string path = directory.PathTo( "testLevel.lvl" );
 
 	Level level;
 	ASSERT_TRUE( level.Editor_SaveAs( path ) );
@@ -222,7 +222,7 @@ TEST( LevelTests, SaveAsMarksTheLevelAsLoaded )
 TEST( LevelTests, SaveAsCreatesMissingFolders )
 {
 	ScopedTempDir     directory;
-	const std::string path = directory.PathTo( "nested/folder/level.lvl" );
+	const std::string path = directory.PathTo( "nested/folder/testLevel.lvl" );
 
 	Level level;
 
@@ -269,7 +269,7 @@ TEST( LevelTests, SaveAndLoadRestoresEntitiesAndComponents )
 TEST( LevelTests, EmptyLevelRoundTrips )
 {
 	ScopedTempDir     directory;
-	const std::string path = directory.PathTo( "empty.lvl" );
+	const std::string path = directory.PathTo( "testEmpty.lvl" );
 
 	Level saved;
 	ASSERT_TRUE( saved.Editor_SaveAs( path ) );
@@ -322,7 +322,7 @@ TEST( LevelTests, LoadFailsForInvalidJson )
 {
 	ScopedTempDir directory;
 
-	Level level( directory.Write( "bad.lvl", "{ this is not json" ) );
+	Level level( directory.Write( "testBad.lvl", "{ this is not json" ) );
 
 	EXPECT_FALSE( level.Load() );
 }
@@ -331,7 +331,7 @@ TEST( LevelTests, LoadFailsWithoutEntityList )
 {
 	ScopedTempDir directory;
 
-	Level level( directory.Write( "bad.lvl", "{}" ) );
+	Level level( directory.Write( "testBad.lvl", "{}" ) );
 
 	EXPECT_FALSE( level.Load() );
 }
@@ -340,7 +340,7 @@ TEST( LevelTests, LoadFailsWhenRootIsNotAnObject )
 {
 	ScopedTempDir directory;
 
-	Level level( directory.Write( "bad.lvl", "[]" ) );
+	Level level( directory.Write( "testBad.lvl", "[]" ) );
 
 	EXPECT_FALSE( level.Load() );
 }
@@ -349,7 +349,7 @@ TEST( LevelTests, LoadFailsForOutOfRangeNumbers )
 {
 	ScopedTempDir directory;
 
-	Level level( directory.Write( "bad.lvl", R"({
+	Level level( directory.Write( "testBad.lvl", R"({
 		"m_Entities": [ {
 			"m_Name": "Entity",
 			"m_SerializedComponents": [ { "m_TypeName": "HealthComponent", "m_Data": { "m_Health": 18446744073709551615 } } ]
@@ -363,7 +363,7 @@ TEST( LevelTests, LoadFailsForUnknownComponentTypes )
 {
 	ScopedTempDir directory;
 
-	Level level( directory.Write( "bad.lvl", R"({
+	Level level( directory.Write( "testBad.lvl", R"({
 		"m_Entities": [ {
 			"m_Name": "Entity",
 			"m_SerializedComponents": [ { "m_TypeName": "NoSuchComponent", "m_Data": {} } ]

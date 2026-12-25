@@ -30,8 +30,8 @@ class HumanoidTests : public JointTests
 protected:
 	void SetUp() override
 	{
-		ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", m_Source ) );
-		ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "colliders/humanoid.collider", m_Data ) );
+		ASSERT_TRUE( FbxFile::Import( kHumanoidModel, m_Source ) );
+		ASSERT_TRUE( ColliderAsset::ReadFile( kHumanoidCollider, m_Data ) );
 	}
 
 	// Note: The bodies have the pose of the model

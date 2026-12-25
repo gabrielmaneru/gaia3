@@ -112,7 +112,7 @@ void LocomotionScene::FindFootPoints()
 {
 	// Note: The model that is drawn doesn't keep which bone moves each vertex, so this reads the file again
 	ModelSource source;
-	if( !FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) )
+	if( !FbxFile::Import( GAIA3_ASSETS_PATH "characters/humanoid/humanoid.fbx", source ) )
 		return;
 
 	for( const char* name : { "Foot.L", "Toes.L", "Foot.R", "Toes.R" } )

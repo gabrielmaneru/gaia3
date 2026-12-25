@@ -321,7 +321,7 @@ bool MaterialPanel::DrawNewPopup()
 	if( !ImGui::BeginPopupModal( kNewPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 		return false;
 
-	ImGui::TextDisabled( "Saved as materials/<name>.mtl in %s, the model's folder", AssetFolders::GetName( m_Model.GetFolder() ).c_str() );
+	ImGui::TextDisabled( "Saved as <name>.mtl next to the model in %s, or in its materials", AssetFolders::GetName( m_Model.GetFolder() ).c_str() );
 	const bool bMade = EditorShell::DrawNamePrompt( "Create", m_NewName, sizeof( m_NewName ) ) && Create();
 	ImGui::EndPopup();
 	if( bMade )
@@ -347,10 +347,10 @@ bool MaterialPanel::Create()
 		return false;
 	}
 
-	const std::filesystem::path folder = std::filesystem::path( m_Model.GetFolder() ) / "materials";
-	const std::filesystem::path path   = folder / ( name + ".mtl" );
+	const ResourceManager&      manager = App::GetSession().GetResourceManager();
+	const std::filesystem::path path    = manager.Editor_GetSavePath<Material>( name + ".mtl", m_Model.GetFolder(), m_Model.GetPath() );
 	std::error_code             error;
-	std::filesystem::create_directories( folder, error );
+	std::filesystem::create_directories( path.parent_path(), error );
 	if( std::filesystem::exists( path ) )
 	{
 		GAIA_ERROR( "Model Editor: {} is already there", path.string() );

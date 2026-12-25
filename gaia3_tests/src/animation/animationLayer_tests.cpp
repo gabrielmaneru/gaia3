@@ -276,8 +276,8 @@ TEST( AnimationLayerTests, TheWavingArmDoesNotGoThroughTheBody )
 
 	ModelSource  source;
 	ColliderData data;
-	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) );
-	ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "colliders/humanoid.collider", data ) );
+	ASSERT_TRUE( FbxFile::Import( kHumanoidModel, source ) );
+	ASSERT_TRUE( ColliderAsset::ReadFile( kHumanoidCollider, data ) );
 	const u32 arm    = source.FindBone( "UpperArm.R" );
 	const u32 armEnd = source.skeleton.bones[arm].end;
 
@@ -343,7 +343,7 @@ TEST( AnimationLayerTests, TheHumanoidWavesAsSmoothlyAsItRuns )
 	constexpr int   kStarts = 8;
 
 	ModelSource source;
-	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) );
+	ASSERT_TRUE( FbxFile::Import( kHumanoidModel, source ) );
 	const u32 arm    = source.FindBone( "UpperArm.R" );
 	const u32 armEnd = source.skeleton.bones[arm].end;
 

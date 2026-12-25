@@ -17,7 +17,7 @@ class Model;
 class EditableModel
 {
 public:
-	// Note: Each step has a whole copy of the source, which is a few MB for Sponza
+	// Note: Each step has a whole copy of the source, which is a few MB for a large model
 	static constexpr u64 kMaxUndoSteps = 16;
 
 	EditableModel() = default;
@@ -100,6 +100,9 @@ public:
 
 	// Note: The assets folder that has the file of the model, or the project's one for a new model
 	std::string GetFolder() const;
+
+	// Note: The .gmodel, or the file it was imported from without one. Empty for a new model
+	const std::string& GetPath() const { return m_SourcePath.empty() ? m_ExportPath : m_SourcePath; }
 
 	const shared<Model>& GetGpuModel() const { return m_GpuModel; }
 

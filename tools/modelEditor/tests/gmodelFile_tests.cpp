@@ -42,7 +42,7 @@ TEST( GModelFileTests, ASavedModelLoadsBackWithWhatOnlyTheEditorKeeps )
 	metal.metallic  = 1.0f;
 	metal.bTwoSided = true;
 	saved.materials.push_back( metal );
-	saved.materialLibraries.push_back( "props.mtl" );
+	saved.materialLibraries.push_back( "testProps.mtl" );
 	saved.bones[1].Editor_bDeform = false;
 
 	ColliderShape shape;
@@ -90,7 +90,7 @@ TEST( GModelFileTests, ASavedModelLoadsBackWithWhatOnlyTheEditorKeeps )
 	EXPECT_FLOAT_EQ( loaded.materials[0].roughness, 0.25f );
 	EXPECT_FLOAT_EQ( loaded.materials[0].metallic, 1.0f );
 	EXPECT_TRUE( loaded.materials[0].bTwoSided );
-	EXPECT_TRUE( loaded.materialLibraries == std::vector<std::string>{ "props.mtl" } );
+	EXPECT_TRUE( loaded.materialLibraries == std::vector<std::string>{ "testProps.mtl" } );
 	EXPECT_TRUE( loaded.meshes[0].geometry.GetMaterialSlots() == std::vector<std::string>{ "metal" } );
 
 	ASSERT_EQ( loaded.collider.bodies.size(), 2u );
@@ -130,19 +130,19 @@ TEST( GModelFileTests, TheProjectsGModelsAreResourcesBesideItsModels )
 
 	EditableModelSource source;
 	source.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ), Matrix44() );
-	ASSERT_TRUE( GModelFile::Save( ( project / "models" / "robot.gmodel" ).string(), source ) );
-	ASSERT_TRUE( FbxFile::Export( ( project / "models" / "robot.fbx" ).string(), source ) );
+	ASSERT_TRUE( GModelFile::Save( ( project / "models" / "testRobot.gmodel" ).string(), source ) );
+	ASSERT_TRUE( FbxFile::Export( ( project / "models" / "testRobot.fbx" ).string(), source ) );
 
 	ResourceManager resources;
 	ASSERT_TRUE( resources.Init( "", project.string() ) );
-	EXPECT_TRUE( resources.GetResourceNames<GModel>() == std::vector<std::string>{ "robot" } );
-	const shared<GModel> found = resources.FindResource<GModel>( "robot" );
+	EXPECT_TRUE( resources.GetResourceNames<GModel>() == std::vector<std::string>{ "testRobot" } );
+	const shared<GModel> found = resources.FindResource<GModel>( "testRobot" );
 	ASSERT_NE( found, nullptr );
 	EXPECT_EQ( std::filesystem::path( found->GetPath() ).extension(), ".gmodel" );
 
 	// Note: A file that is saved later is also found by name
-	ASSERT_TRUE( GModelFile::Save( ( project / "models" / "arm.gmodel" ).string(), source ) );
-	EXPECT_EQ( resources.Editor_AddFile( ( project / "models" / "arm.gmodel" ).string() ), "arm" );
+	ASSERT_TRUE( GModelFile::Save( ( project / "models" / "testArm.gmodel" ).string(), source ) );
+	EXPECT_EQ( resources.Editor_AddFile( ( project / "models" / "testArm.gmodel" ).string() ), "testArm" );
 	EXPECT_EQ( resources.GetResourceNames<GModel>().size(), 2u );
 
 	resources.Shutdown();

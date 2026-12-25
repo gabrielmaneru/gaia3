@@ -157,7 +157,7 @@ TEST( ModelSourceTests, EveryMeshDrawsAsOneMeshWhereItsBoneIs )
 	source.AddMesh( "triangle", MakeTriangle( "stone" ) );
 	const u32 group = source.AddBone( "group", ModelSource::kNoIndex, ScaledTransform( Vec3( 0.0f, 5.0f, 0.0f ), Quat(), Vec3::V_One ) );
 	source.AddMesh( "moved", MakeTriangle( "wood" ), group );
-	source.materialLibraries = { "things.mtl" };
+	source.materialLibraries = { "testThings.mtl" };
 
 	ModelDefinition      definition;
 	ModelDrawData        data;

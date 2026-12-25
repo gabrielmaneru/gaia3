@@ -138,19 +138,51 @@ TEST( ResourceManagerTests, ScansSubfoldersAndFindsByRelativePathOrName )
 	EXPECT_EQ( byPath, byName );
 }
 
-TEST( ResourceManagerTests, ResourcesInTheirFolderAreNamedWithoutIt )
+TEST( ResourceManagerTests, AResourceIsNamedByItsFileInAnyFolder )
 {
 	ScopedTempDir directory;
 	directory.Write( "managed/item.managed", "" );
 	directory.Write( "managed/nested/deep.managed", "" );
+	directory.Write( "characters/robot/robot.managed", "" );
+	directory.Write( "characters/robot/robot.othermanaged", "" );
+	directory.Write( "root.managed", "" );
 
+	LogCapture      log;
 	ResourceManager manager;
 	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
 
-	const std::vector<std::string> expected = { "item", "nested/deep" };
+	const std::vector<std::string> expected = { "deep", "item", "robot", "root" };
 	EXPECT_EQ( manager.GetResourceNames<ManagedResource>(), expected );
-	EXPECT_NE( manager.FindResource<ManagedResource>( "item" ), nullptr );
-	EXPECT_NE( manager.FindResource<ManagedResource>( "nested/deep" ), nullptr );
+	EXPECT_EQ( manager.GetResourceNames<OtherManagedResource>(), std::vector<std::string>{ "robot" } );
+	EXPECT_FALSE( log.Contains( "warning" ) );
+}
+
+// Note: Both files are written in the two orders, as the one that keeps the name doesn't depend on it
+TEST( ResourceManagerTests, ARepeatedNameIsFoundByItsPath )
+{
+	for( const bool bFirst : { true, false } )
+	{
+		ScopedTempDir directory;
+		directory.Write( bFirst ? "a/wood.managed" : "b/wood.managed", "" );
+		directory.Write( bFirst ? "b/wood.managed" : "a/wood.managed", "" );
+
+		LogCapture      log;
+		ResourceManager manager;
+		ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
+
+		const std::vector<std::string> expected = { "b/wood.managed", "wood" };
+		EXPECT_EQ( manager.GetResourceNames<ManagedResource>(), expected );
+		EXPECT_TRUE( log.Contains( "already has the name wood" ) );
+
+		const shared<ManagedResource> first  = manager.FindResource<ManagedResource>( "wood" );
+		const shared<ManagedResource> second = manager.FindResource<ManagedResource>( "b/wood" );
+		ASSERT_NE( first, nullptr );
+		ASSERT_NE( second, nullptr );
+		EXPECT_TRUE( std::filesystem::equivalent( first->GetPath(), directory.PathTo( "a/wood.managed" ) ) );
+		EXPECT_TRUE( std::filesystem::equivalent( second->GetPath(), directory.PathTo( "b/wood.managed" ) ) );
+		EXPECT_EQ( manager.FindResource<ManagedResource>( "a/wood" ), first );
+		EXPECT_EQ( manager.FindResource<ManagedResource>( "b/wood.managed" ), second );
+	}
 }
 
 TEST( ResourceManagerTests, FilesMadeWhileRunningCanBeAdded )
@@ -163,8 +195,8 @@ TEST( ResourceManagerTests, FilesMadeWhileRunningCanBeAdded )
 	EXPECT_EQ( manager.GetAppPath(), directory.GetPath() );
 
 	const std::string path = directory.Write( "managed/made/new.managed", "" );
-	EXPECT_EQ( manager.FindResource<ManagedResource>( "made/new" ), nullptr );
-	EXPECT_EQ( manager.Editor_AddFile( path ), "made/new" );
+	EXPECT_EQ( manager.FindResource<ManagedResource>( "new" ), nullptr );
+	EXPECT_EQ( manager.Editor_AddFile( path ), "new" );
 	EXPECT_NE( manager.FindResource<ManagedResource>( "made/new", true ), nullptr );
 
 	EXPECT_EQ( manager.Editor_AddFile( path ), "" );
@@ -185,111 +217,23 @@ TEST( ResourceManagerTests, TheTypeFolderCanStillBeWrittenWhenFinding )
 	EXPECT_EQ( manager.FindResource<ManagedResource>( "managed/item.managed" ), resource );
 }
 
-TEST( ResourceManagerTests, ResourcesInAnotherFolderKeepTheirWholePath )
+TEST( ResourceManagerTests, AnAppFileReplacesACommonOneInAnyFolder )
 {
-	ScopedTempDir directory;
-	directory.Write( "othermanaged/stray.managed", "" );
+	for( const bool bCommonInTypeFolder : { true, false } )
+	{
+		ScopedTempDir directory;
+		directory.Write( bCommonInTypeFolder ? "common/managed/item.managed" : "common/things/item.managed", "" );
+		const std::string appFile = directory.Write( bCommonInTypeFolder ? "app/things/item.managed" : "app/managed/item.managed", "" );
 
-	ResourceManager manager;
-	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
+		LogCapture      log;
+		ResourceManager manager;
+		ASSERT_TRUE( manager.Init( directory.PathTo( "common" ), directory.PathTo( "app" ) ) );
 
-	const std::vector<std::string> expected = { "othermanaged/stray" };
-	EXPECT_EQ( manager.GetResourceNames<ManagedResource>(), expected );
-	EXPECT_TRUE( manager.FindResource<ManagedResource>( "othermanaged/stray", true )->IsLoaded() );
-}
-
-TEST( ResourceManagerTests, TheTypeFolderWinsOverAFileWithTheSameNameInAnotherFolder )
-{
-	ScopedTempDir     directory;
-	const std::string inFolder = directory.Write( "managed/othermanaged/foo.managed", "" );
-	const std::string stray    = directory.Write( "othermanaged/foo.managed", "" );
-
-	LogCapture log;
-
-	ResourceManager manager;
-	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
-
-	const std::vector<std::string> expected = { "othermanaged/foo" };
-	EXPECT_EQ( manager.GetResourceNames<ManagedResource>(), expected );
-
-	shared<ManagedResource> resource = manager.FindResource<ManagedResource>( "othermanaged/foo", true );
-	ASSERT_NE( resource, nullptr );
-	EXPECT_TRUE( std::filesystem::equivalent( resource->GetPath(), inFolder ) );
-	EXPECT_EQ( manager.FindResource<ManagedResource>( "foo" ), resource );
-	EXPECT_TRUE( log.Contains( "warning: ResourceManager: ignoring" ) );
-	EXPECT_TRUE( log.Contains( std::filesystem::path( stray ).filename().string() ) );
-}
-
-TEST( ResourceManagerTests, TheTypeFolderWinsOverAFileInTheRoot )
-{
-	ScopedTempDir     directory;
-	const std::string inFolder = directory.Write( "managed/item.managed", "" );
-	directory.Write( "item.managed", "" );
-
-	ResourceManager manager;
-	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
-
-	shared<ManagedResource> resource = manager.FindResource<ManagedResource>( "item" );
-	ASSERT_NE( resource, nullptr );
-	EXPECT_TRUE( std::filesystem::equivalent( resource->GetPath(), inFolder ) );
-	EXPECT_EQ( manager.GetResourceNames<ManagedResource>().size(), 1u );
-}
-
-TEST( ResourceManagerTests, ACommonFileInTheTypeFolderWinsOverAnAppFileOutsideIt )
-{
-	ScopedTempDir     directory;
-	const std::string inFolder = directory.Write( "common/managed/item.managed", "" );
-	directory.Write( "app/item.managed", "" );
-
-	ResourceManager manager;
-	ASSERT_TRUE( manager.Init( directory.PathTo( "common" ), directory.PathTo( "app" ) ) );
-
-	shared<ManagedResource> resource = manager.FindResource<ManagedResource>( "item" );
-	ASSERT_NE( resource, nullptr );
-	EXPECT_TRUE( std::filesystem::equivalent( resource->GetPath(), inFolder ) );
-}
-
-TEST( ResourceManagerTests, AnAppFileInTheTypeFolderWinsOverACommonFileOutsideIt )
-{
-	ScopedTempDir directory;
-	directory.Write( "common/item.managed", "" );
-	const std::string inFolder = directory.Write( "app/managed/item.managed", "" );
-
-	ResourceManager manager;
-	ASSERT_TRUE( manager.Init( directory.PathTo( "common" ), directory.PathTo( "app" ) ) );
-
-	shared<ManagedResource> resource = manager.FindResource<ManagedResource>( "item" );
-	ASSERT_NE( resource, nullptr );
-	EXPECT_TRUE( std::filesystem::equivalent( resource->GetPath(), inFolder ) );
-}
-
-TEST( ResourceManagerTests, AppOverridingCommonInsideTheTypeFolderIsNotAWarning )
-{
-	ScopedTempDir directory;
-	directory.Write( "common/managed/item.managed", "" );
-	const std::string appFile = directory.Write( "app/managed/item.managed", "" );
-
-	LogCapture log;
-
-	ResourceManager manager;
-	ASSERT_TRUE( manager.Init( directory.PathTo( "common" ), directory.PathTo( "app" ) ) );
-
-	shared<ManagedResource> resource = manager.FindResource<ManagedResource>( "item" );
-	ASSERT_NE( resource, nullptr );
-	EXPECT_TRUE( std::filesystem::equivalent( resource->GetPath(), appFile ) );
-	EXPECT_FALSE( log.Contains( "warning" ) );
-}
-
-TEST( ResourceManagerTests, OnlyTheWholeFolderNameIsTrimmed )
-{
-	ScopedTempDir directory;
-	directory.Write( "managed_extra/item.managed", "" );
-
-	ResourceManager manager;
-	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
-
-	const std::vector<std::string> expected = { "managed_extra/item" };
-	EXPECT_EQ( manager.GetResourceNames<ManagedResource>(), expected );
+		shared<ManagedResource> resource = manager.FindResource<ManagedResource>( "item" );
+		ASSERT_NE( resource, nullptr );
+		EXPECT_TRUE( std::filesystem::equivalent( resource->GetPath(), appFile ) );
+		EXPECT_FALSE( log.Contains( "warning" ) );
+	}
 }
 
 TEST( ResourceManagerTests, SavingWritesIntoTheTypeFolder )
@@ -307,6 +251,36 @@ TEST( ResourceManagerTests, SavingWritesIntoTheTypeFolder )
 
 	const std::vector<std::string> expected = { "saved" };
 	EXPECT_EQ( manager.GetResourceNames<ManagedResource>(), expected );
+}
+
+TEST( ResourceManagerTests, FilesAreSavedNextToTheirOwn )
+{
+	ScopedTempDir directory;
+	directory.Write( "common/item.managed", "" );
+	const std::string robot  = directory.Write( "app/characters/robot/robot.othermanaged", "" );
+	const std::string shape  = directory.Write( "app/othermanaged/cube.othermanaged", "" );
+	const std::string placed = directory.Write( "app/props/crate.managed", "" );
+
+	const std::string common = directory.PathTo( "common" );
+	const std::string app    = directory.PathTo( "app" );
+	ResourceManager   manager;
+	ASSERT_TRUE( manager.Init( common, app ) );
+
+	const auto getPathFn = [&manager]( const char* name, const std::string& folder, const std::string& nextTo ) {
+		return std::filesystem::path( manager.Editor_GetSavePath<ManagedResource>( name, folder, nextTo ) ).lexically_relative( folder ).generic_string();
+	};
+	EXPECT_EQ( getPathFn( "robot.managed", app, robot ), "characters/robot/robot.managed" );
+	EXPECT_EQ( getPathFn( "cube.managed", app, shape ), "managed/cube.managed" );
+	EXPECT_EQ( getPathFn( "robot.managed", app, "" ), "managed/robot.managed" );
+	EXPECT_EQ( getPathFn( "robot.managed", common, robot ), "managed/robot.managed" );
+	EXPECT_EQ( getPathFn( "crate.managed", app, robot ), "props/crate.managed" );
+	EXPECT_EQ( getPathFn( "some/place/robot.managed", app, robot ), "some/place/robot.managed" );
+
+	// Note: Saving a resource with a name that is there replaces that file
+	shared<ManagedResource> resource = manager.FindResource<ManagedResource>( "crate", true );
+	ASSERT_TRUE( manager.Editor_SaveResourceAs<ManagedResource>( resource, "crate.managed" ) );
+	EXPECT_TRUE( std::filesystem::equivalent( resource->GetPath(), placed ) );
+	EXPECT_FALSE( std::filesystem::exists( directory.PathTo( "app/managed" ) ) );
 }
 
 TEST( ResourceManagerTests, ExtensionsMatchIgnoringCaseWhenScanning )
@@ -413,8 +387,8 @@ TEST( ResourceManagerTests, EachFolderListsItsFilesEvenHiddenOnes )
 
 	const std::vector<ResourceFile> files = manager.Editor_GetFiles<ManagedResource>( extra );
 	ASSERT_EQ( files.size(), 3u );
-	EXPECT_EQ( files[0].name, "item" );
-	EXPECT_EQ( files[1].name, "props/crate" );
+	EXPECT_EQ( files[0].name, "crate" );
+	EXPECT_EQ( files[1].name, "item" );
 	EXPECT_EQ( files[2].name, "zebra" );
 	ASSERT_EQ( manager.Editor_GetFiles<ManagedResource>( common ).size(), 1u );
 	EXPECT_TRUE( std::filesystem::equivalent( manager.Editor_GetFiles<ManagedResource>( common )[0].path, directory.PathTo( "common/managed/item.managed" ) ) );
@@ -610,7 +584,7 @@ TEST( ResourceManagerTests, GetResourceNamesListsOneTypeInOrder )
 	ResourceManager manager;
 	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
 
-	const std::vector<std::string> expected = { "nested/apple", "zebra" };
+	const std::vector<std::string> expected = { "apple", "zebra" };
 	EXPECT_EQ( manager.GetResourceNames<ManagedResource>(), expected );
 }
 

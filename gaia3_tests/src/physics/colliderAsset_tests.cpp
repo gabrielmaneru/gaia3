@@ -117,12 +117,12 @@ protected:
 	{
 		ColliderShape shape;
 		shape.hull = MakeBox( Vec3( 1.0f, 0.0f, 0.0f ), Vec3( 2.0f, 3.0f, 2.0f ) );
-		ASSERT_TRUE( ColliderAsset::Editor_WriteFile( m_Directory.PathTo( "colliders/block.collider" ), MakeData( { shape } ) ) );
-		ASSERT_TRUE( ColliderAsset::Editor_WriteFile( m_Directory.PathTo( "colliders/shapes.collider" ), MakeData( MakeShapes() ) ) );
+		ASSERT_TRUE( ColliderAsset::Editor_WriteFile( m_Directory.PathTo( "colliders/testBlock.collider" ), MakeData( { shape } ) ) );
+		ASSERT_TRUE( ColliderAsset::Editor_WriteFile( m_Directory.PathTo( "colliders/testShapes.collider" ), MakeData( MakeShapes() ) ) );
 		ASSERT_TRUE( App::GetSession().Init( "", "", m_Directory.GetPath() ) );
 		m_Entity   = m_Level.CreateEntity( "Block" );
 		m_Collider = m_Entity->AddComponent<PhysicsComponent>();
-		m_Collider->Editor_SetCompound( "block" );
+		m_Collider->Editor_SetCompound( "testBlock" );
 		ASSERT_NE( GetHull(), nullptr );
 	}
 	void TearDown() override { App::GetSession().Shutdown(); }
@@ -163,9 +163,9 @@ TEST( ColliderAssetTests, LoadsAsItWasSaved )
 {
 	const std::vector<ColliderShape> saved = MakeShapes();
 	const ScopedTempDir              directory;
-	ASSERT_TRUE( ColliderAsset::Editor_WriteFile( directory.PathTo( "colliders/both.collider" ), MakeData( saved ) ) );
+	ASSERT_TRUE( ColliderAsset::Editor_WriteFile( directory.PathTo( "colliders/testBoth.collider" ), MakeData( saved ) ) );
 
-	ColliderAsset asset( directory.PathTo( "colliders/both.collider" ) );
+	ColliderAsset asset( directory.PathTo( "colliders/testBoth.collider" ) );
 	ASSERT_TRUE( asset.Load() );
 	ASSERT_EQ( asset.GetData().bodies.size(), 1u );
 	const std::vector<ColliderShape>& loaded = asset.GetData().bodies[0].shapes;
@@ -229,10 +229,10 @@ TEST( ColliderAssetTests, WhatIsNotAColliderIsRefused )
 	EXPECT_FALSE( ColliderAsset::ReadText( newer, data ) );
 
 	const ScopedTempDir directory;
-	ColliderAsset       asset( directory.Write( "broken.collider", "{}" ) );
+	ColliderAsset       asset( directory.Write( "testBroken.collider", "{}" ) );
 	LogCapture          log;
 	EXPECT_FALSE( asset.Load() );
-	EXPECT_TRUE( log.Contains( "error: ColliderAsset broken" ) );
+	EXPECT_TRUE( log.Contains( "error: ColliderAsset testBroken" ) );
 }
 
 TEST( ColliderAssetTests, BodiesAndJointsLoadAsTheyWereSaved )
@@ -412,7 +412,7 @@ TEST_F( CompoundComponentTests, AMissingColliderOnlyLogsIt )
 TEST_F( CompoundComponentTests, EveryShapeOfItsFileIsThere )
 {
 	LogCapture log;
-	m_Collider->Editor_SetCompound( "shapes" );
+	m_Collider->Editor_SetCompound( "testShapes" );
 	const std::vector<ColliderShape> shapes = MakeShapes();
 	ASSERT_EQ( m_Collider->GetOwner()->GetActor()->GetCollider().GetShapeCount(), 2u );
 	for( u32 i = 0; i < 2; ++i )
@@ -429,13 +429,13 @@ TEST_F( CompoundComponentTests, EveryShapeOfItsFileIsThere )
 	EXPECT_TRUE( IsClose( TransformPoint( actor.GetPose(), actor.GetCollider().GetCentroid() ), expected, 1e-4f ) );
 
 	// Note: Another .collider, which has a single shape
-	m_Collider->Editor_SetCompound( "block" );
+	m_Collider->Editor_SetCompound( "testBlock" );
 	EXPECT_EQ( m_Collider->GetOwner()->GetActor()->GetCollider().GetShapeCount(), 1u );
 }
 
 TEST_F( CompoundComponentTests, AShapeWithoutFlagsTakesTheComponents )
 {
-	m_Collider->Editor_SetCompound( "shapes" );
+	m_Collider->Editor_SetCompound( "testShapes" );
 	const Collider& compound = m_Collider->GetOwner()->GetActor()->GetCollider();
 	EXPECT_EQ( compound.GetShape( 0 ).GetCollisionFlags().types, 1u );
 	EXPECT_EQ( compound.GetShape( 1 ).GetCollisionFlags().types, 4u );

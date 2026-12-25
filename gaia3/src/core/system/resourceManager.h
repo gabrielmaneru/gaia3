@@ -19,6 +19,8 @@ struct ResourceFile
 	std::string path;
 };
 
+// Finds resources by name, which is the one of their file without the extension, in any folder inside an assets folder. When two files of a type
+// have the same name in one assets folder, the first by path keeps it and the other is named by its path
 class ResourceManager
 {
 public:
@@ -61,6 +63,11 @@ public:
 	template <typename TResource>
 	std::string Editor_FindFile( std::string_view resourceId, std::string_view folder ) const;
 
+	// Note: Where a file goes in an assets folder. One that is there already is replaced, and a name with folders goes to those. Otherwise it goes
+	// next to the other file, or to the folder of its type when that one is shared too, isn't given or is in another assets folder
+	template <typename TResource>
+	std::string Editor_GetSavePath( std::string_view fileName, std::string_view folder, std::string_view nextTo = "" ) const;
+
 	// Note: The folder that has the file. Empty when it isn't in any
 	std::string Editor_FindFolder( std::string_view filePath ) const;
 
@@ -73,22 +80,21 @@ private:
 	// Note: Also loads its references, and theirs. Returns true for one that is still loading, as two resources can need each other
 	bool LoadResource( Resource& resource );
 
-	bool IsInTypeFolder( std::string_view filePath, const std::string& folder ) const;
-	bool WinsNameClash( const Resource::TypeDescriptor& descriptor, const std::string& resourceKey, const std::string& filePath ) const;
-
-	void RegisterResource( u64 typeId, const std::string& resourceKey, shared<Resource> resource );
+	// Note: Returns the name of the resource. A file that was already added keeps the one it has
+	std::string AddFile( u64 typeId, const std::string& folder, const std::string& path );
+	void        RegisterResource( u64 typeId, const std::string& resourceKey, shared<Resource> resource );
 
 	bool                      Editor_SaveResourceAsType( u64 typeId, const shared<Resource>& resource, std::string_view fileName );
 	void                      Editor_ReleaseResourceEntries( u64 typeId, const shared<Resource>& resource, std::string_view previousPath );
 	std::vector<ResourceFile> Editor_GetFilesByTypeId( u64 typeId, std::string_view folder ) const;
 	std::string               Editor_FindFileByTypeId( u64 typeId, std::string_view resourceId, std::string_view folder ) const;
-	void                      Editor_RecordFile( u64 typeId, const std::string& folder, const std::string& name, const std::string& path );
+	std::string               Editor_GetSavePathByTypeId( u64 typeId, std::string_view fileName, std::string_view folder, std::string_view nextTo ) const;
 
 	std::unordered_map<u64, ResourceMap> m_ResourceMaps;
 	std::string                          m_CommonPath;
 	std::string                          m_AppPath;
 	std::vector<std::string>             m_Folders;
-	std::vector<ResourceFile>            m_Editor_Files;
+	std::vector<ResourceFile>            m_Files;
 };
 
 template <typename TResource>
@@ -114,6 +120,12 @@ template <typename TResource>
 std::string ResourceManager::Editor_FindFile( std::string_view resourceId, std::string_view folder ) const
 {
 	return Editor_FindFileByTypeId( GetTypeId<TResource>(), resourceId, folder );
+}
+
+template <typename TResource>
+std::string ResourceManager::Editor_GetSavePath( std::string_view fileName, std::string_view folder, std::string_view nextTo ) const
+{
+	return Editor_GetSavePathByTypeId( GetTypeId<TResource>(), fileName, folder, nextTo );
 }
 
 template <typename TResource>

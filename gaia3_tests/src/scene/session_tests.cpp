@@ -29,7 +29,7 @@ TEST( SessionTests, MissingStartLevelCreatesANewLevel )
 	ScopedTempDir directory;
 
 	Session session;
-	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
+	ASSERT_TRUE( session.Init( "testStart.lvl", "", directory.GetPath() ) );
 
 	ASSERT_NE( session.GetCurrentLevel(), nullptr );
 	EXPECT_TRUE( session.GetCurrentLevel()->IsNew() );
@@ -41,11 +41,11 @@ TEST( SessionTests, ExistingStartLevelIsLoaded )
 	{
 		Level level;
 		level.CreateEntity( "Saved" );
-		ASSERT_TRUE( level.Editor_SaveAs( directory.PathTo( "start.lvl" ) ) );
+		ASSERT_TRUE( level.Editor_SaveAs( directory.PathTo( "testStart.lvl" ) ) );
 	}
 
 	Session session;
-	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
+	ASSERT_TRUE( session.Init( "testStart.lvl", "", directory.GetPath() ) );
 
 	Level* level = session.GetCurrentLevel();
 	ASSERT_NE( level, nullptr );
@@ -57,10 +57,10 @@ TEST( SessionTests, ExistingStartLevelIsLoaded )
 TEST( SessionTests, UnreadableStartLevelFallsBackToANewLevel )
 {
 	ScopedTempDir directory;
-	directory.Write( "start.lvl", "not json" );
+	directory.Write( "testStart.lvl", "not json" );
 
 	Session session;
-	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
+	ASSERT_TRUE( session.Init( "testStart.lvl", "", directory.GetPath() ) );
 
 	ASSERT_NE( session.GetCurrentLevel(), nullptr );
 	EXPECT_TRUE( session.GetCurrentLevel()->IsNew() );
@@ -71,59 +71,62 @@ TEST( SessionTests, SaveCurrentLevelAsWritesAndRegistersTheLevel )
 	ScopedTempDir directory;
 
 	Session session;
-	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
+	ASSERT_TRUE( session.Init( "testStart.lvl", "", directory.GetPath() ) );
 
-	EXPECT_TRUE( session.Editor_SaveCurrentLevelAs( "saved.lvl" ) );
+	EXPECT_TRUE( session.Editor_SaveCurrentLevelAs( "testSaved.lvl" ) );
 
 	EXPECT_FALSE( session.GetCurrentLevel()->IsNew() );
-	EXPECT_TRUE( std::filesystem::exists( directory.PathTo( "levels/saved.lvl" ) ) );
+	EXPECT_TRUE( std::filesystem::exists( directory.PathTo( "levels/testSaved.lvl" ) ) );
 
-	const shared<Level> found = session.GetResourceManager().FindResource<Level>( "saved" );
+	const shared<Level> found = session.GetResourceManager().FindResource<Level>( "testSaved" );
 	EXPECT_EQ( found.get(), session.GetCurrentLevel() );
 }
 
 TEST( SessionTests, LevelsInTheLevelsFolderAreFoundByName )
 {
 	ScopedTempDir directory;
-	SaveLevelWithEntity( directory.PathTo( "levels/town.lvl" ), "Saved" );
+	SaveLevelWithEntity( directory.PathTo( "levels/testTown.lvl" ), "Saved" );
 
 	Session session;
-	ASSERT_TRUE( session.Init( "town", "", directory.GetPath() ) );
+	ASSERT_TRUE( session.Init( "testTown", "", directory.GetPath() ) );
 
 	EXPECT_EQ( session.GetCurrentLevel()->GetEntities().size(), 1u );
 
-	const std::vector<std::string> expected = { "town" };
+	const std::vector<std::string> expected = { "testTown" };
 	EXPECT_EQ( session.GetResourceManager().GetResourceNames<Level>(), expected );
 }
 
-TEST( SessionTests, LevelsInAnotherFolderLoadAndShowThatFolder )
+TEST( SessionTests, LevelsInAnotherFolderLoadByNameOrPath )
 {
 	ScopedTempDir directory;
-	SaveLevelWithEntity( directory.PathTo( "models/stray.lvl" ), "Saved" );
+	SaveLevelWithEntity( directory.PathTo( "models/testStray.lvl" ), "Saved" );
 
 	Session session;
 	ASSERT_TRUE( session.Init( "", "", directory.GetPath() ) );
 
-	const std::vector<std::string> expected = { "models/stray" };
+	const std::vector<std::string> expected = { "testStray" };
 	EXPECT_EQ( session.GetResourceManager().GetResourceNames<Level>(), expected );
 
-	ASSERT_TRUE( session.OpenLevel( "models/stray" ) );
-	EXPECT_EQ( session.GetCurrentLevel()->GetEntities().size(), 1u );
+	for( const char* name : { "testStray", "models/testStray" } )
+	{
+		ASSERT_TRUE( session.OpenLevel( name ) ) << name;
+		EXPECT_EQ( session.GetCurrentLevel()->GetEntities().size(), 1u ) << name;
+	}
 }
 
 TEST( SessionTests, SavingALevelFromAnotherFolderKeepsItThere )
 {
 	ScopedTempDir     directory;
-	const std::string path = directory.PathTo( "models/stray.lvl" );
+	const std::string path = directory.PathTo( "models/testStray.lvl" );
 	SaveLevelWithEntity( path, "Saved" );
 
 	Session session;
-	ASSERT_TRUE( session.Init( "models/stray", "", directory.GetPath() ) );
+	ASSERT_TRUE( session.Init( "models/testStray", "", directory.GetPath() ) );
 	session.GetCurrentLevel()->CreateEntity( "Added" );
 
 	EXPECT_TRUE( session.Editor_SaveCurrentLevel() );
 
-	EXPECT_FALSE( std::filesystem::exists( directory.PathTo( "levels/stray.lvl" ) ) );
+	EXPECT_FALSE( std::filesystem::exists( directory.PathTo( "levels/testStray.lvl" ) ) );
 
 	Level reloaded( path );
 	ASSERT_TRUE( reloaded.Load() );
@@ -133,20 +136,20 @@ TEST( SessionTests, SavingALevelFromAnotherFolderKeepsItThere )
 TEST( SessionTests, ShadersMaterialsAndTexturesHaveTheirOwnFolders )
 {
 	ScopedTempDir directory;
-	directory.Write( "shaders/lit.glsl", "" );
-	directory.Write( "materials/bricks.mtl", "" );
-	directory.Write( "textures/bricks.png", "" );
-	directory.Write( "textures/grass.jpg", "" );
-	directory.Write( "textures/sky.jpeg", "" );
+	directory.Write( "shaders/testLit.glsl", "" );
+	directory.Write( "materials/testBricks.mtl", "" );
+	directory.Write( "textures/testBricks.png", "" );
+	directory.Write( "textures/testGrass.jpg", "" );
+	directory.Write( "textures/testSky.jpeg", "" );
 	directory.Write( "textures/error.bmp", "" );
 
 	Session session;
 	ASSERT_TRUE( session.Init( "", "", directory.GetPath() ) );
 
 	ResourceManager& manager = session.GetResourceManager();
-	EXPECT_EQ( manager.GetResourceNames<Shader>(), ( std::vector<std::string>{ "lit" } ) );
-	EXPECT_EQ( manager.GetResourceNames<Material>(), ( std::vector<std::string>{ "bricks" } ) );
-	EXPECT_EQ( manager.GetResourceNames<Texture>(), ( std::vector<std::string>{ "bricks", "error", "grass", "sky" } ) );
+	EXPECT_EQ( manager.GetResourceNames<Shader>(), ( std::vector<std::string>{ "testLit" } ) );
+	EXPECT_EQ( manager.GetResourceNames<Material>(), ( std::vector<std::string>{ "testBricks" } ) );
+	EXPECT_EQ( manager.GetResourceNames<Texture>(), ( std::vector<std::string>{ "error", "testBricks", "testGrass", "testSky" } ) );
 }
 
 TEST( SessionTests, EveryEngineResourceTypeIsRegistered )
@@ -160,28 +163,28 @@ TEST( SessionTests, EveryEngineResourceTypeIsRegistered )
 TEST( SessionTests, MaterialLibrariesAreNamedAfterTheirFile )
 {
 	ScopedTempDir directory;
-	directory.Write( "materials/sponza.mtl", "newmtl floor\nKd 1 0 0\nnewmtl arch\nKd 0 1 0\n" );
-	directory.Write( "materials/castle.mtl", "newmtl floor\n" );
+	directory.Write( "materials/testHouse.mtl", "newmtl floor\nKd 1 0 0\nnewmtl arch\nKd 0 1 0\n" );
+	directory.Write( "materials/testCastle.mtl", "newmtl floor\n" );
 
 	Session session;
 	ASSERT_TRUE( session.Init( "", "", directory.GetPath() ) );
 
 	ResourceManager& manager = session.GetResourceManager();
-	EXPECT_EQ( manager.GetResourceNames<Material>(), ( std::vector<std::string>{ "castle", "sponza" } ) );
+	EXPECT_EQ( manager.GetResourceNames<Material>(), ( std::vector<std::string>{ "testCastle", "testHouse" } ) );
 	EXPECT_EQ( manager.FindResource<Material>( "floor" ), nullptr );
 }
 
 TEST( SessionTests, MaterialLibrariesNextToAModelAreFoundByName )
 {
 	ScopedTempDir directory;
-	directory.Write( "models/sponza.mtl", "newmtl floor\n" );
+	directory.Write( "models/testHouse.mtl", "newmtl floor\n" );
 
 	Session session;
 	ASSERT_TRUE( session.Init( "", "", directory.GetPath() ) );
 
 	ResourceManager& manager = session.GetResourceManager();
-	EXPECT_EQ( manager.GetResourceNames<Material>(), ( std::vector<std::string>{ "models/sponza" } ) );
-	EXPECT_NE( manager.FindResource<Material>( "sponza" ), nullptr );
+	EXPECT_EQ( manager.GetResourceNames<Material>(), ( std::vector<std::string>{ "testHouse" } ) );
+	EXPECT_NE( manager.FindResource<Material>( "testHouse" ), nullptr );
 }
 
 TEST( SessionTests, TexturesAreFoundByTheFileNameAMaterialUses )
@@ -202,24 +205,24 @@ TEST( SessionTests, TexturesAreFoundByTheFileNameAMaterialUses )
 TEST( SessionTests, ModelsInTheModelsFolderAreFoundByName )
 {
 	ScopedTempDir directory;
-	directory.Write( "models/cube.obj", "" );
+	directory.Write( "models/testCube.obj", "" );
 
 	Session session;
 	ASSERT_TRUE( session.Init( "", "", directory.GetPath() ) );
 
 	ResourceManager& manager = session.GetResourceManager();
 
-	const std::vector<std::string> expected = { "cube" };
+	const std::vector<std::string> expected = { "testCube" };
 	EXPECT_EQ( manager.GetResourceNames<Model>(), expected );
-	EXPECT_NE( manager.FindResource<Model>( "cube" ), nullptr );
-	EXPECT_EQ( manager.FindResource<Model>( "models/cube" ), manager.FindResource<Model>( "cube" ) );
+	EXPECT_NE( manager.FindResource<Model>( "testCube" ), nullptr );
+	EXPECT_EQ( manager.FindResource<Model>( "models/testCube" ), manager.FindResource<Model>( "testCube" ) );
 }
 
 TEST( SessionTests, SaveFailsWithoutALevel )
 {
 	Session session;
 
-	EXPECT_FALSE( session.Editor_SaveCurrentLevelAs( "saved.lvl" ) );
+	EXPECT_FALSE( session.Editor_SaveCurrentLevelAs( "testSaved.lvl" ) );
 }
 
 TEST( SessionTests, ShutdownReleasesTheLevel )
@@ -227,7 +230,7 @@ TEST( SessionTests, ShutdownReleasesTheLevel )
 	ScopedTempDir directory;
 
 	Session session;
-	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
+	ASSERT_TRUE( session.Init( "testStart.lvl", "", directory.GetPath() ) );
 
 	session.Shutdown();
 
@@ -237,12 +240,12 @@ TEST( SessionTests, ShutdownReleasesTheLevel )
 TEST( SessionTests, OpenLevelSwitchesTheCurrentLevel )
 {
 	ScopedTempDir directory;
-	SaveLevelWithEntity( directory.PathTo( "other.lvl" ), "Other" );
+	SaveLevelWithEntity( directory.PathTo( "testOther.lvl" ), "Other" );
 
 	Session session;
-	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
+	ASSERT_TRUE( session.Init( "testStart.lvl", "", directory.GetPath() ) );
 
-	EXPECT_TRUE( session.OpenLevel( "other" ) );
+	EXPECT_TRUE( session.OpenLevel( "testOther" ) );
 
 	ASSERT_NE( session.GetCurrentLevel()->FindEntity( 1 ), nullptr );
 	EXPECT_EQ( session.GetCurrentLevel()->FindEntity( 1 )->GetName(), "Other" );
@@ -251,14 +254,14 @@ TEST( SessionTests, OpenLevelSwitchesTheCurrentLevel )
 TEST( SessionTests, OpenLevelUnloadsThePreviousLevel )
 {
 	ScopedTempDir directory;
-	SaveLevelWithEntity( directory.PathTo( "first.lvl" ), "First" );
-	SaveLevelWithEntity( directory.PathTo( "second.lvl" ), "Second" );
+	SaveLevelWithEntity( directory.PathTo( "testFirst.lvl" ), "First" );
+	SaveLevelWithEntity( directory.PathTo( "testSecond.lvl" ), "Second" );
 
 	Session session;
-	ASSERT_TRUE( session.Init( "first.lvl", "", directory.GetPath() ) );
-	const shared<Level> first = session.GetResourceManager().FindResource<Level>( "first" );
+	ASSERT_TRUE( session.Init( "testFirst.lvl", "", directory.GetPath() ) );
+	const shared<Level> first = session.GetResourceManager().FindResource<Level>( "testFirst" );
 
-	ASSERT_TRUE( session.OpenLevel( "second" ) );
+	ASSERT_TRUE( session.OpenLevel( "testSecond" ) );
 
 	EXPECT_FALSE( first->IsLoaded() );
 	EXPECT_TRUE( first->GetEntities().empty() );
@@ -267,14 +270,14 @@ TEST( SessionTests, OpenLevelUnloadsThePreviousLevel )
 TEST( SessionTests, PreviousLevelCanBeOpenedAgain )
 {
 	ScopedTempDir directory;
-	SaveLevelWithEntity( directory.PathTo( "first.lvl" ), "First" );
-	SaveLevelWithEntity( directory.PathTo( "second.lvl" ), "Second" );
+	SaveLevelWithEntity( directory.PathTo( "testFirst.lvl" ), "First" );
+	SaveLevelWithEntity( directory.PathTo( "testSecond.lvl" ), "Second" );
 
 	Session session;
-	ASSERT_TRUE( session.Init( "first.lvl", "", directory.GetPath() ) );
-	ASSERT_TRUE( session.OpenLevel( "second" ) );
+	ASSERT_TRUE( session.Init( "testFirst.lvl", "", directory.GetPath() ) );
+	ASSERT_TRUE( session.OpenLevel( "testSecond" ) );
 
-	EXPECT_TRUE( session.OpenLevel( "first" ) );
+	EXPECT_TRUE( session.OpenLevel( "testFirst" ) );
 
 	ASSERT_NE( session.GetCurrentLevel()->FindEntity( 1 ), nullptr );
 	EXPECT_EQ( session.GetCurrentLevel()->FindEntity( 1 )->GetName(), "First" );
@@ -283,13 +286,13 @@ TEST( SessionTests, PreviousLevelCanBeOpenedAgain )
 TEST( SessionTests, OpeningTheCurrentLevelKeepsItsState )
 {
 	ScopedTempDir directory;
-	SaveLevelWithEntity( directory.PathTo( "start.lvl" ), "Saved" );
+	SaveLevelWithEntity( directory.PathTo( "testStart.lvl" ), "Saved" );
 
 	Session session;
-	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
+	ASSERT_TRUE( session.Init( "testStart.lvl", "", directory.GetPath() ) );
 	session.GetCurrentLevel()->CreateEntity( "Unsaved" );
 
-	EXPECT_TRUE( session.OpenLevel( "start" ) );
+	EXPECT_TRUE( session.OpenLevel( "testStart" ) );
 
 	EXPECT_NE( session.GetCurrentLevel()->FindEntity( 2 ), nullptr );
 }
@@ -297,13 +300,13 @@ TEST( SessionTests, OpeningTheCurrentLevelKeepsItsState )
 TEST( SessionTests, FailedOpenKeepsTheCurrentLevel )
 {
 	ScopedTempDir directory;
-	SaveLevelWithEntity( directory.PathTo( "start.lvl" ), "Saved" );
-	directory.Write( "broken.lvl", "not json" );
+	SaveLevelWithEntity( directory.PathTo( "testStart.lvl" ), "Saved" );
+	directory.Write( "testBroken.lvl", "not json" );
 
 	Session session;
-	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
+	ASSERT_TRUE( session.Init( "testStart.lvl", "", directory.GetPath() ) );
 
-	EXPECT_FALSE( session.OpenLevel( "broken" ) );
+	EXPECT_FALSE( session.OpenLevel( "testBroken" ) );
 	EXPECT_FALSE( session.OpenLevel( "missing" ) );
 
 	ASSERT_NE( session.GetCurrentLevel()->FindEntity( 1 ), nullptr );
@@ -313,14 +316,14 @@ TEST( SessionTests, FailedOpenKeepsTheCurrentLevel )
 TEST( SessionTests, LevelSavedUnderANewNameCanStillBeOpenedFromItsOldFile )
 {
 	ScopedTempDir directory;
-	SaveLevelWithEntity( directory.PathTo( "start.lvl" ), "Original" );
+	SaveLevelWithEntity( directory.PathTo( "testStart.lvl" ), "Original" );
 
 	Session session;
-	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
+	ASSERT_TRUE( session.Init( "testStart.lvl", "", directory.GetPath() ) );
 	session.GetCurrentLevel()->CreateEntity( "Added" );
-	ASSERT_TRUE( session.Editor_SaveCurrentLevelAs( "copy.lvl" ) );
+	ASSERT_TRUE( session.Editor_SaveCurrentLevelAs( "testCopy.lvl" ) );
 
-	EXPECT_TRUE( session.OpenLevel( "start" ) );
+	EXPECT_TRUE( session.OpenLevel( "testStart" ) );
 
 	EXPECT_EQ( session.GetCurrentLevel()->GetEntities().size(), 1u );
 }
@@ -330,7 +333,7 @@ TEST( SessionTests, SaveCurrentLevelNeedsAnExistingFile )
 	ScopedTempDir directory;
 
 	Session session;
-	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
+	ASSERT_TRUE( session.Init( "testStart.lvl", "", directory.GetPath() ) );
 
 	EXPECT_FALSE( session.Editor_SaveCurrentLevel() );
 	EXPECT_TRUE( session.GetCurrentLevel()->IsNew() );
@@ -339,11 +342,11 @@ TEST( SessionTests, SaveCurrentLevelNeedsAnExistingFile )
 TEST( SessionTests, SaveCurrentLevelWritesChangesToItsFile )
 {
 	ScopedTempDir     directory;
-	const std::string path = directory.PathTo( "start.lvl" );
+	const std::string path = directory.PathTo( "testStart.lvl" );
 	SaveLevelWithEntity( path, "Saved" );
 
 	Session session;
-	ASSERT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
+	ASSERT_TRUE( session.Init( "testStart.lvl", "", directory.GetPath() ) );
 	session.GetCurrentLevel()->CreateEntity( "Added" );
 
 	EXPECT_TRUE( session.Editor_SaveCurrentLevel() );
@@ -459,16 +462,16 @@ TEST_F( PlayTests, StoppingLeavesOnlyTheActorsOfTheLevel )
 
 TEST_F( PlayTests, EveryLevelGetsThePhysicsRate )
 {
-	SaveLevelWithEntity( m_Directory.PathTo( "levels/next.lvl" ), "Next" );
+	SaveLevelWithEntity( m_Directory.PathTo( "levels/testNext.lvl" ), "Next" );
 	m_Session.SetPhysicsRate( 240 );
 	EXPECT_FLOAT_EQ( GetLevel().GetPhysicsWorld().GetStepTime(), 1.0f / 240.0f );
 	m_Session.Editor_NewLevel();
 	EXPECT_FLOAT_EQ( GetLevel().GetPhysicsWorld().GetStepTime(), 1.0f / 240.0f );
 
-	ASSERT_TRUE( m_Session.Init( "next", "", m_Directory.GetPath() ) );
+	ASSERT_TRUE( m_Session.Init( "testNext", "", m_Directory.GetPath() ) );
 	EXPECT_FLOAT_EQ( GetLevel().GetPhysicsWorld().GetStepTime(), 1.0f / 240.0f );
 	m_Session.Editor_NewLevel();
-	ASSERT_TRUE( m_Session.OpenLevel( "next" ) );
+	ASSERT_TRUE( m_Session.OpenLevel( "testNext" ) );
 	EXPECT_FLOAT_EQ( GetLevel().GetPhysicsWorld().GetStepTime(), 1.0f / 240.0f );
 }
 
@@ -566,10 +569,10 @@ TEST_F( PlayTests, TheCameraUpdatesOnceWhateverTheGameDoes )
 
 TEST_F( PlayTests, SavingNeedsAStoppedGame )
 {
-	ASSERT_TRUE( m_Session.Editor_SaveCurrentLevelAs( "played.lvl" ) );
+	ASSERT_TRUE( m_Session.Editor_SaveCurrentLevelAs( "testPlayed.lvl" ) );
 	ASSERT_TRUE( m_Session.Play() );
 	EXPECT_FALSE( m_Session.Editor_SaveCurrentLevel() );
-	EXPECT_FALSE( m_Session.Editor_SaveCurrentLevelAs( "other.lvl" ) );
+	EXPECT_FALSE( m_Session.Editor_SaveCurrentLevelAs( "testOther.lvl" ) );
 	m_Session.Pause();
 	EXPECT_FALSE( m_Session.Editor_SaveCurrentLevel() );
 
@@ -579,10 +582,10 @@ TEST_F( PlayTests, SavingNeedsAStoppedGame )
 
 TEST_F( PlayTests, ALevelOpenedByTheGameIsTheOneStopGoesBackTo )
 {
-	SaveLevelWithEntity( m_Directory.PathTo( "levels/next.lvl" ), "Next" );
+	SaveLevelWithEntity( m_Directory.PathTo( "levels/testNext.lvl" ), "Next" );
 	ASSERT_TRUE( m_Session.Init( "", "", m_Directory.GetPath() ) );
 	ASSERT_TRUE( m_Session.Play() );
-	ASSERT_TRUE( m_Session.OpenLevel( "next" ) );
+	ASSERT_TRUE( m_Session.OpenLevel( "testNext" ) );
 	EXPECT_EQ( m_Session.GetPlayState(), PlayState::Playing );
 
 	GetLevel().ClearEntities();

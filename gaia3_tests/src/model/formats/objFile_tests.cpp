@@ -23,7 +23,7 @@ ImportResult ImportObjText( const std::string& text )
 	ScopedTempDir directory;
 
 	ImportResult result;
-	result.bImported = ObjFile::Import( directory.Write( "mesh.obj", text ), result.definition, result.data );
+	result.bImported = ObjFile::Import( directory.Write( "testMesh.obj", text ), result.definition, result.data );
 	return result;
 }
 
@@ -42,7 +42,7 @@ TEST( ObjFileImportTests, LoadsTriangleWithAllAttributes )
 {
 	const ImportResult result = ImportObjText( R"(# comment
 o triangle
-mtllib unused.mtl
+mtllib testUnused.mtl
 v 1 2 3
 v 4 5 6
 v 7 8 9
@@ -252,10 +252,10 @@ TEST( ObjFileImportTests, NamesKeepTheirSpaces )
 
 TEST( ObjFileImportTests, MaterialLibrariesAreKept )
 {
-	const ImportResult result = ImportObjText( "mtllib sponza.mtl extra.mtl\nmtllib more.mtl\n" + std::string( kTriangle ) + "f 1 2 3\n" );
+	const ImportResult result = ImportObjText( "mtllib testHouse.mtl testExtra.mtl\nmtllib testMore.mtl\n" + std::string( kTriangle ) + "f 1 2 3\n" );
 
 	ASSERT_TRUE( result.bImported );
-	EXPECT_EQ( result.data.materialLibraries, ( std::vector<std::string>{ "sponza.mtl", "extra.mtl", "more.mtl" } ) );
+	EXPECT_EQ( result.data.materialLibraries, ( std::vector<std::string>{ "testHouse.mtl", "testExtra.mtl", "testMore.mtl" } ) );
 }
 
 TEST( ObjFileImportTests, EachObjectHasVerticesOfItsOwn )
@@ -270,7 +270,7 @@ TEST( ObjFileImportTests, EachObjectHasVerticesOfItsOwn )
 TEST( ObjFileImportTests, ObjectsBecomeMeshesOnRootBonesOfTheirOwn )
 {
 	ScopedTempDir     directory;
-	const std::string path = directory.Write( "objects.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 5 5 5\nv 6 5 5\no a\nf 1 2 3\no b\nf 2 5 4\n" );
+	const std::string path = directory.Write( "testObjects.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 5 5 5\nv 6 5 5\no a\nf 1 2 3\no b\nf 2 5 4\n" );
 
 	ModelSource source;
 	ASSERT_TRUE( ObjFile::Import( path, source ) );
@@ -293,7 +293,7 @@ TEST( ObjFileImportTests, ObjectsBecomeMeshesOnRootBonesOfTheirOwn )
 TEST( ObjFileImportTests, ImportingAgainReplacesThePreviousData )
 {
 	ScopedTempDir     directory;
-	const std::string path = directory.Write( "mesh.obj", std::string( kTriangle ) + "f 1 2 3\n" );
+	const std::string path = directory.Write( "testMesh.obj", std::string( kTriangle ) + "f 1 2 3\n" );
 
 	ModelDefinition definition;
 	ModelDrawData   data;
@@ -391,7 +391,7 @@ std::string ReadText( const std::string& path )
 
 ModelSource RoundTrip( const ModelSource& source, const ScopedTempDir& directory )
 {
-	const std::string path = directory.PathTo( "saved.obj" );
+	const std::string path = directory.PathTo( "testSaved.obj" );
 	EXPECT_TRUE( ObjFile::Export( path, source ) );
 
 	ModelSource loaded;
@@ -415,7 +415,7 @@ ModelSource MakeSingleMesh( const std::string& name, std::vector<PolygonVertex> 
 TEST( ObjFileExportTests, AModelWithEverythingComesBackTheSame )
 {
 	ScopedTempDir     directory;
-	const std::string path = directory.Write( "source.obj", R"(mtllib bricks.mtl extra.mtl
+	const std::string path = directory.Write( "testSource.obj", R"(mtllib testBricks.mtl testExtra.mtl
 v 0.1 0.2 0.3
 v 1 0 0
 v 1 1 0
@@ -451,7 +451,7 @@ TEST( ObjFileExportTests, VerticesOnlyWriteWhatTheyHave )
 	geometry.normals      = { Vec3( 0.0f, 0.0f, 1.0f ) };
 
 	ScopedTempDir     directory;
-	const std::string path = directory.PathTo( "vertices.obj" );
+	const std::string path = directory.PathTo( "testVertices.obj" );
 	ASSERT_TRUE( ObjFile::Export( path, source ) );
 
 	EXPECT_NE( ReadText( path ).find( "f 1 2/1 3//1\n" ), std::string::npos );
@@ -479,7 +479,7 @@ TEST( ObjFileExportTests, MaterialsAreOnlyNamedWhenTheyChange )
 	source.AddMesh( "second", second.meshes[0].geometry );
 
 	ScopedTempDir     directory;
-	const std::string path = directory.PathTo( "materials.obj" );
+	const std::string path = directory.PathTo( "testMaterials.obj" );
 	ASSERT_TRUE( ObjFile::Export( path, source ) );
 
 	const std::string text = ReadText( path );
@@ -538,7 +538,7 @@ TEST( ObjFileImportTests, OnlyAModelOfSeveralPartsGetsASkeleton )
 TEST( ObjFileExportTests, AMissingFolderFails )
 {
 	ModelSource source;
-	EXPECT_FALSE( ObjFile::Export( "this/folder/does/not/exist/model.obj", source ) );
+	EXPECT_FALSE( ObjFile::Export( "this/folder/does/not/exist/testModel.obj", source ) );
 }
 
 TEST( ObjFileImportTests, TheBoneShapeRunsFromJointToJointFacingOut )

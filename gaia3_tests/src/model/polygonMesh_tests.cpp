@@ -21,7 +21,7 @@ ImportResult ImportObjText( const std::string& text )
 	ScopedTempDir directory;
 
 	ImportResult result;
-	result.bImported = ObjFile::Import( directory.Write( "mesh.obj", text ), result.source );
+	result.bImported = ObjFile::Import( directory.Write( "testMesh.obj", text ), result.source );
 	if( !result.source.meshes.empty() )
 	{
 		result.mesh = result.source.meshes[0].geometry;

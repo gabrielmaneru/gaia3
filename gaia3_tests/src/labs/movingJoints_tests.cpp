@@ -1,4 +1,5 @@
 #include "../physics/joints/jointTests.h"
+#include "testHumanoid.h"
 
 #include <core/math/conversions.h>
 #include <core/math/mathHelpers.h>
@@ -61,7 +62,7 @@ TEST_F( MovingJointsTests, ARagdollHangsFromACraneByOneHand )
 	constexpr u32   kHand = 11;
 
 	ColliderData data;
-	ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "colliders/humanoid.collider", data ) );
+	ASSERT_TRUE( ColliderAsset::ReadFile( kHumanoidCollider, data ) );
 
 	AddFloor();
 	const Vec3    place( 0.0f, 1.0f, 0.0f );

@@ -22,7 +22,9 @@ Builds and edits one model at a time: its polygons, materials, bones, weights, a
 | `.obj` | **Import** and **Export** | Meshes and their materials |
 | `.collider` | **Export .collider** in the Collider tab | The model's collider for physics. Importing a model brings the one with its name |
 
-Colliders are in a `colliders` folder and the rest in `models`, and everything goes by name. Saving keeps your work, and exporting makes the file the game loads.
+The files of a model go together: its `.gmodel`, its exported files, its collider and its new materials. A model that isn't in an assets folder yet gets a folder there with its name, or the one you write, like `characters/robot/robot`. For a model in the shared `models` folder, the collider goes to `colliders` and the materials to `materials`.
+
+Everything is found by name, in any folder. Saving keeps your work, and exporting makes the file the game loads.
 
 ### Which way a model looks
 

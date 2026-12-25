@@ -87,7 +87,7 @@ FbxDocument MakeSmallFbx( bool bConnectWood = true )
 
 	FbxNode stone   = MakeNode( "Material", { FbxProperty::MakeInt64( 30 ), FbxProperty::MakeString( MakeName( "Stone", "Material" ) ), FbxProperty::MakeString( "" ) } );
 	FbxNode wood    = MakeNode( "Material", { FbxProperty::MakeInt64( 31 ), FbxProperty::MakeString( MakeName( "Wood", "Material" ) ), FbxProperty::MakeString( "" ) }, { MakeNode( "Properties70", {}, { MakeP( "DiffuseColor", "Color", { FbxProperty::MakeDouble( 0.5 ), FbxProperty::MakeDouble( 0.25 ), FbxProperty::MakeDouble( 0.0 ) } ) } ) } );
-	FbxNode texture = MakeNode( "Texture", { FbxProperty::MakeInt64( 40 ), FbxProperty::MakeString( MakeName( "bricks", "Texture" ) ), FbxProperty::MakeString( "" ) }, { MakeNode( "RelativeFilename", { FbxProperty::MakeString( "C:\\art\\bricks.png" ) } ) } );
+	FbxNode texture = MakeNode( "Texture", { FbxProperty::MakeInt64( 40 ), FbxProperty::MakeString( MakeName( "bricks", "Texture" ) ), FbxProperty::MakeString( "" ) }, { MakeNode( "RelativeFilename", { FbxProperty::MakeString( "C:\\art\\testBricks.png" ) } ) } );
 	document.nodes.push_back( MakeNode( "Objects", {}, { square, group, geometry, stone, wood, texture } ) );
 
 	std::vector<FbxNode> links = { MakeLink( "OO", 10, 11 ), MakeLink( "OO", 11, 0 ), MakeLink( "OO", 20, 10 ), MakeLink( "OO", 30, 10 ), MakeLink( "OP", 40, 30, "DiffuseColor" ) };
@@ -173,7 +173,7 @@ FbxDocument MakeAnimatedFbx( bool bAnimateSquare )
 	return document;
 }
 
-ModelSource ImportDocument( const FbxDocument& document, const ScopedTempDir& directory, const std::string& name = "small.fbx" )
+ModelSource ImportDocument( const FbxDocument& document, const ScopedTempDir& directory, const std::string& name = "testSmall.fbx" )
 {
 	const std::string path = directory.PathTo( name );
 	EXPECT_TRUE( document.Write( path ) );
@@ -185,7 +185,7 @@ ModelSource ImportDocument( const FbxDocument& document, const ScopedTempDir& di
 
 ModelSource WriteAndRead( const ModelSource& source, const ScopedTempDir& directory, FbxDocument* outDocument = nullptr )
 {
-	const std::string path = directory.PathTo( "saved.fbx" );
+	const std::string path = directory.PathTo( "testSaved.fbx" );
 	EXPECT_TRUE( FbxFile::Export( path, source ) );
 	if( outDocument != nullptr )
 	{
@@ -369,8 +369,8 @@ ModelSource MakeArm()
 	flesh.name           = "Flesh";
 	flesh.diffuseColor   = Color( 0.5f, 0.25f, 0.125f );
 	flesh.shininess      = 8.0f;
-	flesh.diffuseTexture = "textures/skin.png";
-	flesh.normalTexture  = "skin_normal.png";
+	flesh.diffuseTexture = "textures/testSkin.png";
+	flesh.normalTexture  = "testSkin_normal.png";
 	source.materials.push_back( flesh );
 
 	AnimationClip::Channel bend;
@@ -478,7 +478,7 @@ TEST( FbxFileImportTests, MaterialsTakeTheirColorsAndTextures )
 	ASSERT_NE( stone, nullptr );
 	ASSERT_NE( wood, nullptr );
 
-	EXPECT_EQ( stone->diffuseTexture, "bricks.png" );
+	EXPECT_EQ( stone->diffuseTexture, "testBricks.png" );
 	EXPECT_TRUE( stone->diffuseColor == Color::V_White );
 	EXPECT_TRUE( wood->diffuseColor == Color( 0.5f, 0.25f, 0.0f ) );
 	EXPECT_TRUE( wood->GetEmissiveColor() == Color::V_Black );
@@ -642,7 +642,7 @@ TEST( FbxFileExportTests, AModelMadeInCodeComesBackTheSame )
 
 	// Note: Textures are found by file name in any folder, and replace the color that they are connected to
 	ModelSource expected                 = source;
-	expected.materials[0].diffuseTexture = "skin.png";
+	expected.materials[0].diffuseTexture = "testSkin.png";
 	expected.materials[0].diffuseColor   = Color::V_White;
 	ExpectSameSource( loaded, expected );
 	EXPECT_LT( GetPoseDistance( loaded, source, 0 ), 1e-5f );
@@ -714,8 +714,8 @@ TEST( FbxFileExportTests, WritingIsTheSameEveryTime )
 {
 	ScopedTempDir     directory;
 	const ModelSource source = MakeArm();
-	const std::string first  = directory.PathTo( "first.fbx" );
-	const std::string again  = directory.PathTo( "again.fbx" );
+	const std::string first  = directory.PathTo( "testFirst.fbx" );
+	const std::string again  = directory.PathTo( "testAgain.fbx" );
 	ASSERT_TRUE( FbxFile::Export( first, source ) );
 	ASSERT_TRUE( FbxFile::Export( again, source ) );
 
@@ -802,8 +802,8 @@ TEST( FbxFileExportTests, TexturesAreWrittenOnceAndAGlowTextureKeepsItsStrength 
 	ModelSource  source = MakeArm();
 	MaterialData glow;
 	glow.name            = "Glow";
-	glow.diffuseTexture  = "skin.png";
-	glow.emissiveTexture = "glow.png";
+	glow.diffuseTexture  = "testSkin.png";
+	glow.emissiveTexture = "testGlow.png";
 	source.materials.push_back( glow );
 	source.AddMesh( "Lamp", MakeTriangle( "Glow" ) );
 
@@ -813,7 +813,7 @@ TEST( FbxFileExportTests, TexturesAreWrittenOnceAndAGlowTextureKeepsItsStrength 
 	EXPECT_EQ( CountObjects( document, "Texture" ), 3 );
 	EXPECT_EQ( CountObjects( document, "Video" ), 3 );
 	ASSERT_NE( loaded.FindMaterial( "Glow" ), nullptr );
-	EXPECT_EQ( loaded.FindMaterial( "Glow" )->emissiveTexture, "glow.png" );
+	EXPECT_EQ( loaded.FindMaterial( "Glow" )->emissiveTexture, "testGlow.png" );
 	EXPECT_TRUE( loaded.FindMaterial( "Glow" )->GetEmissiveColor() == Color::V_White );
 }
 

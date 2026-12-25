@@ -1014,7 +1014,7 @@ void ColliderPanel::DrawExport()
 	ImGui::InputText( "##Name", m_ExportName, sizeof( m_ExportName ) );
 	ImGui::SetItemTooltip( "The name a PhysicsComponent with the shape Compound finds it by. Importing a model brings the collider with its name from the same folder" );
 	ImGui::BeginDisabled( m_ExportName[0] == '\0' );
-	if( ToolButton( "Export .collider", "Writes it in the folder's colliders, over the one with that name" ) )
+	if( ToolButton( "Export .collider", "Writes it next to the model, or over the one with that name" ) )
 	{
 		m_Message = Export( m_ExportName, m_ExportFolder ) ? "" : "It couldn't be exported, the log says why";
 	}
@@ -1037,8 +1037,8 @@ bool ColliderPanel::Export( std::string_view name, const std::string& folder )
 		return false;
 	}
 
-	std::filesystem::path path = std::filesystem::path( folder ) / "colliders" / std::string( name );
-	path.replace_extension( ".collider" );
+	const std::string           file = std::filesystem::path( name ).replace_extension( ".collider" ).string();
+	const std::filesystem::path path = AssetFolders::GetSavePath<ColliderAsset>( App::GetSession().GetResourceManager(), file, folder, m_Model.GetPath() );
 	if( !ColliderAsset::Editor_WriteFile( path.string(), m_Model.GetSource().collider ) )
 	{
 		GAIA_ERROR( "Model Editor: failed to write {}", path.string() );

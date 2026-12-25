@@ -204,8 +204,8 @@ TEST( BodyOperationsTests, BonesOfASkinnedModelGiveItsBodiesAndJoints )
 {
 	ModelSource  source;
 	ColliderData byHand;
-	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) );
-	ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "colliders/humanoid.collider", byHand ) );
+	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "characters/humanoid/humanoid.fbx", source ) );
+	ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "characters/humanoid/humanoid.collider", byHand ) );
 	EXPECT_TRUE( BodyOperations::FindBones( byHand, source ).empty() );
 
 	std::vector<u32> bones;

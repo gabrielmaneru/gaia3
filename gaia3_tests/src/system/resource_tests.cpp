@@ -121,19 +121,19 @@ TEST( ResourceTests, UnloadedResourceCanBeLoadedAgain )
 
 TEST( ResourceTests, NameIsTheFileStem )
 {
-	EXPECT_EQ( TestResource( "models/cube.obj" ).GetName(), "cube" );
-	EXPECT_EQ( TestResource( "cube" ).GetName(), "cube" );
+	EXPECT_EQ( TestResource( "models/testCube.obj" ).GetName(), "testCube" );
+	EXPECT_EQ( TestResource( "testCube" ).GetName(), "testCube" );
 	EXPECT_EQ( TestResource( "" ).GetName(), "" );
 }
 
 TEST( ResourceTests, SetPathUpdatesPathAndName )
 {
-	TestResource resource( "first.obj" );
+	TestResource resource( "testFirst.obj" );
 
-	resource.SetPath( "folder/second.obj" );
+	resource.SetPath( "folder/testSecond.obj" );
 
-	EXPECT_EQ( resource.GetPath(), "folder/second.obj" );
-	EXPECT_EQ( resource.GetName(), "second" );
+	EXPECT_EQ( resource.GetPath(), "folder/testSecond.obj" );
+	EXPECT_EQ( resource.GetName(), "testSecond" );
 }
 
 TEST( ResourceTests, SaveAsMarksNewResourceAsLoaded )

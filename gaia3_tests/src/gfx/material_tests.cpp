@@ -8,11 +8,11 @@
 TEST( MaterialTests, OnlyMaterialsWithAMaskAreAlphaTested )
 {
 	MaterialEntry leaf;
-	leaf.data.diffuseTexture = "leaf.tga";
-	leaf.data.opacityTexture = "leaf.tga";
+	leaf.data.diffuseTexture = "testLeaf.tga";
+	leaf.data.opacityTexture = "testLeaf.tga";
 
 	MaterialEntry stone;
-	stone.data.diffuseTexture = "stone.tga";
+	stone.data.diffuseTexture = "testStone.tga";
 
 	EXPECT_TRUE( leaf.IsAlphaTested() );
 	EXPECT_FALSE( stone.IsAlphaTested() );
@@ -20,9 +20,9 @@ TEST( MaterialTests, OnlyMaterialsWithAMaskAreAlphaTested )
 
 TEST( MaterialTests, AnUnloadedLibraryHasNoMaterials )
 {
-	const Material library( "materials/sponza.mtl" );
+	const Material library( "materials/testHouse.mtl" );
 
-	EXPECT_EQ( library.GetName(), "sponza" );
+	EXPECT_EQ( library.GetName(), "testHouse" );
 	EXPECT_TRUE( library.GetEntries().empty() );
 	EXPECT_EQ( library.FindEntry( "" ), nullptr );
 	EXPECT_EQ( library.FindEntry( "floor" ), nullptr );
@@ -32,8 +32,8 @@ TEST( MaterialTests, AnEntryNamesTheShaderAndTexturesOfItsData )
 {
 	MaterialData data;
 	data.shader         = "water";
-	data.diffuseTexture = "sea.png";
-	data.normalTexture  = "waves.png";
+	data.diffuseTexture = "testSea.png";
+	data.normalTexture  = "testWaves.png";
 
 	MaterialEntry                 entry( data );
 	std::vector<ResourceRefBase*> references;
@@ -47,7 +47,7 @@ TEST( MaterialTests, AnEntryNamesTheShaderAndTexturesOfItsData )
 			names.push_back( reference->GetName() );
 		}
 	}
-	EXPECT_EQ( names, std::vector<std::string>( { "water", "sea.png", "waves.png" } ) );
+	EXPECT_EQ( names, std::vector<std::string>( { "water", "testSea.png", "testWaves.png" } ) );
 
 	// Note: A missing color texture shows the checker pattern, and a missing normal map isn't used
 	EXPECT_EQ( entry.diffuseTexture.GetFallbackName(), Texture::kErrorName );
@@ -58,28 +58,28 @@ TEST( MaterialTests, OnlyAMissingShaderMakesAnEntryFail )
 {
 	MaterialData data;
 	data.name           = "floor";
-	data.diffuseTexture = "bricks.png";
-	data.normalTexture  = "bumps.png";
+	data.diffuseTexture = "testBricks.png";
+	data.normalTexture  = "testBumps.png";
 	MaterialEntry entry( data );
 
 	LogCapture log;
-	EXPECT_FALSE( entry.CheckReferences( "wall" ) );
-	EXPECT_TRUE( log.Contains( "error: Material wall: shader default of floor is not available" ) );
+	EXPECT_FALSE( entry.CheckReferences( "testWall" ) );
+	EXPECT_TRUE( log.Contains( "error: Material testWall: shader default of floor is not available" ) );
 
 	entry.shader.Set( new_shared<Shader>( "default.glsl" ) );
-	EXPECT_TRUE( entry.CheckReferences( "wall" ) );
-	EXPECT_TRUE( log.Contains( "warning: Material wall: texture bricks.png is not available, using error" ) );
-	EXPECT_TRUE( log.Contains( "error: Material wall: the error texture is not available either, using the color alone" ) );
-	EXPECT_TRUE( log.Contains( "warning: Material wall: normal map bumps.png of floor is not available, drawing without it" ) );
+	EXPECT_TRUE( entry.CheckReferences( "testWall" ) );
+	EXPECT_TRUE( log.Contains( "warning: Material testWall: texture testBricks.png is not available, using error" ) );
+	EXPECT_TRUE( log.Contains( "error: Material testWall: the error texture is not available either, using the color alone" ) );
+	EXPECT_TRUE( log.Contains( "warning: Material testWall: normal map testBumps.png of floor is not available, drawing without it" ) );
 }
 
 TEST( MaterialTests, ALibraryWithoutAShaderFailsAndKeepsNothing )
 {
 	ScopedTempDir directory;
-	directory.Write( "wall.mtl", "newmtl floor\nshader missing\n" );
+	directory.Write( "testWall.mtl", "newmtl floor\nshader missing\n" );
 
 	ResourceManager manager;
 	ASSERT_TRUE( manager.Init( "", directory.GetPath() ) );
-	EXPECT_EQ( manager.FindResource<Material>( "wall", true ), nullptr );
-	EXPECT_TRUE( manager.FindResource<Material>( "wall" )->GetEntries().empty() );
+	EXPECT_EQ( manager.FindResource<Material>( "testWall", true ), nullptr );
+	EXPECT_TRUE( manager.FindResource<Material>( "testWall" )->GetEntries().empty() );
 }

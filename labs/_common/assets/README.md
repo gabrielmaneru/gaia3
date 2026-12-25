@@ -1,6 +1,6 @@
 # Lab models
 
-What the labs show and test with, beside the engine's own simple shapes and its [humanoid](../../../../gaia3/README.md#the-humanoid). The sandbox and the Model Editor find them too. All of them have Y up and face -Z, the engine's front.
+What the labs show and test with, beside the engine's own simple shapes and its [humanoid](../../../gaia3/README.md#the-humanoid). The sandbox and the Model Editor find them too. All of them have Y up and face -Z, the engine's front.
 
 | File | Triangles | UVs | Source |
 |---|---|---|---|
@@ -15,11 +15,13 @@ What the labs show and test with, beside the engine's own simple shapes and its 
 | `hammer.obj` | 136 | Yes | Made for gaia3 |
 | `terrain.obj` | 8,192 | No | Made for gaia3 |
 
+Each one is in `props`, in a folder with its collider. `terrain.obj` has none and is in `models`.
+
 Each `.obj` is one object with normals and without materials.
 
 ## Colliders
 
-Those in `../colliders` can be opened and changed in the Model Editor. The hulls are made from the models, so what follows about where these come from applies to them too.
+They can be opened and changed in the Model Editor. The hulls are made from the models, so what follows about where these come from applies to them too.
 
 | File | What it has |
 |---|---|

@@ -26,7 +26,7 @@ class HumanoidClipsTests : public testing::Test
 protected:
 	void SetUp() override
 	{
-		ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", m_Source ) );
+		ASSERT_TRUE( FbxFile::Import( kHumanoidModel, m_Source ) );
 	}
 
 	const AnimationClip& GetClip( const char* name ) const
@@ -144,7 +144,7 @@ TEST_F( HumanoidClipsTests, TheJointsStayInTheRangesOfTheRagdoll )
 	constexpr int kSamples = 120;
 
 	ColliderData ragdoll;
-	ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "colliders/humanoid.collider", ragdoll ) );
+	ASSERT_TRUE( ColliderAsset::ReadFile( kHumanoidCollider, ragdoll ) );
 	for( const AnimationClip& clip : m_Source.animationLib.clips )
 	{
 		for( int i = 0; i < kSamples; ++i )

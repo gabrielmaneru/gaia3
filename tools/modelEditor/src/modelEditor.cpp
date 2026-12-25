@@ -85,14 +85,15 @@ u64 GetMeshTriangleCount( const MeshData& mesh )
 }
 
 // Note: Saving replaces the extension of the name with .gmodel. Exporting only adds one when there is none
-std::string GetModelPath( const std::string& folder, std::string_view name, bool bGModel )
+std::string GetModelPath( const EditableModel& model, const std::string& folder, std::string_view name, bool bGModel )
 {
-	std::filesystem::path path = std::filesystem::path( folder ) / "models" / std::string( name );
+	const ResourceManager& manager = App::GetSession().GetResourceManager();
+	std::filesystem::path  path( name );
 	if( bGModel || !path.has_extension() )
 	{
 		path.replace_extension( bGModel ? ".gmodel" : ".fbx" );
 	}
-	return path.string();
+	return bGModel ? AssetFolders::GetSavePath<GModel>( manager, path.string(), folder, model.GetPath() ) : AssetFolders::GetSavePath<Model>( manager, path.string(), folder, model.GetPath() );
 }
 
 bool IsObj( const std::string& path )
@@ -289,7 +290,7 @@ bool ModelEditor::OpenModel( std::string_view modelName )
 
 bool ModelEditor::SaveModelAs( std::string_view name, const std::string& folder )
 {
-	const std::string path = GetModelPath( folder, name, true );
+	const std::string path = GetModelPath( m_Model, folder, name, true );
 	if( !MakeParentFolder( path ) || !m_Model.SaveAs( path ) )
 		return false;
 
@@ -299,7 +300,7 @@ bool ModelEditor::SaveModelAs( std::string_view name, const std::string& folder 
 
 bool ModelEditor::ExportModel( std::string_view name, const std::string& folder )
 {
-	const std::string path = GetModelPath( folder, name, false );
+	const std::string path = GetModelPath( m_Model, folder, name, false );
 	if( !MakeParentFolder( path ) || !m_Model.Export( path ) )
 		return false;
 
@@ -1705,7 +1706,7 @@ void ModelEditor::DrawMenus()
 		{
 			m_NameRequest = NameAction::SaveAs;
 		}
-		ShowTooltip( "Saves the model as a .gmodel in the models of an assets folder, by name" );
+		ShowTooltip( "Saves the model as a .gmodel in an assets folder, next to its other files. A new model gets a folder with its name" );
 
 		ImGui::Separator();
 		if( ImGui::BeginMenu( "Import", !resources.GetResourceNames<Model>().empty() ) )
@@ -1719,7 +1720,7 @@ void ModelEditor::DrawMenus()
 		{
 			m_NameRequest = NameAction::Export;
 		}
-		ShowTooltip( "Writes the model into the models of an assets folder as an .obj or .fbx by the name's extension, .fbx without one. An OBJ's materials stay in their .mtl files. An FBX is written whole, with its bones, skins, materials and clips, its pivots and pre-rotations baked into plain transforms" );
+		ShowTooltip( "Writes the model into an assets folder, next to its other files, as an .obj or .fbx by the name's extension, .fbx without one. An OBJ's materials stay in their .mtl files. An FBX is written whole, with its bones, skins, materials and clips, its pivots and pre-rotations baked into plain transforms" );
 
 		ImGui::EndMenu();
 		if( !picked.empty() )
@@ -5061,12 +5062,14 @@ void ModelEditor::DrawNamePopup()
 	if( !ImGui::BeginPopupModal( title.c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
 		return;
 
-	ImGui::TextDisabled( bSaving ? "A .gmodel in the folder's models" : "An .obj or .fbx in the folder's models, .fbx without an extension" );
+	ImGui::TextDisabled( bSaving ? "A .gmodel" : "An .obj or .fbx, .fbx without an extension" );
 	AssetFolders::DrawPicker( m_FileFolder );
 
+	const std::string path = GetModelPath( m_Model, m_FileFolder, m_FileName, bSaving );
+	ImGui::TextDisabled( "Goes to %s", m_FileName[0] != '\0' ? std::filesystem::path( path ).lexically_relative( m_FileFolder ).generic_string().c_str() : "..." );
+
 	// Note: Asks before replacing a file, as undo can't bring it back
-	const std::string path = GetModelPath( m_FileFolder, m_FileName, bSaving );
-	std::error_code   ec;
+	std::error_code ec;
 	if( m_FileName[0] != '\0' && std::filesystem::exists( path, ec ) )
 	{
 		ImGui::TextColored( kColorAccentBright, "%s is already there, %s replaces it", std::filesystem::path( path ).filename().string().c_str(), bSaving ? "saving" : "exporting" );

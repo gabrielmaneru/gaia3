@@ -13,7 +13,7 @@ TEST( WarningLogTests, MeshWithoutNormalsLoadsAndWarns )
 
 	ModelDefinition definition;
 	ModelDrawData   data;
-	EXPECT_TRUE( ObjFile::Import( directory.Write( "mesh.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n" ), definition, data ) );
+	EXPECT_TRUE( ObjFile::Import( directory.Write( "testMesh.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n" ), definition, data ) );
 
 	EXPECT_TRUE( log.Contains( "has no normals" ) );
 }
@@ -25,7 +25,7 @@ TEST( WarningLogTests, MeshWithNormalsDoesNotWarn )
 
 	ModelDefinition definition;
 	ModelDrawData   data;
-	EXPECT_TRUE( ObjFile::Import( directory.Write( "mesh.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1\n" ), definition, data ) );
+	EXPECT_TRUE( ObjFile::Import( directory.Write( "testMesh.obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1\n" ), definition, data ) );
 
 	EXPECT_FALSE( log.Contains( "warning" ) );
 }
@@ -48,8 +48,8 @@ TEST( WarningLogTests, MissingStartLevelFallsBackWithAWarning )
 
 	Session session;
 
-	EXPECT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
-	EXPECT_TRUE( log.Contains( "warning: Session: start level start.lvl" ) );
+	EXPECT_TRUE( session.Init( "testStart.lvl", "", directory.GetPath() ) );
+	EXPECT_TRUE( log.Contains( "warning: Session: start level testStart.lvl" ) );
 }
 
 TEST( WarningLogTests, EmptyStartLevelCreatesANewLevelWithoutWarning )
@@ -69,8 +69,8 @@ TEST( WarningLogTests, EmptyStartLevelCreatesANewLevelWithoutWarning )
 TEST( InfoLogTests, ResourceScanReportsWhatItFound )
 {
 	ScopedTempDir directory;
-	directory.Write( "first.lvl", "{}" );
-	directory.Write( "second.lvl", "{}" );
+	directory.Write( "testFirst.lvl", "{}" );
+	directory.Write( "testSecond.lvl", "{}" );
 	LogCapture log;
 
 	ResourceManager manager;
@@ -82,7 +82,7 @@ TEST( InfoLogTests, ResourceScanReportsWhatItFound )
 TEST( InfoLogTests, LoadingALevelReportsTheResourceAndEachEntity )
 {
 	ScopedTempDir     directory;
-	const std::string path = directory.PathTo( "town.lvl" );
+	const std::string path = directory.PathTo( "testTown.lvl" );
 	{
 		Level   saved;
 		Entity* player = saved.CreateEntity( "Player" );
@@ -97,7 +97,7 @@ TEST( InfoLogTests, LoadingALevelReportsTheResourceAndEachEntity )
 	Level level( path );
 	ASSERT_TRUE( level.Load() );
 
-	EXPECT_TRUE( log.Contains( "info: Level town: 2 entities" ) );
+	EXPECT_TRUE( log.Contains( "info: Level testTown: 2 entities" ) );
 	EXPECT_TRUE( log.Contains( "Entity Player: 2 components" ) );
 	EXPECT_TRUE( log.Contains( "Entity Empty: 0 components" ) );
 	EXPECT_TRUE( log.Contains( "info: Loaded resource " + path ) );
@@ -109,7 +109,7 @@ TEST( InfoLogTests, SavingALevelReportsTheResource )
 	LogCapture    log;
 
 	Level level;
-	ASSERT_TRUE( level.Editor_SaveAs( directory.PathTo( "saved.lvl" ) ) );
+	ASSERT_TRUE( level.Editor_SaveAs( directory.PathTo( "testSaved.lvl" ) ) );
 
 	EXPECT_TRUE( log.Contains( "info: Saved resource" ) );
 }
@@ -132,10 +132,10 @@ TEST( ErrorLogTests, LoadingInvalidJsonReportsTheParserError )
 	ScopedTempDir directory;
 	LogCapture    log;
 
-	Level level( directory.Write( "bad.lvl", "{ not json" ) );
+	Level level( directory.Write( "testBad.lvl", "{ not json" ) );
 
 	EXPECT_FALSE( level.Load() );
-	EXPECT_TRUE( log.Contains( "error: Level bad: invalid JSON" ) );
+	EXPECT_TRUE( log.Contains( "error: Level testBad: invalid JSON" ) );
 }
 
 TEST( ErrorLogTests, UnknownComponentTypesAreNamed )
@@ -143,7 +143,7 @@ TEST( ErrorLogTests, UnknownComponentTypesAreNamed )
 	ScopedTempDir directory;
 	LogCapture    log;
 
-	Level level( directory.Write( "bad.lvl", R"({
+	Level level( directory.Write( "testBad.lvl", R"({
 		"m_Entities": [ {
 			"m_Name": "Hero",
 			"m_SerializedComponents": [ { "m_TypeName": "NoSuchComponent", "m_Data": {} } ]
@@ -152,7 +152,7 @@ TEST( ErrorLogTests, UnknownComponentTypesAreNamed )
 
 	EXPECT_FALSE( level.Load() );
 	EXPECT_TRUE( log.Contains( "error: Entity Hero: unknown component type NoSuchComponent" ) );
-	EXPECT_TRUE( log.Contains( "error: Level bad: failed to restore the components of entity Hero" ) );
+	EXPECT_TRUE( log.Contains( "error: Level testBad: failed to restore the components of entity Hero" ) );
 }
 
 TEST( ErrorLogTests, InvalidPropertiesAreNamed )
@@ -160,7 +160,7 @@ TEST( ErrorLogTests, InvalidPropertiesAreNamed )
 	ScopedTempDir directory;
 	LogCapture    log;
 
-	Level level( directory.Write( "bad.lvl", R"({
+	Level level( directory.Write( "testBad.lvl", R"({
 		"m_Entities": [ {
 			"m_Name": "Hero",
 			"m_SerializedComponents": [ { "m_TypeName": "HealthComponent", "m_Data": { "m_Health": "lots" } } ]
@@ -174,14 +174,14 @@ TEST( ErrorLogTests, InvalidPropertiesAreNamed )
 TEST( ErrorLogTests, BadStartLevelIsSkippedAndTheSessionContinues )
 {
 	ScopedTempDir directory;
-	directory.Write( "start.lvl", "not json" );
+	directory.Write( "testStart.lvl", "not json" );
 	LogCapture log;
 
 	Session session;
 
-	EXPECT_TRUE( session.Init( "start.lvl", "", directory.GetPath() ) );
+	EXPECT_TRUE( session.Init( "testStart.lvl", "", directory.GetPath() ) );
 	EXPECT_TRUE( session.GetCurrentLevel()->IsNew() );
-	EXPECT_TRUE( log.Contains( "error: Level start: invalid JSON" ) );
+	EXPECT_TRUE( log.Contains( "error: Level testStart: invalid JSON" ) );
 	EXPECT_TRUE( log.Contains( "warning: Session: start level" ) );
 }
 
@@ -190,7 +190,7 @@ TEST( ErrorLogTests, InvalidMeshesReportTheLine )
 	ScopedTempDir directory;
 	LogCapture    log;
 
-	const std::string path = directory.Write( "bad.obj", "v 0 0 0\nv 0 0\n" );
+	const std::string path = directory.Write( "testBad.obj", "v 0 0 0\nv 0 0\n" );
 	ModelDefinition   definition;
 	ModelDrawData     data;
 

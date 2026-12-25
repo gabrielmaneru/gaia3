@@ -10,22 +10,30 @@
 
 namespace
 {
-std::string RemoveTypeFolder( const std::string& resourceKey, const std::string& folder )
+// How well a request fits a resource, from worst to best
+enum class NameMatch
 {
-	const std::string folderPrefix = folder + "/";
-	return resourceKey.starts_with( folderPrefix ) ? resourceKey.substr( folderPrefix.size() ) : resourceKey;
-}
+	None,
+	File,
+	Path,
+	Name
+};
 
-// Note: Files outside the folder of their type keep their whole relative path as their name
-std::string BuildResourceKey( const std::filesystem::path& rootPath, const std::filesystem::path& filePath, const std::string& folder )
+// Note: A request can be the name of the resource, or have the folders of its file, with or without the extension
+NameMatch GetNameMatch( std::string_view name, std::string_view filePath, std::string_view request )
 {
-	std::error_code       ec;
-	std::filesystem::path relativePath = std::filesystem::relative( filePath, rootPath, ec );
-	if( ec )
-		relativePath = filePath.filename();
+	if( name == request )
+		return NameMatch::Name;
 
-	relativePath.replace_extension();
-	return RemoveTypeFolder( relativePath.generic_string(), folder );
+	const std::filesystem::path requested( request );
+	std::filesystem::path       file( filePath );
+	if( requested.has_parent_path() )
+	{
+		const std::string end = "/" + requested.generic_string();
+		if( file.generic_string().ends_with( end ) || file.replace_extension().generic_string().ends_with( end ) )
+			return NameMatch::Path;
+	}
+	return name == requested.filename().string() || name == requested.stem().string() ? NameMatch::File : NameMatch::None;
 }
 } // namespace
 
@@ -64,28 +72,27 @@ bool ResourceManager::Init( std::string_view commonPath, std::string_view appPat
 			return;
 		}
 
-		u64 resourceCount = 0;
+		// Note: Sorted, so with a repeated name it is always the same file that keeps it
+		std::vector<std::filesystem::path> filePaths;
 		for( const std::filesystem::directory_entry& entry :
 		     std::filesystem::recursive_directory_iterator( root, std::filesystem::directory_options::skip_permission_denied ) )
 		{
-			if( !entry.is_regular_file() )
-				continue;
+			if( entry.is_regular_file() )
+			{
+				filePaths.push_back( entry.path() );
+			}
+		}
+		std::sort( filePaths.begin(), filePaths.end() );
 
-			const std::filesystem::path&    filePath      = entry.path();
+		u64 resourceCount = 0;
+		for( const std::filesystem::path& filePath : filePaths )
+		{
 			std::string                     fileExtension = ToLower( filePath.extension().string() );
 			const Resource::TypeDescriptor* descriptor    = Resource::FindResourceTypeByExtension( fileExtension );
 			if( descriptor == nullptr )
 				continue;
 
-			std::string resourceKey = BuildResourceKey( root, filePath, descriptor->Folder );
-			if( resourceKey.empty() )
-				resourceKey = filePath.stem().string();
-
-			Editor_RecordFile( descriptor->TypeId, rootPath, resourceKey, filePath.string() );
-			if( !WinsNameClash( *descriptor, resourceKey, filePath.string() ) )
-				continue;
-
-			RegisterResource( descriptor->TypeId, resourceKey, descriptor->Create( filePath.string() ) );
+			RegisterResource( descriptor->TypeId, AddFile( descriptor->TypeId, rootPath, filePath.string() ), descriptor->Create( filePath.string() ) );
 			++resourceCount;
 		}
 
@@ -113,7 +120,7 @@ void ResourceManager::Shutdown()
 
 	m_ResourceMaps.clear();
 	m_Folders.clear();
-	m_Editor_Files.clear();
+	m_Files.clear();
 }
 
 bool ResourceManager::Resolve( ResourceRefBase& reference )
@@ -173,60 +180,30 @@ bool ResourceManager::LoadResource( Resource& resource )
 
 shared<Resource> ResourceManager::FindRegisteredResource( u64 typeId, std::string_view resourceId ) const
 {
-	const std::string resourceIdString( resourceId );
-
-	auto typeIt = m_ResourceMaps.find( typeId );
+	const auto typeIt = m_ResourceMaps.find( typeId );
 	if( typeIt == m_ResourceMaps.end() )
 		return {};
 
 	const ResourceMap& resourceMap = typeIt->second;
+	const auto         sameName    = resourceMap.find( std::string( resourceId ) );
+	if( sameName != resourceMap.end() )
+		return sameName->second;
 
-	auto tryFindKey = [&]( const std::string& key ) -> shared<Resource> {
-		auto resourceIt = resourceMap.find( key );
-		return resourceIt != resourceMap.end() ? resourceIt->second : nullptr;
-	};
-
-	if( shared<Resource> resource = tryFindKey( resourceIdString ) )
-		return resource;
-
-	std::filesystem::path requestedPath( resourceIdString );
-	const std::string     requestedGeneric = requestedPath.generic_string();
-	if( requestedGeneric != resourceIdString )
+	// Note: With several as good, the shortest name wins, as it is the one that isn't repeated
+	shared<Resource> best;
+	std::string_view bestName;
+	NameMatch        bestMatch = NameMatch::None;
+	for( const auto& [name, resource] : resourceMap )
 	{
-		if( shared<Resource> resource = tryFindKey( requestedGeneric ) )
-			return resource;
-	}
-
-	std::filesystem::path noExtPath = requestedPath;
-	noExtPath.replace_extension();
-	const std::string requestedKeyNoExt = noExtPath.generic_string();
-	if( !requestedKeyNoExt.empty() )
-	{
-		if( shared<Resource> resource = tryFindKey( requestedKeyNoExt ) )
-			return resource;
-
-		// Note: Older levels reference resources like "models/cube"
-		const Resource::TypeDescriptor* descriptor = Resource::FindResourceTypeById( typeId );
-		if( descriptor != nullptr )
+		const NameMatch match = GetNameMatch( name, resource->GetPath(), resourceId );
+		if( match > bestMatch || ( match == bestMatch && match != NameMatch::None && name.size() < bestName.size() ) )
 		{
-			if( shared<Resource> resource = tryFindKey( RemoveTypeFolder( requestedKeyNoExt, descriptor->Folder ) ) )
-				return resource;
+			best      = resource;
+			bestName  = name;
+			bestMatch = match;
 		}
 	}
-
-	const std::string requestedNameNoExt = requestedPath.stem().string();
-	for( const auto& [_, typedResource] : resourceMap )
-	{
-		if( typedResource == nullptr )
-			continue;
-
-		if( typedResource->GetName() == resourceIdString || ( !requestedNameNoExt.empty() && typedResource->GetName() == requestedNameNoExt ) )
-		{
-			return typedResource;
-		}
-	}
-
-	return {};
+	return best;
 }
 
 std::vector<std::string> ResourceManager::GetResourceNamesByTypeId( u64 typeId ) const
@@ -253,20 +230,12 @@ std::string ResourceManager::Editor_AddFile( std::string_view filePath )
 	if( descriptor == nullptr )
 		return "";
 
-	const std::string folder      = Editor_FindFolder( filePath );
-	std::string       resourceKey = BuildResourceKey( folder.empty() ? path.parent_path() : std::filesystem::path( folder ), path, descriptor->Folder );
-	if( resourceKey.empty() )
-	{
-		resourceKey = path.stem().string();
-	}
-
-	Editor_RecordFile( descriptor->TypeId, folder, resourceKey, path.string() );
-	ResourceMap& resourceMap = m_ResourceMaps[descriptor->TypeId];
-	if( resourceMap.contains( resourceKey ) )
+	const std::string name = AddFile( descriptor->TypeId, Editor_FindFolder( filePath ), path.string() );
+	if( m_ResourceMaps[descriptor->TypeId].contains( name ) )
 		return "";
 
-	RegisterResource( descriptor->TypeId, resourceKey, descriptor->Create( std::string( filePath ) ) );
-	return resourceKey;
+	RegisterResource( descriptor->TypeId, name, descriptor->Create( std::string( filePath ) ) );
+	return name;
 }
 
 std::string ResourceManager::Editor_FindFolder( std::string_view filePath ) const
@@ -288,41 +257,26 @@ std::string ResourceManager::Editor_FindFolder( std::string_view filePath ) cons
 	return found;
 }
 
-bool ResourceManager::IsInTypeFolder( std::string_view filePath, const std::string& folder ) const
+std::string ResourceManager::AddFile( u64 typeId, const std::string& folder, const std::string& path )
 {
-	const std::string folderPrefix = folder + "/";
-	for( const std::string& root : GetFolders() )
+	const std::filesystem::path file = std::filesystem::path( path ).lexically_normal();
+	ResourceFile                added{ typeId, folder, file.stem().string(), path };
+	for( const ResourceFile& other : m_Files )
 	{
-		if( std::filesystem::path( filePath ).lexically_relative( root ).generic_string().starts_with( folderPrefix ) )
-			return true;
+		if( other.typeId != typeId || other.folder != folder )
+			continue;
+
+		if( std::filesystem::path( other.path ).lexically_normal() == file )
+			return other.name;
+
+		if( other.name == file.stem().string() )
+		{
+			added.name = folder.empty() ? file.generic_string() : file.lexically_relative( std::filesystem::path( folder ).lexically_normal() ).generic_string();
+			GAIA_WARN( "ResourceManager: {} already has the name {}, so {} is found by its path", other.path, other.name, added.name );
+		}
 	}
-
-	return false;
-}
-
-bool ResourceManager::WinsNameClash( const Resource::TypeDescriptor& descriptor, const std::string& resourceKey, const std::string& filePath ) const
-{
-	auto mapIt = m_ResourceMaps.find( descriptor.TypeId );
-	if( mapIt == m_ResourceMaps.end() )
-		return true;
-
-	auto resourceIt = mapIt->second.find( resourceKey );
-	if( resourceIt == mapIt->second.end() )
-		return true;
-
-	// Note: A file in its type's folder always wins. Otherwise the one from the later folder does
-	const std::string existingPath( resourceIt->second->GetPath() );
-	const bool        bExistingInFolder = IsInTypeFolder( existingPath, descriptor.Folder );
-	const bool        bNewInFolder      = IsInTypeFolder( filePath, descriptor.Folder );
-	if( bExistingInFolder == bNewInFolder )
-		return true;
-
-	GAIA_WARN( "ResourceManager: ignoring {}, {} uses the name {} from the {} folder",
-	           bNewInFolder ? existingPath : filePath,
-	           bNewInFolder ? filePath : existingPath,
-	           resourceKey,
-	           descriptor.Folder );
-	return bNewInFolder;
+	m_Files.push_back( added );
+	return added.name;
 }
 
 void ResourceManager::RegisterResource( u64 typeId, const std::string& resourceKey, shared<Resource> resource )
@@ -344,7 +298,7 @@ bool ResourceManager::Editor_SaveResourceAsType( u64 typeId, const shared<Resour
 	}
 
 	const std::string     previousPath( resource->GetPath() );
-	std::filesystem::path outputPath = std::filesystem::path( GetAppPath() ) / descriptor->Folder / std::string( fileName );
+	std::filesystem::path outputPath = Editor_GetSavePathByTypeId( typeId, fileName, GetAppPath(), "" );
 
 	std::error_code ec;
 	std::filesystem::create_directories( outputPath.parent_path(), ec );
@@ -354,12 +308,7 @@ bool ResourceManager::Editor_SaveResourceAsType( u64 typeId, const shared<Resour
 
 	Editor_ReleaseResourceEntries( typeId, resource, previousPath );
 
-	std::string resourceKey = BuildResourceKey( std::filesystem::path( GetAppPath() ), outputPath, descriptor->Folder );
-	if( resourceKey.empty() )
-		resourceKey = outputPath.stem().string();
-
-	Editor_RecordFile( typeId, GetAppPath(), resourceKey, outputPath.string() );
-	RegisterResource( typeId, resourceKey, resource );
+	RegisterResource( typeId, AddFile( typeId, GetAppPath(), outputPath.string() ), resource );
 	return true;
 }
 
@@ -395,7 +344,7 @@ void ResourceManager::Editor_ReleaseResourceEntries( u64 typeId, const shared<Re
 std::vector<ResourceFile> ResourceManager::Editor_GetFilesByTypeId( u64 typeId, std::string_view folder ) const
 {
 	std::vector<ResourceFile> files;
-	for( const ResourceFile& file : m_Editor_Files )
+	for( const ResourceFile& file : m_Files )
 	{
 		if( file.typeId == typeId && file.folder == folder )
 		{
@@ -408,34 +357,44 @@ std::vector<ResourceFile> ResourceManager::Editor_GetFilesByTypeId( u64 typeId, 
 
 std::string ResourceManager::Editor_FindFileByTypeId( u64 typeId, std::string_view resourceId, std::string_view folder ) const
 {
-	const Resource::TypeDescriptor* descriptor = Resource::FindResourceTypeById( typeId );
-	if( descriptor == nullptr || resourceId.empty() )
+	if( resourceId.empty() )
 		return "";
 
-	std::filesystem::path requested( resourceId );
-	requested.replace_extension();
-	const std::string name = RemoveTypeFolder( requested.generic_string(), descriptor->Folder );
-
-	// Note: Looks for the whole name first, and then only for the name of the file
-	std::string byStem;
+	ResourceFile best;
+	NameMatch    bestMatch = NameMatch::None;
 	for( const ResourceFile& file : Editor_GetFilesByTypeId( typeId, folder ) )
 	{
-		if( file.name == name )
-			return file.path;
-
-		if( byStem.empty() && std::filesystem::path( file.path ).stem() == requested.filename() )
+		const NameMatch match = GetNameMatch( file.name, file.path, resourceId );
+		if( match > bestMatch || ( match == bestMatch && match != NameMatch::None && file.name.size() < best.name.size() ) )
 		{
-			byStem = file.path;
+			best      = file;
+			bestMatch = match;
 		}
 	}
-	return byStem;
+	return best.path;
 }
 
-void ResourceManager::Editor_RecordFile( u64 typeId, const std::string& folder, const std::string& name, const std::string& path )
+std::string ResourceManager::Editor_GetSavePathByTypeId( u64 typeId, std::string_view fileName, std::string_view folder, std::string_view nextTo ) const
 {
-	const bool bKnown = std::any_of( m_Editor_Files.begin(), m_Editor_Files.end(), [&]( const ResourceFile& file ) { return file.typeId == typeId && file.folder == folder && file.name == name && std::filesystem::path( file.path ).lexically_normal() == std::filesystem::path( path ).lexically_normal(); } );
-	if( !bKnown )
+	const std::filesystem::path root( folder );
+	const std::filesystem::path name( fileName );
+	if( name.has_parent_path() )
+		return ( root / name ).string();
+
+	// Note: A file with that name is replaced where it is, or there would be two
+	for( const ResourceFile& file : Editor_GetFilesByTypeId( typeId, folder ) )
 	{
-		m_Editor_Files.push_back( ResourceFile{ typeId, folder, name, path } );
+		if( std::filesystem::path( file.path ).filename() == name )
+			return file.path;
 	}
+
+	const std::string typeFolder = Resource::FindResourceTypeById( typeId )->Folder;
+	if( nextTo.empty() || Editor_FindFolder( nextTo ) != folder )
+		return ( root / typeFolder / name ).string();
+
+	// Note: Next to a file that is in the folder of its type is in the folder of this type
+	const std::filesystem::path     other( nextTo );
+	const Resource::TypeDescriptor* otherType = Resource::FindResourceTypeByExtension( ToLower( other.extension().string() ) );
+	const bool                      bShared   = otherType != nullptr && other.parent_path().lexically_normal() == ( root / otherType->Folder ).lexically_normal();
+	return ( ( bShared ? root / typeFolder : other.parent_path() ) / name ).string();
 }
