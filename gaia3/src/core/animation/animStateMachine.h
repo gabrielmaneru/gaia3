@@ -3,7 +3,6 @@
 #include <core/animation/blendSpace.h>
 #include <core/system/resource.h>
 
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -36,8 +35,16 @@ struct AnimState
 	BlendSpace blend;
 	u32        blendParameter = 0;
 
-	// Note: The moment of the step where the blend space starts. After another blend space it goes on with its step instead
-	float startPhase = 0.0f;
+	// Note: The clips of a blend by speed, each one at its own ground speed. Then blend has no points, as they depend on the model
+	std::vector<std::string> speedClips;
+
+	// Note: The blend starts at the first of these marks. After another blend it goes on with its step instead. Empty for the start of the clips
+	std::string startMark;
+
+	bool HasBlend() const { return clip.empty(); }
+
+	// Note: All the ones it can play
+	std::vector<std::string> GetClips() const;
 };
 
 enum class AnimComparison : u8
@@ -74,11 +81,11 @@ struct AnimTransition
 	// Note: Waits for the end of the clip
 	bool bAtEnd = false;
 
-	// Note: Waits for one of these moments of the step, from 0 to 1. Empty when any is fine
-	std::vector<float> phases;
+	// Note: Waits for a mark with this name, so that the middle of the fade falls on it. Empty when any moment is fine
+	std::string mark;
 
-	// Note: What the blend space uses instead of its parameter while it waits for them, as at speed 0 the step would never end
-	std::optional<float> waitValue;
+	// Note: The blend goes to this clip while it waits for the mark, as at speed 0 the step would never end. Empty to go on with its parameter
+	std::string waitClip;
 };
 
 struct AnimStateMachineData

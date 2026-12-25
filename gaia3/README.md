@@ -192,7 +192,7 @@ Its clips play in place, and all but `jump` and `land` are loops:
 | `land` | 0.33 s | Bends the knees and gets up to the pose of `idle` |
 | `wave` | 2 s | Stands and waves with the right hand |
 
-In `walk`, `jog` and `run` the left foot lands at the start, and the right one half way. In `jump` and `fall` the entity goes up and down, not the clip. The joints stay inside the limits of the ragdoll.
+In `walk`, `jog` and `run` the left foot lands at the start, and the right one half way. Their `feetTogether` marks are where one foot passes the other. In `jump` and `fall` the entity goes up and down, not the clip. The joints stay inside the limits of the ragdoll.
 
 `humanoid.statemachine` says when each one plays, from standing to moving, jumping, falling and landing.
 
@@ -207,13 +207,13 @@ A `.statemachine` has the states of a character and when it goes from one to ano
 	"start": "stand",
 	"states": {
 		"stand": { "clip": "idle" },
-		"move": { "blend": "speed", "clips": { "walk": 1.4, "jog": 2.5, "run": 4.0 }, "startPhase": 0.2 },
+		"move": { "blend": "speed", "clips": [ "walk", "jog", "run" ], "startAt": "feetTogether" },
 		"jump": { "clip": "jump", "bLoop": false }
 	},
 	"transitions": [
 		{ "to": "jump", "trigger": "jump", "when": [ "bGrounded" ], "fade": 0.1 },
 		{ "from": "stand", "to": "move", "when": [ "speed > 0.1" ] },
-		{ "from": "move", "to": "stand", "when": [ "speed < 0.1" ], "atPhase": [ 0.2, 0.7 ], "waitAt": 1.4 },
+		{ "from": "move", "to": "stand", "when": [ "speed < 0.1" ], "at": "feetTogether", "waitAt": "walk" },
 		{ "from": "jump", "to": "stand", "bAtEnd": true }
 	]
 }
@@ -225,17 +225,19 @@ A `.statemachine` has the states of a character and when it goes from one to ano
 | `triggers` | The names of things that happen once, like a jump |
 | `start` | The first state |
 | `clip`, `bLoop` | A state that plays a clip, looping when left out |
-| `blend`, `clips` | A state that mixes clips by a number, each one alone at its own |
-| `startPhase` | The moment of the step where a state with a blend starts, from 0 to 1 |
+| `blend`, `clips` | A state that mixes clips by a number. In a list, each clip is alone at its own ground speed. For a blend that isn't by speed, give each one a number: `{ "one": 0, "two": 1 }` |
+| `startAt` | The mark where a state with a blend starts, the first one with that name |
 | `from`, `to` | The states of a transition. Without `from` it is from any state but the one it goes to |
 | `trigger` | It only happens at that trigger, and when its conditions are true too |
 | `when` | Its conditions, which all have to be true: `bGrounded`, `!bGrounded`, `speed > 0.1` or `speed < 0.1` |
 | `fade` | How many seconds it takes, 0.2 when left out |
 | `bAtEnd` | Waits for the end of the clip, which can't be a loop |
-| `atPhase` | Waits for one of these moments of the step, so it stops with the feet next to each other. Only from a state with a blend, and without a trigger |
-| `waitAt` | The value of the blend while it waits for that moment, as at a speed of 0 the step would never end |
+| `at` | Waits for a mark with that name, so it stops with the feet next to each other. Only from a state with a blend, and without a trigger |
+| `waitAt` | The clip that it goes to while it waits for the mark, as at a speed of 0 the step would never end |
 
-A mistake is an error in the log that says where it is. Transitions are counted from 1. The clips aren't checked, as the file doesn't know the model. The component warns once about those that its model doesn't have, and shows the rest pose in those states.
+The marks and the ground speeds are in the clips, so the file has no numbers to change when a clip does. The Model Editor finds them with **Find Steps**. The middle of the fade falls on the mark.
+
+A mistake is an error in the log that says where it is. Transitions are counted from 1. The clips, their speeds and their marks aren't checked, as the file doesn't know the model. The component warns once about those that its model doesn't have. Without the clip, the state shows the rest pose. A blend leaves out a clip without a speed, and one of two with the same speed. Without the mark, nothing waits for it.
 
 The game only tells it what happens:
 

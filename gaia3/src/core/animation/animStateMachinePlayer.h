@@ -41,7 +41,8 @@ public:
 
 	const Crossfade& GetCrossfade() const { return m_Crossfade; }
 
-	// Note: Takes at most one transition, the first of the file that is possible, also in the middle of a fade
+	// Note: The speeds and the marks are those of the clips in the library, so the same state machine works for models with other steps. Takes at
+	// most one transition, the first of the file that is possible, also in the middle of a fade
 	void Advance( float deltaTime, const AnimationLibrary& library );
 
 	// Note: Over what the pose already has, like a Crossfade
@@ -59,7 +60,10 @@ private:
 	// Note: One that waits for the end takes at most half of the clip, so a short clip is still seen
 	float GetFadeSeconds( const AnimTransition& transition, const AnimationLibrary& library ) const;
 
-	void PlayState( u32 state, float fadeSeconds );
+	void PlayState( u32 state, float fadeSeconds, const AnimationLibrary& library );
+
+	// Note: The clip whose marks a transition waits for, or null when it can't wait: its clip or the mark aren't in the library
+	const AnimationClip* GetMarkedClip( const AnimTransition& transition, const AnimationLibrary& library ) const;
 
 	const AnimStateMachineData* m_Data  = nullptr;
 	u32                         m_State = 0;
@@ -73,6 +77,9 @@ private:
 	std::vector<u32> m_Triggers;
 
 	Crossfade m_Crossfade;
+
+	// Note: The one of the last Advance. Only compared, to know when it changes
+	const AnimationLibrary* m_LastLibrary = nullptr;
 
 	// Note: Of the step, before the last Advance
 	float m_LastPhase = 0.0f;

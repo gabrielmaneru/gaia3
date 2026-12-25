@@ -4,7 +4,7 @@
 	"start": "stand",
 	"states": {
 		"stand": { "clip": "idle" },
-		"move": { "blend": "speed", "clips": { "walk": 1.4, "jog": 2.5, "run": 4.0 }, "startPhase": 0.2 },
+		"move": { "blend": "speed", "clips": [ "walk", "jog", "run" ], "startAt": "feetTogether" },
 		"jump": { "clip": "jump", "bLoop": false },
 		"fall": { "clip": "fall" },
 		"land": { "clip": "land", "bLoop": false }
@@ -24,6 +24,6 @@
 		{ "from": "land", "to": "stand", "bAtEnd": true, "fade": 0.1 },
 
 		{ "from": "stand", "to": "move", "when": [ "speed > 0.1" ], "fade": 0.15 },
-		{ "from": "move", "to": "stand", "when": [ "speed < 0.1" ], "atPhase": [ 0.2, 0.7 ], "waitAt": 1.4, "fade": 0.15 }
+		{ "from": "move", "to": "stand", "when": [ "speed < 0.1" ], "at": "feetTogether", "waitAt": "walk", "fade": 0.15 }
 	]
 }

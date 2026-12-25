@@ -97,8 +97,9 @@ private:
 	bool HasStateMachine() const { return m_StatePlayer.GetState() != nullptr; }
 	void ResolveStateMachine();
 
-	// Note: Warns once about the clips of the state machine that the model doesn't have, whose states show the rest pose
+	// Note: Warns once about what the state machine looks for and the model doesn't have: clips, their speeds and their marks
 	void CheckStateClips( const Model& model );
+	void CheckStateClip( const AnimationLibrary& library, u32 stateIndex, const std::string& clipName ) const;
 
 	void Editor_DrawStateMachine();
 

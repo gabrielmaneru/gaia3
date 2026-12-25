@@ -48,6 +48,20 @@ const std::string& GetString( const FbxNode& node, std::string_view childName )
 	return child != nullptr && !child->properties.empty() ? child->properties[0].bytes : kNone;
 }
 
+// Note: Properties of our own in the AnimationStack of a clip, as an FBX only has marks for the whole file. Each mark has one for its name and
+// another for its time, counted from 0
+constexpr const char* kGroundSpeedName = "GroundSpeed";
+
+std::string GetMarkName( size_t index )
+{
+	return "Mark" + std::to_string( index );
+}
+
+std::string GetMarkTimeName( size_t index )
+{
+	return GetMarkName( index ) + "Time";
+}
+
 // Reads the values in an object's Properties70, or the defaults of its template in Definitions
 class PropertyReader
 {
@@ -89,6 +103,12 @@ public:
 	{
 		const FbxNode* entry = Find( name );
 		return entry != nullptr && entry->properties.size() > 4 ? ::GetNumber( entry->properties[4] ) : fallback;
+	}
+
+	std::string GetText( std::string_view name ) const
+	{
+		const FbxNode* entry = Find( name );
+		return entry != nullptr && entry->properties.size() > 4 ? entry->properties[4].bytes : std::string();
 	}
 
 	Vec3 GetVec3( std::string_view name, const Vec3& fallback ) const
@@ -816,6 +836,12 @@ void ReadAnimations( const ImportedScene& scene, ModelSource& source )
 		clip.name  = GetObjectName( object );
 		clip.start = properties.GetInteger( "LocalStart", 0 );
 		clip.stop  = properties.GetInteger( "LocalStop", 0 );
+
+		clip.groundSpeed = static_cast<float>( properties.GetNumber( kGroundSpeedName, 0.0 ) );
+		for( size_t i = 0; properties.Find( GetMarkName( i ) ) != nullptr; ++i )
+		{
+			clip.marks.push_back( { properties.GetText( GetMarkName( i ) ), properties.GetInteger( GetMarkTimeName( i ), clip.start ) } );
+		}
 
 		for( const FbxNode* layer : scene.FindChildren( object, "AnimationLayer" ) )
 		{
@@ -1582,10 +1608,24 @@ void WriteAnimations( const ModelSource& source, const std::vector<i64>& modelId
 	static const char* kProperties[3] = { "Lcl Translation", "Lcl Rotation", "Lcl Scaling" };
 	static const char* kNodeNames[3]  = { "T", "R", "S" };
 	static const char* kAxes[3]       = { "d|X", "d|Y", "d|Z" };
+
+	// Note: For the properties that aren't part of the format
+	constexpr const char* kUserFlag = "U";
 	for( const AnimationClip& clip : source.animationLib.clips )
 	{
-		auto      time    = []( std::string_view name, i64 value ) { return MakeP( name, "KTime", "Time", "", { FbxProperty::MakeInt64( value ) } ); };
-		const i64 stackId = scene.Add( "AnimationStack", clip.name, "AnimStack", "", { MakeBlock( "Properties70", {}, { time( "LocalStart", clip.start ), time( "LocalStop", clip.stop ), time( "ReferenceStart", clip.start ), time( "ReferenceStop", clip.stop ) } ) } );
+		const auto time = []( std::string_view name, i64 value, std::string_view flags = "" ) { return MakeP( name, "KTime", "Time", flags, { FbxProperty::MakeInt64( value ) } ); };
+
+		std::vector<FbxNode> properties = { time( "LocalStart", clip.start ), time( "LocalStop", clip.stop ), time( "ReferenceStart", clip.start ), time( "ReferenceStop", clip.stop ) };
+		if( clip.groundSpeed != 0.0f )
+		{
+			properties.push_back( MakeP( kGroundSpeedName, "Number", "", kUserFlag, { FbxProperty::MakeDouble( static_cast<double>( clip.groundSpeed ) ) } ) );
+		}
+		for( size_t i = 0; i < clip.marks.size(); ++i )
+		{
+			properties.push_back( MakeP( GetMarkName( i ), "KString", "", kUserFlag, { FbxProperty::MakeString( clip.marks[i].name ) } ) );
+			properties.push_back( time( GetMarkTimeName( i ), clip.marks[i].time, kUserFlag ) );
+		}
+		const i64 stackId = scene.Add( "AnimationStack", clip.name, "AnimStack", "", { MakeBlock( "Properties70", {}, std::move( properties ) ) } );
 		for( const AnimationClip::Layer& layer : clip.layers )
 		{
 			const i64 layerId = scene.Add( "AnimationLayer", layer.name, "AnimLayer", "", {} );

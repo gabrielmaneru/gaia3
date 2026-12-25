@@ -12,6 +12,7 @@
 #include <core/math/scaledTransform.h>
 #include <core/math/topology/box.h>
 #include <core/math/vectorTransforms.h>
+#include <core/model/formats/fbxFile.h>
 #include <core/model/modelDrawData.h>
 #include <core/model/polygonMesh.h>
 #include <core/model/skeleton.h>
@@ -1449,6 +1450,81 @@ TEST( ModelOperationsTests, MatchedEndsUseTheTimesOfTheClip )
 	// Note: One key is always the same, so there is nothing to match
 	source.animationLib.clips[0].layers[0].channels[0].curves[1]->keys.resize( 1 );
 	EXPECT_FALSE( ModelOperations::MatchClipEnds( source, 0 ) );
+}
+
+TEST( ModelOperationsTests, MarksStayInOrderOfTime )
+{
+	ModelSource                             source = MakeClipMeshes();
+	const std::vector<AnimationClip::Mark>& marks  = source.animationLib.clips[0].marks;
+	EXPECT_TRUE( ModelOperations::AddMark( source, 0, "late", kSecond ) );
+	EXPECT_TRUE( ModelOperations::AddMark( source, 0, "early", 0 ) );
+	EXPECT_TRUE( ModelOperations::AddMark( source, 0, "late", kSecond / 2 ) );
+	EXPECT_FALSE( ModelOperations::AddMark( source, 0, "", 0 ) );
+	EXPECT_FALSE( ModelOperations::AddMark( source, 5, "none", 0 ) );
+	EXPECT_EQ( marks, ( std::vector<AnimationClip::Mark>{ { "early", 0 }, { "late", kSecond / 2 }, { "late", kSecond } } ) );
+
+	EXPECT_TRUE( ModelOperations::MoveMark( source, 0, 0, kSecond * 3 / 4 ) );
+	EXPECT_FALSE( ModelOperations::MoveMark( source, 0, 0, kSecond / 2 ) );
+	EXPECT_TRUE( ModelOperations::RenameMark( source, 0, 0, "first" ) );
+	EXPECT_FALSE( ModelOperations::RenameMark( source, 0, 0, "first" ) );
+	EXPECT_FALSE( ModelOperations::RenameMark( source, 0, 0, "" ) );
+	EXPECT_EQ( marks, ( std::vector<AnimationClip::Mark>{ { "first", kSecond / 2 }, { "early", kSecond * 3 / 4 }, { "late", kSecond } } ) );
+
+	// Note: A copy has its own
+	ASSERT_EQ( ModelOperations::DuplicateClip( source, 0 ), 1u );
+	EXPECT_TRUE( ModelOperations::DeleteMark( source, 1, 1 ) );
+	EXPECT_FALSE( ModelOperations::DeleteMark( source, 1, 2 ) );
+	EXPECT_EQ( source.animationLib.clips[0].marks.size(), 3u );
+	EXPECT_EQ( source.animationLib.clips[1].marks, ( std::vector<AnimationClip::Mark>{ { "first", kSecond / 2 }, { "late", kSecond } } ) );
+}
+
+TEST( ModelOperationsTests, FindStepsFindsWhenTheFeetPassAndTheirSpeed )
+{
+	ModelSource humanoid;
+	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "characters/humanoid/humanoid.fbx", humanoid ) );
+	const u32 left  = humanoid.FindBone( "Foot.L" );
+	const u32 right = humanoid.FindBone( "Foot.R" );
+
+	struct Expected
+	{
+		const char* clip;
+		float       speed;
+		double      phase;
+	};
+	for( const Expected& expected : { Expected{ "walk", 1.4f, 0.274 }, Expected{ "jog", 2.5f, 0.211 }, Expected{ "run", 4.0f, 0.159 } } )
+	{
+		SCOPED_TRACE( expected.clip );
+		const u64      index = static_cast<u64>( humanoid.animationLib.FindClip( expected.clip ) - humanoid.animationLib.clips.data() );
+		AnimationClip& clip  = humanoid.animationLib.clips[index];
+		clip.groundSpeed     = 0.0f;
+		clip.marks           = { { "sound", 0 }, { "feetTogether", 5 } };
+		ASSERT_TRUE( ModelOperations::FindSteps( humanoid, index, left, right ) );
+		EXPECT_FLOAT_EQ( clip.groundSpeed, expected.speed );
+
+		// Note: The old marks with that name go away, and the others stay
+		ASSERT_EQ( clip.marks.size(), 3u );
+		EXPECT_EQ( clip.marks[0].name, "sound" );
+		for( int step = 0; step < 2; ++step )
+		{
+			const AnimationClip::Mark& mark = clip.marks[step + 1];
+			EXPECT_EQ( mark.name, "feetTogether" );
+			EXPECT_NEAR( static_cast<double>( mark.time - clip.start ) / static_cast<double>( clip.stop - clip.start ), expected.phase + 0.5 * step, 0.002 );
+		}
+	}
+
+	// Note: In the others the feet stay in place or don't touch the ground, and nothing changes
+	for( const char* name : { "idle", "wave", "land" } )
+	{
+		SCOPED_TRACE( name );
+		const u64           index = static_cast<u64>( humanoid.animationLib.FindClip( name ) - humanoid.animationLib.clips.data() );
+		const AnimationClip clip  = humanoid.animationLib.clips[index];
+		EXPECT_FALSE( ModelOperations::FindSteps( humanoid, index, left, right ) );
+		EXPECT_EQ( humanoid.animationLib.clips[index].marks, clip.marks );
+		EXPECT_EQ( humanoid.animationLib.clips[index].groundSpeed, clip.groundSpeed );
+	}
+	EXPECT_FALSE( ModelOperations::FindSteps( humanoid, 0, left, left ) );
+	EXPECT_FALSE( ModelOperations::FindSteps( humanoid, 0, left, 9999 ) );
+	EXPECT_FALSE( ModelOperations::FindSteps( humanoid, 9999, left, right ) );
 }
 
 TEST( ModelOperationsTests, KeysCanBeDeletedAndMoved )

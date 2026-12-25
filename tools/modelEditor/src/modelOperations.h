@@ -167,6 +167,17 @@ bool DeleteClip( ModelSource& source, u64 clipIndex );
 // Note: Makes the clip a loop: its last frame gets the values and slopes of the first. An angle can end some whole turns away, like a wheel's
 bool MatchClipEnds( ModelSource& source, u64 clipIndex );
 
+// Note: The marks stay in order of time, so moving one can change its index
+bool AddMark( ModelSource& source, u64 clipIndex, std::string_view name, i64 time );
+bool MoveMark( ModelSource& source, u64 clipIndex, u64 markIndex, i64 time );
+bool RenameMark( ModelSource& source, u64 clipIndex, u64 markIndex, std::string_view name );
+bool DeleteMark( ModelSource& source, u64 clipIndex, u64 markIndex );
+
+// Note: Marks the moments where the two feet pass each other, and gives the clip the speed that the one on the ground goes back at. The other
+// marks stay. Returns false when the feet don't walk in that clip
+bool                  FindSteps( ModelSource& source, u64 clipIndex, u32 firstFoot, u32 secondFoot );
+constexpr const char* kFeetTogetherMark = "feetTogether";
+
 // Note: Only adds keys for the values that changed, like Auto Key in 3ds Max. With bKeyAll adds keys for every value, like Set Key
 bool KeyBoneTransform( ModelSource& source, u64 clipIndex, u32 bone, i64 time, const ScaledTransform& local, bool bKeyAll = false );
 

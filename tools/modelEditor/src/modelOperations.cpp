@@ -2,6 +2,8 @@
 
 #include "curveOperations.h"
 
+#include <core/animation/animPose.h>
+#include <core/animation/clipSampling.h>
 #include <core/math/boundingBox.h>
 #include <core/math/conversions.h>
 #include <core/math/geometry/polygon.h>
@@ -10,6 +12,8 @@
 #include <core/math/matrixTransforms.h>
 #include <core/math/quaternionTransforms.h>
 #include <core/math/vectorTransforms.h>
+#include <core/model/dofData.h>
+#include <core/model/skeleton.h>
 
 #include <algorithm>
 #include <array>
@@ -2481,6 +2485,215 @@ bool ModelOperations::MatchClipEnds( ModelSource& source, u64 clipIndex )
 		}
 	}
 	return bChanged;
+}
+
+namespace
+{
+AnimationClip::Mark* FindMark( ModelSource& source, u64 clipIndex, u64 markIndex )
+{
+	std::vector<AnimationClip>& clips = source.animationLib.clips;
+	return clipIndex < clips.size() && markIndex < clips[clipIndex].marks.size() ? &clips[clipIndex].marks[markIndex] : nullptr;
+}
+
+void SortMarks( AnimationClip& clip )
+{
+	std::stable_sort( clip.marks.begin(), clip.marks.end(), []( const AnimationClip::Mark& a, const AnimationClip::Mark& b ) { return a.time < b.time; } );
+}
+} // namespace
+
+bool ModelOperations::AddMark( ModelSource& source, u64 clipIndex, std::string_view name, i64 time )
+{
+	if( clipIndex >= source.animationLib.clips.size() || name.empty() )
+		return false;
+
+	AnimationClip& clip = source.animationLib.clips[clipIndex];
+	clip.marks.push_back( { std::string( name ), time } );
+	SortMarks( clip );
+	return true;
+}
+
+bool ModelOperations::MoveMark( ModelSource& source, u64 clipIndex, u64 markIndex, i64 time )
+{
+	AnimationClip::Mark* mark = FindMark( source, clipIndex, markIndex );
+	if( mark == nullptr || mark->time == time )
+		return false;
+
+	mark->time = time;
+	SortMarks( source.animationLib.clips[clipIndex] );
+	return true;
+}
+
+bool ModelOperations::RenameMark( ModelSource& source, u64 clipIndex, u64 markIndex, std::string_view name )
+{
+	AnimationClip::Mark* mark = FindMark( source, clipIndex, markIndex );
+	if( mark == nullptr || name.empty() || mark->name == name )
+		return false;
+
+	mark->name = std::string( name );
+	return true;
+}
+
+bool ModelOperations::DeleteMark( ModelSource& source, u64 clipIndex, u64 markIndex )
+{
+	if( FindMark( source, clipIndex, markIndex ) == nullptr )
+		return false;
+
+	std::vector<AnimationClip::Mark>& marks = source.animationLib.clips[clipIndex].marks;
+	marks.erase( marks.begin() + static_cast<i64>( markIndex ) );
+	return true;
+}
+
+namespace
+{
+// Note: A corner of a mesh that moves with a foot or something under it, in the space of the bone that moves it the most
+struct FootCorner
+{
+	u32  bone = 0;
+	Vec3 position;
+};
+
+std::vector<FootCorner> GetFootCorners( const ModelSource& source, u32 foot )
+{
+	const auto              isInFootFn = [&source, foot]( u32 bone ) { return bone >= foot && bone < source.skeleton.bones[foot].end; };
+	std::vector<FootCorner> corners;
+	for( const ModelSource::Mesh& mesh : source.meshes )
+	{
+		if( mesh.skin.IsEmpty() )
+		{
+			for( u64 i = 0; i < mesh.geometry.positions.size() && isInFootFn( mesh.bone ); ++i )
+			{
+				corners.push_back( { mesh.bone, mesh.geometry.positions[i] } );
+			}
+			continue;
+		}
+
+		for( u64 i = 0; i < mesh.geometry.weights.size(); ++i )
+		{
+			VertexWeight heaviest;
+			for( const VertexWeight& weight : mesh.geometry.weights[i] )
+			{
+				heaviest = weight.weight > heaviest.weight ? weight : heaviest;
+			}
+			const ModelSource::SkinBone& bone = mesh.skin.bones[heaviest.bone];
+			if( heaviest.weight > 0.0f && isInFootFn( bone.bone ) )
+			{
+				corners.push_back( { bone.bone, TransformPoint( bone.meshBindMatrix, mesh.geometry.positions[i] ) } );
+			}
+		}
+	}
+	return corners;
+}
+
+// Note: Where a foot is in one moment of the clip
+struct FootSample
+{
+	Vec3              place;
+	std::vector<Vec3> corners;
+	u64               lowest = 0;
+
+	float GetHeight() const { return corners[lowest].y; }
+};
+
+FootSample SampleFoot( const Skeleton& skeleton, u32 foot, const std::vector<FootCorner>& corners )
+{
+	FootSample sample;
+	sample.place = TransformPoint( skeleton.GetObjectMatrix( foot ), Vec3::V_Zero );
+	for( const FootCorner& corner : corners )
+	{
+		sample.corners.push_back( TransformPoint( skeleton.GetObjectMatrix( corner.bone ), corner.position ) );
+		if( sample.corners.back().y < sample.GetHeight() )
+		{
+			sample.lowest = sample.corners.size() - 1;
+		}
+	}
+	return sample;
+}
+} // namespace
+
+bool ModelOperations::FindSteps( ModelSource& source, u64 clipIndex, u32 firstFoot, u32 secondFoot )
+{
+	constexpr double kSamplesPerSecond = 240.0;
+	constexpr float  kGround           = 0.005f;
+	constexpr float  kSlowest          = 0.05f;
+
+	const u64 boneCount = source.GetBoneCount();
+	if( clipIndex >= source.animationLib.clips.size() || firstFoot >= boneCount || secondFoot >= boneCount || firstFoot == secondFoot )
+		return false;
+
+	AnimationClip&                clip       = source.animationLib.clips[clipIndex];
+	const std::vector<FootCorner> corners[2] = { GetFootCorners( source, firstFoot ), GetFootCorners( source, secondFoot ) };
+	const int                     count      = static_cast<int>( std::ceil( clip.GetLength() * kSamplesPerSecond ) );
+	if( corners[0].empty() || corners[1].empty() || count <= 0 )
+		return false;
+
+	const DofData           dofData( source.skeleton );
+	Skeleton                skeleton;
+	std::vector<FootSample> samples[2];
+	float                   floor = FLT_MAX;
+	skeleton.SetData( source.skeleton );
+	for( int i = 0; i <= count; ++i )
+	{
+		AnimPose pose( dofData );
+		SampleClip( clip, clip.GetLength() * i / count, pose );
+		skeleton.SetPose( pose.GetSkeletonPose() );
+		for( int foot = 0; foot < 2; ++foot )
+		{
+			samples[foot].push_back( SampleFoot( skeleton, foot == 0 ? firstFoot : secondFoot, corners[foot] ) );
+			floor = Min( floor, samples[foot].back().GetHeight() );
+		}
+	}
+
+	// Note: How the corner on the ground moves. The bone of the foot isn't enough, as it also turns over the toes
+	const float       sampleSeconds = static_cast<float>( clip.GetLength() / count );
+	std::vector<Vec3> velocities;
+	Vec3              sum = Vec3::V_Zero;
+	for( int i = 0; i < count; ++i )
+	{
+		const int         foot = samples[0][i].GetHeight() < samples[1][i].GetHeight() ? 0 : 1;
+		const FootSample& now  = samples[foot][i];
+		if( now.GetHeight() < floor + kGround )
+		{
+			Vec3 moved = samples[foot][i + 1].corners[now.lowest] - now.corners[now.lowest];
+			moved.y    = 0.0f;
+			velocities.push_back( moved / Scalar( sampleSeconds ) );
+			sum = sum + moved;
+		}
+	}
+	const Vec3         back = NormalizeSafe( sum, Vec3::V_Zero );
+	std::vector<float> speeds;
+	for( const Vec3& velocity : velocities )
+	{
+		speeds.push_back( Dot( velocity, back ) );
+	}
+	if( speeds.empty() )
+		return false;
+
+	// Note: The one in the middle, as the foot goes at another speed when it lands and when it leaves
+	std::sort( speeds.begin(), speeds.end() );
+	const float speed = speeds[speeds.size() / 2];
+	if( speed < kSlowest )
+		return false;
+
+	std::vector<AnimationClip::Mark> marks;
+	for( int i = 0; i < count; ++i )
+	{
+		const float now  = Dot( samples[0][i].place - samples[1][i].place, back );
+		const float next = Dot( samples[0][i + 1].place - samples[1][i + 1].place, back );
+		if( ( now < 0.0f ) != ( next < 0.0f ) )
+		{
+			const double sample = i + static_cast<double>( now / ( now - next ) );
+			marks.push_back( { kFeetTogetherMark, clip.GetTime( clip.GetLength() * sample / count ) } );
+		}
+	}
+	if( marks.empty() )
+		return false;
+
+	// Note: Whole centimeters each second, as it isn't more precise than that
+	clip.groundSpeed = std::round( speed * 100.0f ) / 100.0f;
+	std::erase_if( clip.marks, []( const AnimationClip::Mark& mark ) { return mark.name == kFeetTogetherMark; } );
+	clip.marks.insert( clip.marks.end(), marks.begin(), marks.end() );
+	SortMarks( clip );
+	return true;
 }
 
 bool ModelOperations::KeyBoneTransform( ModelSource& source, u64 clipIndex, u32 bone, i64 time, const ScaledTransform& local, bool bKeyAll )

@@ -68,6 +68,18 @@ void Crossfade::SetBlendPhase( float phase )
 	}
 }
 
+void Crossfade::SetBlendSpace( const BlendSpace& space )
+{
+	if( GetBlendPlayer() == nullptr )
+		return;
+
+	BlendPlayer player;
+	player.SetSpace( space );
+	player.ContinueFrom( *GetBlendPlayer() );
+	player.JumpToValue( GetBlendPlayer()->GetValue() );
+	m_Entries.back().blend = player;
+}
+
 void Crossfade::SetMask( const DofSet& mask )
 {
 	if( !m_Entries.empty() )

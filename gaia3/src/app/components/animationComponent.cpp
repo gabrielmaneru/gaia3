@@ -9,6 +9,7 @@
 #include <core/physics/physicsActor.h>
 #include <core/system/log.h>
 #include <core/system/type_id.h>
+#include <core/utils/containers.h>
 
 #include <format>
 #include <string>
@@ -231,24 +232,47 @@ void AnimationComponent::CheckStateClips( const Model& model )
 	if( m_CheckedModel == &model )
 		return;
 
-	m_CheckedModel = &model;
-	for( const AnimState& state : m_StateMachine.Get()->GetData().states )
+	m_CheckedModel                   = &model;
+	const AnimStateMachineData& data = m_StateMachine.Get()->GetData();
+	for( u32 i = 0; i < data.states.size(); ++i )
 	{
-		std::vector<std::string> clips;
-		if( !state.clip.empty() )
+		for( const std::string& clip : data.states[i].GetClips() )
 		{
-			clips.push_back( state.clip );
+			CheckStateClip( model.GetAnimationLib(), i, clip );
 		}
-		for( const BlendPoint& point : state.blend.points )
+	}
+}
+
+void AnimationComponent::CheckStateClip( const AnimationLibrary& library, u32 stateIndex, const std::string& clipName ) const
+{
+	const AnimStateMachineData& data  = m_StateMachine.Get()->GetData();
+	const AnimState&            state = data.states[stateIndex];
+	const AnimationClip*        clip  = library.FindClip( clipName );
+	if( clip == nullptr )
+	{
+		GAIA_WARN( "AnimationComponent: state {} of {} plays {}, which the model doesn't have", state.name, m_StateMachine.GetName(), clipName );
+		return;
+	}
+	if( Contains( state.speedClips, clipName ) && clip->groundSpeed <= 0.0f )
+	{
+		GAIA_WARN( "AnimationComponent: state {} of {} leaves out {}, which has no ground speed", state.name, m_StateMachine.GetName(), clipName );
+		return;
+	}
+
+	std::vector<std::string> marks = { state.startMark };
+	for( const AnimTransition& transition : data.transitions )
+	{
+		if( transition.from == stateIndex && ( transition.waitClip.empty() || transition.waitClip == clipName ) )
 		{
-			clips.push_back( point.clip );
+			marks.push_back( transition.mark );
 		}
-		for( const std::string& clip : clips )
+	}
+	SortUnique( marks );
+	for( const std::string& mark : marks )
+	{
+		if( !mark.empty() && clip->FindMark( mark ) == nullptr )
 		{
-			if( model.GetAnimationLib().FindClip( clip ) == nullptr )
-			{
-				GAIA_WARN( "AnimationComponent: state {} of {} plays {}, which the model doesn't have", state.name, m_StateMachine.GetName(), clip );
-			}
+			GAIA_WARN( "AnimationComponent: state {} of {} looks for the mark {} in {}, which doesn't have it", state.name, m_StateMachine.GetName(), mark, clipName );
 		}
 	}
 }

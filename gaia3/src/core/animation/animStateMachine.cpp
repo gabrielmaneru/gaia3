@@ -91,10 +91,34 @@ bool ReadTriggers( const Json::Value& array, std::vector<std::string>& outTrigge
 	return true;
 }
 
-// Note: From 0 to 1, where 1 is the start of the next step
-bool IsPhase( const Json::Value& value )
+// Note: Without the key it stays empty
+bool ReadName( const Json::Value& value, const std::string& what, std::string& outName )
 {
-	return value.isNumeric() && value.asFloat() >= 0.0f && value.asFloat() < 1.0f;
+	if( value.isNull() )
+		return true;
+	if( !value.isString() || value.asString().empty() )
+	{
+		GAIA_ERROR( "State machine: {} isn't a name", what );
+		return false;
+	}
+	outName = value.asString();
+	return true;
+}
+
+// Note: Each clip at its own speed
+bool ReadSpeedClips( const Json::Value& clips, AnimState& outState )
+{
+	for( const Json::Value& value : clips )
+	{
+		const std::string clip = value.isString() ? value.asString() : "";
+		if( clip.empty() || Contains( outState.speedClips, clip ) )
+		{
+			GAIA_ERROR( "State machine: clip {} of state {} isn't a name, or is repeated", outState.speedClips.size() + 1, outState.name );
+			return false;
+		}
+		outState.speedClips.push_back( clip );
+	}
+	return true;
 }
 
 bool ReadBlend( const Json::Value& value, const AnimStateMachineData& data, AnimState& outState )
@@ -108,11 +132,15 @@ bool ReadBlend( const Json::Value& value, const AnimStateMachineData& data, Anim
 	}
 
 	const Json::Value& clips = value["clips"];
-	if( !clips.isObject() || clips.empty() )
+	if( ( !clips.isObject() && !clips.isArray() ) || clips.empty() )
 	{
 		GAIA_ERROR( "State machine: state {} blends without clips", outState.name );
 		return false;
 	}
+	if( !ReadName( value["startAt"], "startAt of state " + outState.name, outState.startMark ) )
+		return false;
+	if( clips.isArray() )
+		return ReadSpeedClips( clips, outState );
 
 	std::vector<BlendPoint>& points = outState.blend.points;
 	for( const std::string& clip : clips.getMemberNames() )
@@ -134,14 +162,6 @@ bool ReadBlend( const Json::Value& value, const AnimStateMachineData& data, Anim
 			return false;
 		}
 	}
-
-	const Json::Value& startPhase = value["startPhase"];
-	if( !startPhase.isNull() && !IsPhase( startPhase ) )
-	{
-		GAIA_ERROR( "State machine: startPhase of state {} isn't a number from 0 to 1", outState.name );
-		return false;
-	}
-	outState.startPhase = startPhase.isNull() ? 0.0f : startPhase.asFloat();
 	return true;
 }
 
@@ -154,7 +174,7 @@ bool ReadState( const Json::Value& value, const AnimStateMachineData& data, Anim
 		return false;
 	}
 	if( value.isMember( "blend" ) )
-		return HasOnly( value, { "blend", "clips", "startPhase" }, owner ) && ReadBlend( value, data, outState );
+		return HasOnly( value, { "blend", "clips", "startAt" }, owner ) && ReadBlend( value, data, outState );
 
 	if( !HasOnly( value, { "clip", "bLoop" }, owner ) )
 		return false;
@@ -307,48 +327,33 @@ bool ReadTrigger( const Json::Value& value, const AnimStateMachineData& data, co
 	return true;
 }
 
-// Note: The moments of the step that a transition waits for
-bool ReadPhases( const Json::Value& value, const AnimStateMachineData& data, const std::string& owner, AnimTransition& outTransition )
+// Note: The mark that a transition waits for
+bool ReadMark( const Json::Value& value, const AnimStateMachineData& data, const std::string& owner, AnimTransition& outTransition )
 {
-	const Json::Value& phases    = value["atPhase"];
-	const Json::Value& waitValue = value["waitAt"];
-	if( phases.isNull() && waitValue.isNull() )
+	if( !ReadName( value["at"], "at of " + owner, outTransition.mark ) || !ReadName( value["waitAt"], "waitAt of " + owner, outTransition.waitClip ) )
+		return false;
+	if( outTransition.mark.empty() && outTransition.waitClip.empty() )
 		return true;
 
-	if( !phases.isArray() || phases.empty() )
+	if( outTransition.mark.empty() )
 	{
-		GAIA_ERROR( "State machine: atPhase of {} isn't a list of numbers from 0 to 1", owner );
+		GAIA_ERROR( "State machine: {} has waitAt, but without at it doesn't wait", owner );
 		return false;
 	}
-	for( const Json::Value& phase : phases )
+	if( outTransition.from == AnimTransition::kAnyState || !data.states[outTransition.from].HasBlend() )
 	{
-		if( !IsPhase( phase ) )
-		{
-			GAIA_ERROR( "State machine: atPhase of {} isn't a list of numbers from 0 to 1", owner );
-			return false;
-		}
-		outTransition.phases.push_back( phase.asFloat() );
-	}
-
-	const bool bFromBlend = outTransition.from != AnimTransition::kAnyState && data.states[outTransition.from].clip.empty();
-	if( !bFromBlend )
-	{
-		GAIA_ERROR( "State machine: {} waits for a phase, so it has to come from a state with a blend", owner );
+		GAIA_ERROR( "State machine: {} waits for a mark, so it has to come from a state with a blend", owner );
 		return false;
 	}
 	if( outTransition.trigger != AnimTransition::kNoTrigger )
 	{
-		GAIA_ERROR( "State machine: {} waits for a phase, and its trigger would be over by then", owner );
+		GAIA_ERROR( "State machine: {} waits for a mark, and its trigger would be over by then", owner );
 		return false;
 	}
-	if( !waitValue.isNull() && !waitValue.isNumeric() )
+	if( !outTransition.waitClip.empty() && !Contains( data.states[outTransition.from].GetClips(), outTransition.waitClip ) )
 	{
-		GAIA_ERROR( "State machine: waitAt of {} isn't a number", owner );
+		GAIA_ERROR( "State machine: {} waits at \"{}\", which isn't a clip of the state", owner, outTransition.waitClip );
 		return false;
-	}
-	if( !waitValue.isNull() )
-	{
-		outTransition.waitValue = waitValue.asFloat();
 	}
 	return true;
 }
@@ -361,12 +366,12 @@ bool ReadTransition( const Json::Value& value, const AnimStateMachineData& data,
 		GAIA_ERROR( "State machine: {} isn't valid", owner );
 		return false;
 	}
-	if( !HasOnly( value, { "from", "to", "trigger", "when", "fade", "bAtEnd", "atPhase", "waitAt" }, owner ) || !ReadEnds( value, data, owner, outTransition ) )
+	if( !HasOnly( value, { "from", "to", "trigger", "when", "fade", "bAtEnd", "at", "waitAt" }, owner ) || !ReadEnds( value, data, owner, outTransition ) )
 		return false;
 
 	const bool bFromAny = outTransition.from == AnimTransition::kAnyState;
 	owner += ", from " + ( bFromAny ? "any state" : data.states[outTransition.from].name ) + " to " + data.states[outTransition.to].name + ",";
-	if( !ReadTrigger( value["trigger"], data, owner, outTransition ) || !ReadConditions( value["when"], data, owner, outTransition.conditions ) || !ReadPhases( value, data, owner, outTransition ) )
+	if( !ReadTrigger( value["trigger"], data, owner, outTransition ) || !ReadConditions( value["when"], data, owner, outTransition.conditions ) || !ReadMark( value, data, owner, outTransition ) )
 		return false;
 
 	const Json::Value& fade   = value["fade"];
@@ -384,13 +389,13 @@ bool ReadTransition( const Json::Value& value, const AnimStateMachineData& data,
 	outTransition.fadeSeconds = fade.isNull() ? outTransition.fadeSeconds : fade.asFloat();
 	outTransition.bAtEnd      = !bAtEnd.isNull() && bAtEnd.asBool();
 
-	if( outTransition.bAtEnd && ( bFromAny || data.states[outTransition.from].clip.empty() || data.states[outTransition.from].bLoop ) )
+	if( outTransition.bAtEnd && ( bFromAny || data.states[outTransition.from].HasBlend() || data.states[outTransition.from].bLoop ) )
 	{
 		GAIA_ERROR( "State machine: {} waits for the end, so it has to come from a state with a clip that isn't a loop", owner );
 		return false;
 	}
 
-	const bool bWaits = outTransition.bAtEnd || !outTransition.phases.empty() || !outTransition.conditions.empty() || outTransition.trigger != AnimTransition::kNoTrigger;
+	const bool bWaits = outTransition.bAtEnd || !outTransition.mark.empty() || !outTransition.conditions.empty() || outTransition.trigger != AnimTransition::kNoTrigger;
 	if( !bWaits )
 	{
 		GAIA_ERROR( "State machine: {} has nothing to wait for", owner );
@@ -432,6 +437,19 @@ void ReportUnusedStates( const AnimStateMachineData& data )
 	}
 }
 } // namespace
+
+std::vector<std::string> AnimState::GetClips() const
+{
+	if( !HasBlend() )
+		return { clip };
+
+	std::vector<std::string> clips = speedClips;
+	for( const BlendPoint& point : blend.points )
+	{
+		clips.push_back( point.clip );
+	}
+	return clips;
+}
 
 u32 AnimStateMachineData::FindParameter( std::string_view name ) const
 {

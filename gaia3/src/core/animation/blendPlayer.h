@@ -27,6 +27,12 @@ public:
 	float GetPhase() const { return static_cast<float>( m_Phase ); }
 	void  SetPhase( float phase ) { m_Phase = static_cast<double>( phase ); }
 
+	// Note: The one that is seen the most, or null when the space has no points
+	const BlendPoint* GetMainPoint() const;
+
+	// Note: How many times the clips in step play in a second at the current value
+	double GetStepRate( const AnimationLibrary& library ) const;
+
 	void Advance( float deltaTime, const AnimationLibrary& library );
 
 	// Note: Over what the pose already has. Only the dofs that its clips animate. One that only one of the two mixed has comes from the value that
@@ -49,9 +55,6 @@ private:
 
 	// Note: How long the clip takes at its value, or 0 when it isn't in step
 	double GetStepLength( u32 point, const AnimationLibrary& library ) const;
-
-	// Note: How many times the clips in step play in a second at the current value
-	double GetStepRate( const AnimationLibrary& library ) const;
 
 	void WritePointPose( u32 point, const AnimationLibrary& library, AnimPose& pose ) const;
 

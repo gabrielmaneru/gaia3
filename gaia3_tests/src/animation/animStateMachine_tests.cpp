@@ -103,15 +103,9 @@ TEST_F( HumanoidStateMachineTests, HasItsStates )
 	const AnimState& move = GetState( "move" );
 	EXPECT_TRUE( move.clip.empty() );
 	EXPECT_EQ( move.blendParameter, m_Data.FindParameter( "speed" ) );
-	ASSERT_EQ( move.blend.points.size(), 3u );
-	EXPECT_EQ( move.blend.points[0].clip, "walk" );
-	EXPECT_EQ( move.blend.points[0].value, 1.4f );
-	EXPECT_EQ( move.blend.points[1].clip, "jog" );
-	EXPECT_EQ( move.blend.points[1].value, 2.5f );
-	EXPECT_EQ( move.blend.points[2].clip, "run" );
-	EXPECT_EQ( move.blend.points[2].value, 4.0f );
-	EXPECT_TRUE( move.blend.points[2].bInStep );
-	EXPECT_EQ( move.startPhase, 0.2f );
+	EXPECT_TRUE( move.blend.points.empty() );
+	EXPECT_EQ( move.speedClips, ( std::vector<std::string>{ "walk", "jog", "run" } ) );
+	EXPECT_EQ( move.startMark, "feetTogether" );
 }
 
 TEST_F( HumanoidStateMachineTests, HasItsTransitions )
@@ -138,8 +132,8 @@ TEST_F( HumanoidStateMachineTests, HasItsTransitions )
 	const AnimTransition* stop = FindTransition( m_Data.FindState( "move" ), "stand" );
 	ASSERT_NE( stop, nullptr );
 	EXPECT_EQ( stop->conditions[0].comparison, AnimComparison::Below );
-	EXPECT_EQ( stop->phases, ( std::vector<float>{ 0.2f, 0.7f } ) );
-	EXPECT_EQ( stop->waitValue, 1.4f );
+	EXPECT_EQ( stop->mark, "feetTogether" );
+	EXPECT_EQ( stop->waitClip, "walk" );
 
 	const AnimTransition* drop = FindTransition( m_Data.FindState( "stand" ), "fall" );
 	ASSERT_NE( drop, nullptr );
@@ -157,14 +151,22 @@ TEST_F( HumanoidStateMachineTests, ItsClipsAreInTheModel )
 	ASSERT_TRUE( FbxFile::Import( kHumanoidModel, humanoid ) );
 	for( const AnimState& state : m_Data.states )
 	{
-		if( !state.clip.empty() )
+		for( const std::string& clip : state.GetClips() )
 		{
-			EXPECT_NE( humanoid.animationLib.FindClip( state.clip ), nullptr ) << state.clip;
+			EXPECT_NE( humanoid.animationLib.FindClip( clip ), nullptr ) << clip;
 		}
-		for( const BlendPoint& point : state.blend.points )
-		{
-			EXPECT_NE( humanoid.animationLib.FindClip( point.clip ), nullptr ) << point.clip;
-		}
+	}
+
+	// Note: Where Find Steps of the Model Editor finds the steps
+	for( const std::string& name : GetState( "move" ).speedClips )
+	{
+		const AnimationClip* clip = humanoid.animationLib.FindClip( name );
+		ASSERT_NE( clip, nullptr ) << name;
+		EXPECT_FLOAT_EQ( clip->groundSpeed, name == "walk" ? 1.4f : name == "jog" ? 2.5f
+		                                                                          : 4.0f );
+		ASSERT_EQ( clip->marks.size(), 2u ) << name;
+		EXPECT_EQ( clip->marks[0].name, "feetTogether" );
+		EXPECT_EQ( clip->marks[1].name, "feetTogether" );
 	}
 }
 
@@ -264,7 +266,10 @@ TEST( AnimStateMachineTests, AWrongBlendGivesAnError )
 	ExpectError( MakeText( "", R"(, "d": { "blend": "speed", "clips": {} })" ), "state d blends without clips" );
 	ExpectError( MakeText( "", R"(, "d": { "blend": "speed", "clips": { "one": "fast" } })" ), "clip one of state d needs a number" );
 	ExpectError( MakeText( "", R"(, "d": { "blend": "speed", "clips": { "one": 1, "two": 2, "zero": 1 } })" ), "clips one and zero of state d have the same number" );
-	ExpectError( MakeText( "", R"(, "d": { "blend": "speed", "clips": { "one": 1 }, "startPhase": 1 })" ), "startPhase of state d isn't a number from 0 to 1" );
+	ExpectError( MakeText( "", R"(, "d": { "blend": "speed", "clips": { "one": 1 }, "startAt": 1 })" ), "startAt of state d isn't a name" );
+	ExpectError( MakeText( "", R"(, "d": { "blend": "speed", "clips": [] })" ), "state d blends without clips" );
+	ExpectError( MakeText( "", R"(, "d": { "blend": "speed", "clips": [ "one", 2 ] })" ), "clip 2 of state d isn't a name, or is repeated" );
+	ExpectError( MakeText( "", R"(, "d": { "blend": "speed", "clips": [ "one", "one" ] })" ), "clip 2 of state d isn't a name, or is repeated" );
 	ExpectError( MakeText( "", R"(, "d": { "blend": "speed", "clips": { "one": 1 }, "bLoop": false })" ), "state d has \"bLoop\", which doesn't exist" );
 }
 
@@ -298,24 +303,26 @@ TEST( AnimStateMachineTests, OnlyAClipThatEndsCanWaitForItsEnd )
 	EXPECT_TRUE( data.transitions[2].bAtEnd );
 }
 
-TEST( AnimStateMachineTests, OnlyABlendCanWaitForAPhase )
+TEST( AnimStateMachineTests, OnlyABlendCanWaitForAMark )
 {
 	AnimStateMachineData data;
-	ASSERT_TRUE( AnimStateMachine::ReadText( MakeText( R"({ "from": "c", "to": "b", "atPhase": [ 0, 0.5 ] }, { "from": "c", "to": "a", "atPhase": [ 0.5 ], "waitAt": 2 })" ), data ) );
-	EXPECT_EQ( data.transitions[2].phases, ( std::vector<float>{ 0.0f, 0.5f } ) );
-	EXPECT_FALSE( data.transitions[2].waitValue.has_value() );
-	EXPECT_EQ( data.transitions[3].waitValue, 2.0f );
+	ASSERT_TRUE( AnimStateMachine::ReadText( MakeText( R"({ "from": "c", "to": "b", "at": "step" }, { "from": "c", "to": "a", "at": "step", "waitAt": "three" })" ), data ) );
+	EXPECT_EQ( data.transitions[0].mark, "" );
+	EXPECT_EQ( data.transitions[2].mark, "step" );
+	EXPECT_EQ( data.transitions[2].waitClip, "" );
+	EXPECT_EQ( data.transitions[3].waitClip, "three" );
 
-	const std::string notPhases = "atPhase of transition 3, from c to b, isn't a list of numbers from 0 to 1";
-	for( const char* phases : { "0.5", "[]", "[ 1 ]", "[ -0.1 ]", "[ \"half\" ]" } )
+	for( const char* mark : { "0.5", "\"\"", "[ \"step\" ]" } )
 	{
-		ExpectError( MakeText( R"({ "from": "c", "to": "b", "atPhase": )" + std::string( phases ) + " }" ), notPhases );
+		ExpectError( MakeText( R"({ "from": "c", "to": "b", "at": )" + std::string( mark ) + " }" ), "at of transition 3, from c to b, isn't a name" );
 	}
-	ExpectError( MakeText( R"({ "from": "c", "to": "b", "when": [ "bOn" ], "waitAt": 1 })" ), notPhases );
-	ExpectError( MakeText( R"({ "from": "c", "to": "b", "atPhase": [ 0.5 ], "waitAt": "slow" })" ), "waitAt of transition 3, from c to b, isn't a number" );
-	ExpectError( MakeText( R"({ "from": "a", "to": "b", "atPhase": [ 0.5 ] })" ), "transition 3, from a to b, waits for a phase, so it has to come from a state with a blend" );
-	ExpectError( MakeText( R"({ "to": "b", "atPhase": [ 0.5 ] })" ), "transition 3, from any state to b, waits for a phase, so" );
-	ExpectError( MakeText( R"({ "from": "c", "to": "b", "trigger": "go", "atPhase": [ 0.5 ] })" ), "transition 3, from c to b, waits for a phase, and its trigger would be over by then" );
+	ExpectError( MakeText( R"({ "from": "c", "to": "b", "at": "step", "waitAt": 1.4 })" ), "waitAt of transition 3, from c to b, isn't a name" );
+	ExpectError( MakeText( R"({ "from": "c", "to": "b", "at": "step", "waitAt": "one" })" ), "transition 3, from c to b, waits at \"one\", which isn't a clip of the state" );
+	ExpectError( MakeText( R"({ "from": "c", "to": "b", "when": [ "bOn" ], "waitAt": "three" })" ), "transition 3, from c to b, has waitAt, but without at it doesn't wait" );
+	ExpectError( MakeText( R"({ "from": "a", "to": "b", "at": "step" })" ), "transition 3, from a to b, waits for a mark, so it has to come from a state with a blend" );
+	ExpectError( MakeText( R"({ "to": "b", "at": "step" })" ), "transition 3, from any state to b, waits for a mark, so" );
+	ExpectError( MakeText( R"({ "from": "c", "to": "b", "trigger": "go", "at": "step" })" ), "transition 3, from c to b, waits for a mark, and its trigger would be over by then" );
+	ExpectError( MakeText( R"({ "from": "c", "to": "b", "atPhase": [ 0.5 ] })" ), "transition 3 has \"atPhase\", which doesn't exist" );
 }
 
 TEST( AnimStateMachineTests, AWrongConditionGivesAnError )

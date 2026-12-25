@@ -84,14 +84,32 @@ struct AnimationClip
 		std::vector<Channel> channels;
 	};
 
+	// A moment of the clip with a name, like the ones where the feet pass each other. Its time is in ticks, like a key
+	struct Mark
+	{
+		std::string name;
+		i64         time = 0;
+
+		bool operator==( const Mark& rhs ) const = default;
+	};
+
 	std::string        name;
 	i64                start = 0;
 	i64                stop  = 0;
 	std::vector<Layer> layers;
 
+	// Note: Several can have the same name, like one for each foot
+	std::vector<Mark> marks;
+
+	// Note: In m/s, how fast the entity has to go for its feet to stay in place. 0 for a clip that isn't for moving
+	float groundSpeed = 0.0f;
+
 	double GetLength() const { return static_cast<double>( stop - start ) / static_cast<double>( kTicksPerSecond ); }
 
 	i64 GetTime( double seconds ) const { return start + static_cast<i64>( seconds * static_cast<double>( kTicksPerSecond ) ); }
+
+	// Note: The first one with that name, or null
+	const Mark* FindMark( std::string_view markName ) const;
 };
 
 // All the clips of a model

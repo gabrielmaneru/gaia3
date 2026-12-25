@@ -79,7 +79,8 @@ struct AnimationPanel::KeyHandles
 
 namespace
 {
-constexpr const char* kRenamePopup = "Rename Clip";
+constexpr const char* kRenamePopup    = "Rename Clip";
+constexpr const char* kFindStepsPopup = "Find Steps";
 
 const char* GetClipLabel( const AnimationClip& clip )
 {
@@ -471,6 +472,11 @@ void AnimationPanel::DrawContents( u32 bone )
 		DrawCurvesTab( *clip, bone );
 		ImGui::EndTabItem();
 	}
+	if( ImGui::BeginTabItem( "Marks" ) )
+	{
+		DrawMarksTab( *clip );
+		ImGui::EndTabItem();
+	}
 	ImGui::EndTabBar();
 }
 
@@ -687,6 +693,7 @@ void AnimationPanel::DrawKeyTrack( const AnimationClip& clip, u32 bone )
 		DrawFrameLine( frame, axis.GetX( frame ), origin.y, end.y, origin.y );
 	}
 
+	DrawMarks( clip, axis, rulerBottom, end.y );
 	const i64 now = GetCurrentKeyTime( clip );
 	for( const i64 time : times )
 	{
@@ -754,6 +761,238 @@ void AnimationPanel::DrawTimeHandle( float top, float bottom, float x ) const
 	drawList->AddLine( ImVec2( x, top ), ImVec2( x, bottom ), ImGui::GetColorU32( kColorAccentBright ), 2.0f );
 	drawList->AddRectFilled( boxMin, boxMax, ImGui::GetColorU32( kColorAccentBright ), 2.0f );
 	drawList->AddText( ImVec2( boxMin.x + 4.0f, top + 1.0f ), ImGui::GetColorU32( ImGuiCol_Text ), frame.c_str() );
+}
+
+void AnimationPanel::DrawMarks( const AnimationClip& clip, const TimeAxis& axis, float top, float bottom ) const
+{
+	ImDrawList* drawList = ImGui::GetWindowDrawList();
+	for( int i = 0; i < static_cast<int>( clip.marks.size() ); ++i )
+	{
+		const double frame = i == m_DraggedMark ? static_cast<double>( m_DragFrame ) : axis.GetFrame( clip.marks[i].time );
+		const float  x     = axis.GetX( frame );
+		const ImU32  color = ImGui::GetColorU32( i == m_DraggedMark ? kColorAccentBright : kColorTextBright );
+		drawList->AddLine( ImVec2( x, top ), ImVec2( x, bottom ), color );
+		drawList->AddTriangleFilled( ImVec2( x, top ), ImVec2( x + 7.0f, top + 4.0f ), ImVec2( x, top + 8.0f ), color );
+		drawList->AddText( ImVec2( x + 9.0f, top - 2.0f ), color, clip.marks[i].name.c_str() );
+	}
+}
+
+void AnimationPanel::DrawMarksTab( const AnimationClip& clip )
+{
+	const float listWidth = ImGui::GetFontSize() * 22.0f;
+	if( ImGui::BeginChild( "##MarkList", ImVec2( listWidth, 0.0f ), ImGuiChildFlags_Borders ) )
+	{
+		DrawGroundSpeed( clip );
+		DrawMarkList( clip );
+	}
+	ImGui::EndChild();
+	ImGui::SameLine();
+	if( ImGui::BeginChild( "##MarkTrack", ImVec2( 0.0f, 0.0f ), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse ) )
+	{
+		DrawMarkTrack( clip );
+	}
+	ImGui::EndChild();
+}
+
+void AnimationPanel::DrawGroundSpeed( const AnimationClip& clip )
+{
+	if( !m_bEditingSpeed )
+	{
+		m_SpeedEdit = clip.groundSpeed;
+	}
+	DrawLabel( "Ground speed" );
+	ImGui::SetNextItemWidth( ImGui::GetFontSize() * 5.0f );
+	ImGui::InputFloat( "##GroundSpeed", &m_SpeedEdit, 0.0f, 0.0f, "%.2f" );
+	m_bEditingSpeed = ImGui::IsItemActive();
+	ShowTooltip( "In m/s, how fast the entity has to go for the feet to stay in place. 0 for a clip that isn't for moving" );
+	if( ImGui::IsItemDeactivatedAfterEdit() && m_SpeedEdit != clip.groundSpeed && m_SpeedEdit >= 0.0f )
+	{
+		const u64   clipIndex = static_cast<u64>( m_ClipIndex );
+		const float speed     = m_SpeedEdit;
+		m_Model.Apply( "Set Ground Speed", [clipIndex, speed]( ModelSource& source ) {
+			source.animationLib.clips[clipIndex].groundSpeed = speed;
+			return true;
+		} );
+	}
+}
+
+void AnimationPanel::DrawMarkList( const AnimationClip& clip )
+{
+	const u64 clipIndex = static_cast<u64>( m_ClipIndex );
+	if( ImGui::Button( "Add Mark" ) )
+	{
+		const i64 now = GetCurrentKeyTime( clip );
+		m_Model.Apply( "Add Mark", [clipIndex, now]( ModelSource& source ) { return ModelOperations::AddMark( source, clipIndex, "mark", now ); } );
+	}
+	ShowTooltip( "Marks the current frame with a name, which a state machine can wait for" );
+	ImGui::SameLine();
+	if( ImGui::Button( "Find Steps" ) )
+	{
+		ImGui::OpenPopup( kFindStepsPopup );
+	}
+	ShowTooltip( "Marks when the feet pass each other, and finds the ground speed" );
+	DrawFindStepsPopup();
+
+	for( int i = 0; i < static_cast<int>( clip.marks.size() ); ++i )
+	{
+		ImGui::PushID( i );
+		DrawMarkName( clip, i );
+		ImGui::SameLine();
+		const double ticks = static_cast<double>( clip.marks[i].time - clip.start );
+		ImGui::TextDisabled( "%.1f", ticks / GetTicksPerFrame() );
+		ShowTooltip( "Its frame. Drag it on the right to move it" );
+		ImGui::SameLine();
+		const bool bDelete = EditorIcons::Button( "DeleteMark", EditorIcon::Delete, "Delete the mark" );
+		ImGui::PopID();
+		if( bDelete )
+		{
+			m_Model.Apply( "Delete Mark", [clipIndex, i]( ModelSource& source ) { return ModelOperations::DeleteMark( source, clipIndex, static_cast<u64>( i ) ); } );
+			break;
+		}
+	}
+}
+
+void AnimationPanel::DrawMarkName( const AnimationClip& clip, int mark )
+{
+	// Note: The typed name is kept while its field is being edited
+	const bool bEdited                     = mark == m_EditedMark;
+	char       shown[sizeof( m_MarkName )] = {};
+	std::strncpy( shown, clip.marks[mark].name.c_str(), sizeof( shown ) - 1 );
+	ImGui::SetNextItemWidth( ImGui::GetFontSize() * 12.0f );
+	ImGui::InputText( "##MarkName", bEdited ? m_MarkName : shown, sizeof( m_MarkName ) );
+	if( ImGui::IsItemActivated() )
+	{
+		m_EditedMark = mark;
+		std::memcpy( m_MarkName, shown, sizeof( m_MarkName ) );
+	}
+	if( bEdited && !ImGui::IsItemActive() )
+	{
+		const u64 clipIndex = static_cast<u64>( m_ClipIndex );
+		m_EditedMark        = -1;
+		m_Model.Apply( "Rename Mark", [this, clipIndex, mark]( ModelSource& source ) { return ModelOperations::RenameMark( source, clipIndex, static_cast<u64>( mark ), m_MarkName ); } );
+	}
+}
+
+void AnimationPanel::DrawFindStepsPopup()
+{
+	if( !ImGui::BeginPopup( kFindStepsPopup ) )
+		return;
+
+	const SkeletonData& skeleton = m_Model.GetSkeletonData();
+	if( ImGui::IsWindowAppearing() )
+	{
+		// Note: The first two that look like feet, when none were chosen yet
+		int found = 0;
+		for( const BoneData& bone : skeleton.bones )
+		{
+			const bool bFoot = bone.name.find( "Foot" ) != std::string::npos || bone.name.find( "foot" ) != std::string::npos;
+			if( bFoot && found < 2 && m_Feet[found].empty() )
+			{
+				m_Feet[found] = bone.name;
+				++found;
+			}
+		}
+	}
+	DrawFootPicker( "First foot", m_Feet[0] );
+	DrawFootPicker( "Second foot", m_Feet[1] );
+
+	const u32 feet[2] = { skeleton.FindBone( m_Feet[0] ), skeleton.FindBone( m_Feet[1] ) };
+	ImGui::BeginDisabled( feet[0] == BoneData::kNoParent || feet[1] == BoneData::kNoParent || feet[0] == feet[1] );
+	if( ImGui::Button( "Find" ) )
+	{
+		const u64 clipIndex = static_cast<u64>( m_ClipIndex );
+		if( !m_Model.Apply( "Find Steps", [clipIndex, &feet]( ModelSource& source ) { return ModelOperations::FindSteps( source, clipIndex, feet[0], feet[1] ); } ) )
+		{
+			GAIA_ERROR( "Model Editor: {} and {} don't walk in this clip", m_Feet[0], m_Feet[1] );
+		}
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::EndDisabled();
+	ShowTooltip( "Replaces the marks called feetTogether and the ground speed. The other marks stay" );
+	ImGui::EndPopup();
+}
+
+void AnimationPanel::DrawFootPicker( const char* label, std::string& foot ) const
+{
+	const SkeletonData& skeleton = m_Model.GetSkeletonData();
+	if( !ImGui::BeginCombo( label, foot.c_str(), ImGuiComboFlags_HeightLarge ) )
+		return;
+
+	for( u32 i = 0; i < skeleton.GetBoneCount(); ++i )
+	{
+		ImGui::PushID( static_cast<int>( i ) );
+		if( ImGui::Selectable( Inspector::GetBoneLabel( skeleton, i ).c_str(), skeleton.bones[i].name == foot ) )
+		{
+			foot = skeleton.bones[i].name;
+		}
+		ImGui::PopID();
+	}
+	ImGui::EndCombo();
+}
+
+void AnimationPanel::DrawMarkTrack( const AnimationClip& clip )
+{
+	// Note: The names of the last ones need room at the right
+	constexpr float kPadding = 10.0f;
+	const float     nameRoom = ImGui::GetFontSize() * 7.0f;
+	const ImVec2    origin   = ImGui::GetCursorScreenPos();
+	const ImVec2    size( Max( ImGui::GetContentRegionAvail().x, 100.0f + nameRoom ), Max( ImGui::GetContentRegionAvail().y, 36.0f ) );
+	const ImVec2    end( origin.x + size.x, origin.y + size.y );
+	const TimeAxis  axis        = GetTimeAxis( clip, origin.x + kPadding, end.x - nameRoom );
+	const float     rulerBottom = origin.y + ImGui::GetFontSize() + 2.0f;
+
+	ImGui::GetWindowDrawList()->AddRectFilled( origin, end, ImGui::GetColorU32( ImGuiCol_FrameBg ) );
+	const int step = GetFrameStep( axis.GetWidth() / static_cast<float>( axis.endFrame ) );
+	for( int frame = 0; frame <= axis.endFrame; frame += step )
+	{
+		DrawFrameLine( frame, axis.GetX( frame ), origin.y, end.y, origin.y );
+	}
+	DrawMarks( clip, axis, rulerBottom + 4.0f, end.y );
+	DrawTimeHandle( origin.y, end.y, axis.GetX( m_Time * m_Model.GetSource().animationLib.frameRate ) );
+
+	ImGui::InvisibleButton( "##Track", size );
+	DragMark( clip, axis );
+}
+
+void AnimationPanel::DragMark( const AnimationClip& clip, const TimeAxis& axis )
+{
+	const ImVec2 mouse = ImGui::GetIO().MousePos;
+	if( ImGui::IsItemActivated() )
+	{
+		// Note: A click on the ruler, or away from the marks, moves the time
+		constexpr float kNear       = 6.0f;
+		const float     rulerBottom = ImGui::GetItemRectMin().y + ImGui::GetFontSize() + 2.0f;
+		m_DraggedMark               = -1;
+		for( int i = 0; i < static_cast<int>( clip.marks.size() ); ++i )
+		{
+			if( mouse.y > rulerBottom && fabsf( axis.GetX( axis.GetFrame( clip.marks[i].time ) ) - mouse.x ) <= kNear )
+			{
+				m_DraggedMark = i;
+			}
+		}
+	}
+
+	if( ImGui::IsItemActive() )
+	{
+		m_bPlaying  = false;
+		m_DragFrame = axis.GetNearestFrame( mouse.x );
+		GoToFrame( m_DragFrame );
+	}
+
+	if( ImGui::IsItemDeactivated() && m_DraggedMark >= 0 )
+	{
+		const u64 clipIndex = static_cast<u64>( m_ClipIndex );
+		const u64 mark      = static_cast<u64>( m_DraggedMark );
+		const i64 time      = GetKeyTime( clip, m_DragFrame );
+		const int before    = static_cast<int>( std::lround( axis.GetFrame( clip.marks[mark].time ) ) );
+		m_DraggedMark       = -1;
+
+		// Note: A click without moving leaves a mark between two frames where it was
+		if( m_DragFrame != before )
+		{
+			m_Model.Apply( "Move Mark", [clipIndex, mark, time]( ModelSource& source ) { return ModelOperations::MoveMark( source, clipIndex, mark, time ); } );
+		}
+	}
 }
 
 void AnimationPanel::DrawCurvesTab( const AnimationClip& clip, u32 bone )

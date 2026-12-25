@@ -53,6 +53,41 @@ void BlendPlayer::JumpToValue( float value )
 	m_WantedValue = value;
 }
 
+const BlendPoint* BlendPlayer::GetMainPoint() const
+{
+	if( m_Space.points.empty() )
+		return nullptr;
+
+	const BlendSpace::Mix mix = m_Space.GetMix( m_Value );
+	return &m_Space.points[mix.weight < 0.5f ? mix.first : mix.second];
+}
+
+double BlendPlayer::GetStepRate( const AnimationLibrary& library ) const
+{
+	if( m_Space.points.empty() )
+		return 0.0;
+
+	const BlendSpace::Mix mix    = m_Space.GetMix( m_Value );
+	const double          first  = GetStepLength( mix.first, library );
+	const double          second = GetStepLength( mix.second, library );
+	if( first <= 0.0 && second <= 0.0 )
+		return 0.0;
+
+	// Note: Mixed with a clip without steps, the steps get shorter by themselves, so they keep their pace
+	if( first <= 0.0 || second <= 0.0 )
+		return 1.0 / Max( first, second );
+
+	// Note: How far the entity goes in one turn of the phase. Mixing the seconds instead would make the feet slide
+	const double weight      = static_cast<double>( mix.weight );
+	const double firstMoves  = static_cast<double>( m_Space.points[mix.first].value ) * first;
+	const double secondMoves = static_cast<double>( m_Space.points[mix.second].value ) * second;
+	const double moves       = firstMoves + ( secondMoves - firstMoves ) * weight;
+	if( fabs( moves ) < static_cast<double>( eps_6 ) )
+		return 1.0 / ( first + ( second - first ) * weight );
+
+	return static_cast<double>( m_Value ) / moves;
+}
+
 void BlendPlayer::Advance( float deltaTime, const AnimationLibrary& library )
 {
 	if( m_Space.points.empty() )
@@ -162,29 +197,6 @@ double BlendPlayer::GetStepLength( u32 point, const AnimationLibrary& library ) 
 	const BlendPoint&    blendPoint = m_Space.points[point];
 	const AnimationClip* clip       = library.FindClip( blendPoint.clip );
 	return blendPoint.bInStep && clip != nullptr && blendPoint.playSpeed > 0.0f ? clip->GetLength() / static_cast<double>( blendPoint.playSpeed ) : 0.0;
-}
-
-double BlendPlayer::GetStepRate( const AnimationLibrary& library ) const
-{
-	const BlendSpace::Mix mix    = m_Space.GetMix( m_Value );
-	const double          first  = GetStepLength( mix.first, library );
-	const double          second = GetStepLength( mix.second, library );
-	if( first <= 0.0 && second <= 0.0 )
-		return 0.0;
-
-	// Note: Mixed with a clip without steps, the steps get shorter by themselves, so they keep their pace
-	if( first <= 0.0 || second <= 0.0 )
-		return 1.0 / Max( first, second );
-
-	// Note: How far the entity goes in one turn of the phase. Mixing the seconds instead would make the feet slide
-	const double weight      = static_cast<double>( mix.weight );
-	const double firstMoves  = static_cast<double>( m_Space.points[mix.first].value ) * first;
-	const double secondMoves = static_cast<double>( m_Space.points[mix.second].value ) * second;
-	const double moves       = firstMoves + ( secondMoves - firstMoves ) * weight;
-	if( fabs( moves ) < static_cast<double>( eps_6 ) )
-		return 1.0 / ( first + ( second - first ) * weight );
-
-	return static_cast<double>( m_Value ) / moves;
 }
 
 void BlendPlayer::WritePointPose( u32 point, const AnimationLibrary& library, AnimPose& pose ) const

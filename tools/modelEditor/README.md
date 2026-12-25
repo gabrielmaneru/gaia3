@@ -149,6 +149,9 @@ Pick a clip in the **Timeline** and press **Play**. **Rest** goes back to editin
 - **Key** saves the selected bone's place on the current frame. With **Auto Key** on, moving a bone does it for you.
 - **Keys** shows the frames that have one, and they can be dragged.
 - **Curves** shows the bone's values over time, where keys and their slopes can be dragged. **Insert Key** adds one without changing the curve.
+- **Marks** names moments of the clip, which a state machine can wait for. **Add Mark** makes one on the current frame. Drag it to move it.
+- **Ground speed**, also in Marks, is how fast an entity has to go for the feet to stay in place, in m/s.
+- **Find Steps** fills in both for a clip that walks or runs: pick its two feet, and it marks where they pass each other as `feetTogether`. It gives an error for one that doesn't.
 - **Match Ends** makes a loop: the clip ends as it starts, at the same speed, so it doesn't stop there.
 
 ## Shortcuts

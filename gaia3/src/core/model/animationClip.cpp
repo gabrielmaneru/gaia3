@@ -95,6 +95,16 @@ Vec3 AnimationClip::Channel::Sample( i64 time ) const
 	return Vec3( values[0], values[1], values[2] );
 }
 
+const AnimationClip::Mark* AnimationClip::FindMark( std::string_view markName ) const
+{
+	for( const Mark& mark : marks )
+	{
+		if( mark.name == markName )
+			return &mark;
+	}
+	return nullptr;
+}
+
 const AnimationClip* AnimationLibrary::FindClip( std::string_view name ) const
 {
 	for( const AnimationClip& clip : clips )

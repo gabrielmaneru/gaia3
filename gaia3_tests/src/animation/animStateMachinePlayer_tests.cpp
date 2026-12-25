@@ -17,7 +17,8 @@ namespace
 constexpr float kFrame  = 1.0f / 60.0f;
 constexpr float kGround = 0.012f;
 
-// Note: One bone. "one", "two" and "three" keep it at 1, 2 and 3 along X for a second, and "short" at 4 for 0.1 seconds
+// Note: One bone. "one", "two" and "three" keep it at 1, 2 and 3 along X for a second, and "short" at 4 for 0.1 seconds. "one" and "three" move
+// at 1 and 3 m/s, and have marks called "step"
 struct Machine
 {
 	explicit Machine( const std::string& transitions, const std::string& blendExtra = "" )
@@ -25,17 +26,29 @@ struct Machine
 		const ScaledTransform rest( Vec3( 9.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One );
 		skeletonData.bones = { BoneData{ "Bone", SkeletonData::kNoParent, rest } };
 		library.clips      = { MakeClip( "one", 1.0f, 1.0 ), MakeClip( "two", 2.0f, 1.0 ), MakeClip( "three", 3.0f, 1.0 ), MakeClip( "short", 4.0f, 0.1 ) };
+		SetSteps( library.clips[0], 1.0f, { 0.25, 0.75 } );
+		SetSteps( library.clips[2], 3.0f, { 0.5 } );
 
 		const std::string text = R"({ "parameters": { "speed": 0.0, "bOn": false }, "triggers": [ "go", "other" ], "start": "a", "states": {
 			"a": { "clip": "one" }, "b": { "clip": "two", "bLoop": false }, "c": { "clip": "three", "bLoop": false },
 			"short": { "clip": "short", "bLoop": false }, "gone": { "clip": "missing", "bLoop": false },
 			"move": { "blend": "speed", "clips": { "one": 1.0, "three": 3.0 } )"
 		                         + blendExtra + R"( },
-			"other": { "blend": "speed", "clips": { "one": 1.0 } } },
+			"other": { "blend": "speed", "clips": { "one": 1.0 } }, "speedy": { "blend": "speed", "clips": [ "three", "two", "one" ], "startAt": "step" } },
 			"transitions": [)" + transitions
 		                         + "] }";
 		EXPECT_TRUE( AnimStateMachine::ReadText( text, data ) );
 		player.Start( data );
+	}
+
+	static void SetSteps( AnimationClip& clip, float groundSpeed, const std::vector<double>& seconds )
+	{
+		clip.groundSpeed = groundSpeed;
+		clip.marks.clear();
+		for( const double second : seconds )
+		{
+			clip.marks.push_back( { "step", clip.GetTime( second ) } );
+		}
 	}
 
 	static AnimationClip MakeClip( const char* name, float place, double seconds )
@@ -306,7 +319,7 @@ TEST( AnimStateMachinePlayerTests, ItWaitsForAMomentOfTheStep )
 {
 	// Note: At 1 m/s the step takes a second, as the clip
 	Machine machine( R"({ "from": "a", "to": "move", "when": [ "bOn" ], "fade": 0 },
-		{ "from": "move", "to": "b", "when": [ "!bOn" ], "atPhase": [ 0.25, 0.75 ], "waitAt": 1, "fade": 0 })" );
+		{ "from": "move", "to": "b", "when": [ "!bOn" ], "at": "step", "waitAt": "one", "fade": 0 })" );
 	machine.player.SetParameter( "speed", 1.0f );
 	machine.player.SetParameter( "bOn", true );
 	machine.Advance( 0.3f );
@@ -346,7 +359,7 @@ TEST( AnimStateMachinePlayerTests, ItWaitsForAMomentOfTheStep )
 TEST( AnimStateMachinePlayerTests, AnotherTransitionCanBeTakenWhileItWaits )
 {
 	Machine machine( R"({ "from": "a", "to": "move", "when": [ "bOn" ], "fade": 0 },
-		{ "from": "move", "to": "b", "when": [ "!bOn" ], "atPhase": [ 0.5 ], "fade": 0 }, { "from": "move", "to": "c", "trigger": "go" })" );
+		{ "from": "move", "to": "b", "when": [ "!bOn" ], "at": "step", "fade": 0 }, { "from": "move", "to": "c", "trigger": "go" })" );
 	machine.player.SetParameter( "speed", 1.0f );
 	machine.player.SetParameter( "bOn", true );
 	machine.Advance( 0.1f );
@@ -359,9 +372,9 @@ TEST( AnimStateMachinePlayerTests, AnotherTransitionCanBeTakenWhileItWaits )
 	EXPECT_EQ( machine.player.GetWaitingTransition(), nullptr );
 }
 
-TEST( AnimStateMachinePlayerTests, ABlendStartsAtItsMomentOfTheStep )
+TEST( AnimStateMachinePlayerTests, ABlendStartsAtItsMark )
 {
-	Machine machine( R"({ "from": "a", "to": "move", "trigger": "go" }, { "from": "move", "to": "other", "trigger": "other" })", R"(, "startPhase": 0.25)" );
+	Machine machine( R"({ "from": "a", "to": "move", "trigger": "go", "fade": 0 }, { "from": "move", "to": "other", "trigger": "other" })", R"(, "startAt": "step")" );
 	machine.player.SetParameter( "speed", 1.0f );
 	machine.player.SetTrigger( "go" );
 	machine.Advance( 0.0f );
@@ -374,6 +387,129 @@ TEST( AnimStateMachinePlayerTests, ABlendStartsAtItsMomentOfTheStep )
 	machine.Advance( 0.0f );
 	EXPECT_EQ( machine.GetState(), "other" );
 	EXPECT_FLOAT_EQ( machine.player.GetCrossfade().GetBlendPlayer()->GetPhase(), 0.75f );
+}
+
+TEST( AnimStateMachinePlayerTests, TheMiddleOfTheFadeFallsOnTheMark )
+{
+	Machine machine( R"({ "from": "a", "to": "move", "trigger": "go", "fade": 0.25 }, { "from": "move", "to": "b", "when": [ "!bOn" ], "at": "step", "waitAt": "one", "fade": 0.25 })", R"(, "startAt": "step")" );
+	machine.player.SetParameter( "speed", 1.0f );
+	machine.player.SetParameter( "bOn", true );
+	machine.player.SetTrigger( "go" );
+	machine.Advance( 0.0f );
+	EXPECT_FLOAT_EQ( machine.player.GetCrossfade().GetBlendPlayer()->GetPhase(), 0.125f );
+
+	machine.Advance( 0.25f );
+	machine.player.SetParameter( "bOn", false );
+	machine.Advance( 0.225f );
+	EXPECT_FLOAT_EQ( machine.player.GetCrossfade().GetBlendPlayer()->GetPhase(), 0.6f );
+	machine.Advance( 0.05f );
+	EXPECT_EQ( machine.GetState(), "move" );
+	machine.Advance( 0.0f );
+	EXPECT_EQ( machine.GetState(), "b" );
+}
+
+TEST( AnimStateMachinePlayerTests, WithoutTheMarkItDoesNotWait )
+{
+	Machine machine( R"({ "from": "a", "to": "speedy", "trigger": "go", "fade": 0 }, { "from": "speedy", "to": "b", "when": [ "!bOn" ], "at": "step", "waitAt": "one" })" );
+	machine.library.clips[0].marks = { { "sound", 0 } };
+	machine.player.SetParameter( "speed", 1.0f );
+	machine.player.SetParameter( "bOn", true );
+	machine.player.SetTrigger( "go" );
+	machine.Advance( 0.0f );
+	EXPECT_EQ( machine.GetState(), "speedy" );
+	EXPECT_EQ( machine.player.GetCrossfade().GetBlendPlayer()->GetPhase(), 0.0f );
+	machine.player.SetParameter( "bOn", false );
+	machine.player.SetParameter( "speed", 0.0f );
+	machine.Advance( 0.01f );
+	EXPECT_EQ( machine.GetState(), "b" );
+
+	// Note: Neither when the clip to wait at has no speed, as then it isn't in the blend
+	Machine other( R"({ "from": "a", "to": "speedy", "trigger": "go", "fade": 0 }, { "from": "speedy", "to": "b", "when": [ "!bOn" ], "at": "step", "waitAt": "one" })" );
+	other.library.clips[0].groundSpeed = 0.0f;
+	other.player.SetTrigger( "go" );
+	other.Advance( 0.0f );
+	EXPECT_EQ( other.GetState(), "speedy" );
+	other.Advance( 0.01f );
+	EXPECT_EQ( other.GetState(), "b" );
+}
+
+TEST( AnimStateMachinePlayerTests, ABlendBySpeedUsesTheSpeedsOfTheClips )
+{
+	Machine machine( R"({ "from": "a", "to": "speedy", "trigger": "go", "fade": 0 })" );
+	machine.player.SetParameter( "speed", 2.0f );
+	machine.player.SetTrigger( "go" );
+	machine.Advance( 0.0f );
+
+	// Note: "two" has no speed, so it is left out
+	const std::vector<BlendPoint>& points = machine.player.GetCrossfade().GetBlendPlayer()->GetSpace().points;
+	ASSERT_EQ( points.size(), 2u );
+	EXPECT_EQ( points[0].clip, "one" );
+	EXPECT_EQ( points[0].value, 1.0f );
+	EXPECT_EQ( points[1].clip, "three" );
+	EXPECT_EQ( points[1].value, 3.0f );
+	EXPECT_FLOAT_EQ( machine.GetPlace(), 2.0f );
+
+	// Note: Without any speed it shows the rest pose
+	Machine none( R"({ "from": "a", "to": "speedy", "trigger": "go", "fade": 0 }, { "from": "speedy", "to": "b", "when": [ "bOn" ], "at": "step" })" );
+	for( AnimationClip& clip : none.library.clips )
+	{
+		clip.groundSpeed = 0.0f;
+	}
+	none.player.SetTrigger( "go" );
+	none.Advance( 0.1f );
+	none.Advance( 0.1f );
+	EXPECT_EQ( none.GetPlace(), 9.0f );
+	none.player.SetParameter( "bOn", true );
+	none.Advance( 0.1f );
+	EXPECT_EQ( none.GetState(), "b" );
+}
+
+TEST( AnimStateMachinePlayerTests, EachModelHasItsOwnMarksAndSpeeds )
+{
+	Machine          machine( R"({ "from": "a", "to": "speedy", "trigger": "go", "fade": 0 }, { "from": "speedy", "to": "b", "when": [ "bOn" ], "at": "step", "waitAt": "one", "fade": 0 })" );
+	AnimationLibrary slow = machine.library;
+	Machine::SetSteps( slow.clips[0], 0.5f, { 0.4 } );
+
+	AnimStateMachinePlayer other;
+	other.Start( machine.data );
+	for( AnimStateMachinePlayer* player : { &machine.player, &other } )
+	{
+		player->SetParameter( "speed", 0.5f );
+		player->SetTrigger( "go" );
+		player->Advance( 0.0f, player == &other ? slow : machine.library );
+	}
+	const BlendPlayer& blend = *machine.player.GetCrossfade().GetBlendPlayer();
+	EXPECT_FLOAT_EQ( blend.GetPhase(), 0.25f );
+	EXPECT_FLOAT_EQ( other.GetCrossfade().GetBlendPlayer()->GetPhase(), 0.4f );
+	EXPECT_EQ( other.GetCrossfade().GetBlendPlayer()->GetSpace().points[0].value, 0.5f );
+
+	// Note: The model changes while it plays. The step goes on at the pace of the new clips, a turn each second instead of each two
+	machine.Advance( 0.5f );
+	EXPECT_FLOAT_EQ( blend.GetPhase(), 0.5f );
+	machine.player.Advance( 0.25f, slow );
+	EXPECT_EQ( machine.GetState(), "speedy" );
+	EXPECT_FLOAT_EQ( machine.player.GetCrossfade().GetBlendPlayer()->GetPhase(), 0.75f );
+
+	// Note: And it stops at the mark of the new one
+	machine.player.SetParameter( "bOn", true );
+	machine.player.Advance( 0.625f, slow );
+	machine.player.Advance( 0.01f, slow );
+	EXPECT_EQ( machine.GetState(), "speedy" );
+	machine.player.Advance( 0.04f, slow );
+	machine.player.Advance( 0.0f, slow );
+	EXPECT_EQ( machine.GetState(), "b" );
+}
+
+TEST( AnimStateMachinePlayerTests, ItCanStartInABlendBySpeed )
+{
+	Machine              machine( "" );
+	AnimStateMachineData data;
+	ASSERT_TRUE( AnimStateMachine::ReadText( R"({ "parameters": { "speed": 3 }, "start": "move", "states": { "move": { "blend": "speed", "clips": [ "one", "three" ], "startAt": "step" } } })", data ) );
+	machine.player.Start( data );
+	EXPECT_EQ( machine.GetPlace(), 9.0f );
+	machine.Advance( 0.0f );
+	EXPECT_EQ( machine.GetPlace(), 3.0f );
+	EXPECT_FLOAT_EQ( machine.player.GetCrossfade().GetBlendPlayer()->GetPhase(), 0.5f );
 }
 
 TEST( AnimStateMachinePlayerTests, TheGroundSpeedFollowsTheFade )
@@ -553,6 +689,37 @@ TEST_F( HumanoidStatesTests, ItStartsWithoutSliding )
 		if( speed == 1.4f )
 		{
 			EXPECT_LT( slide, 0.12f );
+		}
+	}
+}
+
+TEST_F( HumanoidStatesTests, ItDoesNotSlideWithOtherFades )
+{
+	constexpr int kMoments = 8;
+	struct Limits
+	{
+		float fade;
+		float start;
+		float stop;
+	};
+
+	// Note: A longer fade slides more by itself. With the mark a bit before or after, each one slides more than this
+	for( const auto& [fade, start, stop] : { Limits{ 0.1f, 0.1f, 0.08f }, Limits{ 0.2f, 0.12f, 0.08f }, Limits{ 0.3f, 0.15f, 0.1f } } )
+	{
+		SCOPED_TRACE( fade );
+		for( AnimTransition& transition : m_Data.transitions )
+		{
+			transition.fadeSeconds = fade;
+		}
+		for( int moment = 0; moment < kMoments; ++moment )
+		{
+			m_Player.Start( m_Data );
+			m_Player.SetParameter( "speed", 1.4f );
+			EXPECT_LT( PlayAndGetSlide( 0.5f ), start );
+			PlayAndGetSlide( static_cast<float>( moment ) / static_cast<float>( kMoments ) );
+			m_Player.SetParameter( "speed", 0.0f );
+			EXPECT_LT( PlayAndGetSlide( 0.8f ), stop );
+			EXPECT_EQ( m_Player.GetState()->name, "stand" );
 		}
 	}
 }

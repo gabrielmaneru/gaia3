@@ -311,6 +311,8 @@ void ExpectSameSource( const ModelSource& actual, const ModelSource& expected, f
 		const AnimationClip& a = actual.animationLib.clips[clip];
 		const AnimationClip& e = expected.animationLib.clips[clip];
 		SCOPED_TRACE( "clip " + e.name );
+		EXPECT_EQ( a.marks, e.marks );
+		EXPECT_EQ( a.groundSpeed, e.groundSpeed );
 		EXPECT_EQ( a.name, e.name );
 		EXPECT_EQ( a.start, e.start );
 		EXPECT_EQ( a.stop, e.stop );
@@ -766,6 +768,27 @@ TEST( FbxFileExportTests, AClipWithoutKeysIsKept )
 	EXPECT_EQ( loaded.animationLib.clips[1].stop, empty.stop );
 	ASSERT_EQ( loaded.animationLib.clips[1].layers.size(), 1u );
 	EXPECT_TRUE( loaded.animationLib.clips[1].layers[0].channels.empty() );
+}
+
+TEST( FbxFileExportTests, TheMarksAndTheSpeedOfAClipComeBack )
+{
+	ModelSource source                       = MakeArm();
+	source.animationLib.clips[0].marks       = { { "feetTogether", 1234567890123 }, { "feetTogether", 2 * AnimationClip::kTicksPerSecond }, { "sound", 0 } };
+	source.animationLib.clips[0].groundSpeed = 1.4f;
+	AnimationClip without                    = source.animationLib.clips[0];
+	without.name                             = "without";
+	without.marks                            = {};
+	without.groundSpeed                      = 0.0f;
+	source.animationLib.clips.push_back( without );
+
+	ScopedTempDir     directory;
+	const ModelSource loaded = WriteAndRead( source, directory );
+	ASSERT_EQ( loaded.animationLib.clips.size(), 2u );
+	for( int i = 0; i < 2; ++i )
+	{
+		EXPECT_EQ( loaded.animationLib.clips[i].marks, source.animationLib.clips[i].marks ) << i;
+		EXPECT_EQ( loaded.animationLib.clips[i].groundSpeed, source.animationLib.clips[i].groundSpeed ) << i;
+	}
 }
 
 TEST( FbxFileExportTests, TheRootMatrixBecomesAxesAndUnits )

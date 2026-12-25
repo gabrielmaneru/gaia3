@@ -1166,7 +1166,10 @@ TEST_F( StateMachineComponentTests, ItPlaysInsteadOfTheClip )
 	EXPECT_FALSE( m_Animation->SetParameter( "sped", 1.4f ) );
 	m_Level.Update( 0.5f );
 	EXPECT_EQ( GetState(), "move" );
-	ExpectPose( GetClipPoseAt( "walk", 0.7 ) );
+
+	// Note: The middle of the fade, which takes 0.15 seconds, was at the first mark
+	const AnimationClip& walk = *m_Source.animationLib.FindClip( "walk" );
+	ExpectPose( GetClipPoseAt( "walk", static_cast<double>( walk.marks[0].time ) / static_cast<double>( AnimationClip::kTicksPerSecond ) - 0.075 + 0.5 ) );
 	EXPECT_TRUE( m_Animation->SetTrigger( "jump" ) );
 	m_Level.Update( 0.1f );
 	EXPECT_EQ( GetState(), "jump" );
@@ -1234,6 +1237,23 @@ TEST_F( StateMachineComponentTests, AClipThatTheModelDoesNotHaveGivesOneWarning 
 	EXPECT_EQ( log.GetOutput(), "warning: AnimationComponent: state move of humanoid plays jog, which the model doesn't have\n"
 	                            "warning: AnimationComponent: state stand of humanoid plays idle, which the model doesn't have\n" );
 	ExpectPose( m_Source.skeleton.GetRestPose() );
+}
+
+TEST_F( StateMachineComponentTests, ASpeedOrAMarkThatTheModelDoesNotHaveGivesOneWarning )
+{
+	for( AnimationClip& clip : m_Model.m_Definition.animationLib.clips )
+	{
+		clip.marks.clear();
+		clip.groundSpeed = clip.name == "run" ? 0.0f : clip.groundSpeed;
+	}
+	m_Animation->SetStateMachine( "humanoid" );
+
+	LogCapture log;
+	m_Level.Update( 0.1f );
+	m_Level.Update( 0.1f );
+	EXPECT_EQ( log.GetOutput(), "warning: AnimationComponent: state move of humanoid looks for the mark feetTogether in walk, which doesn't have it\n"
+	                            "warning: AnimationComponent: state move of humanoid looks for the mark feetTogether in jog, which doesn't have it\n"
+	                            "warning: AnimationComponent: state move of humanoid leaves out run, which has no ground speed\n" );
 }
 
 TEST_F( StateMachineComponentTests, OneThatDoesNotExistGivesAnErrorAndTheClipPlays )

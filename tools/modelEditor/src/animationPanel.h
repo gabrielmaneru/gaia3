@@ -8,6 +8,7 @@
 #include <core/system/types.h>
 
 #include <functional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -123,6 +124,18 @@ private:
 	void DragOnTrack( const AnimationClip& clip, u32 bone, const TimeAxis& axis, float rulerBottom, float keysY );
 	void DrawTimeHandle( float top, float bottom, float x ) const;
 
+	// Note: The names and the lines of the marks, over the frames. The one that is being dragged is where the mouse is
+	void DrawMarks( const AnimationClip& clip, const TimeAxis& axis, float top, float bottom ) const;
+
+	void DrawMarksTab( const AnimationClip& clip );
+	void DrawGroundSpeed( const AnimationClip& clip );
+	void DrawMarkList( const AnimationClip& clip );
+	void DrawMarkName( const AnimationClip& clip, int mark );
+	void DrawFindStepsPopup();
+	void DrawFootPicker( const char* label, std::string& foot ) const;
+	void DrawMarkTrack( const AnimationClip& clip );
+	void DragMark( const AnimationClip& clip, const TimeAxis& axis );
+
 	void DrawCurvesTab( const AnimationClip& clip, u32 bone );
 	void DropMissingSelection( const AnimationClip& clip, u32 bone );
 	void DrawCurveList( const AnimationClip& clip, u32 bone );
@@ -171,6 +184,19 @@ private:
 	bool m_bDraggingKey   = false;
 	i64  m_DraggedKeyTime = 0;
 	int  m_DragFrame      = 0;
+
+	// Note: The mark whose name is being typed, or -1
+	int  m_EditedMark    = -1;
+	char m_MarkName[128] = {};
+
+	bool  m_bEditingSpeed = false;
+	float m_SpeedEdit     = 0.0f;
+
+	// Note: By name, as the bones can change between two uses
+	std::string m_Feet[2];
+
+	// Note: -1 when none is dragged
+	int m_DraggedMark = -1;
 
 	bool      m_bShowCurves[3][3] = { { true, true, true }, { true, true, true }, { true, true, true } };
 	CurveRef  m_SelectedCurve;
