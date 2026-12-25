@@ -67,25 +67,75 @@ protected:
 		}
 	}
 
+	void ExpectSamePose( const SkeletonPose& a, const SkeletonPose& b, const char* name ) const
+	{
+		for( u64 bone = 0; bone < a.bones.size(); ++bone )
+		{
+			EXPECT_TRUE( IsClose( a.bones[bone].position, b.bones[bone].position, 1e-4f ) ) << name << " bone " << bone;
+			EXPECT_GT( fabsf( a.bones[bone].rotation.Dot( b.bones[bone].rotation ) ), 1.0f - 1e-5f ) << name << " bone " << bone;
+		}
+	}
+
+	// Note: The start and the end are sampled themselves, as GetPose goes from the end back to the start
+	SkeletonPose GetStart( const char* name ) const { return GetClipPose( GetClip( name ), 0.0, m_Source.skeleton ); }
+	SkeletonPose GetEnd( const char* name ) const { return GetClipPose( GetClip( name ), GetClip( name ).GetLength(), m_Source.skeleton ); }
+
 	ModelSource m_Source;
 };
 
-TEST_F( HumanoidClipsTests, AllOfThemAreLoops )
+TEST_F( HumanoidClipsTests, AllButTheJumpAndTheLandingAreLoops )
 {
-	ASSERT_EQ( m_Source.animationLib.clips.size(), 6u );
-	for( const char* name : { "tpose", "idle", "walk", "jog", "run", "wave" } )
+	ASSERT_EQ( m_Source.animationLib.clips.size(), 9u );
+	for( const char* name : { "tpose", "idle", "walk", "jog", "run", "fall", "wave" } )
 	{
-		// Note: The end is sampled itself, without going back to the start
-		const AnimationClip& clip = GetClip( name );
-		ASSERT_GT( clip.GetLength(), 0.0 ) << name;
-		const SkeletonPose first = GetClipPose( clip, 0.0, m_Source.skeleton );
-		const SkeletonPose last  = GetClipPose( clip, clip.GetLength(), m_Source.skeleton );
-		for( u64 bone = 0; bone < first.bones.size(); ++bone )
+		ASSERT_GT( GetClip( name ).GetLength(), 0.0 ) << name;
+		ExpectSamePose( GetStart( name ), GetEnd( name ), name );
+	}
+}
+
+TEST_F( HumanoidClipsTests, TheJumpEndsInTheFallAndTheLandingInTheIdle )
+{
+	EXPECT_NEAR( GetClip( "jump" ).GetLength(), 0.4, 1e-6 );
+	EXPECT_NEAR( GetClip( "land" ).GetLength(), 1.0 / 3.0, 1e-6 );
+	ExpectSamePose( GetEnd( "jump" ), GetStart( "fall" ), "jump" );
+	ExpectSamePose( GetEnd( "land" ), GetStart( "idle" ), "land" );
+}
+
+TEST_F( HumanoidClipsTests, TheJumpLeavesTheGroundAtOnce )
+{
+	const AnimationClip& jump = GetClip( "jump" );
+	for( const char* side : { ".L", ".R" } )
+	{
+		const std::vector<Vec3> first  = GetFootPoints( m_Source, GetPose( jump, 0.0f ), side );
+		const std::vector<Vec3> middle = GetFootPoints( m_Source, GetPose( jump, 0.5f ), side );
+		EXPECT_NEAR( first[GetLowest( first )].y, 0.0f, kGround ) << side;
+		EXPECT_GT( middle[GetLowest( middle )].y, 0.05f ) << side;
+	}
+}
+
+TEST_F( HumanoidClipsTests, TheLandingBendsTheKneesWithoutMovingTheFeet )
+{
+	constexpr int kSamples = 60;
+
+	const AnimationClip& land   = GetClip( "land" );
+	const u32            pelvis = m_Source.FindBone( "Pelvis" );
+	const SkeletonPose   end    = GetEnd( "land" );
+	float                lowest = FLT_MAX;
+	for( int i = 0; i < kSamples; ++i )
+	{
+		const SkeletonPose pose = GetPose( land, static_cast<float>( i ) / static_cast<float>( kSamples ) );
+		lowest                  = Min( lowest, static_cast<float>( pose.bones[pelvis].position.y ) );
+		for( const char* side : { ".L", ".R" } )
 		{
-			EXPECT_TRUE( IsClose( first.bones[bone].position, last.bones[bone].position, 1e-4f ) ) << name << " bone " << bone;
-			EXPECT_GT( fabsf( first.bones[bone].rotation.Dot( last.bones[bone].rotation ) ), 1.0f - 1e-5f ) << name << " bone " << bone;
+			// Note: The toes, as the heel comes down after them
+			const std::vector<Vec3> points = GetFootPoints( m_Source, pose, side );
+			const std::vector<Vec3> last   = GetFootPoints( m_Source, end, side );
+			const u64               toe    = GetLowest( points );
+			EXPECT_NEAR( points[toe].y, 0.0f, kGround ) << side << " at " << i;
+			EXPECT_TRUE( IsClose( points[toe], last[toe], kGround ) ) << side << " at " << i;
 		}
 	}
+	EXPECT_LT( lowest, end.bones[pelvis].position.y - 0.15f );
 }
 
 // Note: Or the ragdoll would jump when it starts from a clip
@@ -138,8 +188,8 @@ TEST_F( HumanoidClipsTests, TheFeetDontGoIntoTheGround )
 			}
 			EXPECT_GT( lowest, -kGround ) << clip.name << " at " << i;
 
-			// Note: Only the run has both feet in the air
-			if( clip.name != "run" )
+			// Note: Only these have both feet in the air
+			if( clip.name != "run" && clip.name != "jump" && clip.name != "fall" )
 			{
 				EXPECT_LT( lowest, kGround ) << clip.name << " at " << i;
 			}

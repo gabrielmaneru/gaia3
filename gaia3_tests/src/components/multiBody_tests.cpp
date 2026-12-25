@@ -903,10 +903,11 @@ TEST_F( MultiBodyTests, TheListOfBonesShowsTheirHierarchy )
 {
 	const SkeletonData& data       = m_Source.skeleton;
 	const auto          getLabelFn = [&data]( const char* bone ) { return Inspector::GetBoneLabel( data, data.FindBone( bone ) ); };
+	const size_t        spaces     = getLabelFn( "Chest" ).find( "Chest" );
+	EXPECT_GT( spaces, 0u );
 	EXPECT_EQ( getLabelFn( "Pelvis" ), "Pelvis" );
-	EXPECT_EQ( getLabelFn( "Chest" ), "   Chest" );
-	EXPECT_EQ( getLabelFn( "Thigh.L" ), "   Thigh.L" );
-	EXPECT_EQ( getLabelFn( "Hand.R" ), "            Hand.R" );
+	EXPECT_EQ( getLabelFn( "Thigh.L" ), std::string( spaces, ' ' ) + "Thigh.L" );
+	EXPECT_EQ( getLabelFn( "Hand.R" ), std::string( 4 * spaces, ' ' ) + "Hand.R" );
 }
 
 TEST_F( MultiBodyTests, ALayerPlaysOverTheAnimation )

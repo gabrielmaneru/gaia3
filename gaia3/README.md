@@ -166,7 +166,7 @@ The engine's default character: a low-poly mannequin that looks to `-Z`, made of
 
 `humanoid.collider` has a body for each bone except the toes, and 14 joints between them: hinges at the knees and elbows, and balls at the others. An entity with the model and a Dynamic `PhysicsComponent` with that collider is a ragdoll.
 
-Its clips are loops that play in place:
+Its clips play in place, and all but `jump` and `land` are loops:
 
 | Clip | Length | What it does |
 |---|---|---|
@@ -175,9 +175,12 @@ Its clips are loops that play in place:
 | `walk` | 1 s | Walks, for an entity that moves at 1.4 m/s |
 | `jog` | 0.8 s | Jogs, for one that moves at 2.5 m/s |
 | `run` | 0.67 s | Runs, for one that moves at 4 m/s |
+| `jump` | 0.4 s | Leaves the ground at once, and ends in the pose of `fall` |
+| `fall` | 1 s | Is in the air with the arms out |
+| `land` | 0.33 s | Bends the knees and gets up to the pose of `idle` |
 | `wave` | 2 s | Stands and waves with the right hand |
 
-In `walk`, `jog` and `run` the left foot lands at the start, and the right one half way. The joints stay inside the limits of the ragdoll.
+In `walk`, `jog` and `run` the left foot lands at the start, and the right one half way. In `jump` and `fall` the entity goes up and down, not the clip. The joints stay inside the limits of the ragdoll.
 
 ## Materials
 
