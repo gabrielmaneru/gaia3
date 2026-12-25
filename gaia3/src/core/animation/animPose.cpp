@@ -1,20 +1,20 @@
-#include "animationPose.h"
+#include "animPose.h"
 
 #include <core/system/log.h>
 
-AnimationPose::AnimationPose( const DofData& dofData )
+AnimPose::AnimPose( const DofData& dofData )
     : m_Values( dofData.defaults )
 {
 }
 
-AnimationPose AnimationPose::GetEmptyOver() const
+AnimPose AnimPose::GetEmptyOver() const
 {
-	AnimationPose pose;
+	AnimPose pose;
 	pose.m_Values = m_Values;
 	return pose;
 }
 
-void AnimationPose::Write( DofId id, const ScaledTransform& values )
+void AnimPose::Write( DofId id, const ScaledTransform& values )
 {
 	const u32 bone = GetDofBone( id );
 	GAIA_ASSERT( bone < GetBoneCount() );
@@ -33,12 +33,12 @@ void AnimationPose::Write( DofId id, const ScaledTransform& values )
 	m_Written.Add( id );
 }
 
-void AnimationPose::WriteOver( const AnimationPose& other )
+void AnimPose::WriteOver( const AnimPose& other )
 {
 	WriteOver( other, other.GetWritten() );
 }
 
-void AnimationPose::WriteOver( const AnimationPose& other, const DofSet& mask )
+void AnimPose::WriteOver( const AnimPose& other, const DofSet& mask )
 {
 	GAIA_ASSERT( GetBoneCount() == other.GetBoneCount() );
 	for( const DofId id : DofSet::GetIntersection( other.GetWritten(), mask ) )

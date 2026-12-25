@@ -80,7 +80,7 @@ TEST( ClipSamplingTests, AClipOnlyWritesItsOwnDofs )
 	// Note: It never moves, and still counts
 	model.animationLib.clips[0].layers[0].channels.push_back( MakeChannel( 0, AnimationClip::Target::Scale, Vec3::V_One ) );
 
-	AnimationPose pose{ DofData( model.skeletonData ) };
+	AnimPose pose{ DofData( model.skeletonData ) };
 	SampleClip( model.animationLib.clips[0], 0.5, pose );
 	for( const DofKind kind : kDofKinds )
 	{
@@ -90,7 +90,7 @@ TEST( ClipSamplingTests, AClipOnlyWritesItsOwnDofs )
 
 	// Note: What was there before stays, except for those
 	const ScaledTransform before( Vec3( 5.0f, 5.0f, 5.0f ), Quat(), Vec3( 7.0f, 7.0f, 7.0f ) );
-	AnimationPose         over{ DofData( model.skeletonData ) };
+	AnimPose              over{ DofData( model.skeletonData ) };
 	over.Write( GetDofId( 1, DofKind::Position ), before );
 	over.Write( GetDofId( 1, DofKind::Scale ), before );
 	SampleClip( model.animationLib.clips[0], 0.5, over );

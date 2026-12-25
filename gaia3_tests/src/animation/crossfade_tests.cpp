@@ -221,15 +221,15 @@ TEST( CrossfadeTests, WithoutADofItGoesTowardWhatThePoseHas )
 {
 	// Note: Like a layer over a base that wrote the bone at 20, away from its rest pose
 	const OneBone bone;
-	AnimationPose base{ DofData( bone.skeletonData ) };
+	AnimPose      base{ DofData( bone.skeletonData ) };
 	base.Write( GetDofId( 0, DofKind::Position ), ScaledTransform( Vec3( 20.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
 	const auto getPlaceFn = [&]( const Crossfade& fade ) {
-		AnimationPose pose = base;
+		AnimPose pose = base;
 		fade.WritePose( bone.library, pose );
 		return pose.GetSkeletonPose().bones[0].position.x;
 	};
 	const auto hasPlaceFn = [&]( const Crossfade& fade ) {
-		AnimationPose pose = base.GetEmptyOver();
+		AnimPose pose = base.GetEmptyOver();
 		fade.WritePose( bone.library, pose );
 		return pose.Has( GetDofId( 0, DofKind::Position ) );
 	};
@@ -278,7 +278,7 @@ TEST( CrossfadeTests, AClipOnlyWritesTheDofsInItsMask )
 	const DofId scale     = GetDofId( 0, DofKind::Scale );
 	const DofId other     = GetDofId( 1, DofKind::Position );
 	const auto  getPoseFn = [&]( const Crossfade& fade ) {
-		AnimationPose pose{ DofData( skeletonData ) };
+		AnimPose pose{ DofData( skeletonData ) };
 		fade.WritePose( library, pose );
 		return pose;
 	};
@@ -355,7 +355,7 @@ TEST( CrossfadeTests, WavingWithOneArmLeavesTheRestOfTheRunAsItIs )
 
 	const SkeletonPose running = GetPlayerPose( run, source.animationLib, source.skeleton );
 	const SkeletonPose waving  = GetPlayerPose( wave, source.animationLib, source.skeleton );
-	AnimationPose      pose{ DofData( source.skeleton ) };
+	AnimPose           pose{ DofData( source.skeleton ) };
 	run.WritePose( source.animationLib, pose );
 	maskedWave.WritePose( source.animationLib, pose );
 	const SkeletonPose both = pose.GetSkeletonPose();

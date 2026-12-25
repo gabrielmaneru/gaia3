@@ -28,7 +28,7 @@ ScaledTransform BlendDof( DofKind kind, const ScaledTransform& from, const Scale
 }
 } // namespace
 
-void BlendPoses( const AnimationPose& from, const AnimationPose& to, float weight, AnimationPose& outPose )
+void BlendPoses( const AnimPose& from, const AnimPose& to, float weight, AnimPose& outPose )
 {
 	GAIA_ASSERT( from.GetBoneCount() == to.GetBoneCount() );
 
@@ -40,7 +40,7 @@ void BlendPoses( const AnimationPose& from, const AnimationPose& to, float weigh
 	}
 
 	// Note: A dof that only one wrote has in the other the value of the pose under both
-	AnimationPose blended = from;
+	AnimPose blended = from;
 	for( const DofId id : DofSet::GetUnion( from.GetWritten(), to.GetWritten() ) )
 	{
 		const u32 bone = GetDofBone( id );

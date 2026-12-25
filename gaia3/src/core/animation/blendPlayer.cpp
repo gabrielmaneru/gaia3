@@ -75,7 +75,7 @@ void BlendPlayer::Advance( float deltaTime, const AnimationLibrary& library )
 	}
 }
 
-void BlendPlayer::WritePose( const AnimationLibrary& library, AnimationPose& pose ) const
+void BlendPlayer::WritePose( const AnimationLibrary& library, AnimPose& pose ) const
 {
 	if( m_Space.points.empty() )
 		return;
@@ -87,8 +87,8 @@ void BlendPlayer::WritePose( const AnimationLibrary& library, AnimationPose& pos
 		return;
 	}
 
-	AnimationPose first  = pose.GetEmptyOver();
-	AnimationPose second = first;
+	AnimPose first  = pose.GetEmptyOver();
+	AnimPose second = first;
 	WritePointPose( mix.first, library, first );
 	WritePointPose( mix.second, library, second );
 	BlendPoses( first, second, mix.weight, first );
@@ -187,7 +187,7 @@ double BlendPlayer::GetStepRate( const AnimationLibrary& library ) const
 	return static_cast<double>( m_Value ) / moves;
 }
 
-void BlendPlayer::WritePointPose( u32 point, const AnimationLibrary& library, AnimationPose& pose ) const
+void BlendPlayer::WritePointPose( u32 point, const AnimationLibrary& library, AnimPose& pose ) const
 {
 	const AnimationClip* clip = library.FindClip( m_Space.points[point].clip );
 	if( clip != nullptr )

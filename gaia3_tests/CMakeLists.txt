@@ -1,7 +1,9 @@
 # Create gaia3_tests executable
 add_executable(gaia3_tests
-    src/animation/animationLayer_tests.cpp
-    src/animation/animationPose_tests.cpp
+    src/animation/animLayer_tests.cpp
+    src/animation/animPose_tests.cpp
+    src/animation/animStateMachinePlayer_tests.cpp
+    src/animation/animStateMachine_tests.cpp
     src/animation/blendSpace_tests.cpp
     src/animation/clipPlayer_tests.cpp
     src/animation/clipSampling_tests.cpp

@@ -1,4 +1,4 @@
-#include "animationLayer.h"
+#include "animLayer.h"
 
 #include <core/math/mathHelpers.h>
 #include <core/system/log.h>
@@ -21,12 +21,12 @@ DofSet GetMask( std::string_view name, const SkeletonData& skeletonData )
 }
 } // namespace
 
-AnimationLayer::AnimationLayer()
+AnimLayer::AnimLayer()
 {
 	m_Crossfade.Play( "", 0.0f );
 }
 
-void AnimationLayer::Play( std::string_view clip, std::string_view bone, bool bLoop, float fadeSeconds, const AnimationLibrary& library, const SkeletonData& skeletonData )
+void AnimLayer::Play( std::string_view clip, std::string_view bone, bool bLoop, float fadeSeconds, const AnimationLibrary& library, const SkeletonData& skeletonData )
 {
 	const AnimationClip* found = library.FindClip( clip );
 	const DofSet         mask  = GetMask( bone, skeletonData );
@@ -54,7 +54,7 @@ void AnimationLayer::Play( std::string_view clip, std::string_view bone, bool bL
 	m_Crossfade.SetLoop( bLoop );
 }
 
-void AnimationLayer::Stop( float fadeSeconds )
+void AnimLayer::Stop( float fadeSeconds )
 {
 	// Note: Stopping again doesn't make the fade longer, but it can end it
 	if( IsPlaying() || fadeSeconds <= 0.0f )
@@ -63,7 +63,7 @@ void AnimationLayer::Stop( float fadeSeconds )
 	}
 }
 
-void AnimationLayer::Advance( float deltaTime, const AnimationLibrary& library, const SkeletonData& skeletonData )
+void AnimLayer::Advance( float deltaTime, const AnimationLibrary& library, const SkeletonData& skeletonData )
 {
 	m_Crossfade.Advance( deltaTime, library );
 	if( !IsPlaying() )

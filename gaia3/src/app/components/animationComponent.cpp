@@ -1,11 +1,14 @@
 #include "animationComponent.h"
 
+#include <app/app.h>
 #include <app/components/modelComponent.h>
 #include <app/editor/inspector.h>
 #include <app/scene/entity.h>
 #include <core/gfx/model.h>
 #include <core/math/mathHelpers.h>
 #include <core/physics/physicsActor.h>
+#include <core/system/log.h>
+#include <core/system/type_id.h>
 
 #include <format>
 #include <string>
@@ -15,16 +18,20 @@ RTTI_DEFINE_COMP( AnimationComponent,
                   RTTI_PROPERTY( m_Animation ),
                   RTTI_PROPERTY( m_bLoopAnimation ),
                   RTTI_PROPERTY( m_AnimationSpeed ),
-                  RTTI_PROPERTY( m_FadeSeconds ) )
+                  RTTI_PROPERTY( m_FadeSeconds ),
+                  RTTI_PROPERTY( m_StateMachine ) )
 
 void AnimationComponent::OnAddComponent()
 {
+	ResolveStateMachine();
 	GetOwner()->AssignSkeleton();
 }
 
 void AnimationComponent::OnRemoveComponent()
 {
 	m_Skeleton.reset();
+	m_StatePlayer = AnimStateMachinePlayer();
+	m_StateMachine.Release();
 	GetOwner()->AssignSkeleton();
 }
 
@@ -34,8 +41,16 @@ void AnimationComponent::Update( float deltaTime )
 	if( model == nullptr )
 		return;
 
-	UpdateCrossfade();
-	m_Crossfade.Advance( deltaTime, model->GetAnimationLib() );
+	if( HasStateMachine() )
+	{
+		CheckStateClips( *model );
+		m_StatePlayer.Advance( deltaTime, model->GetAnimationLib() );
+	}
+	else
+	{
+		UpdateCrossfade();
+		m_Crossfade.Advance( deltaTime, model->GetAnimationLib() );
+	}
 	m_Layer.Advance( deltaTime, model->GetAnimationLib(), model->GetSkeletonData() );
 	ShowPose( *model );
 }
@@ -45,6 +60,10 @@ void AnimationComponent::Editor_OnPropertyChanged( std::string_view propertyName
 	if( propertyName == "m_Animation" )
 	{
 		m_Crossfade.Play( m_Animation, 0.0f );
+	}
+	if( propertyName == "m_StateMachine" )
+	{
+		ResolveStateMachine();
 	}
 }
 
@@ -66,7 +85,7 @@ void AnimationComponent::Editor_DrawInspector()
 		Inspector::ShowNote( "The bodies of the PhysicsComponent move the bones, so the clip plays without being seen" );
 	}
 
-	if( m_Crossfade.GetBlendPlayer() != nullptr )
+	if( m_Crossfade.GetBlendPlayer() != nullptr && !HasStateMachine() )
 	{
 		Inspector::ShowNote( "It plays a blend space now. Choosing an animation plays that one instead" );
 	}
@@ -74,6 +93,17 @@ void AnimationComponent::Editor_DrawInspector()
 	if( m_Layer.IsPlaying() )
 	{
 		Inspector::ShowNote( std::format( "A layer plays {} from the bone {}, over the animation", m_Layer.GetClip(), m_Layer.GetBone() ).c_str() );
+	}
+
+	std::string stateMachine = m_StateMachine.GetName();
+	if( Inspector::EditResource( "State machine", GetTypeId<AnimStateMachine>(), stateMachine ) )
+	{
+		SetStateMachine( stateMachine );
+	}
+	if( HasStateMachine() )
+	{
+		Editor_DrawStateMachine();
+		return;
 	}
 
 	std::vector<std::string> clipNames;
@@ -126,6 +156,12 @@ void AnimationComponent::SetBlendValue( float value )
 	m_Crossfade.SetBlendValue( value );
 }
 
+void AnimationComponent::SetStateMachine( std::string_view name )
+{
+	m_StateMachine.SetName( name );
+	ResolveStateMachine();
+}
+
 void AnimationComponent::PlayLayer( std::string_view clipName, std::string_view boneName, bool bLoop, float fadeSeconds )
 {
 	const Model* model = FindModelWithBones();
@@ -143,7 +179,7 @@ void AnimationComponent::StopLayer( float fadeSeconds )
 void AnimationComponent::SetAnimationTime( double seconds )
 {
 	const Model* model = FindModelWithBones();
-	if( model == nullptr )
+	if( model == nullptr || HasStateMachine() )
 		return;
 
 	UpdateCrossfade();
@@ -176,6 +212,81 @@ const Model* AnimationComponent::FindModelWithBones() const
 	return model != nullptr && !model->GetSkeletonData().IsEmpty() ? model : nullptr;
 }
 
+void AnimationComponent::ResolveStateMachine()
+{
+	m_StatePlayer  = AnimStateMachinePlayer();
+	m_CheckedModel = nullptr;
+	if( !App::GetSession().GetResourceManager().Resolve( m_StateMachine ) )
+	{
+		GAIA_ERROR( "AnimationComponent: failed to load the state machine {}", m_StateMachine.GetName() );
+	}
+	if( m_StateMachine.Get() != nullptr )
+	{
+		m_StatePlayer.Start( m_StateMachine.Get()->GetData() );
+	}
+}
+
+void AnimationComponent::CheckStateClips( const Model& model )
+{
+	if( m_CheckedModel == &model )
+		return;
+
+	m_CheckedModel = &model;
+	for( const AnimState& state : m_StateMachine.Get()->GetData().states )
+	{
+		std::vector<std::string> clips;
+		if( !state.clip.empty() )
+		{
+			clips.push_back( state.clip );
+		}
+		for( const BlendPoint& point : state.blend.points )
+		{
+			clips.push_back( point.clip );
+		}
+		for( const std::string& clip : clips )
+		{
+			if( model.GetAnimationLib().FindClip( clip ) == nullptr )
+			{
+				GAIA_WARN( "AnimationComponent: state {} of {} plays {}, which the model doesn't have", state.name, m_StateMachine.GetName(), clip );
+			}
+		}
+	}
+}
+
+void AnimationComponent::Editor_DrawStateMachine()
+{
+	Inspector::ShowNote( std::format( "It is in the state {}", m_StatePlayer.GetState()->name ).c_str() );
+
+	const AnimStateMachineData& data = m_StateMachine.Get()->GetData();
+	for( u32 i = 0; i < data.parameters.size(); ++i )
+	{
+		const AnimParameter& parameter = data.parameters[i];
+		if( parameter.type == AnimParameterType::Number )
+		{
+			float value = m_StatePlayer.GetParameterValue( i );
+			if( Inspector::EditFloat( parameter.name.c_str(), value, 0.01f ) )
+			{
+				SetParameter( parameter.name, value );
+			}
+		}
+		else
+		{
+			bool bValue = m_StatePlayer.GetParameterValue( i ) != 0.0f;
+			if( Inspector::EditBool( parameter.name.c_str(), bValue ) )
+			{
+				SetParameter( parameter.name, bValue );
+			}
+		}
+	}
+	for( const std::string& trigger : data.triggers )
+	{
+		if( Inspector::ShowButton( trigger.c_str() ) )
+		{
+			SetTrigger( trigger );
+		}
+	}
+}
+
 void AnimationComponent::UpdateCrossfade()
 {
 	const bool bBlends = m_Crossfade.GetBlendPlayer() != nullptr;
@@ -189,8 +300,15 @@ void AnimationComponent::UpdateCrossfade()
 
 void AnimationComponent::ShowPose( const Model& model )
 {
-	AnimationPose pose( model.GetDofData() );
-	m_Crossfade.WritePose( model.GetAnimationLib(), pose );
+	AnimPose pose( model.GetDofData() );
+	if( HasStateMachine() )
+	{
+		m_StatePlayer.WritePose( model.GetAnimationLib(), pose );
+	}
+	else
+	{
+		m_Crossfade.WritePose( model.GetAnimationLib(), pose );
+	}
 	m_Layer.WritePose( model.GetAnimationLib(), pose );
 	SetPose( pose.GetSkeletonPose() );
 }

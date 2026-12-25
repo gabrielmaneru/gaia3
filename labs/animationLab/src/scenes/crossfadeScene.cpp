@@ -26,11 +26,6 @@ const Color& GetClipColor( u32 clip )
 {
 	return clip == 0 ? Color::V_Orange : Color::V_SkyBlue;
 }
-
-ImU32 PackColor( const Color& color )
-{
-	return ImGui::ColorConvertFloat4ToU32( ImVec4( color.r, color.g, color.b, color.a ) );
-}
 } // namespace
 
 CrossfadeScene::CrossfadeScene()

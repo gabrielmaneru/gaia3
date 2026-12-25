@@ -1,6 +1,6 @@
 #pragma once
 
-#include <core/animation/animationPose.h>
+#include <core/animation/animPose.h>
 #include <core/animation/blendSpace.h>
 #include <core/model/animationClip.h>
 
@@ -25,12 +25,13 @@ public:
 
 	// Note: From 0 to 1, where the first foot lands at 0 and the other one half way
 	float GetPhase() const { return static_cast<float>( m_Phase ); }
+	void  SetPhase( float phase ) { m_Phase = static_cast<double>( phase ); }
 
 	void Advance( float deltaTime, const AnimationLibrary& library );
 
 	// Note: Over what the pose already has. Only the dofs that its clips animate. One that only one of the two mixed has comes from the value that
 	// the pose has, or goes toward it. A clip that the library doesn't have doesn't write any, and neither does a space without points
-	void WritePose( const AnimationLibrary& library, AnimationPose& pose ) const;
+	void WritePose( const AnimationLibrary& library, AnimPose& pose ) const;
 
 private:
 	void MoveValue( float deltaTime );
@@ -52,7 +53,7 @@ private:
 	// Note: How many times the clips in step play in a second at the current value
 	double GetStepRate( const AnimationLibrary& library ) const;
 
-	void WritePointPose( u32 point, const AnimationLibrary& library, AnimationPose& pose ) const;
+	void WritePointPose( u32 point, const AnimationLibrary& library, AnimPose& pose ) const;
 
 	BlendSpace m_Space;
 	float      m_Value       = 0.0f;

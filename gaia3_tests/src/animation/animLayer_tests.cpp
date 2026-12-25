@@ -1,7 +1,7 @@
 #include "testHelpers.h"
 #include "testHumanoid.h"
 
-#include <core/animation/animationLayer.h>
+#include <core/animation/animLayer.h>
 #include <core/math/mathHelpers.h>
 #include <core/math/conversions.h>
 #include <core/math/matrixTransforms.h>
@@ -53,7 +53,7 @@ struct Character
 
 	float GetPlace( u32 bone ) const
 	{
-		AnimationPose pose{ DofData( skeletonData ) };
+		AnimPose pose{ DofData( skeletonData ) };
 		for( u32 i = 0; i < 4; ++i )
 		{
 			pose.Write( GetDofId( i, DofKind::Position ), ScaledTransform( Vec3( 20.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
@@ -64,18 +64,18 @@ struct Character
 
 	bool IsOnlyBase() const
 	{
-		AnimationPose pose{ DofData( skeletonData ) };
+		AnimPose pose{ DofData( skeletonData ) };
 		layer.WritePose( library, pose );
 		return pose.GetWritten().IsEmpty();
 	}
 
 	SkeletonData     skeletonData;
 	AnimationLibrary library;
-	AnimationLayer   layer;
+	AnimLayer        layer;
 };
 } // namespace
 
-TEST( AnimationLayerTests, ItFadesFromTheBaseAndBackToIt )
+TEST( AnimLayerTests, ItFadesFromTheBaseAndBackToIt )
 {
 	Character character;
 	EXPECT_FALSE( character.layer.IsPlaying() );
@@ -120,7 +120,7 @@ TEST( AnimationLayerTests, ItFadesFromTheBaseAndBackToIt )
 	EXPECT_TRUE( character.IsOnlyBase() );
 }
 
-TEST( AnimationLayerTests, AnotherClipFadesWithoutGoingBackToTheBase )
+TEST( AnimLayerTests, AnotherClipFadesWithoutGoingBackToTheBase )
 {
 	Character character;
 	character.Play( "wave", "Arm", true, 0.0f );
@@ -140,7 +140,7 @@ TEST( AnimationLayerTests, AnotherClipFadesWithoutGoingBackToTheBase )
 	EXPECT_EQ( character.GetPlace( kArm ), 10.0f );
 }
 
-TEST( AnimationLayerTests, AnotherBoneGoesOnFromTheSameMoment )
+TEST( AnimLayerTests, AnotherBoneGoesOnFromTheSameMoment )
 {
 	Character character;
 	character.Play( "slide", "Hand", true, 0.0f );
@@ -171,7 +171,7 @@ TEST( AnimationLayerTests, AnotherBoneGoesOnFromTheSameMoment )
 	EXPECT_EQ( character.GetPlace( kLeg ), 0.0f );
 }
 
-TEST( AnimationLayerTests, WithoutALoopItsFadeEndsWithTheClip )
+TEST( AnimLayerTests, WithoutALoopItsFadeEndsWithTheClip )
 {
 	constexpr float kFrame = 1.0f / 64.0f;
 
@@ -219,7 +219,7 @@ TEST( AnimationLayerTests, WithoutALoopItsFadeEndsWithTheClip )
 	EXPECT_TRUE( character.IsOnlyBase() );
 }
 
-TEST( AnimationLayerTests, AMissingClipOrBoneLeavesTheBase )
+TEST( AnimLayerTests, AMissingClipOrBoneLeavesTheBase )
 {
 	for( const bool bClip : { true, false } )
 	{
@@ -238,7 +238,7 @@ TEST( AnimationLayerTests, AMissingClipOrBoneLeavesTheBase )
 	}
 }
 
-TEST( AnimationLayerTests, ItFindsItsBoneAfterTheModelIsLoadedAgain )
+TEST( AnimLayerTests, ItFindsItsBoneAfterTheModelIsLoadedAgain )
 {
 	Character character;
 	character.Play( "wave", "Leg", true, 0.0f );
@@ -269,7 +269,7 @@ TEST( AnimationLayerTests, ItFindsItsBoneAfterTheModelIsLoadedAgain )
 	EXPECT_TRUE( character.IsOnlyBase() );
 }
 
-TEST( AnimationLayerTests, TheWavingArmDoesNotGoThroughTheBody )
+TEST( AnimLayerTests, TheWavingArmDoesNotGoThroughTheBody )
 {
 	constexpr float kFrame  = 1.0f / 30.0f;
 	constexpr int   kStarts = 8;
@@ -301,13 +301,13 @@ TEST( AnimationLayerTests, TheWavingArmDoesNotGoThroughTheBody )
 			Crossfade base;
 			base.Play( clip, 0.0f );
 			base.Advance( static_cast<float>( start ) / static_cast<float>( kStarts ), source.animationLib );
-			AnimationLayer layer;
+			AnimLayer layer;
 			layer.Play( "wave", "UpperArm.R", false, 0.25f, source.animationLib, source.skeleton );
 			for( float time = 0.0f; time < 2.1f; time += kFrame )
 			{
 				base.Advance( kFrame, source.animationLib );
 				layer.Advance( kFrame, source.animationLib, source.skeleton );
-				AnimationPose pose{ DofData( source.skeleton ) };
+				AnimPose pose{ DofData( source.skeleton ) };
 				base.WritePose( source.animationLib, pose );
 				layer.WritePose( source.animationLib, pose );
 				skeleton.SetPose( pose.GetSkeletonPose() );
@@ -336,7 +336,7 @@ TEST( AnimationLayerTests, TheWavingArmDoesNotGoThroughTheBody )
 }
 
 // Note: Compared with what running does by itself
-TEST( AnimationLayerTests, TheHumanoidWavesAsSmoothlyAsItRuns )
+TEST( AnimLayerTests, TheHumanoidWavesAsSmoothlyAsItRuns )
 {
 	constexpr float kFrame  = 1.0f / 60.0f;
 	constexpr float kFade   = 0.25f;
@@ -352,8 +352,8 @@ TEST( AnimationLayerTests, TheHumanoidWavesAsSmoothlyAsItRuns )
 		Crossfade base;
 		base.Play( clip, 0.0f );
 		base.Advance( start, source.animationLib );
-		AnimationLayer layer;
-		TestRoughness  roughness( source.skeleton );
+		AnimLayer     layer;
+		TestRoughness roughness( source.skeleton );
 		for( int frame = 0; frame < 90; ++frame )
 		{
 			if( bWaves && frame == 5 )
@@ -367,9 +367,9 @@ TEST( AnimationLayerTests, TheHumanoidWavesAsSmoothlyAsItRuns )
 			base.Advance( kFrame, source.animationLib );
 			layer.Advance( kFrame, source.animationLib, source.skeleton );
 
-			AnimationPose pose{ DofData( source.skeleton ) };
+			AnimPose pose{ DofData( source.skeleton ) };
 			base.WritePose( source.animationLib, pose );
-			const AnimationPose before = pose;
+			const AnimPose before = pose;
 			layer.WritePose( source.animationLib, pose );
 			roughness.AddPose( pose.GetSkeletonPose(), kFrame );
 

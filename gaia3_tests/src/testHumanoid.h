@@ -10,8 +10,9 @@
 #include <vector>
 
 // The engine's humanoid
-constexpr const char* kHumanoidModel    = GAIA3_ASSETS_PATH "characters/humanoid/humanoid.fbx";
-constexpr const char* kHumanoidCollider = GAIA3_ASSETS_PATH "characters/humanoid/humanoid.collider";
+constexpr const char* kHumanoidModel        = GAIA3_ASSETS_PATH "characters/humanoid/humanoid.fbx";
+constexpr const char* kHumanoidCollider     = GAIA3_ASSETS_PATH "characters/humanoid/humanoid.collider";
+constexpr const char* kHumanoidStateMachine = GAIA3_ASSETS_PATH "characters/humanoid/humanoid.statemachine";
 
 // Note: A vertex has the index of the bone in the skin, which isn't the one in the skeleton
 inline u32 GetFirstBone( const ModelSource::Mesh& mesh, u64 position )

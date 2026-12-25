@@ -1,9 +1,11 @@
 #pragma once
 
 #include <app/scene/componentFactory.h>
-#include <core/animation/animationLayer.h>
+#include <core/animation/animLayer.h>
+#include <core/animation/animStateMachinePlayer.h>
 #include <core/animation/crossfade.h>
 #include <core/model/skeleton.h>
+#include <core/system/resourceRef.h>
 
 #include <string>
 #include <string_view>
@@ -12,9 +14,9 @@
 class Model;
 class ModelComponent;
 
-// Plays a clip, or a blend space of several, of the model that the entity's ModelComponent has, and poses the entity's skeleton with it. Without a ModelComponent, or with
-// a model that nothing moves, it does nothing. While the bodies of a PhysicsComponent move the bones, the clip still advances but isn't
-// shown
+// Plays a clip, a blend space of several or a state machine, with the clips of the model that the entity's ModelComponent has, and poses the
+// entity's skeleton with it. Without a ModelComponent, or with a model that nothing moves, it does nothing. While the bodies of a
+// PhysicsComponent move the bones, the clip still advances but isn't shown
 class AnimationComponent : public Component
 {
 	RTTI_DECLARE_COMP( AnimationComponent, Component )
@@ -43,12 +45,24 @@ public:
 	// Note: The speed of the entity, in m/s. It can be set before the space, and is kept while a clip plays
 	void SetBlendValue( float value );
 
-	// Note: Plays a clip on that bone and everything under it, over the clip or blend space, which can change meanwhile. A clip that doesn't loop
+	// Note: While it has one, it plays that instead of the clip or the blend space. It starts from its first state. An empty name removes it
+	void SetStateMachine( std::string_view name );
+
+	// Note: What the game tells the state machine. They aren't saved, so a level that is loaded starts with the ones of the file. These return
+	// false when it doesn't have that name, or it isn't of that type. A trigger only lasts until the next update
+	bool SetParameter( std::string_view name, float value ) { return m_StatePlayer.SetParameter( name, value ); }
+	bool SetParameter( std::string_view name, bool bValue ) { return m_StatePlayer.SetParameter( name, bValue ); }
+	bool SetTrigger( std::string_view name ) { return m_StatePlayer.SetTrigger( name ); }
+
+	// Note: Has no state without a state machine
+	const AnimStateMachinePlayer& GetStatePlayer() const { return m_StatePlayer; }
+
+	// Note: Plays a clip on that bone and everything under it, over what plays below, which can change meanwhile. A clip that doesn't loop
 	// ends by itself. The layer isn't saved. It needs the model, so without one it does nothing
 	void PlayLayer( std::string_view clipName, std::string_view boneName, bool bLoop, float fadeSeconds );
 	void StopLayer( float fadeSeconds );
 
-	const AnimationLayer& GetLayer() const { return m_Layer; }
+	const AnimLayer& GetLayer() const { return m_Layer; }
 
 	// Note: For the clip that was set last. The ones that fade out keep what they had
 	void SetLoopAnimation( bool bLoop ) { m_bLoopAnimation = bLoop; }
@@ -58,10 +72,11 @@ public:
 	double GetAnimationTime() const { return m_Crossfade.GetTime(); }
 
 	// Note: Shows that moment at once, also in a fade or while the game is paused. Outside the clip, a loop goes around and
-	// the others stay at the nearest end. Without a clip, or with a blend space, there is no time to set. The layer stays as it is
+	// the others stay at the nearest end. Without a clip, or with a blend space or a state machine, there
+	// is no time to set. The layer stays as it is
 	void SetAnimationTime( double seconds );
 
-	// Note: The clips that are playing now
+	// Note: The clips that are playing now, without a state machine
 	const Crossfade& GetCrossfade() const { return m_Crossfade; }
 
 	// Note: Sets the pose that the animation wants this frame. With an actor, the actor decides which bones use it
@@ -79,10 +94,18 @@ private:
 	// Note: Null without a model, or with one that has no bones
 	const Model* FindModelWithBones() const;
 
+	bool HasStateMachine() const { return m_StatePlayer.GetState() != nullptr; }
+	void ResolveStateMachine();
+
+	// Note: Warns once about the clips of the state machine that the model doesn't have, whose states show the rest pose
+	void CheckStateClips( const Model& model );
+
+	void Editor_DrawStateMachine();
+
 	// Note: Gives the crossfade the clip and settings below, which a level or the inspector can change directly
 	void UpdateCrossfade();
 
-	// Note: The crossfade with the layer over it
+	// Note: The state machine or the crossfade, with the layer over it
 	void ShowPose( const Model& model );
 
 	// Note: A negative speed plays backwards
@@ -94,7 +117,11 @@ private:
 	float     m_BlendValue = 0.0f;
 	Crossfade m_Crossfade;
 
-	AnimationLayer m_Layer;
+	ResourceRef<AnimStateMachine> m_StateMachine;
+	AnimStateMachinePlayer        m_StatePlayer;
+	const Model*                  m_CheckedModel = nullptr;
+
+	AnimLayer m_Layer;
 
 	unique<Skeleton> m_Skeleton;
 };

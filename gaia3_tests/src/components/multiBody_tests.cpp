@@ -1110,6 +1110,156 @@ TEST_F( MultiBodyTests, AnAnimationFadesToABlendSpaceAndBack )
 	EXPECT_FLOAT_EQ( getPlaceFn(), 0.0f );
 }
 
+// Animations that play the humanoid's state machine, which the session finds by its name
+class StateMachineComponentTests : public MultiBodyTests
+{
+protected:
+	void SetUp() override
+	{
+		MultiBodyTests::SetUp();
+		m_Model.m_Definition.animationLib = m_Source.animationLib;
+		m_Entity                          = m_Level.CreateEntity( "Animated" );
+		m_Entity->AddComponent<BonesComponent>()->SetModel( &m_Model );
+		m_Animation = m_Entity->AddComponent<AnimationComponent>().get();
+	}
+
+	SkeletonPose GetClipPoseAt( const char* clip, double seconds ) const
+	{
+		return GetClipPose( *m_Source.animationLib.FindClip( clip ), seconds, m_Source.skeleton );
+	}
+
+	void ExpectPose( const SkeletonPose& expected ) const
+	{
+		const SkeletonPose& pose = m_Entity->GetSkeleton()->GetPose();
+		ASSERT_EQ( pose.bones.size(), expected.bones.size() );
+		for( u64 i = 0; i < pose.bones.size(); ++i )
+		{
+			EXPECT_LT( pose.bones[i].position.Distance( expected.bones[i].position ), 1e-4f ) << i;
+			EXPECT_GT( fabsf( pose.bones[i].rotation.Dot( expected.bones[i].rotation ) ), 1.0f - 1e-5f ) << i;
+		}
+	}
+
+	std::string GetState() const { return m_Animation->GetStatePlayer().GetState()->name; }
+
+	Entity*             m_Entity    = nullptr;
+	AnimationComponent* m_Animation = nullptr;
+};
+
+TEST_F( StateMachineComponentTests, ItPlaysInsteadOfTheClip )
+{
+	m_Animation->SetAnimation( "wave" );
+	m_Level.Update( 0.5f );
+	ExpectPose( GetClipPoseAt( "wave", 0.5 ) );
+	EXPECT_FALSE( m_Animation->SetTrigger( "jump" ) );
+	EXPECT_EQ( m_Animation->GetStatePlayer().GetState(), nullptr );
+
+	m_Animation->SetStateMachine( "humanoid" );
+	m_Level.Update( 0.25f );
+	EXPECT_EQ( GetState(), "stand" );
+	ExpectPose( GetClipPoseAt( "idle", 0.25 ) );
+
+	// Note: There is no time to set
+	m_Animation->SetAnimationTime( 1.0 );
+	ExpectPose( GetClipPoseAt( "idle", 0.25 ) );
+
+	EXPECT_TRUE( m_Animation->SetParameter( "speed", 1.4f ) );
+	EXPECT_FALSE( m_Animation->SetParameter( "sped", 1.4f ) );
+	m_Level.Update( 0.5f );
+	EXPECT_EQ( GetState(), "move" );
+	ExpectPose( GetClipPoseAt( "walk", 0.7 ) );
+	EXPECT_TRUE( m_Animation->SetTrigger( "jump" ) );
+	m_Level.Update( 0.1f );
+	EXPECT_EQ( GetState(), "jump" );
+	ExpectPose( GetClipPoseAt( "jump", 0.1 ) );
+
+	m_Animation->SetStateMachine( "" );
+	m_Level.Update( 0.25f );
+	ExpectPose( GetClipPoseAt( "wave", 0.75 ) );
+}
+
+TEST_F( StateMachineComponentTests, ALayerGoesOverIt )
+{
+	m_Animation->SetStateMachine( "humanoid" );
+	m_Animation->PlayLayer( "wave", "UpperArm.R", true, 0.0f );
+	m_Level.Update( 0.5f );
+	SkeletonPose       expected = GetClipPoseAt( "idle", 0.5 );
+	const SkeletonPose wave     = GetClipPoseAt( "wave", 0.5 );
+	const u32          arm      = m_Source.skeleton.FindBone( "UpperArm.R" );
+	for( u32 bone = arm; bone < m_Source.skeleton.bones[arm].end; ++bone )
+	{
+		expected.bones[bone] = wave.bones[bone];
+	}
+	ExpectPose( expected );
+}
+
+TEST_F( StateMachineComponentTests, ItIsSavedWithoutItsParameters )
+{
+	m_Animation->SetStateMachine( "humanoid" );
+	m_Animation->SetParameter( "speed", 4.0f );
+	m_Level.Update( 0.5f );
+
+	Json::Value json;
+	ASSERT_TRUE( m_Entity->SerializeComponents( json ) );
+	const Json::Value& data = json[1]["m_Data"];
+	EXPECT_EQ( data["m_StateMachine"].asString(), "humanoid" );
+	EXPECT_EQ( data.size(), 5u );
+
+	// Note: A level saved before there were state machines doesn't have the name
+	for( const bool bHasIt : { true, false } )
+	{
+		const std::string stateMachine = bHasIt ? R"(, "m_StateMachine": "humanoid")" : "";
+		ScopedTempDir     directory;
+		Level             level( directory.Write( "testStates.lvl", R"({ "m_Entities": [ { "m_Name": "Animated", "m_SerializedComponents": [
+			{ "m_TypeName": "AnimationComponent", "m_Data": { "m_Animation": "wave")"
+		                                                                + stateMachine + " } } ] } ] }" ) );
+		ASSERT_TRUE( level.Load() );
+		const AnimStateMachinePlayer& player = level.FindEntity( 1 )->GetComponent<AnimationComponent>()->GetStatePlayer();
+		ASSERT_EQ( player.GetState() != nullptr, bHasIt );
+		if( bHasIt )
+		{
+			EXPECT_EQ( player.GetState()->name, "stand" );
+			EXPECT_EQ( player.GetParameterValue( 1 ), 0.0f );
+		}
+	}
+}
+
+TEST_F( StateMachineComponentTests, AClipThatTheModelDoesNotHaveGivesOneWarning )
+{
+	std::erase_if( m_Model.m_Definition.animationLib.clips, []( const AnimationClip& clip ) { return clip.name == "idle" || clip.name == "jog"; } );
+	m_Animation->SetStateMachine( "humanoid" );
+
+	LogCapture log;
+	m_Level.Update( 0.1f );
+	m_Level.Update( 0.1f );
+	EXPECT_EQ( log.GetOutput(), "warning: AnimationComponent: state move of humanoid plays jog, which the model doesn't have\n"
+	                            "warning: AnimationComponent: state stand of humanoid plays idle, which the model doesn't have\n" );
+	ExpectPose( m_Source.skeleton.GetRestPose() );
+}
+
+TEST_F( StateMachineComponentTests, OneThatDoesNotExistGivesAnErrorAndTheClipPlays )
+{
+	m_Animation->SetAnimation( "wave" );
+	LogCapture log;
+	m_Animation->SetStateMachine( "missing" );
+	EXPECT_TRUE( log.Contains( "error: AnimationComponent: failed to load the state machine missing" ) );
+	m_Level.Update( 0.5f );
+	ExpectPose( GetClipPoseAt( "wave", 0.5 ) );
+}
+
+TEST_F( StateMachineComponentTests, TheInspectorShowsItsStateAndParameters )
+{
+	EXPECT_EQ( GetInspectorText( *m_Animation ).find( "speed" ), std::string::npos );
+	m_Animation->SetStateMachine( "humanoid" );
+	const std::string text = GetInspectorText( *m_Animation );
+	for( const char* shown : { "State machine", "humanoid", "It is in the state stand", "speed", "bGrounded", "jump" } )
+	{
+		EXPECT_NE( text.find( shown ), std::string::npos ) << shown << " in " << text;
+	}
+
+	// Note: The clip isn't used meanwhile
+	EXPECT_EQ( text.find( "Loop" ), std::string::npos );
+}
+
 TEST_F( MultiBodyTests, SwappingTheModelStartsItsNewBonesAtRest )
 {
 	BonesModel other;

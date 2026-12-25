@@ -7,15 +7,15 @@
 #include <vector>
 
 // What the animation of one frame wrote, dof by dof. It has no weights: what blends writes the result
-class AnimationPose
+class AnimPose
 {
 public:
 	// Note: Starts without any dof
-	AnimationPose() = default;
-	explicit AnimationPose( const DofData& dofData );
+	AnimPose() = default;
+	explicit AnimPose( const DofData& dofData );
 
 	// Note: A pose without any dof that goes over this one, so what nobody writes in it has the values of this one
-	AnimationPose GetEmptyOver() const;
+	AnimPose GetEmptyOver() const;
 
 	// Note: The dofs that someone wrote
 	const DofSet& GetWritten() const { return m_Written; }
@@ -30,8 +30,8 @@ public:
 	void Write( DofId id, const ScaledTransform& values );
 
 	// Note: Writes the dofs that the other has over the ones here. With a mask, only those that are in it
-	void WriteOver( const AnimationPose& other );
-	void WriteOver( const AnimationPose& other, const DofSet& mask );
+	void WriteOver( const AnimPose& other );
+	void WriteOver( const AnimPose& other, const DofSet& mask );
 
 	// Note: Only for the end, when nobody writes anymore
 	SkeletonPose GetSkeletonPose() const { return SkeletonPose{ m_Values }; }

@@ -37,7 +37,7 @@ void ClipPlayer::Advance( float deltaTime, const AnimationLibrary& library )
 	SetTime( m_Time + static_cast<double>( deltaTime ) * static_cast<double>( m_Speed ), library );
 }
 
-void ClipPlayer::WritePose( const AnimationLibrary& library, AnimationPose& pose ) const
+void ClipPlayer::WritePose( const AnimationLibrary& library, AnimPose& pose ) const
 {
 	const AnimationClip* clip = FindClip( library );
 	if( clip != nullptr )

@@ -33,15 +33,7 @@ private:
 		float               depthAge  = 0.0f;
 	};
 
-	// Note: A corner of the mesh of a foot, in the space of the bone that moves it
-	struct FootPoint
-	{
-		u32  bone = 0;
-		Vec3 position;
-	};
-
 	void AddWalker( float x, float speed );
-	void FindFootPoints();
 	void PlaySpace();
 	void SetLineSpeeds();
 

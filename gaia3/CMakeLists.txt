@@ -17,8 +17,10 @@ add_library(gaia3 STATIC
     src/app/scene/entity.cpp
     src/app/scene/level.cpp
     src/app/scene/session.cpp
-    src/core/animation/animationLayer.cpp
-    src/core/animation/animationPose.cpp
+    src/core/animation/animLayer.cpp
+    src/core/animation/animPose.cpp
+    src/core/animation/animStateMachine.cpp
+    src/core/animation/animStateMachinePlayer.cpp
     src/core/animation/blendPlayer.cpp
     src/core/animation/blendSpace.cpp
     src/core/animation/clipPlayer.cpp

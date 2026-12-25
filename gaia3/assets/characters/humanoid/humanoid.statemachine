@@ -1,0 +1,29 @@
+{
+	"parameters": { "speed": 0.0, "bGrounded": true },
+	"triggers": [ "jump" ],
+	"start": "stand",
+	"states": {
+		"stand": { "clip": "idle" },
+		"move": { "blend": "speed", "clips": { "walk": 1.4, "jog": 2.5, "run": 4.0 }, "startPhase": 0.2 },
+		"jump": { "clip": "jump", "bLoop": false },
+		"fall": { "clip": "fall" },
+		"land": { "clip": "land", "bLoop": false }
+	},
+	"transitions": [
+		{ "to": "jump", "trigger": "jump", "when": [ "bGrounded" ], "fade": 0.1 },
+
+		{ "from": "stand", "to": "fall", "when": [ "!bGrounded" ], "fade": 0.2 },
+		{ "from": "move", "to": "fall", "when": [ "!bGrounded" ], "fade": 0.2 },
+		{ "from": "land", "to": "fall", "when": [ "!bGrounded" ], "fade": 0.2 },
+		{ "from": "jump", "to": "fall", "bAtEnd": true, "fade": 0.1 },
+
+		{ "from": "fall", "to": "move", "when": [ "bGrounded", "speed > 0.1" ], "fade": 0.15 },
+		{ "from": "fall", "to": "land", "when": [ "bGrounded" ], "fade": 0.1 },
+
+		{ "from": "land", "to": "move", "when": [ "speed > 0.1" ], "fade": 0.15 },
+		{ "from": "land", "to": "stand", "bAtEnd": true, "fade": 0.1 },
+
+		{ "from": "stand", "to": "move", "when": [ "speed > 0.1" ], "fade": 0.15 },
+		{ "from": "move", "to": "stand", "when": [ "speed < 0.1" ], "atPhase": [ 0.2, 0.7 ], "waitAt": 1.4, "fade": 0.15 }
+	]
+}

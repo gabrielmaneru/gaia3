@@ -8,7 +8,7 @@
 // Note: The pose of every bone, at rest where the clip doesn't animate it
 inline SkeletonPose GetClipPose( const AnimationClip& clip, double seconds, const SkeletonData& data )
 {
-	AnimationPose pose{ DofData( data ) };
+	AnimPose pose{ DofData( data ) };
 	SampleClip( clip, seconds, pose );
 	return pose.GetSkeletonPose();
 }
@@ -17,7 +17,7 @@ inline SkeletonPose GetClipPose( const AnimationClip& clip, double seconds, cons
 template <typename Player>
 SkeletonPose GetPlayerPose( const Player& player, const AnimationLibrary& library, const SkeletonData& data )
 {
-	AnimationPose pose{ DofData( data ) };
+	AnimPose pose{ DofData( data ) };
 	player.WritePose( library, pose );
 	return pose.GetSkeletonPose();
 }

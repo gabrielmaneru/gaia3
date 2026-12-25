@@ -63,6 +63,9 @@ bool EditProperty( void* instance, const rtti::PropertyInfo& property );
 
 void ShowNote( const char* text );
 
+// Note: True when it is pressed
+bool ShowButton( const char* label );
+
 // Note: Also works for depth textures that are set to compare, like the shadow map
 void ShowDepthTexture( u32 textureId, float maxSize );
 } // namespace Inspector

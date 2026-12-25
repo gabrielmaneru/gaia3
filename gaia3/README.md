@@ -26,7 +26,7 @@ graph TD
 
     Session --> ResourceManager
     Session --> Level
-    ResourceManager --> Resources[Level, Model, Material, Shader, Texture, ColliderAsset]
+    ResourceManager --> Resources[Level, Model, Material, Shader, Texture, ColliderAsset, AnimStateMachine]
 
     Level --> Entity
     Level --> PhysicsWorld
@@ -47,7 +47,7 @@ An entity has one component of each type, and only one light, one camera and one
 | Component | What it does |
 |---|---|
 | `ModelComponent` | Draws a model, with an optional material override. The other components ask it for the model |
-| `AnimationComponent` | Plays a clip of the entity's model, looping or once, at any speed and from any moment. **Fade** is how many seconds it takes to change to another clip, and 0 jumps. From code it can also play a `BlendSpace`, which mixes the clips of standing, walking and running by speed, and a layer: another clip on one bone and everything under it, such as waving while walking |
+| `AnimationComponent` | Plays a clip of the entity's model, looping or once, at any speed and from any moment. **Fade** is how many seconds it takes to change to another clip, and 0 jumps. From code it can also play a `BlendSpace`, which mixes the clips of standing, walking and running by speed, and a layer: another clip on one bone and everything under it, such as waving while walking. With a **State machine** it plays that instead of the clip |
 | `FreeCameraComponent`, `OrbitCameraComponent` | The camera, flying or around a target |
 | `DirectionalLightComponent`, `PointLightComponent` | Lights. A directional one can cast shadows |
 | `PhysicsComponent` | Makes the entity solid, see [Physics](#physics) |
@@ -128,6 +128,7 @@ if( GetOwner()->GetLevel()->GetPhysicsWorld().Raycast( ray, 50.0f, hit ) )
 | `Model` | `models/` | `.obj`, `.fbx` |
 | `Material` | `materials/` | `.mtl` |
 | `ColliderAsset` | `colliders/` | `.collider` |
+| `AnimStateMachine` | `statemachines/` | `.statemachine` |
 | `Shader`, `ShaderInclude` | `shaders/` | `.glsl`, `.glsli` |
 | `Texture` | `textures/` | `.bmp`, `.png`, `.jpg`, `.jpeg`, `.tga` |
 
@@ -135,7 +136,7 @@ What belongs to one thing goes together in its own folder, and what many things 
 
 ```text
 assets/
-├── characters/humanoid/    humanoid.fbx and humanoid.collider
+├── characters/humanoid/    humanoid.fbx, humanoid.collider and humanoid.statemachine
 ├── models/                 cube.obj, sphere.obj...
 └── materials/, shaders/, textures/...
 ```
@@ -192,6 +193,59 @@ Its clips play in place, and all but `jump` and `land` are loops:
 | `wave` | 2 s | Stands and waves with the right hand |
 
 In `walk`, `jog` and `run` the left foot lands at the start, and the right one half way. In `jump` and `fall` the entity goes up and down, not the clip. The joints stay inside the limits of the ragdoll.
+
+`humanoid.statemachine` says when each one plays, from standing to moving, jumping, falling and landing.
+
+## State machines
+
+A `.statemachine` has the states of a character and when it goes from one to another. It is JSON, written by hand. An `AnimationComponent` with one plays it instead of its clip:
+
+```json
+{
+	"parameters": { "speed": 0.0, "bGrounded": true },
+	"triggers": [ "jump" ],
+	"start": "stand",
+	"states": {
+		"stand": { "clip": "idle" },
+		"move": { "blend": "speed", "clips": { "walk": 1.4, "jog": 2.5, "run": 4.0 }, "startPhase": 0.2 },
+		"jump": { "clip": "jump", "bLoop": false }
+	},
+	"transitions": [
+		{ "to": "jump", "trigger": "jump", "when": [ "bGrounded" ], "fade": 0.1 },
+		{ "from": "stand", "to": "move", "when": [ "speed > 0.1" ] },
+		{ "from": "move", "to": "stand", "when": [ "speed < 0.1" ], "atPhase": [ 0.2, 0.7 ], "waitAt": 1.4 },
+		{ "from": "jump", "to": "stand", "bAtEnd": true }
+	]
+}
+```
+
+| Part | Meaning |
+|---|---|
+| `parameters` | What the game sets, and its value at the start: a number, `true` or `false` |
+| `triggers` | The names of things that happen once, like a jump |
+| `start` | The first state |
+| `clip`, `bLoop` | A state that plays a clip, looping when left out |
+| `blend`, `clips` | A state that mixes clips by a number, each one alone at its own |
+| `startPhase` | The moment of the step where a state with a blend starts, from 0 to 1 |
+| `from`, `to` | The states of a transition. Without `from` it is from any state but the one it goes to |
+| `trigger` | It only happens at that trigger, and when its conditions are true too |
+| `when` | Its conditions, which all have to be true: `bGrounded`, `!bGrounded`, `speed > 0.1` or `speed < 0.1` |
+| `fade` | How many seconds it takes, 0.2 when left out |
+| `bAtEnd` | Waits for the end of the clip, which can't be a loop |
+| `atPhase` | Waits for one of these moments of the step, so it stops with the feet next to each other. Only from a state with a blend, and without a trigger |
+| `waitAt` | The value of the blend while it waits for that moment, as at a speed of 0 the step would never end |
+
+A mistake is an error in the log that says where it is. Transitions are counted from 1. The clips aren't checked, as the file doesn't know the model. The component warns once about those that its model doesn't have, and shows the rest pose in those states.
+
+The game only tells it what happens:
+
+```cpp
+animation->SetParameter( "speed", speed );
+animation->SetParameter( "bGrounded", bGrounded );
+animation->SetTrigger( "jump" );
+```
+
+A trigger only lasts until the next update. `GetStatePlayer().GetGroundSpeed()` is the speed that the pose is made for. An entity that goes at that speed while it starts and stops keeps its feet in place. The clips in the air count as 0, so there it goes at its own.
 
 ## Materials
 
@@ -265,7 +319,7 @@ src/
 │   ├── editor/        EditorShell, LevelEditor, gizmo, Inspector widgets
 │   └── scene/         Session, Level, Entity, Component
 └── core/              What it is built on
-    ├── animation/     Poses a skeleton from a clip, or from several that fade, mix by speed or play on some bones
+    ├── animation/     Poses a skeleton from a clip, or from several that fade, mix by speed or play on some bones. AnimStateMachine
     ├── editor/        Debug shapes, for anything to draw itself
     ├── gfx/           Model, Material, Shader, Texture, Framebuffer
     │   └── renderer/  Renderer, draw list, shadow map and picking

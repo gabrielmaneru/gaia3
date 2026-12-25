@@ -6,7 +6,6 @@
 #include <core/math/mathHelpers.h>
 #include <core/math/matrixTransforms.h>
 #include <core/math/vectorTransforms.h>
-#include <core/model/formats/fbxFile.h>
 #include <core/model/skeleton.h>
 #include <core/utils/color.h>
 
@@ -40,11 +39,6 @@ float GetSpeedAt( float time )
 	const float wave = 0.5f - 0.5f * cosf( 2.0f * kPi * time / kPeriod );
 	return kTopSpeed * Ramp( wave, kHold, 1.0f - kHold );
 }
-
-ImU32 PackColor( const Color& color )
-{
-	return ImGui::ColorConvertFloat4ToU32( ImVec4( color.r, color.g, color.b, color.a ) );
-}
 } // namespace
 
 LocomotionScene::LocomotionScene()
@@ -70,7 +64,7 @@ void LocomotionScene::Build()
 {
 	Clear();
 	AddFloor();
-	FindFootPoints();
+	m_FootPoints = FindFootPoints();
 	if( GetSetup() == kLine )
 	{
 		constexpr float kSpacing = 1.35f;
@@ -106,30 +100,6 @@ void LocomotionScene::AddWalker( float x, float speed )
 	walker.animation->SetBlendValue( speed );
 	walker.x = x;
 	m_Walkers.push_back( walker );
-}
-
-void LocomotionScene::FindFootPoints()
-{
-	// Note: The model that is drawn doesn't keep which bone moves each vertex, so this reads the file again
-	ModelSource source;
-	if( !FbxFile::Import( GAIA3_ASSETS_PATH "characters/humanoid/humanoid.fbx", source ) )
-		return;
-
-	for( const char* name : { "Foot.L", "Toes.L", "Foot.R", "Toes.R" } )
-	{
-		const u32      bone   = source.FindBone( name );
-		const Matrix44 toBone = Inverse( source.GetBoneMatrix( bone ) );
-		for( const ModelSource::Mesh& mesh : source.meshes )
-		{
-			for( size_t i = 0; i < mesh.geometry.weights.size(); ++i )
-			{
-				if( mesh.skin.bones[mesh.geometry.weights[i][0].bone].bone == bone )
-				{
-					m_FootPoints.push_back( { bone, TransformPoint( toBone, mesh.geometry.positions[i] ) } );
-				}
-			}
-		}
-	}
 }
 
 void LocomotionScene::PlaySpace()

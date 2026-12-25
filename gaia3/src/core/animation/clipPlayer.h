@@ -1,6 +1,6 @@
 #pragma once
 
-#include <core/animation/animationPose.h>
+#include <core/animation/animPose.h>
 #include <core/model/animationClip.h>
 
 #include <string>
@@ -27,7 +27,7 @@ public:
 	void Advance( float deltaTime, const AnimationLibrary& library );
 
 	// Note: Over what the pose already has. Only the dofs that the clip animates
-	void WritePose( const AnimationLibrary& library, AnimationPose& pose ) const;
+	void WritePose( const AnimationLibrary& library, AnimPose& pose ) const;
 
 private:
 	const AnimationClip* FindClip( const AnimationLibrary& library ) const;

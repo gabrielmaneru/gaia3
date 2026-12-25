@@ -12,6 +12,7 @@
 #include <core/math/matrixTransforms.h>
 #include <core/math/shapes/segment.h>
 #include <core/math/vectorTransforms.h>
+#include <core/model/formats/fbxFile.h>
 #include <core/model/skeleton.h>
 
 #include <imgui.h>
@@ -125,6 +126,32 @@ BlendSpace AnimationScene::MakeSpeedSpace()
 	return space;
 }
 
+std::vector<AnimationScene::FootPoint> AnimationScene::FindFootPoints()
+{
+	// Note: The model that is drawn doesn't keep which bone moves each vertex, so this reads the file again
+	std::vector<FootPoint> points;
+	ModelSource            source;
+	if( !FbxFile::Import( GAIA3_ASSETS_PATH "characters/humanoid/humanoid.fbx", source ) )
+		return points;
+
+	for( const char* name : { "Foot.L", "Toes.L", "Foot.R", "Toes.R" } )
+	{
+		const u32      bone   = source.FindBone( name );
+		const Matrix44 toBone = Inverse( source.GetBoneMatrix( bone ) );
+		for( const ModelSource::Mesh& mesh : source.meshes )
+		{
+			for( size_t i = 0; i < mesh.geometry.weights.size(); ++i )
+			{
+				if( mesh.skin.bones[mesh.geometry.weights[i][0].bone].bone == bone )
+				{
+					points.push_back( { bone, TransformPoint( toBone, mesh.geometry.positions[i] ) } );
+				}
+			}
+		}
+	}
+	return points;
+}
+
 void AnimationScene::DrawBones( const Entity& humanoid, const std::vector<Color>& colors )
 {
 	Ray       ray;
@@ -185,4 +212,9 @@ void AnimationScene::DrawFloorStrip( float x, float width, float length, float s
 		debugDraw::DrawTriangle( a, c, b, color );
 		debugDraw::DrawTriangle( a, d, c, color );
 	}
+}
+
+u32 PackColor( const Color& color )
+{
+	return ImGui::ColorConvertFloat4ToU32( ImVec4( color.r, color.g, color.b, color.a ) );
 }

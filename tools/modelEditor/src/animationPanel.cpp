@@ -249,7 +249,7 @@ void AnimationPanel::Update( bool bAllowTestPose )
 	}
 	m_Time = Clamp( m_Time, 0.0, length );
 
-	AnimationPose pose( m_Model.GetDofData() );
+	AnimPose pose( m_Model.GetDofData() );
 	SampleClip( *clip, m_Time, pose );
 	m_Skeleton.SetData( skeletonData );
 	m_Skeleton.SetPose( pose.GetSkeletonPose() );

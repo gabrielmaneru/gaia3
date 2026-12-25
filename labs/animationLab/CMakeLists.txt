@@ -8,6 +8,7 @@ add_lab(animationLab
     src/scenes/crossfadeScene.cpp
     src/scenes/layersScene.cpp
     src/scenes/locomotionScene.cpp
+    src/scenes/stateMachineScene.cpp
 )
 
 # Note: Opens a real window, so it needs a GPU. It fails when a setup crashes or logs an error

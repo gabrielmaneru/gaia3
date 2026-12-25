@@ -1,7 +1,7 @@
 #include "testHelpers.h"
 #include "testHumanoid.h"
 
-#include <core/animation/animationPose.h>
+#include <core/animation/animPose.h>
 #include <core/math/conversions.h>
 #include <core/model/formats/fbxFile.h>
 #include <core/model/modelSource.h>
@@ -12,17 +12,17 @@ const ScaledTransform kDefault( Vec3( 7.0f, 7.0f, 7.0f ), GetQuatFromEuler( Vec3
 const ScaledTransform kValue( Vec3( 1.0f, 2.0f, 3.0f ), GetQuatFromEuler( Vec3( 0.0f, 30.0f, 0.0f ) ), Vec3( 4.0f, 5.0f, 6.0f ) );
 const ScaledTransform kOther( Vec3( 9.0f, 0.0f, 9.0f ), GetQuatFromEuler( Vec3( 0.0f, 0.0f, 70.0f ) ), Vec3( 2.0f, 2.0f, 2.0f ) );
 
-AnimationPose MakePose( u64 boneCount )
+AnimPose MakePose( u64 boneCount )
 {
 	DofData data;
 	data.defaults.assign( boneCount, kDefault );
-	return AnimationPose( data );
+	return AnimPose( data );
 }
 } // namespace
 
-TEST( AnimationPoseTests, WhatNobodyWroteHasItsDefault )
+TEST( AnimPoseTests, WhatNobodyWroteHasItsDefault )
 {
-	AnimationPose pose = MakePose( 3 );
+	AnimPose pose = MakePose( 3 );
 	pose.Write( GetDofId( 1, DofKind::Rotation ), kValue );
 	pose.Write( GetDofId( 2, DofKind::Scale ), kValue );
 	for( const DofKind kind : kDofKinds )
@@ -42,12 +42,12 @@ TEST( AnimationPoseTests, WhatNobodyWroteHasItsDefault )
 	EXPECT_EQ( whole.bones[2].scale, kValue.scale );
 }
 
-TEST( AnimationPoseTests, AnEmptyPoseOverAnotherHasItsValues )
+TEST( AnimPoseTests, AnEmptyPoseOverAnotherHasItsValues )
 {
-	AnimationPose base = MakePose( 1 );
+	AnimPose base = MakePose( 1 );
 	base.Write( GetDofId( 0, DofKind::Position ), kValue );
 
-	AnimationPose over = base.GetEmptyOver();
+	AnimPose over = base.GetEmptyOver();
 	ASSERT_EQ( over.GetBoneCount(), 1u );
 	for( const DofKind kind : kDofKinds )
 	{
@@ -61,12 +61,12 @@ TEST( AnimationPoseTests, AnEmptyPoseOverAnotherHasItsValues )
 	EXPECT_EQ( base.GetValues( 0 ).position, kValue.position );
 }
 
-TEST( AnimationPoseTests, WritingOverKeepsWhatTheOtherDoesNotHave )
+TEST( AnimPoseTests, WritingOverKeepsWhatTheOtherDoesNotHave )
 {
-	AnimationPose base = MakePose( 2 );
+	AnimPose base = MakePose( 2 );
 	base.Write( GetDofId( 0, DofKind::Position ), kValue );
 	base.Write( GetDofId( 0, DofKind::Rotation ), kValue );
-	AnimationPose layer = base.GetEmptyOver();
+	AnimPose layer = base.GetEmptyOver();
 	layer.Write( GetDofId( 0, DofKind::Rotation ), kOther );
 	layer.Write( GetDofId( 1, DofKind::Scale ), kOther );
 

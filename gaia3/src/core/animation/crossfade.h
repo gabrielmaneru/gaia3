@@ -21,10 +21,11 @@ public:
 	// Note: Fades to the same as the newest, at the same moment, but with another mask
 	void FadeToMask( const DofSet& mask, float fadeSeconds );
 
-	// Note: Those of the newest. The older ones keep what they had. The first two are only for a clip, and the last one for a blend space
+	// Note: Those of the newest. The older ones keep what they had. The first two are only for a clip, and the last two for a blend space
 	void SetLoop( bool bLoop );
 	void SetSpeed( float speed );
 	void SetBlendValue( float value );
+	void SetBlendPhase( float phase );
 
 	// Note: The newest only writes the dofs that are in it. One outside is like one that the clip doesn't have. Without a mask it writes all of
 	// them, and with an empty one none
@@ -40,12 +41,16 @@ public:
 	// Note: Null when the newest isn't a blend space
 	const BlendPlayer* GetBlendPlayer() const;
 
+	// Note: The value that the whole pose is made for. In a fade it mixes the ones of all the entries, where a clip counts as 0, as it plays in
+	// place. The value of only the newest is in GetBlendPlayer
+	float GetPoseBlendValue() const;
+
 	// Note: The speed of the clips doesn't change how long a fade takes
 	void Advance( float deltaTime, const AnimationLibrary& library );
 
 	// Note: Over what the pose already has. In a fade, a dof that a clip doesn't have goes toward the value that the pose has, so nothing jumps
 	// when nobody writes it anymore
-	void WritePose( const AnimationLibrary& library, AnimationPose& pose ) const;
+	void WritePose( const AnimationLibrary& library, AnimPose& pose ) const;
 
 	// Note: From the oldest to the newest. A blend space counts as one, with an empty name
 	u32                GetClipCount() const { return static_cast<u32>( m_Entries.size() ); }
@@ -72,7 +77,7 @@ private:
 		float fadeTime    = 0.0f;
 
 		void Advance( float deltaTime, const AnimationLibrary& library );
-		void WritePose( const AnimationLibrary& library, AnimationPose& pose ) const;
+		void WritePose( const AnimationLibrary& library, AnimPose& pose ) const;
 
 		// Note: How much it covers the ones before it
 		float GetWeight() const;

@@ -3,6 +3,7 @@
 #include "entityScene.h"
 
 #include <core/animation/blendSpace.h>
+#include <core/math/vector.h>
 #include <core/utils/color.h>
 
 #include <vector>
@@ -20,11 +21,21 @@ public:
 protected:
 	static constexpr float kFloorSize = 20.0f;
 
+	// Note: A corner of the mesh of a foot, in the space of the bone that moves it
+	struct FootPoint
+	{
+		u32  bone = 0;
+		Vec3 position;
+	};
+
 	void                AddFloor();
 	AnimationComponent* AddHumanoid( const char* name, const Vec3& position );
 
 	// Note: The clips of standing, walking, jogging and running, mixed by the speed of the floor
 	static BlendSpace MakeSpeedSpace();
+
+	// Note: The ones of the humanoid's two feet
+	static std::vector<FootPoint> FindFootPoints();
 
 	// Note: The bones of a humanoid at the origin, white without colors. The one under the mouse is orange and has its name next to it
 	static void DrawBones( const Entity& humanoid, const std::vector<Color>& colors = {} );
@@ -36,3 +47,6 @@ protected:
 	static void DrawFloorLines( float spacing, float distance );
 	static void DrawFloorStrip( float x, float width, float length, float spacing, float distance );
 };
+
+// Note: For the draw lists of ImGui
+u32 PackColor( const Color& color );

@@ -2,7 +2,7 @@
 
 #include <core/math/conversions.h>
 
-void SampleClip( const AnimationClip& clip, double seconds, AnimationPose& pose )
+void SampleClip( const AnimationClip& clip, double seconds, AnimPose& pose )
 {
 	const i64 time = clip.GetTime( seconds );
 	for( const AnimationClip::Layer& layer : clip.layers )

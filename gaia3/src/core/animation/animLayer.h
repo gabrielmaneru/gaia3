@@ -7,10 +7,10 @@
 
 // Plays a clip on one bone and everything under it, over what the base wrote. For example, waving with one arm while running. It fades from the
 // base and back to it, so the base can change at any moment without the layer knowing
-class AnimationLayer
+class AnimLayer
 {
 public:
-	AnimationLayer();
+	AnimLayer();
 
 	// Note: Starts the clip from the beginning, except when only the bone changes, which goes on from the same moment. One that doesn't loop
 	// fades out by itself and ends with the clip, and each of its fades takes at most half of it. Without that clip or bone it stops
@@ -31,7 +31,7 @@ public:
 	void Advance( float deltaTime, const AnimationLibrary& library, const SkeletonData& skeletonData );
 
 	// Note: Over what the base wrote. When nothing of the layer is seen, it writes nothing
-	void WritePose( const AnimationLibrary& library, AnimationPose& pose ) const { m_Crossfade.WritePose( library, pose ); }
+	void WritePose( const AnimationLibrary& library, AnimPose& pose ) const { m_Crossfade.WritePose( library, pose ); }
 
 private:
 	std::string m_Clip;

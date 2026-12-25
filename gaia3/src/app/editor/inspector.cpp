@@ -474,6 +474,11 @@ void Inspector::ShowNote( const char* text )
 	ImGui::TextDisabled( "%s", text );
 }
 
+bool Inspector::ShowButton( const char* label )
+{
+	return ImGui::Button( label );
+}
+
 void Inspector::ShowDepthTexture( u32 textureId, float maxSize )
 {
 	if( textureId == 0 )

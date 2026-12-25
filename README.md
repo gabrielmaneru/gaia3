@@ -105,6 +105,7 @@ A **lab** shows one part of the engine, one interactive scene at a time.
 | Crossfade | Two humanoids changing between the same clips, one with a fade and one without, also in the middle of a fade |
 | Locomotion | A humanoid that stands, walks, jogs and runs by the speed of the floor, with its feet in step or not, and ten of them side by side at different speeds |
 | Layers | A humanoid that waves while it stands, walks or runs, from the bone that is clicked |
+| State machine | A humanoid that stands, walks, runs, stops and jumps, with the states that choose its clips at the bottom of the view |
 
 Every scene moves by itself, and **Animate** stops the ones with shapes to move. Click a shape to move it with the gizmo, or a body to push it in the scenes that have them. Its settings are in the **Scene** window, where **Details** adds the numbers behind it. The **Scenes** window lists the scenes, with an arrow on those that have several setups. **Reload** opens the current one again, with the settings it starts with.
 
@@ -281,7 +282,7 @@ The engine's own folders are in its [guide](gaia3/README.md#folders).
 - **Physics:** joints between different entities are only made from code, a fast body that also spins can pass through a thin one, and stacks of about 25 boxes can fall over
 - **Lighting:** up to 8 lights, shadows from one directional light, and the same ambient light everywhere
 - **Materials:** opaque or cut-out, nothing is see-through
-- **Animation:** one clip at a time for the whole body, with a fade between them. The feet of the two clips aren't in step while it fades
+- **Animation:** clips are blended by one value, such as the speed, so there is no walking sideways. There is one layer over them. State machines are written by hand, and the feet don't adapt to the ground
 - **Scene:** entities have no parents, and only one camera is used
 - **Level editor:** no undo, and no warning about unsaved changes
 - **Formats:** no glTF or text FBX

@@ -60,6 +60,14 @@ void Crossfade::SetBlendValue( float value )
 	}
 }
 
+void Crossfade::SetBlendPhase( float phase )
+{
+	if( !m_Entries.empty() )
+	{
+		m_Entries.back().blend.SetPhase( phase );
+	}
+}
+
 void Crossfade::SetMask( const DofSet& mask )
 {
 	if( !m_Entries.empty() )
@@ -93,6 +101,16 @@ const BlendPlayer* Crossfade::GetBlendPlayer() const
 	return !m_Entries.empty() && m_Entries.back().bBlends ? &m_Entries.back().blend : nullptr;
 }
 
+float Crossfade::GetPoseBlendValue() const
+{
+	float value = 0.0f;
+	for( u32 i = 0; i < m_Entries.size(); ++i )
+	{
+		value += m_Entries[i].bBlends ? m_Entries[i].blend.GetValue() * GetClipShare( i ) : 0.0f;
+	}
+	return value;
+}
+
 void Crossfade::Advance( float deltaTime, const AnimationLibrary& library )
 {
 	size_t firstSeen = 0;
@@ -108,7 +126,7 @@ void Crossfade::Advance( float deltaTime, const AnimationLibrary& library )
 	m_Entries.erase( m_Entries.begin(), m_Entries.begin() + static_cast<i64>( firstSeen ) );
 }
 
-void Crossfade::WritePose( const AnimationLibrary& library, AnimationPose& pose ) const
+void Crossfade::WritePose( const AnimationLibrary& library, AnimPose& pose ) const
 {
 	if( m_Entries.empty() )
 		return;
@@ -119,12 +137,12 @@ void Crossfade::WritePose( const AnimationLibrary& library, AnimationPose& pose 
 		return;
 	}
 
-	const AnimationPose empty   = pose.GetEmptyOver();
-	AnimationPose       blended = empty;
+	const AnimPose empty   = pose.GetEmptyOver();
+	AnimPose       blended = empty;
 	m_Entries.front().WritePose( library, blended );
 	for( size_t i = 1; i < m_Entries.size(); ++i )
 	{
-		AnimationPose next = empty;
+		AnimPose next = empty;
 		m_Entries[i].WritePose( library, next );
 		BlendPoses( blended, next, m_Entries[i].GetWeight(), blended );
 	}
@@ -169,9 +187,9 @@ void Crossfade::Entry::Advance( float deltaTime, const AnimationLibrary& library
 	}
 }
 
-void Crossfade::Entry::WritePose( const AnimationLibrary& library, AnimationPose& pose ) const
+void Crossfade::Entry::WritePose( const AnimationLibrary& library, AnimPose& pose ) const
 {
-	AnimationPose written = pose.GetEmptyOver();
+	AnimPose written = pose.GetEmptyOver();
 	if( bBlends )
 	{
 		blend.WritePose( library, written );
