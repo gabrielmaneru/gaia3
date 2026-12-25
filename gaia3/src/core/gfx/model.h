@@ -44,8 +44,9 @@ public:
 	const BoundingBox& GetBounds() const { return m_Definition.bounds; }
 	const TriangleBvh& GetTriangles() const { return m_Definition.triangles; }
 
-	// Note: Both are empty for a model that nothing moves
+	// Note: All of them are empty for a model that nothing moves
 	const SkeletonData&      GetSkeletonData() const { return m_Definition.skeletonData; }
+	const DofData&           GetDofData() const { return m_Definition.dofData; }
 	const MatrixPaletteData& GetPaletteData() const { return m_Definition.palette; }
 	const AnimationLibrary&  GetAnimationLib() const { return m_Definition.animationLib; }
 

@@ -40,6 +40,9 @@ struct EditableModelSource : ModelSource
 	// Note: The collider has the names of its meshes and bones, so they are changed there too
 	bool RenameBone( u32 bone, std::string_view name );
 
+	// Note: Like ModelSource::SortBones, with the bodies of the collider
+	std::vector<u32> SortBones();
+
 	// Note: Transforms the whole model and its collider. Its primitives become plain meshes
 	void Transform( const Matrix44& matrix );
 

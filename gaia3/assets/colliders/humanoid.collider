@@ -200,7 +200,7 @@
 			]
 		},
 		{
-			"bone" : 6,
+			"bone" : 9,
 			"boneLabel" : "Thigh.L",
 			"label" : "Thigh.L",
 			"shapes" : 
@@ -233,7 +233,7 @@
 			]
 		},
 		{
-			"bone" : 7,
+			"bone" : 10,
 			"boneLabel" : "Shin.L",
 			"label" : "Shin.L",
 			"shapes" : 
@@ -266,7 +266,7 @@
 			]
 		},
 		{
-			"bone" : 8,
+			"bone" : 11,
 			"boneLabel" : "Foot.L",
 			"label" : "Foot.L",
 			"shapes" : 
@@ -299,7 +299,7 @@
 			]
 		},
 		{
-			"bone" : 9,
+			"bone" : 6,
 			"boneLabel" : "UpperArm.R",
 			"label" : "UpperArm.R",
 			"shapes" : 
@@ -332,7 +332,7 @@
 			]
 		},
 		{
-			"bone" : 10,
+			"bone" : 7,
 			"boneLabel" : "Forearm.R",
 			"label" : "Forearm.R",
 			"shapes" : 
@@ -365,7 +365,7 @@
 			]
 		},
 		{
-			"bone" : 11,
+			"bone" : 8,
 			"boneLabel" : "Hand.R",
 			"label" : "Hand.R",
 			"shapes" : 
@@ -398,7 +398,7 @@
 			]
 		},
 		{
-			"bone" : 12,
+			"bone" : 13,
 			"boneLabel" : "Thigh.R",
 			"label" : "Thigh.R",
 			"shapes" : 
@@ -431,7 +431,7 @@
 			]
 		},
 		{
-			"bone" : 13,
+			"bone" : 14,
 			"boneLabel" : "Shin.R",
 			"label" : "Shin.R",
 			"shapes" : 
@@ -464,7 +464,7 @@
 			]
 		},
 		{
-			"bone" : 14,
+			"bone" : 15,
 			"boneLabel" : "Foot.R",
 			"label" : "Foot.R",
 			"shapes" : 

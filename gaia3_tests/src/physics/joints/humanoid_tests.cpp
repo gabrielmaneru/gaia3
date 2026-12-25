@@ -1,4 +1,5 @@
 #include "jointTests.h"
+#include "testHumanoid.h"
 
 #include <core/math/conversions.h>
 #include <core/math/mathHelpers.h>
@@ -126,7 +127,7 @@ TEST_F( HumanoidTests, ItsShapesAreAroundTheModel )
 		for( u32 i = 0; i < polygon.vertexCount; ++i )
 		{
 			const u32       position = mesh.vertices[polygon.firstVertex + i].position;
-			const u32       bone     = mesh.weights[position][0].bone;
+			const u32       bone     = GetFirstBone( m_Source.meshes[0], position );
 			const BoneData& data     = m_Source.skeleton.bones[bone];
 			modelBounds[data.name.starts_with( "Toes" ) ? data.parent : bone].Add( mesh.positions[position] );
 		}
@@ -157,7 +158,7 @@ TEST_F( HumanoidTests, ItsLimbsTurnAroundTheirBalls )
 			for( u32 i = 0; i < polygon.vertexCount; ++i )
 			{
 				const u32 position = mesh.vertices[polygon.firstVertex + i].position;
-				if( polygon.materialSlot == "Joints" && mesh.weights[position][0].bone == m_Source.skeleton.bones[bone].parent && mesh.positions[position].x > 0.0f )
+				if( polygon.materialSlot == "Joints" && GetFirstBone( m_Source.meshes[0], position ) == m_Source.skeleton.bones[bone].parent && mesh.positions[position].x > 0.0f )
 				{
 					ball.Add( mesh.positions[position] );
 				}

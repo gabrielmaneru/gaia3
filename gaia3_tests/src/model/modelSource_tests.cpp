@@ -76,6 +76,38 @@ std::vector<Vec3> PoseAt( const ModelDefinition& definition, const ModelDrawData
 	const Skeleton skeleton = PoseTestSkeleton( clip, seconds, definition.skeletonData );
 	return GetPosedPositions( data, BuildTestPalette( skeleton, definition.palette ) );
 }
+
+// Note: Checks what everything that goes over the bones relies on
+void ExpectSorted( const SkeletonData& data )
+{
+	const u32 count = static_cast<u32>( data.bones.size() );
+	for( u32 bone = 0; bone < count; ++bone )
+	{
+		const u32 parent = data.bones[bone].parent;
+		EXPECT_TRUE( parent < bone || parent == SkeletonData::kNoParent ) << bone;
+		EXPECT_GT( data.bones[bone].end, bone );
+		EXPECT_LE( data.bones[bone].end, count );
+		for( u32 other = 0; other < count; ++other )
+		{
+			u32 above = other;
+			while( above != bone && above != SkeletonData::kNoParent )
+			{
+				above = data.bones[above].parent;
+			}
+			EXPECT_EQ( above == bone, other >= bone && other < data.bones[bone].end ) << other << " under " << bone;
+		}
+	}
+}
+
+std::string GetOrder( const SkeletonData& data )
+{
+	std::string names;
+	for( const BoneData& bone : data.bones )
+	{
+		names += ( names.empty() ? "" : " " ) + bone.name;
+	}
+	return names;
+}
 } // namespace
 
 TEST( ModelSourceTests, ANewModelIsEmpty )
@@ -288,4 +320,115 @@ TEST( ModelSourceTests, MaterialsAreFoundByName )
 	source.materials.push_back( stone );
 	EXPECT_EQ( source.FindMaterial( "stone" ), &source.materials[0] );
 	EXPECT_EQ( source.FindMaterial( "wood" ), nullptr );
+}
+
+TEST( ModelSourceTests, SortingTheBonesTakesEverythingThatUsesThem )
+{
+	// Note: The elbow goes to the end of the list, after the leg, though it is under the arm
+	ModelSource source;
+	const u32   hips = source.AddBone( "Hips", ModelSource::kNoIndex, ScaledTransform(), true );
+	const u32   arm  = source.AddBone( "Arm", hips, ScaledTransform(), true );
+	const u32   leg  = source.AddBone( "Leg", hips, ScaledTransform(), true );
+	EXPECT_EQ( source.skeleton.bones[hips].end, 3u );
+	EXPECT_EQ( source.skeleton.bones[arm].end, 2u );
+	const u32 mesh  = source.AddMesh( "Shirt", PolygonMesh(), arm );
+	const u32 elbow = source.AddBone( "Elbow", arm, ScaledTransform( Vec3( 0.0f, 3.0f, 0.0f ), Quat(), Vec3::V_One ), true );
+
+	source.bones[leg].Editor_bDeform = false;
+	source.meshes[mesh].skin.bones.resize( 2 );
+	source.meshes[mesh].skin.bones[0].bone = leg;
+	source.meshes[mesh].skin.bones[1].bone = elbow;
+	AnimationClip::Channel channel;
+	channel.bone = elbow;
+	source.animationLib.clips.push_back( AnimationClip() );
+	source.animationLib.clips[0].layers.push_back( AnimationClip::Layer{ "base", { channel } } );
+
+	const std::vector<u32> newIndex = source.SortBones();
+	ASSERT_EQ( newIndex.size(), 5u );
+	EXPECT_EQ( newIndex[elbow], source.FindBone( "Elbow" ) );
+	EXPECT_LT( source.FindBone( "Elbow" ), source.FindBone( "Leg" ) );
+	EXPECT_EQ( source.skeleton.bones[arm].end, 4u );
+	EXPECT_EQ( source.meshes[mesh].bone, source.FindBone( "Shirt" ) );
+	EXPECT_EQ( source.meshes[mesh].skin.bones[0].bone, source.FindBone( "Leg" ) );
+	EXPECT_EQ( source.meshes[mesh].skin.bones[1].bone, source.FindBone( "Elbow" ) );
+	EXPECT_EQ( source.animationLib.clips[0].layers[0].channels[0].bone, source.FindBone( "Elbow" ) );
+	EXPECT_FALSE( source.bones[source.FindBone( "Leg" )].Editor_bDeform );
+	EXPECT_FALSE( source.bones[source.FindBone( "Shirt" )].bJoint );
+	EXPECT_TRUE( source.bones[source.FindBone( "Elbow" )].bJoint );
+}
+
+TEST( ModelSourceTests, SortingPutsEveryBoneNextToTheOthersUnderItsParent )
+{
+	// Note: The hand comes before its arm, as a file can have the bones in any order
+	constexpr u32 kNone = SkeletonData::kNoParent;
+	ModelSource   source;
+	source.skeleton.bones = { { "Hand", 2, {} }, { "Hips", kNone, {} }, { "Arm", 3, {} }, { "Chest", 1, {} }, { "Leg", 1, {} }, { "Head", 3, {} }, { "Prop", kNone, {} } };
+	source.bones.resize( source.GetBoneCount() );
+
+	EXPECT_EQ( source.SortBones(), ( std::vector<u32>{ 3, 0, 2, 1, 5, 4, 6 } ) );
+	EXPECT_EQ( GetOrder( source.skeleton ), "Hips Chest Arm Hand Head Leg Prop" );
+	EXPECT_EQ( source.skeleton.bones[0].end, 6u );
+	EXPECT_EQ( source.skeleton.bones[1].end, 5u );
+	EXPECT_EQ( source.skeleton.bones[2].end, 4u );
+	ExpectSorted( source.skeleton );
+
+	// Note: Sorting it again changes nothing
+	EXPECT_EQ( source.SortBones(), ( std::vector<u32>{ 0, 1, 2, 3, 4, 5, 6 } ) );
+	ExpectSorted( source.skeleton );
+	EXPECT_TRUE( ModelSource().SortBones().empty() );
+}
+
+TEST( ModelSourceTests, SortingCutsALoopOfParents )
+{
+	ModelSource source;
+	source.skeleton.bones = { { "Tip", 2, {} }, { "First", 2, {} }, { "Second", 1, {} }, { "Root", 9, {} }, { "Self", 4, {} } };
+	source.bones.resize( source.GetBoneCount() );
+	source.SortBones();
+	EXPECT_EQ( source.GetBoneCount(), 5u );
+	EXPECT_EQ( source.skeleton.bones[source.FindBone( "Root" )].parent, SkeletonData::kNoParent );
+	ExpectSorted( source.skeleton );
+}
+
+TEST( ModelSourceTests, SortingAnyTreeKeepsTheParents )
+{
+	// Note: Trees with the bones in a random order
+	u32 random = 7;
+	for( int tree = 0; tree < 50; ++tree )
+	{
+		ModelSource source;
+		const u32   count = 1 + static_cast<u32>( tree );
+		for( u32 i = 0; i < count; ++i )
+		{
+			random = random * 1103515245u + 12345u;
+
+			// Note: Multiplying by a prime mixes the indices, and a parent is one that comes before in the unmixed order
+			source.skeleton.bones.push_back( BoneData{ std::to_string( i ), SkeletonData::kNoParent, {} } );
+			const u32 above = i > 0 ? ( random >> 16 ) % ( i + 1 ) : i;
+			if( above < i )
+			{
+				source.skeleton.bones[i].parent = above;
+			}
+		}
+		std::vector<BoneData> mixed( count );
+		const auto            mixFn = [count]( u32 i ) { return count % 53 != 0 ? ( i * 53 + 5 ) % count : i; };
+		for( u32 i = 0; i < count; ++i )
+		{
+			mixed[mixFn( i )] = source.skeleton.bones[i];
+			if( source.skeleton.bones[i].parent != SkeletonData::kNoParent )
+			{
+				mixed[mixFn( i )].parent = mixFn( source.skeleton.bones[i].parent );
+			}
+		}
+
+		source.skeleton.bones = mixed;
+		source.bones.resize( count );
+		const std::vector<u32> newIndex = source.SortBones();
+		ExpectSorted( source.skeleton );
+		for( u32 i = 0; i < count; ++i )
+		{
+			EXPECT_EQ( source.skeleton.bones[newIndex[i]].name, mixed[i].name );
+			const u32 parent = mixed[i].parent;
+			EXPECT_EQ( source.skeleton.bones[newIndex[i]].parent, parent < count ? newIndex[parent] : SkeletonData::kNoParent );
+		}
+	}
 }

@@ -148,3 +148,36 @@ TEST( GModelFileTests, TheProjectsGModelsAreResourcesBesideItsModels )
 	resources.Shutdown();
 	std::filesystem::remove_all( project );
 }
+
+TEST( GModelFileTests, AFileWithTheBonesInAnotherOrderKeepsWhatIsOnEachOne )
+{
+	// Note: Saved like before the bones were kept sorted, with the elbow at the end
+	EditableModelSource saved;
+	const u32           arm = saved.AddBone( "Arm", ModelSource::kNoIndex, ScaledTransform(), true );
+	const u32           leg = saved.AddBone( "Leg", ModelSource::kNoIndex, ScaledTransform(), true );
+	saved.AddMesh( "Cube", PolygonPrimitives::MakeCube( 2.0f ), Matrix44(), PrimitiveParameters::Make( PrimitiveShape::Cube ) );
+	const u32 elbow                 = saved.AddBone( "Elbow", arm, ScaledTransform(), true );
+	saved.meshStates[0].bHidden     = true;
+	saved.bones[leg].Editor_bDeform = false;
+	ColliderShape shape;
+	shape.hull         = ConvexHull( saved.meshes[0].geometry.positions );
+	ColliderBody& body = saved.collider.bodies.emplace_back();
+	body.shapes.push_back( shape );
+	body.bone             = elbow;
+	body.Editor_boneLabel = "Elbow";
+
+	const std::string path = GetTestPath( "gmodelFile_order_tests.gmodel" );
+	ASSERT_TRUE( GModelFile::Save( path, saved ) );
+	EditableModelSource loaded;
+	ASSERT_TRUE( GModelFile::Load( path, loaded ) );
+	std::filesystem::remove( path );
+
+	EXPECT_EQ( loaded.FindBone( "Elbow" ), 1u );
+	EXPECT_FALSE( loaded.bones[loaded.FindBone( "Leg" )].Editor_bDeform );
+	EXPECT_TRUE( loaded.bones[loaded.FindBone( "Elbow" )].Editor_bDeform );
+	ASSERT_EQ( loaded.meshStates.size(), 1u );
+	EXPECT_TRUE( loaded.meshStates[0].bHidden );
+	EXPECT_EQ( loaded.meshes[0].bone, loaded.FindBone( "Cube" ) );
+	ASSERT_EQ( loaded.collider.bodies.size(), 1u );
+	EXPECT_EQ( loaded.collider.bodies[0].bone, 1u );
+}

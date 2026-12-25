@@ -70,6 +70,11 @@ public:
 	bool               Undo();
 	bool               Redo();
 
+	// Note: The index that a bone has after the last edit, undo or redo, as they keep the bones in order. For what remembers a bone, like the
+	// selection. The edit itself adds bones at the end
+	u32  GetNewBone( u32 bone ) const { return bone < m_NewBones.size() ? m_NewBones[bone] : bone; }
+	bool HaveBonesMoved() const { return !m_NewBones.empty(); }
+
 	bool IsEmpty() const { return m_Source.IsEmpty(); }
 
 	const EditableModelSource& GetSource() const { return m_Source; }
@@ -77,6 +82,7 @@ public:
 
 	// Note: The bones that the model is drawn with. Empty when nothing moves the model
 	const SkeletonData& GetSkeletonData() const { return m_Definition.skeletonData; }
+	const DofData&      GetDofData() const { return m_Definition.dofData; }
 
 	const ModelSource::Lookups& GetLookups() const { return m_Lookups; }
 	u64                         GetEdgeCount() const { return m_EdgeCount; }
@@ -102,6 +108,9 @@ private:
 	{
 		std::string         label;
 		EditableModelSource source;
+
+		// Note: Where the edit moved each bone. Empty when none moved
+		std::vector<u32> newBones;
 	};
 
 	// Note: Needs the OpenGL context
@@ -120,6 +129,7 @@ private:
 	ModelSource::Lookups m_Lookups;
 	u64                  m_EdgeCount = 0;
 	u64                  m_Revision  = 0;
+	std::vector<u32>     m_NewBones;
 
 	std::string   m_Name;
 	std::string   m_SourcePath;

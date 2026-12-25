@@ -103,7 +103,8 @@ A **lab** shows one part of the engine, one interactive scene at a time.
 |---|---|
 | Clips | The humanoid playing its clips over a floor that moves at their speed, with its bones in the details |
 | Crossfade | Two humanoids changing between the same clips, one with a fade and one without, also in the middle of a fade |
-| Locomotion | A humanoid that stands, walks, jogs and runs by the speed of the floor, with its feet in step or not, and a crowd of a hundred |
+| Locomotion | A humanoid that stands, walks, jogs and runs by the speed of the floor, with its feet in step or not, and ten of them side by side at different speeds |
+| Layers | A humanoid that waves while it stands, walks or runs, from the bone that is clicked |
 
 Every scene moves by itself, and **Animate** stops the ones with shapes to move. Click a shape to move it with the gizmo, or a body to push it in the scenes that have them. Its settings are in the **Scene** window, where **Details** adds the numbers behind it. The **Scenes** window lists the scenes, with an arrow on those that have several setups. **Reload** opens the current one again, with the settings it starts with.
 

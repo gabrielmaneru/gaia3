@@ -20,6 +20,9 @@ namespace
 constexpr float kFloorHeight = -3.0f;
 constexpr float kTop         = 2.0f;
 
+// Note: Of the balls of the pendulums and the chain
+constexpr float kBallRadius = 0.3f;
+
 // Note: The ball joints of the engine's humanoid, by their order in its collider. The others are the hinges of its knees and elbows
 struct Limb
 {
@@ -86,8 +89,6 @@ void JointScene::Open()
 
 void JointScene::Build()
 {
-	constexpr float kBallRadius = 0.3f;
-
 	Clear();
 	Keep( AddLabBox( Vec3( 20.0f, 1.0f, 20.0f ), RigidTransform( Vec3( 0.0f, kFloorHeight - 0.5f, 0.0f ), Quat::V_Identity ), BodyType::Static ) );
 	switch( GetOpenSetup() )
@@ -105,16 +106,9 @@ void JointScene::Build()
 		}
 		break;
 	case Setup::Chain:
-	{
-		const Vec3                       top( 0.0f, kTop, 0.0f );
-		const std::vector<PhysicsActor*> links = AddChain( top, Vec3::V_Right, m_LinkCount );
-		AddBall( nullptr, *links.front(), RigidTransform( top, links.front()->GetPose().rotation ) );
-
-		const Vec3    end  = links.back()->GetPose().position + Vec3( 0.2f, 0.0f, 0.0f );
-		PhysicsActor& ball = AddMoving( AddLabSphere( kBallRadius, RigidTransform( end + Vec3( kBallRadius, 0.0f, 0.0f ), Quat::V_Identity ) ), m_Weight );
-		AddBall( links.back(), ball, RigidTransform( end, Quat::V_Identity ) );
+		BuildChain();
 		break;
-	}
+
 	case Setup::FallingChain:
 		// Note: Starts with a push at its top, or it would stay standing
 		AddChain( Vec3( 0.0f, kFloorHeight + 0.5f, 0.0f ), Vec3::V_Up, m_LinkCount ).back()->SetLinearVelocity( Vec3( 1.0f, 0.0f, 0.5f ) );
@@ -180,6 +174,17 @@ std::vector<PhysicsActor*> JointScene::AddChain( const Vec3& start, const Vec3& 
 		place += direction * Scalar( kLinkLength );
 	}
 	return links;
+}
+
+void JointScene::BuildChain()
+{
+	const Vec3                       top( 0.0f, kTop, 0.0f );
+	const std::vector<PhysicsActor*> links = AddChain( top, Vec3::V_Right, m_LinkCount );
+	AddBall( nullptr, *links.front(), RigidTransform( top, links.front()->GetPose().rotation ) );
+
+	const Vec3    end  = links.back()->GetPose().position + Vec3( 0.2f, 0.0f, 0.0f );
+	PhysicsActor& ball = AddMoving( AddLabSphere( kBallRadius, RigidTransform( end + Vec3( kBallRadius, 0.0f, 0.0f ), Quat::V_Identity ) ), m_Weight );
+	AddBall( links.back(), ball, RigidTransform( end, Quat::V_Identity ) );
 }
 
 void JointScene::BuildHanging()

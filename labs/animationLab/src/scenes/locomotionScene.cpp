@@ -1,14 +1,20 @@
 #include "locomotionScene.h"
 
 #include <app/components/animationComponent.h>
+#include <app/scene/entity.h>
 #include <core/math/mathDefines.h>
 #include <core/math/mathHelpers.h>
+#include <core/math/matrixTransforms.h>
+#include <core/math/vectorTransforms.h>
+#include <core/model/formats/fbxFile.h>
+#include <core/model/skeleton.h>
 #include <core/utils/color.h>
 
 #include <imgui.h>
 
 #include <chrono>
 #include <math.h>
+#include <stdio.h>
 #include <string>
 
 namespace
@@ -16,13 +22,14 @@ namespace
 enum Setup : u32
 {
 	kOne,
-	kCrowd
+	kLine
 };
 
-constexpr float kTopSpeed   = 5.0f;
-constexpr float kLineSpace  = 0.5f;
-constexpr int   kCrowdSide  = 10;
-constexpr float kCrowdSpace = 1.2f;
+constexpr float kTopSpeed    = 5.0f;
+constexpr float kLineSpace   = 0.5f;
+constexpr int   kLineCount   = 10;
+constexpr float kStripWidth  = 1.0f;
+constexpr float kStripLength = 5.0f;
 
 // Note: Stands for a moment, speeds up to the top, runs and slows down again
 float GetSpeedAt( float time )
@@ -50,66 +57,168 @@ LocomotionScene::LocomotionScene()
 	one.shadowSize    = 8.0f;
 	SetHelp( "Only the two nearest clips are mixed. Their steps are in time, and as long as the ground they have to cover." );
 
-	LabSetup& crowd     = AddSetup( "Crowd", "A hundred humanoids, from standing at one side to running at the other." );
-	crowd.view.target   = Vec3( 0.0f, 0.5f, 0.0f );
-	crowd.view.distance = 14.0f;
-	crowd.view.yaw      = 160.0f;
-	crowd.view.pitch    = -25.0f;
-	crowd.shadowSize    = 18.0f;
-	SetHelp( "All of them play the same clips at their own speed. The details show how long their poses take." );
+	LabSetup& line     = AddSetup( "Side by side", "Ten speeds at once, each one over floor that moves at its speed." );
+	line.view.target   = Vec3( 0.0f, 0.5f, -0.3f );
+	line.view.distance = 10.0f;
+	line.view.yaw      = 170.0f;
+	line.view.pitch    = -22.0f;
+	line.shadowSize    = 18.0f;
+	SetHelp( "Turn off Feet in step, and the ones that mix two clips turn orange when their feet go into the floor." );
 }
 
 void LocomotionScene::Build()
 {
 	Clear();
 	AddFloor();
-	if( GetSetup() == kCrowd )
+	FindFootPoints();
+	if( GetSetup() == kLine )
 	{
-		BuildCrowd();
-		return;
+		constexpr float kSpacing = 1.35f;
+		constexpr float kMiddle  = static_cast<float>( kLineCount - 1 ) * 0.5f;
+		for( int i = 0; i < kLineCount; ++i )
+		{
+			AddWalker( ( kMiddle - static_cast<float>( i ) ) * kSpacing, 0.0f );
+		}
+		SetLineSpeeds();
+	}
+	else
+	{
+		m_Speed = m_bChangesSpeed ? GetSpeedAt( 0.0f ) : m_Speed;
+		AddWalker( 0.0f, m_Speed );
 	}
 
-	AnimationComponent* animation = AddHumanoid( "Humanoid", Vec3::V_Zero );
-	m_Animations.push_back( animation );
-	m_Speed = m_bChangesSpeed ? GetSpeedAt( 0.0f ) : m_Speed;
-	animation->SetBlendValue( m_Speed );
-	animation->SetBlendSpace( MakeSpace(), 0.0f );
-
-	// Note: Shows its first pose also while it is paused
-	animation->Update( 0.0f );
-}
-
-void LocomotionScene::BuildCrowd()
-{
-	constexpr float kMiddle = static_cast<float>( kCrowdSide - 1 ) * 0.5f;
-	for( int i = 0; i < kCrowdSide * kCrowdSide; ++i )
-	{
-		const float         across    = static_cast<float>( i % kCrowdSide );
-		const float         along     = static_cast<float>( i / kCrowdSide );
-		AnimationComponent* animation = AddHumanoid( "Humanoid", Vec3( across - kMiddle, 0.0f, along - kMiddle ) * Scalar( kCrowdSpace ) );
-		animation->SetBlendValue( kTopSpeed * across / static_cast<float>( kCrowdSide - 1 ) );
-		animation->SetBlendSpace( MakeSpace(), 0.0f );
-
-		// Note: Each one starts at another moment, or a column would move like a single one
-		animation->Update( along * 0.37f );
-		m_Animations.push_back( animation );
-	}
+	PlaySpace();
 }
 
 void LocomotionScene::Clear()
 {
 	EntityScene::Clear();
 	m_Time     = 0.0f;
-	m_Distance = 0.0f;
 	m_PoseTime = 0.0f;
-	m_Animations.clear();
+	m_Walkers.clear();
+	m_FootPoints.clear();
+}
+
+void LocomotionScene::AddWalker( float x, float speed )
+{
+	Walker walker;
+	walker.animation = AddHumanoid( "Humanoid", Vec3( x, 0.0f, 0.0f ) );
+	walker.animation->SetBlendValue( speed );
+	walker.x = x;
+	m_Walkers.push_back( walker );
+}
+
+void LocomotionScene::FindFootPoints()
+{
+	// Note: The model that is drawn doesn't keep which bone moves each vertex, so this reads the file again
+	ModelSource source;
+	if( !FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) )
+		return;
+
+	for( const char* name : { "Foot.L", "Toes.L", "Foot.R", "Toes.R" } )
+	{
+		const u32      bone   = source.FindBone( name );
+		const Matrix44 toBone = Inverse( source.GetBoneMatrix( bone ) );
+		for( const ModelSource::Mesh& mesh : source.meshes )
+		{
+			for( size_t i = 0; i < mesh.geometry.weights.size(); ++i )
+			{
+				if( mesh.skin.bones[mesh.geometry.weights[i][0].bone].bone == bone )
+				{
+					m_FootPoints.push_back( { bone, TransformPoint( toBone, mesh.geometry.positions[i] ) } );
+				}
+			}
+		}
+	}
+}
+
+void LocomotionScene::PlaySpace()
+{
+	for( Walker& walker : m_Walkers )
+	{
+		// Note: At once, as a fade between feet in step and not puts them into the floor
+		walker.animation->SetBlendSpace( MakeSpace(), 0.0f );
+		walker.depth = 0.0f;
+
+		// Note: Shows the pose also while it is paused
+		walker.animation->Update( 0.0f );
+	}
+}
+
+void LocomotionScene::SetLineSpeeds()
+{
+	for( size_t i = 0; i < m_Walkers.size(); ++i )
+	{
+		m_Walkers[i].animation->SetBlendValue( m_FastestSpeed * static_cast<float>( i ) / static_cast<float>( kLineCount - 1 ) );
+	}
+}
+
+const BlendPlayer& LocomotionScene::GetPlayer( const Walker& walker ) const
+{
+	return *walker.animation->GetCrossfade().GetBlendPlayer();
+}
+
+float LocomotionScene::GetFootDepth( const Walker& walker ) const
+{
+	const Skeleton& skeleton = *walker.animation->GetOwner()->GetSkeleton();
+	float           lowest   = 0.0f;
+	for( const FootPoint& point : m_FootPoints )
+	{
+		lowest = Min( lowest, TransformPoint( skeleton.GetObjectMatrix( point.bone ), point.position ).y );
+	}
+	return -lowest;
+}
+
+void LocomotionScene::MoveWalker( Walker& walker, float frameTime ) const
+{
+	// Note: The floor goes at the speed that the pose is made for, which takes a moment to follow the slider
+	walker.distance = fmodf( walker.distance + GetPlayer( walker ).GetValue() * frameTime, kLineSpace );
+
+	// Note: The deepest of the last moments, as the feet only go in for a part of the step
+	constexpr float kKeepsFor = 1.0f;
+	const float     depth     = GetFootDepth( walker );
+	walker.depthAge += frameTime;
+	if( depth >= walker.depth || walker.depthAge > kKeepsFor )
+	{
+		walker.depth    = depth;
+		walker.depthAge = 0.0f;
+	}
+}
+
+void LocomotionScene::DrawTitle( const Walker& walker ) const
+{
+	// Note: In step no mix of walking, jogging and running reaches it
+	constexpr float kTooDeep = 0.02f;
+
+	const BlendPlayer&    player = GetPlayer( walker );
+	const BlendSpace&     space  = player.GetSpace();
+	const BlendSpace::Mix mix    = space.GetMix( player.GetValue() );
+	const std::string&    first  = space.points[mix.first].clip;
+	const std::string&    second = space.points[mix.second].clip;
+
+	char text[96];
+	if( first == second )
+	{
+		snprintf( text, sizeof( text ), "%.1f m/s\n%s", player.GetValue(), first.c_str() );
+	}
+	else
+	{
+		snprintf( text, sizeof( text ), "%.1f m/s\n%s %.0f%%\n%s %.0f%%", player.GetValue(), first.c_str(), ( 1.0f - mix.weight ) * 100.0f, second.c_str(), mix.weight * 100.0f );
+	}
+
+	std::string title    = text;
+	const bool  bTooDeep = walker.depth > kTooDeep;
+	if( bTooDeep )
+	{
+		snprintf( text, sizeof( text ), "\n%.0f cm deep", walker.depth * 100.0f );
+		title += text;
+	}
+	DrawLabText( Vec3( walker.x, 0.0f, -kStripLength * 0.5f - 0.5f ), title.c_str(), bTooDeep ? Color::V_Orange : Color::V_White );
 }
 
 BlendSpace LocomotionScene::MakeSpace() const
 {
-	// Note: The walk also plays slower, as mixing it with standing from its own speed puts the feet into the ground
-	BlendSpace space;
-	space.points = { { "idle", 0.0f, 1.0f, false }, { "walk", 0.5f, 0.5f / 1.4f }, { "walk", 1.4f }, { "jog", 2.5f }, { "run", 4.0f } };
+	BlendSpace space = MakeSpeedSpace();
 	for( BlendPoint& point : space.points )
 	{
 		point.bInStep = point.bInStep && m_bInStep;
@@ -125,9 +234,9 @@ void LocomotionScene::Update()
 	{
 		// Note: Without any time it gives the same poses again, so it doesn't change what is seen
 		const Clock::time_point start = Clock::now();
-		for( AnimationComponent* animation : m_Animations )
+		for( const Walker& walker : m_Walkers )
 		{
-			animation->Update( 0.0f );
+			walker.animation->Update( 0.0f );
 		}
 		const float time = std::chrono::duration<float, std::milli>( Clock::now() - start ).count();
 
@@ -135,21 +244,29 @@ void LocomotionScene::Update()
 		constexpr float kEase = 0.05f;
 		m_PoseTime            = m_PoseTime > 0.0f ? m_PoseTime + ( time - m_PoseTime ) * kEase : time;
 	}
-	if( GetSetup() == kCrowd )
+
+	const float frameTime = GetFrameTime();
+	for( Walker& walker : m_Walkers )
+	{
+		MoveWalker( walker, frameTime );
+	}
+	if( GetSetup() == kLine )
+	{
+		for( const Walker& walker : m_Walkers )
+		{
+			DrawFloorStrip( walker.x, kStripWidth, kStripLength, kLineSpace, walker.distance );
+			DrawTitle( walker );
+		}
 		return;
+	}
 
-	// Note: The floor goes at the speed that the pose is made for, which takes a moment to follow the slider
-	const float        frameTime = GetFrameTime();
-	const BlendPlayer* player    = m_Animations[0]->GetCrossfade().GetBlendPlayer();
-	m_Distance                   = fmodf( m_Distance + player->GetValue() * frameTime, kLineSpace );
-	DrawFloorLines( kLineSpace, m_Distance );
-
+	DrawFloorLines( kLineSpace, m_Walkers[0].distance );
 	m_Time += frameTime;
 	if( m_bChangesSpeed )
 	{
 		m_Speed = GetSpeedAt( m_Time );
 	}
-	m_Animations[0]->SetBlendValue( m_Speed );
+	m_Walkers[0].animation->SetBlendValue( m_Speed );
 }
 
 void LocomotionScene::DrawWindow()
@@ -165,13 +282,17 @@ void LocomotionScene::DrawWindow()
 			m_Time = 0.0f;
 		}
 	}
+	else
+	{
+		if( ImGui::SliderFloat( "Fastest", &m_FastestSpeed, 0.0f, kTopSpeed, "%.2f m/s", ImGuiSliderFlags_AlwaysClamp ) )
+		{
+			SetLineSpeeds();
+		}
+		ImGui::SetItemTooltip( "The speed of the last one. The others are spread from 0 to it" );
+	}
 	if( ImGui::Checkbox( "Feet in step", &m_bInStep ) )
 	{
-		constexpr float kFade = 0.3f;
-		for( AnimationComponent* animation : m_Animations )
-		{
-			animation->SetBlendSpace( MakeSpace(), kFade );
-		}
+		PlaySpace();
 	}
 	ImGui::SetItemTooltip( "Without it each clip plays in its own time, so a left step mixes with a right one" );
 	if( ImGui::Button( "Start again (F5)" ) )
@@ -191,15 +312,15 @@ void LocomotionScene::DrawDetails()
 			DrawPhase();
 		}
 	}
-	ImGui::Text( "%zu %s in %.3f ms", m_Animations.size(), m_Animations.size() == 1 ? "pose" : "poses", m_PoseTime );
+	ImGui::Text( "%zu %s in %.3f ms", m_Walkers.size(), m_Walkers.size() == 1 ? "pose" : "poses", m_PoseTime );
 }
 
 void LocomotionScene::DrawMix() const
 {
-	const BlendPlayer*    player = m_Animations[0]->GetCrossfade().GetBlendPlayer();
-	const BlendSpace&     space  = player->GetSpace();
-	const BlendSpace::Mix mix    = space.GetMix( player->GetValue() );
-	ImGui::Text( "Mixed for %.2f m/s", player->GetValue() );
+	const BlendPlayer&    player = GetPlayer( m_Walkers[0] );
+	const BlendSpace&     space  = player.GetSpace();
+	const BlendSpace::Mix mix    = space.GetMix( player.GetValue() );
+	ImGui::Text( "Mixed for %.2f m/s", player.GetValue() );
 	for( const char* clip : { "idle", "walk", "jog", "run" } )
 	{
 		// Note: The walk is in two of the points
@@ -213,12 +334,11 @@ void LocomotionScene::DrawMix() const
 
 void LocomotionScene::DrawPhase() const
 {
-	const BlendPlayer* player = m_Animations[0]->GetCrossfade().GetBlendPlayer();
-	const float        phase  = player->GetPhase();
-	const float        width  = ImGui::GetContentRegionAvail().x * 0.7f;
-	const float        height = ImGui::GetFrameHeight();
-	const ImVec2       corner = ImGui::GetCursorScreenPos();
-	ImDrawList*        list   = ImGui::GetWindowDrawList();
+	const float  phase  = GetPlayer( m_Walkers[0] ).GetPhase();
+	const float  width  = ImGui::GetContentRegionAvail().x * 0.7f;
+	const float  height = ImGui::GetFrameHeight();
+	const ImVec2 corner = ImGui::GetCursorScreenPos();
+	ImDrawList*  list   = ImGui::GetWindowDrawList();
 	list->AddRectFilled( corner, ImVec2( corner.x + width, corner.y + height ), ImGui::GetColorU32( ImGuiCol_FrameBg ) );
 
 	// Note: Where each foot lands

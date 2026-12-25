@@ -21,7 +21,8 @@ public:
 
 	static bool Import( std::string_view path, ModelDefinition& outDefinition, ModelDrawData& outDrawData );
 
-	// Note: Imports a document that is already read. path is only used in errors
+	// Note: Imports a document that is already read. The bones keep the order of the file, for what else has their indices, and SortBones has to be
+	// called after it. path is only used in errors
 	static bool FromDocument( const FbxDocument& document, ModelSource& outSource, std::string_view path = "memory" );
 
 	// Note: Writes FBX 7.4 like the FBX SDK does. Bones only have translation, rotation and scale, as pivots and pre-rotations were applied when

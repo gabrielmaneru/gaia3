@@ -194,3 +194,31 @@ TEST( EditableModelSourceTests, JoiningKeepsTheOtherMeshesStatesAndMakesTheTarge
 	EXPECT_EQ( source.JoinMeshes( 0, {} ), ModelSource::kNoIndex );
 	EXPECT_EQ( source.meshStates.size(), 2u );
 }
+
+TEST( EditableModelSourceTests, TheBodiesFollowTheirBonesWhenTheyAreSorted )
+{
+	EditableModelSource source;
+	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) );
+	ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "colliders/humanoid.collider", source.collider ) );
+	source.collider.bodies.emplace_back();
+	const auto expectSameNames = [&source]() {
+		for( const ColliderBody& body : source.collider.bodies )
+		{
+			EXPECT_EQ( body.bone < source.GetBoneCount() ? source.skeleton.bones[body.bone].name : "", body.Editor_boneLabel );
+		}
+	};
+	expectSameNames();
+
+	// Note: The right arm goes under the left foot, and a new bone under the left thigh
+	const Matrix44 hand = source.GetBoneMatrix( source.FindBone( "Hand.R" ) );
+	ASSERT_TRUE( ModelOperations::SetBoneParent( source, source.FindBone( "UpperArm.R" ), source.FindBone( "Foot.L" ) ) );
+	const u32              added    = ModelOperations::AddBone( source, source.FindBone( "Thigh.L" ), Matrix44() );
+	const std::string      name     = source.skeleton.bones[added].name;
+	const std::vector<u32> newIndex = source.SortBones();
+	expectSameNames();
+	EXPECT_EQ( source.skeleton.bones[newIndex[added]].name, name );
+	EXPECT_LT( source.FindBone( "Foot.L" ), source.FindBone( "Hand.R" ) );
+	EXPECT_LT( source.FindBone( "Hand.R" ), source.skeleton.bones[source.FindBone( "Foot.L" )].end );
+	EXPECT_TRUE( IsClose( source.GetBoneMatrix( source.FindBone( "Hand.R" ) ), hand, 1e-4f ) );
+	EXPECT_EQ( source.collider.bodies.back().bone, ColliderBody::kNoBone );
+}

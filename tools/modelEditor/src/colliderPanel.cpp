@@ -575,7 +575,7 @@ void ColliderPanel::DrawBoneField()
 	ColliderBody       body   = *GetBody();
 	const std::string  shown  = body.bone < source.GetBoneCount() ? source.skeleton.bones[body.bone].name : "None";
 	Inspector::PropertyLabel( "Bone" );
-	if( ImGui::BeginCombo( "##Bone", shown.c_str() ) )
+	if( ImGui::BeginCombo( "##Bone", shown.c_str(), ImGuiComboFlags_HeightLarge ) )
 	{
 		if( ImGui::Selectable( "None", body.bone == ColliderBody::kNoBone ) )
 		{
@@ -585,7 +585,7 @@ void ColliderPanel::DrawBoneField()
 		for( u32 bone = 0; bone < source.GetBoneCount(); ++bone )
 		{
 			ImGui::PushID( static_cast<int>( bone ) );
-			if( ImGui::Selectable( source.skeleton.bones[bone].name.c_str(), bone == body.bone ) )
+			if( ImGui::Selectable( Inspector::GetBoneLabel( source.skeleton, bone ).c_str(), bone == body.bone ) )
 			{
 				BodyOperations::SetBone( body, source, bone );
 				ApplyBodyLive( "Change Body Bone", body );

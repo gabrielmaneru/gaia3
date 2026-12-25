@@ -1215,9 +1215,7 @@ ModelSource MakeClipMeshes()
 
 ScaledTransform GetPosedLocal( const ModelSource& source, u32 bone, double seconds )
 {
-	SkeletonPose pose;
-	SampleClip( &source.animationLib.clips[0], seconds, source.skeleton, pose );
-	return pose.bones[bone];
+	return GetClipPose( source.animationLib.clips[0], seconds, source.skeleton ).bones[bone];
 }
 
 Vec3 GetPosedPosition( const ModelSource& source, u32 bone, double seconds )

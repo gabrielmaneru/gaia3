@@ -2,6 +2,7 @@
 
 #include <app/app.h>
 #include <core/math/mathHelpers.h>
+#include <core/model/skeletonData.h>
 #include <core/physics/collisionFlags.h>
 
 #include <glad/glad.h>
@@ -270,6 +271,18 @@ bool Inspector::EditResource( const char* label, u64 resourceTypeId, std::string
 	}
 
 	return bChanged;
+}
+
+std::string Inspector::GetBoneLabel( const SkeletonData& skeletonData, u32 bone )
+{
+	constexpr size_t kSpaces = 2;
+
+	size_t depth = 0;
+	for( u32 above = skeletonData.bones[bone].parent; above != SkeletonData::kNoParent; above = skeletonData.bones[above].parent )
+	{
+		++depth;
+	}
+	return std::string( depth * kSpaces, ' ' ) + skeletonData.bones[bone].name;
 }
 
 bool Inspector::EditFloat( const char* label, float& value, float speed )

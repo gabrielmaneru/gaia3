@@ -79,6 +79,16 @@ bool EditableModelSource::RenameBone( u32 bone, std::string_view name )
 	return true;
 }
 
+std::vector<u32> EditableModelSource::SortBones()
+{
+	const std::vector<u32> newIndex = ModelSource::SortBones();
+	for( ColliderBody& body : collider.bodies )
+	{
+		body.bone = body.bone < newIndex.size() ? newIndex[body.bone] : body.bone;
+	}
+	return newIndex;
+}
+
 void EditableModelSource::Transform( const Matrix44& matrix )
 {
 	ModelOperations::Transform( *this, matrix );

@@ -1,7 +1,7 @@
 #pragma once
 
+#include <core/animation/animationPose.h>
 #include <core/model/animationClip.h>
-#include <core/model/skeletonData.h>
 
 #include <string>
 #include <string_view>
@@ -10,7 +10,7 @@
 class ClipPlayer
 {
 public:
-	// Note: Starts from the beginning. An empty name, or one that the library doesn't have, gives the rest pose
+	// Note: Starts from the beginning. With an empty name, or one that the library doesn't have, it doesn't write any dof
 	void               SetClip( std::string_view name );
 	const std::string& GetClip() const { return m_Clip; }
 
@@ -26,7 +26,8 @@ public:
 
 	void Advance( float deltaTime, const AnimationLibrary& library );
 
-	void GetPose( const AnimationLibrary& library, const SkeletonData& skeletonData, SkeletonPose& outPose ) const;
+	// Note: Over what the pose already has. Only the dofs that the clip animates
+	void WritePose( const AnimationLibrary& library, AnimationPose& pose ) const;
 
 private:
 	const AnimationClip* FindClip( const AnimationLibrary& library ) const;

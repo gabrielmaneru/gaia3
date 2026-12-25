@@ -155,6 +155,8 @@ bool GModelFile::Load( std::string_view path, EditableModelSource& outSource )
 		}
 	}
 
+	// Note: What the editor saved has the indices of the file, so this goes last
+	source.SortBones();
 	outSource = std::move( source );
 	return true;
 }

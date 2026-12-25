@@ -1,6 +1,7 @@
 #pragma once
 
 #include <app/scene/componentFactory.h>
+#include <core/animation/animationLayer.h>
 #include <core/animation/crossfade.h>
 #include <core/model/skeleton.h>
 
@@ -42,6 +43,13 @@ public:
 	// Note: The speed of the entity, in m/s. It can be set before the space, and is kept while a clip plays
 	void SetBlendValue( float value );
 
+	// Note: Plays a clip on that bone and everything under it, over the clip or blend space, which can change meanwhile. A clip that doesn't loop
+	// ends by itself. The layer isn't saved. It needs the model, so without one it does nothing
+	void PlayLayer( std::string_view clipName, std::string_view boneName, bool bLoop, float fadeSeconds );
+	void StopLayer( float fadeSeconds );
+
+	const AnimationLayer& GetLayer() const { return m_Layer; }
+
 	// Note: For the clip that was set last. The ones that fade out keep what they had
 	void SetLoopAnimation( bool bLoop ) { m_bLoopAnimation = bLoop; }
 	void SetAnimationSpeed( float speed ) { m_AnimationSpeed = speed; }
@@ -50,7 +58,7 @@ public:
 	double GetAnimationTime() const { return m_Crossfade.GetTime(); }
 
 	// Note: Shows that moment at once, also in a fade or while the game is paused. Outside the clip, a loop goes around and
-	// the others stay at the nearest end. Without a clip, or with a blend space, there is no time to set
+	// the others stay at the nearest end. Without a clip, or with a blend space, there is no time to set. The layer stays as it is
 	void SetAnimationTime( double seconds );
 
 	// Note: The clips that are playing now
@@ -73,7 +81,9 @@ private:
 
 	// Note: Gives the crossfade the clip and settings below, which a level or the inspector can change directly
 	void UpdateCrossfade();
-	void ShowCrossfade( const Model& model );
+
+	// Note: The crossfade with the layer over it
+	void ShowPose( const Model& model );
 
 	// Note: A negative speed plays backwards
 	std::string m_Animation;
@@ -83,6 +93,8 @@ private:
 
 	float     m_BlendValue = 0.0f;
 	Crossfade m_Crossfade;
+
+	AnimationLayer m_Layer;
 
 	unique<Skeleton> m_Skeleton;
 };

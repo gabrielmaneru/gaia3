@@ -21,6 +21,21 @@ constexpr float kPlaneSize = 1.5f;
 // Note: The lit shapes are a bit smaller, as otherwise the lines would be on their faces
 constexpr float kLitSize = 0.96f;
 
+void AddTriangle( EditorDebugDraw& draw, const Matrix44& matrix )
+{
+	const Triangle triangle = MakeLabTriangle( matrix );
+	draw.AddTriangle( triangle.a, triangle.b, triangle.c, Color::V_White );
+}
+
+void AddCylinder( EditorDebugDraw& draw, const Matrix44& matrix )
+{
+	// Note: It doesn't follow the scale of matrix, so it is made smaller here
+	const Cylinder cylinder = MakeLabCylinder( matrix );
+	const Vec3     center   = ( cylinder.segment.a + cylinder.segment.b ) * Scalar( 0.5f );
+	const Vec3     half     = ( cylinder.segment.b - center ) * Scalar( kLitSize );
+	draw.AddCylinder( Cylinder( Segment( center - half, center + half ), cylinder.radius * kLitSize ), GetScaledTransformFromMatrix44( matrix ).rotation, Color::V_White, true, true );
+}
+
 // Note: The triangles of the shape once matrix moves it
 std::vector<EditorDebugDraw::Triangle> MakeTriangles( LabShape shape, const Matrix44& matrix )
 {
@@ -38,20 +53,13 @@ std::vector<EditorDebugDraw::Triangle> MakeTriangles( LabShape shape, const Matr
 		draw.AddCapsule( MakeLabCapsule( matrix ), GetScaledTransformFromMatrix44( matrix ).rotation, Color::V_White, true, true );
 		break;
 	case LabShape::Triangle:
-	{
-		const Triangle triangle = MakeLabTriangle( matrix );
-		draw.AddTriangle( triangle.a, triangle.b, triangle.c, Color::V_White );
+		AddTriangle( draw, matrix );
 		break;
-	}
+
 	case LabShape::Cylinder:
-	{
-		// Note: It doesn't follow the scale of matrix, so it is made smaller here
-		const Cylinder cylinder = MakeLabCylinder( matrix );
-		const Vec3     center   = ( cylinder.segment.a + cylinder.segment.b ) * Scalar( 0.5f );
-		const Vec3     half     = ( cylinder.segment.b - center ) * Scalar( kLitSize );
-		draw.AddCylinder( Cylinder( Segment( center - half, center + half ), cylinder.radius * kLitSize ), GetScaledTransformFromMatrix44( matrix ).rotation, Color::V_White, true, true );
+		AddCylinder( draw, matrix );
 		break;
-	}
+
 	case LabShape::Hull:
 		draw.AddConvexHull( MakeLabConvexHull( matrix ), Matrix44(), Color::V_White, true, true );
 		break;

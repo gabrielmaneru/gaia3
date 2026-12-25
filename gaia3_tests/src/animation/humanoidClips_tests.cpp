@@ -1,4 +1,5 @@
 #include "testHumanoid.h"
+#include "testSkinning.h"
 
 #include <core/animation/clipSampling.h>
 #include <core/math/mathHelpers.h>
@@ -39,8 +40,7 @@ protected:
 	// Note: part goes from 0 to 1, and starts again after it
 	SkeletonPose GetPose( const AnimationClip& clip, float part ) const
 	{
-		SkeletonPose pose;
-		SampleClip( &clip, clip.GetLength() * ( part - floorf( part ) ), m_Source.skeleton, pose );
+		const SkeletonPose pose = GetClipPose( clip, clip.GetLength() * ( part - floorf( part ) ), m_Source.skeleton );
 		return pose;
 	}
 
@@ -78,10 +78,8 @@ TEST_F( HumanoidClipsTests, AllOfThemAreLoops )
 		// Note: The end is sampled itself, without going back to the start
 		const AnimationClip& clip = GetClip( name );
 		ASSERT_GT( clip.GetLength(), 0.0 ) << name;
-		SkeletonPose first;
-		SkeletonPose last;
-		SampleClip( &clip, 0.0, m_Source.skeleton, first );
-		SampleClip( &clip, clip.GetLength(), m_Source.skeleton, last );
+		const SkeletonPose first = GetClipPose( clip, 0.0, m_Source.skeleton );
+		const SkeletonPose last  = GetClipPose( clip, clip.GetLength(), m_Source.skeleton );
 		for( u64 bone = 0; bone < first.bones.size(); ++bone )
 		{
 			EXPECT_TRUE( IsClose( first.bones[bone].position, last.bones[bone].position, 1e-4f ) ) << name << " bone " << bone;

@@ -475,6 +475,7 @@ bool ModelEditor::ApplyEdit( std::string_view label, const std::function<bool( E
 	if( !m_Model.Apply( label, edit ) )
 		return false;
 
+	FollowMovedBones();
 	OnModelEdited();
 	return true;
 }
@@ -540,6 +541,7 @@ bool ModelEditor::Undo()
 	if( !m_Model.Undo() )
 		return false;
 
+	FollowMovedBones();
 	OnModelEdited();
 	return true;
 }
@@ -549,6 +551,7 @@ bool ModelEditor::Redo()
 	if( !m_Model.Redo() )
 		return false;
 
+	FollowMovedBones();
 	OnModelEdited();
 	return true;
 }
@@ -931,6 +934,31 @@ void ModelEditor::SetPendingTransform( const ScaledTransform& transform )
 BoundingBox ModelEditor::GetShownBoundingVolume() const
 {
 	return m_Model.GetDrawData().GetBoundingVolume().Transformed( GetMatrix44FromScaledTransform( GetPendingTransform() ) );
+}
+
+void ModelEditor::FollowMovedBones()
+{
+	if( !m_Model.HaveBonesMoved() )
+		return;
+
+	const auto followFn = [this]( int& bone ) { bone = bone >= 0 ? static_cast<int>( m_Model.GetNewBone( static_cast<u32>( bone ) ) ) : bone; };
+	followFn( m_SelectedBone );
+	followFn( m_WeightBone );
+	for( int& bone : m_OtherSelectedBones )
+	{
+		followFn( bone );
+	}
+
+	std::map<int, ElementSelection> elements;
+	for( auto& [bone, selection] : m_OtherElements )
+	{
+		elements[static_cast<int>( m_Model.GetNewBone( static_cast<u32>( bone ) ) )] = std::move( selection );
+	}
+	m_OtherElements = std::move( elements );
+
+	m_BoneNameIndex = -1;
+	m_RenameBone    = -1;
+	m_AnimationPanel.ResetTestPose();
 }
 
 void ModelEditor::ClampSelection()
@@ -2488,7 +2516,7 @@ bool ModelEditor::SplitSubMesh( int bone, int subMeshIndex )
 		    return added != ModelSource::kNoIndex; } ) )
 		return false;
 
-	SelectBone( static_cast<int>( added ) );
+	SelectBone( static_cast<int>( m_Model.GetNewBone( added ) ) );
 	m_SelectedSubMesh  = -1;
 	m_BoneNameIndex    = -1;
 	m_bRevealSelection = true;
@@ -3586,7 +3614,7 @@ void ModelEditor::AddBoneUnder( u32 parent, const Vec3& rootPosition )
 		    return added != ModelSource::kNoIndex;
 	    } ) )
 	{
-		SelectOnly( static_cast<int>( added ) );
+		SelectOnly( static_cast<int>( m_Model.GetNewBone( added ) ) );
 		m_bRevealSelection = true;
 	}
 }
@@ -3868,7 +3896,7 @@ void ModelEditor::DrawContextMenu()
 		{
 			for( u32 bone = 0; bone < source.GetBoneCount(); ++bone )
 			{
-				if( source.bones[bone].bJoint && ImGui::MenuItem( source.skeleton.bones[bone].name.c_str() ) )
+				if( source.bones[bone].bJoint && ImGui::MenuItem( Inspector::GetBoneLabel( source.skeleton, bone ).c_str() ) )
 				{
 					BindSelectionToBone( bone );
 				}
@@ -4407,7 +4435,7 @@ void ModelEditor::AddPrimitive( PrimitiveShape shape, const Vec3& position, cons
 		return;
 
 	// Note: In Edit mode, the whole new mesh is selected and the mode doesn't change, like in Blender
-	SelectOnly( static_cast<int>( added ) );
+	SelectOnly( static_cast<int>( m_Model.GetNewBone( added ) ) );
 	m_bRevealSelection = true;
 	if( m_EditorMode == EditorMode::Edit )
 	{
@@ -4494,7 +4522,7 @@ void ModelEditor::DrawWeightTools()
 	Inspector::EditSlider( "Weight", m_AssignWeight, 0.0f, 1.0f, "%.3f" );
 	ShowTooltip( "What Assign gives the bone" );
 	Inspector::PropertyLabel( "Assign to" );
-	if( ImGui::BeginCombo( "##Assign to", "Pick a bone" ) )
+	if( ImGui::BeginCombo( "##Assign to", "Pick a bone", ImGuiComboFlags_HeightLarge ) )
 	{
 		for( u32 bone = 0; bone < source.GetBoneCount(); ++bone )
 		{
@@ -4502,7 +4530,7 @@ void ModelEditor::DrawWeightTools()
 				continue;
 
 			ImGui::PushID( static_cast<int>( bone ) );
-			if( ImGui::Selectable( source.skeleton.bones[bone].name.c_str() ) )
+			if( ImGui::Selectable( Inspector::GetBoneLabel( source.skeleton, bone ).c_str() ) )
 			{
 				const float weight = m_AssignWeight;
 				ApplyEdit( "Assign Weight", [meshIndex, &positions, bone, weight]( EditableModelSource& edited ) { return SetWeightOf( edited, meshIndex, positions, bone, weight ); } );

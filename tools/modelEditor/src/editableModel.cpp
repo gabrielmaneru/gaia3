@@ -13,6 +13,7 @@
 #include <core/system/log.h>
 #include <core/utils/text.h>
 
+#include <algorithm>
 #include <filesystem>
 
 namespace
@@ -138,8 +139,9 @@ void EditableModel::Replace( EditableModelSource source, const std::string& path
 {
 	ReleaseGpuModel();
 	m_bLiveEditing = false;
-	m_Source       = std::move( source );
-	m_Name         = std::filesystem::path( path ).stem().string();
+	m_NewBones.clear();
+	m_Source = std::move( source );
+	m_Name   = std::filesystem::path( path ).stem().string();
 	m_UndoSteps.clear();
 	m_RedoSteps.clear();
 	m_bModified = false;
@@ -242,6 +244,12 @@ bool EditableModel::Apply( std::string_view label, const std::function<bool( Edi
 	if( !edit( m_Source ) )
 		return false;
 
+	m_NewBones = m_Source.SortBones();
+	if( std::is_sorted( m_NewBones.begin(), m_NewBones.end() ) )
+	{
+		m_NewBones.clear();
+	}
+
 	if( m_bGrouping && m_bGroupStarted )
 	{
 		m_bModified = true;
@@ -249,7 +257,7 @@ bool EditableModel::Apply( std::string_view label, const std::function<bool( Edi
 	}
 
 	m_bGroupStarted = m_bGrouping;
-	PushUndoStep( Step{ std::string( label ), std::move( before ) } );
+	PushUndoStep( Step{ std::string( label ), std::move( before ), m_NewBones } );
 	return Rebuild();
 }
 
@@ -375,6 +383,11 @@ bool EditableModel::Undo()
 	Step step = std::move( m_UndoSteps.back() );
 	m_UndoSteps.pop_back();
 	std::swap( m_Source, step.source );
+	m_NewBones.assign( step.newBones.size(), 0 );
+	for( u32 i = 0; i < step.newBones.size(); ++i )
+	{
+		m_NewBones[step.newBones[i]] = i;
+	}
 	m_RedoSteps.push_back( std::move( step ) );
 	m_bModified = true;
 	return Rebuild();
@@ -389,6 +402,7 @@ bool EditableModel::Redo()
 	Step step = std::move( m_RedoSteps.back() );
 	m_RedoSteps.pop_back();
 	std::swap( m_Source, step.source );
+	m_NewBones = step.newBones;
 	m_UndoSteps.push_back( std::move( step ) );
 	m_bModified = true;
 	return Rebuild();

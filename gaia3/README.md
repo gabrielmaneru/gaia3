@@ -47,7 +47,7 @@ An entity has one component of each type, and only one light, one camera and one
 | Component | What it does |
 |---|---|
 | `ModelComponent` | Draws a model, with an optional material override. The other components ask it for the model |
-| `AnimationComponent` | Plays a clip of the entity's model, looping or once, at any speed and from any moment. **Fade** is how many seconds it takes to change to another clip, and 0 jumps. From code it can also play a `BlendSpace`, which mixes the clips of standing, walking and running by speed |
+| `AnimationComponent` | Plays a clip of the entity's model, looping or once, at any speed and from any moment. **Fade** is how many seconds it takes to change to another clip, and 0 jumps. From code it can also play a `BlendSpace`, which mixes the clips of standing, walking and running by speed, and a layer: another clip on one bone and everything under it, such as waving while walking |
 | `FreeCameraComponent`, `OrbitCameraComponent` | The camera, flying or around a target |
 | `DirectionalLightComponent`, `PointLightComponent` | Lights. A directional one can cast shadows |
 | `PhysicsComponent` | Makes the entity solid, see [Physics](#physics) |
@@ -251,7 +251,7 @@ src/
 │   ├── editor/        EditorShell, LevelEditor, gizmo, Inspector widgets
 │   └── scene/         Session, Level, Entity, Component
 └── core/              What it is built on
-    ├── animation/     Poses a skeleton from a clip, or from several that fade or mix by speed
+    ├── animation/     Poses a skeleton from a clip, or from several that fade, mix by speed or play on some bones
     ├── editor/        Debug shapes, for anything to draw itself
     ├── gfx/           Model, Material, Shader, Texture, Framebuffer
     │   └── renderer/  Renderer, draw list, shadow map and picking

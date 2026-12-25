@@ -16,7 +16,35 @@ void BlendPlayer::SetSpace( const BlendSpace& space )
 	}
 	m_Space = space;
 	m_Phase = 0.0;
-	m_Times.assign( space.points.size(), 0.0 );
+	m_OwnPhases.assign( space.points.size(), 0.0 );
+}
+
+void BlendPlayer::ContinueFrom( const BlendPlayer& other )
+{
+	const std::vector<BlendPoint>& others = other.m_Space.points;
+	if( others.empty() )
+		return;
+
+	// Note: From the clip that is seen the least to the one that is seen the most, so the last one decides the step
+	const BlendSpace::Mix mix = other.m_Space.GetMix( other.m_Value );
+	std::vector<u32>      order;
+	for( u32 i = 0; i < others.size(); ++i )
+	{
+		order.push_back( i );
+	}
+	order.push_back( mix.weight < 0.5f ? mix.second : mix.first );
+	order.push_back( mix.weight < 0.5f ? mix.first : mix.second );
+
+	for( const u32 i : order )
+	{
+		for( u32 j = 0; j < m_Space.points.size(); ++j )
+		{
+			if( m_Space.points[j].clip == others[i].clip )
+			{
+				( m_Space.points[j].bInStep ? m_Phase : m_OwnPhases[j] ) = other.GetPointPhase( i );
+			}
+		}
+	}
 }
 
 void BlendPlayer::JumpToValue( float value )
@@ -35,33 +63,36 @@ void BlendPlayer::Advance( float deltaTime, const AnimationLibrary& library )
 	m_Phase += static_cast<double>( deltaTime ) * GetStepRate( library );
 	m_Phase -= floor( m_Phase );
 
-	for( size_t i = 0; i < m_Times.size(); ++i )
+	for( u32 i = 0; i < m_OwnPhases.size(); ++i )
 	{
 		const BlendPoint&    point = m_Space.points[i];
 		const AnimationClip* clip  = library.FindClip( point.clip );
 		if( !point.bInStep && clip != nullptr && clip->GetLength() > 0.0 )
 		{
-			m_Times[i] = fmod( m_Times[i] + static_cast<double>( deltaTime ) * static_cast<double>( point.playSpeed ), clip->GetLength() );
+			m_OwnPhases[i] += static_cast<double>( deltaTime ) * static_cast<double>( GetOwnSpeed( i ) ) / clip->GetLength();
+			m_OwnPhases[i] -= floor( m_OwnPhases[i] );
 		}
 	}
 }
 
-void BlendPlayer::GetPose( const AnimationLibrary& library, const SkeletonData& skeletonData, SkeletonPose& outPose ) const
+void BlendPlayer::WritePose( const AnimationLibrary& library, AnimationPose& pose ) const
 {
 	if( m_Space.points.empty() )
+		return;
+
+	const BlendSpace::Mix mix = m_Space.GetMix( m_Value );
+	if( IsSameClip( mix.first, mix.second ) )
 	{
-		outPose = skeletonData.GetRestPose();
+		WritePointPose( mix.first, library, pose );
 		return;
 	}
 
-	const BlendSpace::Mix mix = m_Space.GetMix( m_Value );
-	GetPointPose( mix.first, library, skeletonData, outPose );
-	if( mix.second != mix.first )
-	{
-		SkeletonPose second;
-		GetPointPose( mix.second, library, skeletonData, second );
-		BlendPoses( outPose, second, mix.weight, outPose );
-	}
+	AnimationPose first  = pose.GetEmptyOver();
+	AnimationPose second = first;
+	WritePointPose( mix.first, library, first );
+	WritePointPose( mix.second, library, second );
+	BlendPoses( first, second, mix.weight, first );
+	pose.WriteOver( first );
 }
 
 void BlendPlayer::MoveValue( float deltaTime )
@@ -90,6 +121,40 @@ void BlendPlayer::MoveValue( float deltaTime )
 	const u32   first    = static_cast<u32>( newPlace );
 	const u32   second   = Min( first + 1, static_cast<u32>( points.size() ) - 1 );
 	m_Value              = points[first].value + ( points[second].value - points[first].value ) * ( newPlace - static_cast<float>( first ) );
+}
+
+bool BlendPlayer::IsSameClip( u32 a, u32 b ) const
+{
+	return m_Space.points[a].clip == m_Space.points[b].clip && m_Space.points[a].bInStep == m_Space.points[b].bInStep;
+}
+
+u32 BlendPlayer::FindFirstWithClip( u32 point ) const
+{
+	u32 first = 0;
+	while( !IsSameClip( first, point ) )
+	{
+		++first;
+	}
+	return first;
+}
+
+double BlendPlayer::GetPointPhase( u32 point ) const
+{
+	return m_Space.points[point].bInStep ? m_Phase : m_OwnPhases[FindFirstWithClip( point )];
+}
+
+float BlendPlayer::GetOwnSpeed( u32 point ) const
+{
+	const BlendSpace::Mix mix     = m_Space.GetMix( m_Value );
+	const bool            bFirst  = IsSameClip( mix.first, point );
+	const bool            bSecond = IsSameClip( mix.second, point );
+	const float           first   = m_Space.points[mix.first].playSpeed;
+	const float           second  = m_Space.points[mix.second].playSpeed;
+	if( bFirst && bSecond )
+		return first + ( second - first ) * mix.weight;
+
+	return bFirst ? first : bSecond ? second
+	                                : m_Space.points[point].playSpeed;
 }
 
 double BlendPlayer::GetStepLength( u32 point, const AnimationLibrary& library ) const
@@ -122,10 +187,11 @@ double BlendPlayer::GetStepRate( const AnimationLibrary& library ) const
 	return static_cast<double>( m_Value ) / moves;
 }
 
-void BlendPlayer::GetPointPose( u32 point, const AnimationLibrary& library, const SkeletonData& skeletonData, SkeletonPose& outPose ) const
+void BlendPlayer::WritePointPose( u32 point, const AnimationLibrary& library, AnimationPose& pose ) const
 {
-	const BlendPoint&    blendPoint = m_Space.points[point];
-	const AnimationClip* clip       = library.FindClip( blendPoint.clip );
-	const double         length     = clip != nullptr ? clip->GetLength() : 0.0;
-	SampleClip( clip, blendPoint.bInStep ? m_Phase * length : m_Times[point], skeletonData, outPose );
+	const AnimationClip* clip = library.FindClip( m_Space.points[point].clip );
+	if( clip != nullptr )
+	{
+		SampleClip( *clip, GetPointPhase( point ) * clip->GetLength(), pose );
+	}
 }

@@ -168,7 +168,10 @@ private:
 
 	// Note: Includes the pending transform
 	BoundingBox GetShownBoundingVolume() const;
-	void        ClampSelection();
+	// Note: Changes what the editor remembers by the index of a bone, after an edit that moved them
+	void FollowMovedBones();
+
+	void ClampSelection();
 
 	// Note: Clears the selection of what doesn't exist anymore, and shows the edited model
 	void OnModelEdited();

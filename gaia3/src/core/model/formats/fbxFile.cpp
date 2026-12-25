@@ -923,7 +923,11 @@ bool FbxFile::Import( std::string_view path, ModelSource& outSource )
 	outSource = ModelSource();
 
 	FbxDocument document;
-	return FbxDocument::Read( path, document ) && FromDocument( document, outSource, path );
+	if( !FbxDocument::Read( path, document ) || !FromDocument( document, outSource, path ) )
+		return false;
+
+	outSource.SortBones();
+	return true;
 }
 
 bool FbxFile::FromDocument( const FbxDocument& document, ModelSource& outSource, std::string_view path )

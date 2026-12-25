@@ -1,10 +1,12 @@
 #include "../physics/testActors.h"
 #include "testHelpers.h"
+#include "testSkinning.h"
 
 #include <app/app.h>
 #include <app/components/animationComponent.h>
 #include <app/components/modelComponent.h>
 #include <app/components/physicsComponent.h>
+#include <app/editor/inspector.h>
 #include <app/scene/level.h>
 #include <core/animation/clipSampling.h>
 #include <core/gfx/model.h>
@@ -24,8 +26,10 @@
 #include <core/utils/containers.h>
 
 #include <gtest/gtest.h>
+#include <imgui.h>
 
 #include <math.h>
+#include <string>
 #include <vector>
 
 namespace
@@ -53,6 +57,29 @@ public:
 private:
 	const BonesModel* m_Model = nullptr;
 };
+
+// Note: The text of the component in the inspector, drawn by an ImGui without a window. The clipboard is only a string here, not the real one
+std::string GetInspectorText( Component& component )
+{
+	static std::string s_Text;
+
+	ImGui::CreateContext();
+	ImGuiIO& io    = ImGui::GetIO();
+	io.DisplaySize = ImVec2( 800.0f, 600.0f );
+	io.IniFilename = nullptr;
+	io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+	ImGui::GetPlatformIO().Platform_SetClipboardTextFn = []( ImGuiContext*, const char* text ) { s_Text = text; };
+
+	ImGui::NewFrame();
+	ImGui::Begin( "Inspector" );
+	ImGui::LogToClipboard();
+	component.Editor_DrawInspector();
+	ImGui::LogFinish();
+	ImGui::End();
+	ImGui::Render();
+	ImGui::DestroyContext();
+	return s_Text;
+}
 
 // Note: A clip that keeps the first bone at a position
 AnimationClip MakeHoldClip( const char* name, const Vec3& position )
@@ -85,6 +112,7 @@ protected:
 		ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", m_Source ) );
 		ASSERT_TRUE( ColliderAsset::ReadFile( GAIA3_ASSETS_PATH "colliders/humanoid.collider", m_Data ) );
 		m_Model.m_Definition.skeletonData = m_Source.skeleton;
+		m_Model.m_Definition.dofData      = DofData( m_Source.skeleton );
 	}
 	void TearDown() override
 	{
@@ -807,6 +835,7 @@ TEST_F( MultiBodyTests, ASleepingRagdollHasItsBonesInANewModel )
 	// Note: A model with fewer bones, and one without any
 	BonesModel small;
 	small.m_Definition.skeletonData.bones.push_back( BoneData{ "Only" } );
+	small.m_Definition.dofData = DofData( small.m_Definition.skeletonData );
 	bones.SetModel( &small );
 	EXPECT_EQ( entity.GetSkeleton(), skeleton );
 	EXPECT_EQ( skeleton->GetBoneCount(), 1u );
@@ -870,6 +899,87 @@ TEST_F( MultiBodyTests, TheSkeletonChangesHandsInItsPose )
 	EXPECT_EQ( entity.GetSkeleton(), nullptr );
 }
 
+TEST_F( MultiBodyTests, TheListOfBonesShowsTheirHierarchy )
+{
+	const SkeletonData& data       = m_Source.skeleton;
+	const auto          getLabelFn = [&data]( const char* bone ) { return Inspector::GetBoneLabel( data, data.FindBone( bone ) ); };
+	EXPECT_EQ( getLabelFn( "Pelvis" ), "Pelvis" );
+	EXPECT_EQ( getLabelFn( "Chest" ), "   Chest" );
+	EXPECT_EQ( getLabelFn( "Thigh.L" ), "   Thigh.L" );
+	EXPECT_EQ( getLabelFn( "Hand.R" ), "            Hand.R" );
+}
+
+TEST_F( MultiBodyTests, ALayerPlaysOverTheAnimation )
+{
+	m_Model.m_Definition.animationLib = m_Source.animationLib;
+	Entity& entity                    = *m_Level.CreateEntity( "Animated" );
+	entity.AddComponent<BonesComponent>();
+	AnimationComponent& animation = *entity.AddComponent<AnimationComponent>();
+	animation.PlayLayer( "wave", "UpperArm.R", true, 0.0f );
+	EXPECT_FALSE( animation.GetLayer().IsPlaying() );
+
+	entity.GetComponent<BonesComponent>()->SetModel( &m_Model );
+	const SkeletonData& data        = m_Source.skeleton;
+	const u32           arm         = data.FindBone( "UpperArm.R" );
+	const auto          expectArmFn = [&]( const SkeletonPose& base, double waveSeconds ) {
+		const SkeletonPose wave = GetClipPose( *m_Source.animationLib.FindClip( "wave" ), waveSeconds, data );
+		for( u32 bone = 0; bone < data.GetBoneCount(); ++bone )
+		{
+			const SkeletonPose& expected = bone >= arm && bone < data.bones[arm].end ? wave : base;
+			EXPECT_EQ( entity.GetSkeleton()->GetPose().bones[bone].rotation, expected.bones[bone].rotation ) << data.bones[bone].name;
+		}
+	};
+	const auto getClipFn = [&]( const char* clip, double seconds ) { return GetClipPose( *m_Source.animationLib.FindClip( clip ), seconds, data ); };
+
+	// Note: Setting the time only changes the base
+	animation.SetAnimation( "walk" );
+	animation.PlayLayer( "wave", "UpperArm.R", true, 0.0f );
+	entity.Update( 0.25f );
+	expectArmFn( getClipFn( "walk", 0.25 ), 0.25 );
+	animation.SetAnimationTime( 0.6 );
+	expectArmFn( getClipFn( "walk", 0.6 ), 0.25 );
+
+	// Note: The base changes under it, to another clip and to a blend space
+	animation.SetAnimation( "run" );
+	entity.Update( 0.25f );
+	expectArmFn( getClipFn( "run", 0.25 ), 0.5 );
+	animation.SetBlendValue( 1.0f );
+	animation.SetBlendSpace( BlendSpace{ { { "walk", 1.0f } } } );
+	entity.Update( 0.25f );
+	const SkeletonPose space = GetPlayerPose( animation.GetCrossfade(), m_Source.animationLib, data );
+	expectArmFn( space, 0.75 );
+	EXPECT_NE( GetInspectorText( animation ).find( "A layer plays wave from the bone UpperArm.R" ), std::string::npos );
+
+	// Note: Without the layer only the base is seen
+	animation.StopLayer( 0.5f );
+	EXPECT_FALSE( animation.GetLayer().IsPlaying() );
+	EXPECT_EQ( GetInspectorText( animation ).find( "A layer" ), std::string::npos );
+	entity.Update( 0.25f );
+	entity.Update( 0.25f );
+	const SkeletonPose alone = GetPlayerPose( animation.GetCrossfade(), m_Source.animationLib, data );
+	for( u32 bone = 0; bone < data.GetBoneCount(); ++bone )
+	{
+		EXPECT_EQ( entity.GetSkeleton()->GetPose().bones[bone].rotation, alone.bones[bone].rotation ) << data.bones[bone].name;
+	}
+
+	// Note: The level is saved the same with a layer and without
+	Json::Value before;
+	Json::Value after;
+	ASSERT_TRUE( entity.SerializeComponents( before ) );
+	animation.PlayLayer( "wave", "UpperArm.R", true, 0.0f );
+	ASSERT_TRUE( entity.SerializeComponents( after ) );
+	EXPECT_EQ( before, after );
+	EXPECT_TRUE( animation.GetLayer().IsPlaying() );
+
+	// Note: A ragdoll hides it like the clip, though it goes on
+	PhysicsComponent& component = *entity.AddComponent<PhysicsComponent>();
+	component.SetBodyType( BodyType::Dynamic );
+	component.Editor_SetCompound( "humanoid" );
+	RunSteps( 5 );
+	ExpectBonesOnBodies( component, 1e-3f );
+	EXPECT_TRUE( animation.GetLayer().IsPlaying() );
+}
+
 TEST_F( MultiBodyTests, SettingTheTimeOfAnAnimationShowsThatMoment )
 {
 	m_Model.m_Definition.animationLib = m_Source.animationLib;
@@ -907,8 +1017,7 @@ TEST_F( MultiBodyTests, SettingTheTimeOfAnAnimationShowsThatMoment )
 			const double expected = bLoop ? each.inLoop : each.once;
 			EXPECT_NEAR( animation.GetAnimationTime(), expected, 1e-9 ) << each.seconds << " loop " << bLoop;
 
-			SkeletonPose pose;
-			SampleClip( &walk, animation.GetAnimationTime(), m_Source.skeleton, pose );
+			const SkeletonPose pose = GetClipPose( walk, animation.GetAnimationTime(), m_Source.skeleton );
 			for( u64 bone = 0; bone < pose.bones.size(); ++bone )
 			{
 				EXPECT_EQ( entity.GetSkeleton()->GetPose().bones[bone].rotation, pose.bones[bone].rotation ) << each.seconds << " bone " << bone;
@@ -1004,6 +1113,7 @@ TEST_F( MultiBodyTests, SwappingTheModelStartsItsNewBonesAtRest )
 	BonesModel other;
 	other.m_Definition                                                 = m_Model.m_Definition;
 	other.m_Definition.skeletonData.bones[0].defaultTransform.position = Vec3( 0.0f, 7.0f, 0.0f );
+	other.m_Definition.dofData                                         = DofData( other.m_Definition.skeletonData );
 	m_Model.m_Definition.animationLib.clips                            = { MakeHoldClip( "only here", Vec3( 1.0f, 2.0f, 3.0f ) ), MakeHoldClip( "both", Vec3( 1.0f, 2.0f, 3.0f ) ) };
 	other.m_Definition.animationLib.clips                              = { MakeHoldClip( "both", Vec3( 4.0f, 5.0f, 6.0f ) ) };
 

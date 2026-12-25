@@ -249,10 +249,10 @@ void AnimationPanel::Update( bool bAllowTestPose )
 	}
 	m_Time = Clamp( m_Time, 0.0, length );
 
-	SkeletonPose pose;
-	SampleClip( clip, m_Time, skeletonData, pose );
+	AnimationPose pose( m_Model.GetDofData() );
+	SampleClip( *clip, m_Time, pose );
 	m_Skeleton.SetData( skeletonData );
-	m_Skeleton.SetPose( pose );
+	m_Skeleton.SetPose( pose.GetSkeletonPose() );
 }
 
 Matrix44 AnimationPanel::GetPosedObjectMatrix( u32 bone ) const

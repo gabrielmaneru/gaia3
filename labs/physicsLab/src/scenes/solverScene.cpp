@@ -106,22 +106,9 @@ void SolverScene::Build()
 		}
 		break;
 	case Setup::Slope:
-	{
-		constexpr int kCount   = 5;
-		const Quat    rotation = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 25.0f ) );
-		Entity&       slope    = Add( AddLabBox( Vec3( 12.0f, 0.4f, 8.0f ), RigidTransform( Vec3::V_Zero, rotation ), BodyType::Static ) );
-		slope.GetComponent<PhysicsComponent>()->SetFriction( 1.0f );
-
-		// Note: Two colliders use the square root of the product of their frictions. The slope has 1, so each box ends with friction
-		for( int i = 0; i < kCount; ++i )
-		{
-			const Vec3  place( 4.0f, 0.5f, ( static_cast<float>( i ) - 2.0f ) * 1.5f );
-			Entity&     box      = Add( AddLabBox( Vec3( 1.0f, 0.6f, 1.0f ), RigidTransform( rotation.Rotate( place ), rotation ) ) );
-			const float friction = static_cast<float>( i ) * 0.2f;
-			box.GetComponent<PhysicsComponent>()->SetFriction( friction * friction );
-		}
+		BuildSlope();
 		break;
-	}
+
 	case Setup::Rolling:
 		BuildRolling();
 		break;
@@ -160,6 +147,23 @@ void SolverScene::AddWalls()
 		const float side = i == 0 ? -kDistance : kDistance;
 		Add( AddLabBox( Vec3( kWidth, kHeight, kLength ), MakePlace( side, kMiddle ), BodyType::Static ) );
 		Add( AddLabBox( Vec3( kLength, kHeight, kWidth ), MakePlace( 0.0f, kMiddle, side ), BodyType::Static ) );
+	}
+}
+
+void SolverScene::BuildSlope()
+{
+	constexpr int kCount   = 5;
+	const Quat    rotation = GetQuatFromEuler( Vec3( 0.0f, 0.0f, 25.0f ) );
+	Entity&       slope    = Add( AddLabBox( Vec3( 12.0f, 0.4f, 8.0f ), RigidTransform( Vec3::V_Zero, rotation ), BodyType::Static ) );
+	slope.GetComponent<PhysicsComponent>()->SetFriction( 1.0f );
+
+	// Note: Two colliders use the square root of the product of their frictions. The slope has 1, so each box ends with friction
+	for( int i = 0; i < kCount; ++i )
+	{
+		const Vec3  place( 4.0f, 0.5f, ( static_cast<float>( i ) - 2.0f ) * 1.5f );
+		Entity&     box      = Add( AddLabBox( Vec3( 1.0f, 0.6f, 1.0f ), RigidTransform( rotation.Rotate( place ), rotation ) ) );
+		const float friction = static_cast<float>( i ) * 0.2f;
+		box.GetComponent<PhysicsComponent>()->SetFriction( friction * friction );
 	}
 }
 

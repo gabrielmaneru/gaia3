@@ -37,9 +37,13 @@ void ClipPlayer::Advance( float deltaTime, const AnimationLibrary& library )
 	SetTime( m_Time + static_cast<double>( deltaTime ) * static_cast<double>( m_Speed ), library );
 }
 
-void ClipPlayer::GetPose( const AnimationLibrary& library, const SkeletonData& skeletonData, SkeletonPose& outPose ) const
+void ClipPlayer::WritePose( const AnimationLibrary& library, AnimationPose& pose ) const
 {
-	SampleClip( FindClip( library ), m_Time, skeletonData, outPose );
+	const AnimationClip* clip = FindClip( library );
+	if( clip != nullptr )
+	{
+		SampleClip( *clip, m_Time, pose );
+	}
 }
 
 const AnimationClip* ClipPlayer::FindClip( const AnimationLibrary& library ) const

@@ -95,15 +95,6 @@ TEST( SkeletonTests, ObjectMatricesKeepTheShearOfAScaledParent )
 	EXPECT_TRUE( IsClose( skeleton.GetObjectMatrix( 1 ), GetMatrix44FromScaledTransform( data.bones[0].defaultTransform ) * GetMatrix44FromScaledTransform( data.bones[1].defaultTransform ), 1e-6f ) );
 }
 
-TEST( SkeletonTests, ParentsArePosedBeforeChildrenWhateverTheirOrder )
-{
-	const SkeletonData data = MakeSkeleton( { { 1, MakeOffset( Vec3( 0.0f, 1.0f, 0.0f ) ) }, { SkeletonData::kNoParent, MakeOffset( Vec3( 5.0f, 0.0f, 0.0f ) ) } } );
-
-	Skeleton skeleton;
-	skeleton.SetData( data );
-	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 0 ) ), Vec3( 5.0f, 1.0f, 0.0f ), 1e-5f ) );
-}
-
 TEST( SkeletonTests, ABoneMatrixTakesThoseUnderItWithIt )
 {
 	// Note: Adds a bone under the second one, and also gives a bone that the skeleton doesn't have
@@ -120,15 +111,6 @@ TEST( SkeletonTests, ABoneMatrixTakesThoseUnderItWithIt )
 
 	skeleton.SetPose( data.GetRestPose() );
 	EXPECT_TRUE( IsClose( GetOrigin( skeleton.GetObjectMatrix( 1 ) ), Vec3( 10.0f, 1.0f, 0.0f ), 1e-5f ) );
-}
-
-TEST( SkeletonTests, AParentLoopStillPoses )
-{
-	const SkeletonData data = MakeSkeleton( { { 1, ScaledTransform() }, { 0, ScaledTransform() } } );
-
-	Skeleton skeleton;
-	skeleton.SetData( data );
-	EXPECT_EQ( skeleton.GetBoneCount(), 2u );
 }
 
 TEST( SkeletonTests, OtherBonesStartItAgainAtRest )

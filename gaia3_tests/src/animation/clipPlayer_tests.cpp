@@ -1,4 +1,5 @@
 #include "testHelpers.h"
+#include "testSkinning.h"
 
 #include <core/animation/clipPlayer.h>
 
@@ -31,8 +32,7 @@ struct SlidingBone
 
 	float GetPlace( const ClipPlayer& player ) const
 	{
-		SkeletonPose pose;
-		player.GetPose( library, skeletonData, pose );
+		const SkeletonPose pose = GetPlayerPose( player, library, skeletonData );
 		return pose.bones[0].position.x;
 	}
 

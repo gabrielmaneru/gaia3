@@ -17,11 +17,14 @@ add_library(gaia3 STATIC
     src/app/scene/entity.cpp
     src/app/scene/level.cpp
     src/app/scene/session.cpp
+    src/core/animation/animationLayer.cpp
+    src/core/animation/animationPose.cpp
     src/core/animation/blendPlayer.cpp
     src/core/animation/blendSpace.cpp
     src/core/animation/clipPlayer.cpp
     src/core/animation/clipSampling.cpp
     src/core/animation/crossfade.cpp
+    src/core/animation/dofSet.cpp
     src/core/animation/poseBlending.cpp
     src/core/editor/debugDraw.cpp
     src/core/gfx/framebuffer.cpp
@@ -73,6 +76,7 @@ add_library(gaia3 STATIC
     src/core/math/vector.cpp
     src/core/math/vectorTransforms.cpp
     src/core/model/animationClip.cpp
+    src/core/model/dofData.cpp
     src/core/model/formats/fbxDocument.cpp
     src/core/model/formats/fbxFile.cpp
     src/core/model/formats/fbxTransformParts.cpp

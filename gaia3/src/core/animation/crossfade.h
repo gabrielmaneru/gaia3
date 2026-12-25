@@ -3,6 +3,7 @@
 #include <core/animation/blendPlayer.h>
 #include <core/animation/clipPlayer.h>
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -12,14 +13,22 @@
 class Crossfade
 {
 public:
-	// Note: Starts from the beginning. The first one, and those without fadeSeconds, show at once
+	// Note: Starts from the beginning, except a blend space after another, which goes on with its step. The first one, and those without
+	// fadeSeconds, show at once
 	void Play( std::string_view clip, float fadeSeconds );
 	void Play( const BlendSpace& space, float value, float fadeSeconds );
+
+	// Note: Fades to the same as the newest, at the same moment, but with another mask
+	void FadeToMask( const DofSet& mask, float fadeSeconds );
 
 	// Note: Those of the newest. The older ones keep what they had. The first two are only for a clip, and the last one for a blend space
 	void SetLoop( bool bLoop );
 	void SetSpeed( float speed );
 	void SetBlendValue( float value );
+
+	// Note: The newest only writes the dofs that are in it. One outside is like one that the clip doesn't have. Without a mask it writes all of
+	// them, and with an empty one none
+	void SetMask( const DofSet& mask );
 
 	// Note: Ends the fade, to show exactly that moment of the newest clip. A blend space has no time to set, so it goes on from where it was
 	void SetTime( double seconds, const AnimationLibrary& library );
@@ -34,34 +43,42 @@ public:
 	// Note: The speed of the clips doesn't change how long a fade takes
 	void Advance( float deltaTime, const AnimationLibrary& library );
 
-	void GetPose( const AnimationLibrary& library, const SkeletonData& skeletonData, SkeletonPose& outPose ) const;
+	// Note: Over what the pose already has. In a fade, a dof that a clip doesn't have goes toward the value that the pose has, so nothing jumps
+	// when nobody writes it anymore
+	void WritePose( const AnimationLibrary& library, AnimationPose& pose ) const;
 
 	// Note: From the oldest to the newest. A blend space counts as one, with an empty name
-	u32                GetClipCount() const { return static_cast<u32>( m_Layers.size() ); }
-	const std::string& GetClipName( u32 index ) const { return m_Layers[index].clip.GetClip(); }
+	u32                GetClipCount() const { return static_cast<u32>( m_Entries.size() ); }
+	const std::string& GetClipName( u32 index ) const { return m_Entries[index].clip.GetClip(); }
 
 	// Note: How much of the pose comes from it, from 0 to 1. All of them add up to 1
 	float GetClipShare( u32 index ) const;
 
+	// Note: How much of a dof comes from the entries that can write it, from 0 to 1. The rest is what the pose already had. An empty clip can't
+	// write any
+	float GetDofShare( DofId id ) const;
+
 private:
-	struct Layer
+	struct Entry
 	{
 		// Note: Only one of them plays
 		ClipPlayer  clip;
 		BlendPlayer blend;
 		bool        bBlends = false;
 
+		std::optional<DofSet> mask;
+
 		float fadeSeconds = 0.0f;
 		float fadeTime    = 0.0f;
 
 		void Advance( float deltaTime, const AnimationLibrary& library );
-		void GetPose( const AnimationLibrary& library, const SkeletonData& skeletonData, SkeletonPose& outPose ) const;
+		void WritePose( const AnimationLibrary& library, AnimationPose& pose ) const;
 
 		// Note: How much it covers the ones before it
 		float GetWeight() const;
 	};
 
-	void AddLayer( Layer layer, float fadeSeconds );
+	void AddEntry( Entry entry, float fadeSeconds );
 
-	std::vector<Layer> m_Layers;
+	std::vector<Entry> m_Entries;
 };

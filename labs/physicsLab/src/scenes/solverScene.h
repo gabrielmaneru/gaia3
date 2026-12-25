@@ -54,6 +54,7 @@ private:
 	// Note: The space is between each box and the one under it
 	void AddTower( float x, int count, float speed, float space = 0.0f );
 	void AddWalls();
+	void BuildSlope();
 	void BuildLocked();
 	void BuildRolling();
 

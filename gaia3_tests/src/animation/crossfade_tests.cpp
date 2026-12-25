@@ -1,5 +1,6 @@
 #include "testHelpers.h"
 #include "testHumanoid.h"
+#include "testSkinning.h"
 
 #include <core/animation/crossfade.h>
 #include <core/math/mathHelpers.h>
@@ -34,8 +35,7 @@ struct OneBone
 
 	float GetPlace( const Crossfade& fade ) const
 	{
-		SkeletonPose pose;
-		fade.GetPose( library, skeletonData, pose );
+		const SkeletonPose pose = GetPlayerPose( fade, library, skeletonData );
 		return pose.bones[0].position.x;
 	}
 
@@ -217,6 +217,156 @@ TEST( CrossfadeTests, ChangingAllTheTimeKeepsAFewClips )
 	EXPECT_FLOAT_EQ( bone.GetPlace( fade ), place );
 }
 
+TEST( CrossfadeTests, WithoutADofItGoesTowardWhatThePoseHas )
+{
+	// Note: Like a layer over a base that wrote the bone at 20, away from its rest pose
+	const OneBone bone;
+	AnimationPose base{ DofData( bone.skeletonData ) };
+	base.Write( GetDofId( 0, DofKind::Position ), ScaledTransform( Vec3( 20.0f, 0.0f, 0.0f ), Quat(), Vec3::V_One ) );
+	const auto getPlaceFn = [&]( const Crossfade& fade ) {
+		AnimationPose pose = base;
+		fade.WritePose( bone.library, pose );
+		return pose.GetSkeletonPose().bones[0].position.x;
+	};
+	const auto hasPlaceFn = [&]( const Crossfade& fade ) {
+		AnimationPose pose = base.GetEmptyOver();
+		fade.WritePose( bone.library, pose );
+		return pose.Has( GetDofId( 0, DofKind::Position ) );
+	};
+
+	Crossfade fade;
+	EXPECT_FALSE( hasPlaceFn( fade ) );
+	fade.Play( "far", 0.0f );
+	EXPECT_FLOAT_EQ( getPlaceFn( fade ), 5.0f );
+	fade.Play( "", 1.0f );
+	fade.Advance( 0.5f, bone.library );
+	EXPECT_FLOAT_EQ( getPlaceFn( fade ), 12.5f );
+
+	// Note: Coming back in the middle of that fade doesn't jump, and it ends exactly at each one
+	fade.Play( "far", 1.0f );
+	EXPECT_FLOAT_EQ( getPlaceFn( fade ), 12.5f );
+	fade.Advance( 1.0f, bone.library );
+	EXPECT_FLOAT_EQ( getPlaceFn( fade ), 5.0f );
+	fade.Play( "", 1.0f );
+	fade.Advance( 0.999f, bone.library );
+	EXPECT_TRUE( hasPlaceFn( fade ) );
+	EXPECT_NEAR( getPlaceFn( fade ), 20.0f, 1e-3f );
+	fade.Advance( 0.001f, bone.library );
+	EXPECT_FALSE( hasPlaceFn( fade ) );
+	EXPECT_EQ( getPlaceFn( fade ), 20.0f );
+}
+
+TEST( CrossfadeTests, AClipOnlyWritesTheDofsInItsMask )
+{
+	// Note: Two bones at rest at 9, and clips that move and scale both
+	AnimationLibrary library;
+	SkeletonData     skeletonData;
+	for( const float value : { 1.0f, 5.0f } )
+	{
+		AnimationClip                        clip     = OneBone::MakeClip( value == 1.0f ? "hold" : "far", value, value );
+		std::vector<AnimationClip::Channel>& channels = clip.layers[0].channels;
+		channels.push_back( channels[0] );
+		channels.back().target = AnimationClip::Target::Scale;
+		channels.push_back( channels[0] );
+		channels.back().bone = 1;
+		library.clips.push_back( clip );
+	}
+	const ScaledTransform rest( Vec3( 9.0f, 0.0f, 0.0f ), Quat(), Vec3( 9.0f, 9.0f, 9.0f ) );
+	skeletonData.bones = { BoneData{ "First", SkeletonData::kNoParent, rest }, BoneData{ "Second", 0, rest } };
+
+	const DofId place     = GetDofId( 0, DofKind::Position );
+	const DofId scale     = GetDofId( 0, DofKind::Scale );
+	const DofId other     = GetDofId( 1, DofKind::Position );
+	const auto  getPoseFn = [&]( const Crossfade& fade ) {
+		AnimationPose pose{ DofData( skeletonData ) };
+		fade.WritePose( library, pose );
+		return pose;
+	};
+	const auto getWrittenFn = [&]( const Crossfade& fade ) {
+		const DofSet written = getPoseFn( fade ).GetWritten();
+		return std::vector<DofId>( written.begin(), written.end() );
+	};
+	using Ids = std::vector<DofId>;
+
+	// Note: Without a mask it writes everything, and with an empty one nothing
+	Crossfade fade;
+	fade.SetMask( DofSet() );
+	fade.Play( "hold", 0.0f );
+	EXPECT_EQ( getWrittenFn( fade ), Ids( { place, scale, other } ) );
+	fade.SetMask( DofSet() );
+	EXPECT_EQ( getWrittenFn( fade ), Ids() );
+	EXPECT_EQ( getPoseFn( fade ).GetValues( 0 ).position.x, 9.0f );
+
+	// Note: Only one kind of dof, and one in the mask that the clip doesn't have isn't written
+	DofSet places;
+	places.Add( place );
+	places.Add( other );
+	places.Add( GetDofId( 1, DofKind::Rotation ) );
+	fade.SetMask( places );
+	EXPECT_EQ( getWrittenFn( fade ), Ids( { place, other } ) );
+	EXPECT_EQ( getPoseFn( fade ).GetValues( 0 ).scale.x, 9.0f );
+
+	// Note: To another clip with another mask. Each one keeps its own, and what only one writes goes to or comes from what is below
+	DofSet first;
+	first.AddBone( 0 );
+	fade.Play( "far", 1.0f );
+	fade.SetMask( first );
+	fade.Advance( 0.5f, library );
+	EXPECT_EQ( getWrittenFn( fade ), Ids( { place, scale, other } ) );
+	EXPECT_FLOAT_EQ( getPoseFn( fade ).GetValues( 0 ).position.x, 3.0f );
+	EXPECT_FLOAT_EQ( getPoseFn( fade ).GetValues( 0 ).scale.x, 7.0f );
+	EXPECT_FLOAT_EQ( getPoseFn( fade ).GetValues( 1 ).position.x, 5.0f );
+	fade.Advance( 0.5f, library );
+	EXPECT_EQ( getWrittenFn( fade ), Ids( { place, scale } ) );
+	EXPECT_EQ( getPoseFn( fade ).GetValues( 1 ).position.x, 9.0f );
+
+	// Note: A blend space has one too
+	fade.Play( BlendSpace{ { { "hold", 0.0f, 1.0f, false }, { "far", 1.0f, 1.0f, false } }, 0.0f }, 0.5f, 0.0f );
+	fade.SetMask( places );
+	EXPECT_EQ( getWrittenFn( fade ), Ids( { place, other } ) );
+	EXPECT_FLOAT_EQ( getPoseFn( fade ).GetValues( 1 ).position.x, 3.0f );
+}
+
+TEST( CrossfadeTests, WavingWithOneArmLeavesTheRestOfTheRunAsItIs )
+{
+	ModelSource source;
+	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "models/humanoid.fbx", source ) );
+
+	const u32 arm    = source.skeleton.FindBone( "UpperArm.R" );
+	const u32 armEnd = source.skeleton.bones[arm].end;
+	ASSERT_EQ( armEnd, arm + 3 );
+	DofSet mask;
+	for( u32 bone = arm; bone < armEnd; ++bone )
+	{
+		mask.Add( GetDofId( bone, DofKind::Rotation ) );
+	}
+
+	Crossfade run;
+	run.Play( "run", 0.0f );
+	Crossfade wave;
+	wave.Play( "wave", 0.0f );
+	Crossfade maskedWave;
+	maskedWave.Play( "wave", 0.0f );
+	maskedWave.SetMask( mask );
+	for( Crossfade* fade : { &run, &wave, &maskedWave } )
+	{
+		fade->Advance( 0.3f, source.animationLib );
+	}
+
+	const SkeletonPose running = GetPlayerPose( run, source.animationLib, source.skeleton );
+	const SkeletonPose waving  = GetPlayerPose( wave, source.animationLib, source.skeleton );
+	AnimationPose      pose{ DofData( source.skeleton ) };
+	run.WritePose( source.animationLib, pose );
+	maskedWave.WritePose( source.animationLib, pose );
+	const SkeletonPose both = pose.GetSkeletonPose();
+	for( u32 i = 0; i < source.skeleton.GetBoneCount(); ++i )
+	{
+		const SkeletonPose& expected = i >= arm && i < armEnd ? waving : running;
+		EXPECT_EQ( both.bones[i].rotation, expected.bones[i].rotation ) << source.skeleton.bones[i].name;
+		EXPECT_EQ( both.bones[i].position, running.bones[i].position ) << source.skeleton.bones[i].name;
+	}
+}
+
 TEST( CrossfadeTests, ABlendSpaceFadesLikeAClip )
 {
 	const OneBone    bone;
@@ -254,6 +404,24 @@ TEST( CrossfadeTests, ABlendSpaceFadesLikeAClip )
 	EXPECT_FLOAT_EQ( bone.GetPlace( fade ), 5.0f );
 }
 
+TEST( CrossfadeTests, ABlendSpaceAfterAnotherGoesOnWithItsStep )
+{
+	const OneBone    bone;
+	const BlendSpace space{ { { "far", 1.0f } } };
+	Crossfade        fade;
+	fade.Play( space, 1.0f, 0.0f );
+	fade.Advance( 0.25f, bone.library );
+	const float phase = fade.GetBlendPlayer()->GetPhase();
+	EXPECT_GT( phase, 0.0f );
+	fade.Play( space, 1.0f, 0.3f );
+	EXPECT_EQ( fade.GetBlendPlayer()->GetPhase(), phase );
+
+	// Note: After a clip there is no step to go on with
+	fade.Play( "hold", 0.0f );
+	fade.Play( space, 1.0f, 0.3f );
+	EXPECT_EQ( fade.GetBlendPlayer()->GetPhase(), 0.0f );
+}
+
 // Note: Compared with what the clips do by themselves
 TEST( CrossfadeTests, TheHumanoidChangesClipsAsSmoothlyAsItMoves )
 {
@@ -279,8 +447,7 @@ TEST( CrossfadeTests, TheHumanoidChangesClipsAsSmoothlyAsItMoves )
 				fade.Play( clips[next++], kFade );
 			}
 			fade.Advance( kFrame, source.animationLib );
-			SkeletonPose pose;
-			fade.GetPose( source.animationLib, source.skeleton, pose );
+			const SkeletonPose pose = GetPlayerPose( fade, source.animationLib, source.skeleton );
 			roughness.AddPose( pose, kFrame );
 		}
 		return roughness.GetLargest();

@@ -6,6 +6,7 @@ add_lab(animationLab
     src/scenes/animationScene.cpp
     src/scenes/clipsScene.cpp
     src/scenes/crossfadeScene.cpp
+    src/scenes/layersScene.cpp
     src/scenes/locomotionScene.cpp
 )
 

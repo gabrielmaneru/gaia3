@@ -9,6 +9,12 @@
 #include <string>
 #include <vector>
 
+// Note: A vertex has the index of the bone in the skin, which isn't the one in the skeleton
+inline u32 GetFirstBone( const ModelSource::Mesh& mesh, u64 position )
+{
+	return mesh.skin.bones[mesh.geometry.weights[position][0].bone].bone;
+}
+
 // Note: The points of the mesh that move with the foot of that side, ".L" or ".R", or with its toes. They are always the same ones, in the
 // same order
 inline std::vector<Vec3> GetFootPoints( const ModelSource& humanoid, const SkeletonPose& pose, const char* side )
@@ -25,7 +31,7 @@ inline std::vector<Vec3> GetFootPoints( const ModelSource& humanoid, const Skele
 		const Matrix44 move = skeleton.GetObjectMatrix( bone ) * Inverse( humanoid.GetBoneMatrix( bone ) );
 		for( u64 i = 0; i < mesh.positions.size(); ++i )
 		{
-			if( mesh.weights[i][0].bone == bone )
+			if( GetFirstBone( humanoid.meshes[0], i ) == bone )
 			{
 				points.push_back( TransformPoint( move, mesh.positions[i] ) );
 			}

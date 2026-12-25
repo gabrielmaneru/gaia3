@@ -3,6 +3,7 @@
 #include <core/math/boundingBox.h>
 #include <core/math/spatial/triangleBvh.h>
 #include <core/model/animationClip.h>
+#include <core/model/dofData.h>
 #include <core/model/matrixPalette.h>
 #include <core/model/skeletonData.h>
 
@@ -13,8 +14,9 @@ struct ModelDefinition
 	BoundingBox bounds;
 	TriangleBvh triangles;
 
-	// Note: Both are empty for a model that nothing moves
+	// Note: All of them are empty for a model that nothing moves
 	SkeletonData      skeletonData;
+	DofData           dofData;
 	MatrixPaletteData palette;
 	AnimationLibrary  animationLib;
 

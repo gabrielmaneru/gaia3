@@ -1,5 +1,6 @@
 #include "testHelpers.h"
 #include "testHumanoid.h"
+#include "testSkinning.h"
 
 #include <core/animation/blendPlayer.h>
 #include <core/animation/crossfade.h>
@@ -52,8 +53,7 @@ struct OneBone
 
 	float GetPlace( const BlendPlayer& player ) const
 	{
-		SkeletonPose pose;
-		player.GetPose( library, skeletonData, pose );
+		const SkeletonPose pose = GetPlayerPose( player, library, skeletonData );
 		return pose.bones[0].position.x;
 	}
 
@@ -168,6 +168,63 @@ TEST( BlendPlayerTests, AClipThatIsNotInStepHasItsOwnTime )
 	EXPECT_FLOAT_EQ( bone.GetPlace( player ), ( 0.75f + 1.5f ) * 0.5f );
 }
 
+TEST( BlendPlayerTests, AClipNeverMixesWithItself )
+{
+	OneBone bone;
+	bone.space.points = { { "slow", 0.5f, 0.5f, false }, { "slow", 1.0f, 1.0f, false }, { "fast", 2.0f, 1.0f, false } };
+
+	// Note: Half way it plays at 0.75. Going to other points keeps the moment where it was
+	BlendPlayer player = bone.MakePlayer( 0.75f );
+	player.Advance( 1.0f, bone.library );
+	EXPECT_FLOAT_EQ( bone.GetPlace( player ), 0.375f );
+	player.JumpToValue( 0.5f );
+	EXPECT_FLOAT_EQ( bone.GetPlace( player ), 0.375f );
+	player.JumpToValue( 1.0f );
+	EXPECT_FLOAT_EQ( bone.GetPlace( player ), 0.375f );
+
+	// Note: While it isn't seen it goes on at the pace of its first point
+	player.JumpToValue( 2.0f );
+	player.Advance( 0.25f, bone.library );
+	player.JumpToValue( 0.75f );
+	EXPECT_FLOAT_EQ( bone.GetPlace( player ), 0.4375f );
+}
+
+TEST( BlendPlayerTests, AnotherSpaceGoesOnWithTheStep )
+{
+	const OneBone bone;
+	BlendSpace    apart = bone.space;
+	for( BlendPoint& point : apart.points )
+	{
+		point.bInStep = false;
+	}
+
+	// Note: The clips begin together and then separate
+	BlendPlayer inStep = bone.MakePlayer( 2.0f );
+	inStep.Advance( 0.3f, bone.library );
+	BlendPlayer own;
+	own.SetSpace( apart );
+	own.JumpToValue( 2.0f );
+	own.ContinueFrom( inStep );
+	EXPECT_FLOAT_EQ( bone.GetPlace( own ), bone.GetPlace( inStep ) );
+	own.Advance( 0.1f, bone.library );
+
+	// Note: At 2 m/s "slow" is seen the most, so the step goes on from it
+	BlendPlayer back;
+	back.SetSpace( bone.space );
+	back.ContinueFrom( own );
+	EXPECT_NEAR( back.GetPhase(), inStep.GetPhase() + 0.05f, 1e-6f );
+
+	// Note: A clip that the other space doesn't have starts from the beginning, and so does everything after an empty one
+	BlendPlayer other;
+	other.SetSpace( BlendSpace{ { { "still", 0.0f, 1.0f, false } } } );
+	other.Advance( 1.0f, bone.library );
+	BlendPlayer after = bone.MakePlayer( 1.0f );
+	after.ContinueFrom( other );
+	EXPECT_EQ( after.GetPhase(), 0.0f );
+	after.ContinueFrom( BlendPlayer() );
+	EXPECT_EQ( after.GetPhase(), 0.0f );
+}
+
 TEST( BlendPlayerTests, TheValueChangesLittleByLittle )
 {
 	OneBone bone;
@@ -265,8 +322,7 @@ TEST( BlendPlayerTests, TheHumanoidsFeetGoAtTheSpeedOfTheGround )
 		const float           lastPhase = leaves[mix.first] + ( leaves[mix.second] - leaves[mix.first] ) * mix.weight;
 
 		const auto getFootFn = [&]() {
-			SkeletonPose pose;
-			player.GetPose( source.animationLib, source.skeleton, pose );
+			const SkeletonPose pose = GetPlayerPose( player, source.animationLib, source.skeleton );
 			return GetFootPoints( source, pose, ".L" );
 		};
 		float             moved  = 0.0f;
@@ -310,8 +366,7 @@ TEST( BlendPlayerTests, TheHumanoidStartsAndStopsAsSmoothlyAsItRuns )
 		{
 			player.SetValue( frame > 5 && frame < 75 ? to : from );
 			player.Advance( kFrame, source.animationLib );
-			SkeletonPose pose;
-			player.GetPose( source.animationLib, source.skeleton, pose );
+			const SkeletonPose pose = GetPlayerPose( player, source.animationLib, source.skeleton );
 			roughness.AddPose( pose, kFrame );
 		}
 		return roughness.GetLargest();
@@ -353,8 +408,7 @@ TEST( BlendPlayerTests, TheHumanoidWavesAndMovesAgainAsSmoothlyAsItRuns )
 				fade.Play( MakeHumanoidSpace(), speed, kFade );
 			}
 			fade.Advance( kFrame, source.animationLib );
-			SkeletonPose pose;
-			fade.GetPose( source.animationLib, source.skeleton, pose );
+			const SkeletonPose pose = GetPlayerPose( fade, source.animationLib, source.skeleton );
 			roughness.AddPose( pose, kFrame );
 		}
 		return roughness.GetLargest();

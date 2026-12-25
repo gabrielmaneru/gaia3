@@ -96,10 +96,15 @@ struct ModelSource
 	// Note: Null when the model doesn't have it, even if a library does
 	const MaterialData* FindMaterial( std::string_view name ) const;
 
+	// Note: Goes at the end of the list, so SortBones has to be called when its parent has other bones after it
 	u32 AddBone( const std::string& name, u32 parent, const ScaledTransform& transform, bool bJoint = false );
 
 	// Note: Makes a new bone for the mesh, under parent. Returns the index of the mesh
 	u32 AddMesh( const std::string& name, PolygonMesh geometry, u32 parent = kNoIndex );
+
+	// Note: Puts the bones in the order that SkeletonData needs, with everything that has their indices. Returns the new index of each one. A loop
+	// of parents, as in a broken file, is cut
+	std::vector<u32> SortBones();
 
 	// Note: outDrawData has the same meshes in the same order. Without clips or skins there is no skeleton, unless bMovesBones says that something
 	// else moves the bones

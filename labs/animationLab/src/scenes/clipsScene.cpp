@@ -4,17 +4,8 @@
 #include <app/components/animationComponent.h>
 #include <app/components/modelComponent.h>
 #include <app/scene/level.h>
-#include <core/editor/debugDraw.h>
-#include <core/gfx/framebuffer.h>
 #include <core/gfx/model.h>
-#include <core/gfx/renderer/renderer.h>
-#include <core/math/geometry/closestPoint.h>
-#include <core/math/geometry/raycast.h>
 #include <core/math/mathHelpers.h>
-#include <core/math/matrixTransforms.h>
-#include <core/math/vectorTransforms.h>
-#include <core/model/skeleton.h>
-#include <core/utils/color.h>
 
 #include <imgui.h>
 
@@ -34,46 +25,6 @@ float GetGroundSpeed( std::string_view clip )
 		return 4.0f;
 
 	return 0.0f;
-}
-
-// Note: Returns false while the mouse is over a window
-bool MakeMouseRay( Ray& outRay )
-{
-	const RenderCamera* camera = App::GetRenderer().GetCamera();
-	const ImGuiIO&      io     = ImGui::GetIO();
-	if( camera == nullptr || io.WantCaptureMouse )
-		return false;
-
-	const rect     target         = App::GetRenderer().GetRenderTarget().GetSize();
-	const Matrix44 viewProjection = camera->GetProjectionMatrix( target ) * camera->GetViewMatrix();
-	return MakeScreenRay( viewProjection, Vec2( io.MousePos.x, io.MousePos.y ), Vec2( io.DisplaySize.x, io.DisplaySize.y ), outRay );
-}
-
-// Note: Like a stretched diamond, with its widest part near the start
-void DrawBoneShape( const Segment& segment, const Color& color )
-{
-	constexpr float kWidestAt  = 0.2f;
-	constexpr float kWidth     = 0.1f;
-	constexpr float kFillAlpha = 0.3f;
-
-	const Vec3  along  = NormalizeSafe( segment.b - segment.a, Vec3::V_Up );
-	const Vec3  side   = NormalizeSafe( Cross( along, fabsf( along.x ) < 0.9f ? Vec3::V_Right : Vec3::V_Up ), Vec3::V_Back );
-	const Vec3  other  = Cross( along, side );
-	const Vec3  middle = segment.GetPoint( kWidestAt );
-	const float width  = segment.GetLength() * kWidth;
-
-	const Vec3 corners[] = { middle + side * Scalar( width ), middle + other * Scalar( width ), middle - side * Scalar( width ), middle - other * Scalar( width ) };
-	for( int i = 0; i < 4; ++i )
-	{
-		const Vec3& corner = corners[i];
-		const Vec3& next   = corners[( i + 1 ) % 4];
-		for( const Vec3& end : { segment.a, segment.b } )
-		{
-			debugDraw::DrawTriangle( end, corner, next, color.WithAlpha( kFillAlpha ), false );
-			debugDraw::DrawLine( end, corner, color, false );
-		}
-		debugDraw::DrawLine( corner, next, color, false );
-	}
 }
 } // namespace
 
@@ -114,7 +65,7 @@ void ClipsScene::Update()
 	DrawFloor();
 	if( ShowsDetails() )
 	{
-		DrawBones();
+		DrawBones( *m_Humanoid );
 	}
 }
 
@@ -127,79 +78,6 @@ void ClipsScene::DrawFloor() const
 	const float stride  = speed * static_cast<float>( GetClipLength() );
 	const float spacing = stride > 0.0f ? stride / Max( roundf( stride / kSpacing ), 1.0f ) : kSpacing;
 	DrawFloorLines( spacing, speed * static_cast<float>( m_Animation->GetAnimationTime() ) );
-}
-
-void ClipsScene::DrawBones() const
-{
-	constexpr float kReach  = 100.0f;
-	constexpr float kNearby = 0.12f;
-
-	const std::vector<BoneShape> shapes  = GetBoneShapes();
-	u32                          hovered = BoneData::kNoParent;
-	Ray                          ray;
-	if( MakeMouseRay( ray ) )
-	{
-		const Segment sight( ray.origin, ray.origin + ray.direction * Scalar( kReach ) );
-		float         nearest = kNearby;
-		for( const BoneShape& shape : shapes )
-		{
-			Vec3 onSight;
-			Vec3 onBone;
-			GetClosestPoints( sight, shape.segment, onSight, onBone );
-			const float distance = onSight.Distance( onBone );
-			if( distance < nearest )
-			{
-				nearest = distance;
-				hovered = shape.bone;
-			}
-		}
-	}
-
-	for( const BoneShape& shape : shapes )
-	{
-		DrawBoneShape( shape.segment, shape.bone == hovered ? Color::V_Orange : Color::V_White );
-	}
-	if( hovered != BoneData::kNoParent )
-	{
-		ImGui::SetTooltip( "%s", m_Humanoid->GetSkeleton()->GetData()->bones[hovered].name.c_str() );
-	}
-}
-
-std::vector<ClipsScene::BoneShape> ClipsScene::GetBoneShapes() const
-{
-	constexpr float kEndLength = 0.1f;
-
-	std::vector<BoneShape> shapes;
-	const Skeleton*        skeleton = m_Humanoid->GetSkeleton();
-	if( skeleton == nullptr || skeleton->IsEmpty() )
-		return shapes;
-
-	// Note: The humanoid is at the origin without a turn, so the places in the model are also the ones in the world
-	const std::vector<BoneData>& bones    = skeleton->GetData()->bones;
-	auto                         getPlace = [skeleton]( u32 bone ) { return TransformPoint( skeleton->GetObjectMatrix( bone ), Vec3::V_Zero ); };
-	std::vector<bool>            bHasChild( bones.size(), false );
-	for( u32 bone = 0; bone < bones.size(); ++bone )
-	{
-		const u32 parent = bones[bone].parent;
-		if( parent != BoneData::kNoParent )
-		{
-			bHasChild[parent] = true;
-			shapes.push_back( { parent, Segment( getPlace( parent ), getPlace( bone ) ) } );
-		}
-	}
-
-	// Note: The last bones go on in the direction of their parent, and those without a parent or children, like the mesh, aren't shown
-	for( u32 bone = 0; bone < bones.size(); ++bone )
-	{
-		const u32 parent = bones[bone].parent;
-		if( !bHasChild[bone] && parent != BoneData::kNoParent )
-		{
-			const Vec3 place = getPlace( bone );
-			const Vec3 along = NormalizeSafe( place - getPlace( parent ), Vec3::V_Up );
-			shapes.push_back( { bone, Segment( place, place + along * Scalar( kEndLength ) ) } );
-		}
-	}
-	return shapes;
 }
 
 const Model* ClipsScene::GetModel() const

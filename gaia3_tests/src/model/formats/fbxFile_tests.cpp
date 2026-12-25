@@ -590,8 +590,7 @@ TEST( FbxFileImportTests, ABoneWithPivotsOrPreRotationsIsBakedOnceAFrame )
 		}
 	}
 
-	SkeletonPose pose;
-	SampleClip( &source.animationLib.clips[0], 0.5, source.skeleton, pose );
+	const SkeletonPose pose = GetClipPose( source.animationLib.clips[0], 0.5, source.skeleton );
 	EXPECT_TRUE( IsClose( pose.bones[square].position, Vec3( 1.0f, 3.0f, 0.0f ), 1e-5f ) );
 	EXPECT_TRUE( IsClose( pose.bones[square].rotation.Rotate( Vec3( 0.0f, 1.0f, 0.0f ) ), Vec3( 0.0f, 0.0f, -1.0f ), 1e-5f ) );
 }

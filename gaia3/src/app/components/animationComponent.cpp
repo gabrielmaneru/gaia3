@@ -7,6 +7,8 @@
 #include <core/math/mathHelpers.h>
 #include <core/physics/physicsActor.h>
 
+#include <format>
+#include <string>
 #include <vector>
 
 RTTI_DEFINE_COMP( AnimationComponent,
@@ -34,7 +36,8 @@ void AnimationComponent::Update( float deltaTime )
 
 	UpdateCrossfade();
 	m_Crossfade.Advance( deltaTime, model->GetAnimationLib() );
-	ShowCrossfade( *model );
+	m_Layer.Advance( deltaTime, model->GetAnimationLib(), model->GetSkeletonData() );
+	ShowPose( *model );
 }
 
 void AnimationComponent::Editor_OnPropertyChanged( std::string_view propertyName )
@@ -66,6 +69,11 @@ void AnimationComponent::Editor_DrawInspector()
 	if( m_Crossfade.GetBlendPlayer() != nullptr )
 	{
 		Inspector::ShowNote( "It plays a blend space now. Choosing an animation plays that one instead" );
+	}
+
+	if( m_Layer.IsPlaying() )
+	{
+		Inspector::ShowNote( std::format( "A layer plays {} from the bone {}, over the animation", m_Layer.GetClip(), m_Layer.GetBone() ).c_str() );
 	}
 
 	std::vector<std::string> clipNames;
@@ -118,6 +126,20 @@ void AnimationComponent::SetBlendValue( float value )
 	m_Crossfade.SetBlendValue( value );
 }
 
+void AnimationComponent::PlayLayer( std::string_view clipName, std::string_view boneName, bool bLoop, float fadeSeconds )
+{
+	const Model* model = FindModelWithBones();
+	if( model != nullptr )
+	{
+		m_Layer.Play( clipName, boneName, bLoop, fadeSeconds, model->GetAnimationLib(), model->GetSkeletonData() );
+	}
+}
+
+void AnimationComponent::StopLayer( float fadeSeconds )
+{
+	m_Layer.Stop( fadeSeconds );
+}
+
 void AnimationComponent::SetAnimationTime( double seconds )
 {
 	const Model* model = FindModelWithBones();
@@ -126,7 +148,7 @@ void AnimationComponent::SetAnimationTime( double seconds )
 
 	UpdateCrossfade();
 	m_Crossfade.SetTime( seconds, model->GetAnimationLib() );
-	ShowCrossfade( *model );
+	ShowPose( *model );
 }
 
 void AnimationComponent::SetPose( const SkeletonPose& pose )
@@ -165,9 +187,10 @@ void AnimationComponent::UpdateCrossfade()
 	m_Crossfade.SetSpeed( m_AnimationSpeed );
 }
 
-void AnimationComponent::ShowCrossfade( const Model& model )
+void AnimationComponent::ShowPose( const Model& model )
 {
-	SkeletonPose pose;
-	m_Crossfade.GetPose( model.GetAnimationLib(), model.GetSkeletonData(), pose );
-	SetPose( pose );
+	AnimationPose pose( model.GetDofData() );
+	m_Crossfade.WritePose( model.GetAnimationLib(), pose );
+	m_Layer.WritePose( model.GetAnimationLib(), pose );
+	SetPose( pose.GetSkeletonPose() );
 }

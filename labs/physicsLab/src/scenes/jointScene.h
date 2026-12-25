@@ -56,6 +56,8 @@ private:
 	// Note: A loose chain that begins at start and goes along direction. Each link is a child of the last one
 	std::vector<PhysicsActor*> AddChain( const Vec3& start, const Vec3& direction, int linkCount );
 
+	void BuildChain();
+
 	// Note: A ragdoll that hangs by one hand from a crane
 	void BuildHanging();
 

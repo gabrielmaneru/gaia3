@@ -360,6 +360,27 @@ struct ByteWriter
 	void WriteNullRecord( bool bLong ) { bytes.insert( bytes.end(), bLong ? 25 : 13, 0 ); }
 };
 
+void WriteArray( ByteWriter& writer, const FbxProperty& property )
+{
+	std::vector<u8> data = GetArrayBytes( property );
+	writer.Write( static_cast<u32>( property.GetArrayLength() ) );
+	if( property.bCompressed )
+	{
+		int compressedSize = 0;
+		u8* compressed     = stbi_zlib_compress( data.data(), static_cast<int>( data.size() ), &compressedSize, 8 );
+		writer.Write( static_cast<u32>( 1 ) );
+		writer.Write( static_cast<u32>( compressedSize ) );
+		writer.WriteBytes( compressed, static_cast<u64>( compressedSize ) );
+		std::free( compressed );
+	}
+	else
+	{
+		writer.Write( static_cast<u32>( 0 ) );
+		writer.Write( static_cast<u32>( data.size() ) );
+		writer.WriteBytes( data.data(), data.size() );
+	}
+}
+
 void WriteProperty( ByteWriter& writer, const FbxProperty& property )
 {
 	writer.Write( static_cast<char>( property.type ) );
@@ -389,26 +410,8 @@ void WriteProperty( ByteWriter& writer, const FbxProperty& property )
 		writer.WriteBytes( property.bytes.data(), property.bytes.size() );
 		break;
 	default:
-	{
-		std::vector<u8> data = GetArrayBytes( property );
-		writer.Write( static_cast<u32>( property.GetArrayLength() ) );
-		if( property.bCompressed )
-		{
-			int compressedSize = 0;
-			u8* compressed     = stbi_zlib_compress( data.data(), static_cast<int>( data.size() ), &compressedSize, 8 );
-			writer.Write( static_cast<u32>( 1 ) );
-			writer.Write( static_cast<u32>( compressedSize ) );
-			writer.WriteBytes( compressed, static_cast<u64>( compressedSize ) );
-			std::free( compressed );
-		}
-		else
-		{
-			writer.Write( static_cast<u32>( 0 ) );
-			writer.Write( static_cast<u32>( data.size() ) );
-			writer.WriteBytes( data.data(), data.size() );
-		}
+		WriteArray( writer, property );
 		break;
-	}
 	}
 }
 

@@ -15,36 +15,25 @@ void Skeleton::SetPose( const SkeletonPose& pose, const std::vector<BoneMatrix>&
 	const u64 boneCount = m_Data->GetBoneCount();
 	m_Pose              = pose.bones.size() == boneCount ? pose : m_Data->GetRestPose();
 
-	// Note: The limit of steps stops a broken loop of parents
 	m_Objects.assign( boneCount, Matrix44() );
-	std::vector<bool> bDone( boneCount, false );
+	std::vector<bool> bPlaced( boneCount, false );
 	for( const BoneMatrix& boneMatrix : boneMatrices )
 	{
 		if( boneMatrix.bone < boneCount )
 		{
 			m_Objects[boneMatrix.bone] = boneMatrix.matrix;
-			bDone[boneMatrix.bone]     = true;
+			bPlaced[boneMatrix.bone]   = true;
 		}
 	}
-	for( u64 i = 0; i < boneCount; ++i )
+
+	// Note: A parent always comes before its children
+	for( u32 bone = 0; bone < boneCount; ++bone )
 	{
-		std::vector<u32> chain;
-		u32              bone = static_cast<u32>( i );
-		while( bone < boneCount && !bDone[bone] && chain.size() <= boneCount )
+		if( !bPlaced[bone] )
 		{
-			chain.push_back( bone );
-			bone = m_Data->bones[bone].parent;
-		}
-
-		Matrix44 parent = bone < boneCount && bDone[bone] ? m_Objects[bone] : m_Data->rootMatrix;
-		for( auto it = chain.rbegin(); it != chain.rend(); ++it )
-		{
-			if( bDone[*it] )
-				continue;
-
-			m_Objects[*it] = parent * GetMatrix44FromScaledTransform( m_Pose.bones[*it] );
-			bDone[*it]     = true;
-			parent         = m_Objects[*it];
+			const u32       parent       = m_Data->bones[bone].parent;
+			const Matrix44& parentMatrix = parent < bone ? m_Objects[parent] : m_Data->rootMatrix;
+			m_Objects[bone]              = parentMatrix * GetMatrix44FromScaledTransform( m_Pose.bones[bone] );
 		}
 	}
 }

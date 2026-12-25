@@ -4,27 +4,47 @@
 #include <core/math/vectorTransforms.h>
 #include <core/system/log.h>
 
-void BlendPoses( const SkeletonPose& from, const SkeletonPose& to, float weight, SkeletonPose& outPose )
+#include <utility>
+
+namespace
 {
-	GAIA_ASSERT( from.bones.size() == to.bones.size() );
+// Note: Only that dof of the result means something
+ScaledTransform BlendDof( DofKind kind, const ScaledTransform& from, const ScaledTransform& to, float weight )
+{
+	ScaledTransform blended;
+	switch( kind )
+	{
+	case DofKind::Position:
+		blended.position = Lerp( from.position, to.position, weight );
+		break;
+	case DofKind::Rotation:
+		blended.rotation = Lerp( from.rotation, to.rotation, weight );
+		break;
+	case DofKind::Scale:
+		blended.scale = Lerp( from.scale, to.scale, weight );
+		break;
+	}
+	return blended;
+}
+} // namespace
+
+void BlendPoses( const AnimationPose& from, const AnimationPose& to, float weight, AnimationPose& outPose )
+{
+	GAIA_ASSERT( from.GetBoneCount() == to.GetBoneCount() );
 
 	// Note: Blending rounds, and the ends have to be exactly each pose
-	if( weight <= 0.0f )
+	if( weight <= 0.0f || weight >= 1.0f )
 	{
-		outPose = from;
-		return;
-	}
-	if( weight >= 1.0f )
-	{
-		outPose = to;
+		outPose = weight <= 0.0f ? from : to;
 		return;
 	}
 
-	outPose.bones.resize( from.bones.size() );
-	for( size_t i = 0; i < from.bones.size(); ++i )
+	// Note: A dof that only one wrote has in the other the value of the pose under both
+	AnimationPose blended = from;
+	for( const DofId id : DofSet::GetUnion( from.GetWritten(), to.GetWritten() ) )
 	{
-		const ScaledTransform& a = from.bones[i];
-		const ScaledTransform& b = to.bones[i];
-		outPose.bones[i]         = ScaledTransform( Lerp( a.position, b.position, weight ), Lerp( a.rotation, b.rotation, weight ), Lerp( a.scale, b.scale, weight ) );
+		const u32 bone = GetDofBone( id );
+		blended.Write( id, BlendDof( GetDofKind( id ), from.GetValues( bone ), to.GetValues( bone ), weight ) );
 	}
+	outPose = std::move( blended );
 }

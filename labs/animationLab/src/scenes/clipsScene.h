@@ -2,11 +2,7 @@
 
 #include "animationScene.h"
 
-#include <core/math/shapes/segment.h>
-#include <core/system/types.h>
-
 #include <string>
-#include <vector>
 
 class Model;
 
@@ -23,21 +19,10 @@ public:
 	void DrawDetails() override;
 
 private:
-	// Note: A bone goes to each of its children, so it can have several
-	struct BoneShape
-	{
-		u32     bone = 0;
-		Segment segment;
-	};
-
 	void Build() override;
 	void Clear() override;
 
 	void DrawFloor() const;
-
-	// Note: Draws the bones, with the one under the mouse in another color and its name next to it
-	void                   DrawBones() const;
-	std::vector<BoneShape> GetBoneShapes() const;
 
 	// Note: Null when the humanoid's file doesn't exist
 	const Model* GetModel() const;

@@ -10,6 +10,7 @@
 #include <vector>
 
 struct CollisionFlags;
+struct SkeletonData;
 
 // Widgets for Component::Editor_DrawInspector, so components can be edited without including ImGui. Each one writes the name of the value
 // before it. For a widget made directly with ImGui, call PropertyLabel and give it an id that starts with ##
@@ -19,6 +20,9 @@ namespace Inspector
 void PropertyLabel( const char* label );
 
 std::string HiddenLabel( const char* label );
+
+// Note: For a list with the bones in their order. The name goes after some spaces for each bone above it, so the list shows the hierarchy
+std::string GetBoneLabel( const SkeletonData& skeletonData, u32 bone );
 
 bool EditFloat( const char* label, float& value, float speed = 0.1f );
 
