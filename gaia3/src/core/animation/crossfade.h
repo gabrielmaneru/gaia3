@@ -27,9 +27,6 @@ public:
 	void SetBlendValue( float value );
 	void SetBlendPhase( float phase );
 
-	// Note: Also only for a blend space. It goes on from the same value and moment of the step
-	void SetBlendSpace( const BlendSpace& space );
-
 	// Note: The newest only writes the dofs that are in it. One outside is like one that the clip doesn't have. Without a mask it writes all of
 	// them, and with an empty one none
 	void SetMask( const DofSet& mask );

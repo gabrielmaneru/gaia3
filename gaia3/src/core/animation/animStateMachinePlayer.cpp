@@ -56,9 +56,11 @@ float GetFadePhase( const AnimationClip& clip, const AnimationClip::Mark& mark, 
 }
 } // namespace
 
-void AnimStateMachinePlayer::Start( const AnimStateMachineData& data )
+void AnimStateMachinePlayer::Start( const AnimStateMachineData& data, const AnimationLibrary& library )
 {
 	m_Data              = &data;
+	m_Library           = &library;
+	m_Crossfade         = Crossfade();
 	m_LastTransition    = nullptr;
 	m_WaitingTransition = nullptr;
 	m_Triggers.clear();
@@ -68,9 +70,7 @@ void AnimStateMachinePlayer::Start( const AnimStateMachineData& data )
 		m_Values.push_back( parameter.value );
 	}
 
-	// Note: Without the clips yet. The first Advance starts it again with them
-	m_LastLibrary = nullptr;
-	PlayState( data.startState, 0.0f, AnimationLibrary() );
+	PlayState( data.startState, 0.0f );
 }
 
 bool AnimStateMachinePlayer::SetParameter( std::string_view name, float value )
@@ -96,20 +96,10 @@ bool AnimStateMachinePlayer::SetTrigger( std::string_view name )
 	return true;
 }
 
-void AnimStateMachinePlayer::Advance( float deltaTime, const AnimationLibrary& library )
+void AnimStateMachinePlayer::Advance( float deltaTime )
 {
 	if( m_Data == nullptr )
 		return;
-
-	if( m_LastLibrary == nullptr )
-	{
-		PlayState( m_State, 0.0f, library );
-	}
-	else if( m_LastLibrary != &library )
-	{
-		m_Crossfade.SetBlendSpace( GetBlendSpace( m_Data->states[m_State], library ) );
-	}
-	m_LastLibrary = &library;
 
 	m_WaitingTransition = nullptr;
 	for( const AnimTransition& transition : m_Data->transitions )
@@ -117,9 +107,9 @@ void AnimStateMachinePlayer::Advance( float deltaTime, const AnimationLibrary& l
 		if( !IsAsked( transition ) )
 			continue;
 
-		if( IsReady( transition, library ) )
+		if( IsReady( transition ) )
 		{
-			PlayState( transition.to, GetFadeSeconds( transition, library ), library );
+			PlayState( transition.to, GetFadeSeconds( transition ) );
 			m_LastTransition    = &transition;
 			m_WaitingTransition = nullptr;
 			break;
@@ -139,7 +129,15 @@ void AnimStateMachinePlayer::Advance( float deltaTime, const AnimationLibrary& l
 		m_Crossfade.SetBlendValue( waitPoint != nullptr ? waitPoint->value : m_Values[state.blendParameter] );
 		m_LastPhase = blend.GetPhase();
 	}
-	m_Crossfade.Advance( deltaTime, library );
+	m_Crossfade.Advance( deltaTime, *m_Library );
+}
+
+void AnimStateMachinePlayer::WritePose( AnimPose& pose ) const
+{
+	if( m_Data != nullptr )
+	{
+		m_Crossfade.WritePose( *m_Library, pose );
+	}
 }
 
 bool AnimStateMachinePlayer::SetValue( std::string_view name, AnimParameterType type, float value )
@@ -168,12 +166,12 @@ bool AnimStateMachinePlayer::IsAsked( const AnimTransition& transition ) const
 	return true;
 }
 
-bool AnimStateMachinePlayer::IsReady( const AnimTransition& transition, const AnimationLibrary& library ) const
+bool AnimStateMachinePlayer::IsReady( const AnimTransition& transition ) const
 {
 	if( !transition.mark.empty() )
 	{
 		// Note: Without the mark it would wait forever
-		const AnimationClip* marked = GetMarkedClip( transition, library );
+		const AnimationClip* marked = GetMarkedClip( transition );
 		if( marked == nullptr )
 			return true;
 
@@ -185,7 +183,7 @@ bool AnimStateMachinePlayer::IsReady( const AnimTransition& transition, const An
 
 		for( const AnimationClip::Mark& mark : marked->marks )
 		{
-			const float phase = GetFadePhase( *marked, mark, transition.fadeSeconds, blend.GetStepRate( library ) );
+			const float phase = GetFadePhase( *marked, mark, transition.fadeSeconds, blend.GetStepRate( *m_Library ) );
 			if( mark.name == transition.mark && HasPassed( phase, m_LastPhase, blend.GetPhase() ) )
 				return true;
 		}
@@ -194,9 +192,9 @@ bool AnimStateMachinePlayer::IsReady( const AnimTransition& transition, const An
 	if( !transition.bAtEnd )
 		return true;
 
-	// Note: A clip that the model doesn't have is over at once, or it would wait forever
-	const AnimationClip* clip = library.FindClip( m_Data->states[m_State].clip );
-	return clip == nullptr || clip->GetLength() - m_Crossfade.GetTime() <= static_cast<double>( GetFadeSeconds( transition, library ) );
+	// Note: A clip that the library doesn't have is over at once, or it would wait forever
+	const AnimationClip* clip = m_Library->FindClip( m_Data->states[m_State].clip );
+	return clip == nullptr || clip->GetLength() - m_Crossfade.GetTime() <= static_cast<double>( GetFadeSeconds( transition ) );
 }
 
 bool AnimStateMachinePlayer::IsTrue( const AnimCondition& condition ) const
@@ -216,27 +214,27 @@ bool AnimStateMachinePlayer::IsTrue( const AnimCondition& condition ) const
 	return false;
 }
 
-float AnimStateMachinePlayer::GetFadeSeconds( const AnimTransition& transition, const AnimationLibrary& library ) const
+float AnimStateMachinePlayer::GetFadeSeconds( const AnimTransition& transition ) const
 {
-	const AnimationClip* clip = transition.bAtEnd ? library.FindClip( m_Data->states[m_State].clip ) : nullptr;
+	const AnimationClip* clip = transition.bAtEnd ? m_Library->FindClip( m_Data->states[m_State].clip ) : nullptr;
 	return clip != nullptr ? Min( transition.fadeSeconds, static_cast<float>( clip->GetLength() ) * 0.5f ) : transition.fadeSeconds;
 }
 
-void AnimStateMachinePlayer::PlayState( u32 state, float fadeSeconds, const AnimationLibrary& library )
+void AnimStateMachinePlayer::PlayState( u32 state, float fadeSeconds )
 {
 	m_State                  = state;
 	const AnimState& started = m_Data->states[state];
 	if( started.HasBlend() )
 	{
-		const bool bGoesOn = m_Crossfade.GetBlendPlayer() != nullptr && m_LastLibrary != nullptr;
-		m_Crossfade.Play( GetBlendSpace( started, library ), m_Values[started.blendParameter], fadeSeconds );
+		const bool bGoesOn = m_Crossfade.GetBlendPlayer() != nullptr;
+		m_Crossfade.Play( GetBlendSpace( started, *m_Library ), m_Values[started.blendParameter], fadeSeconds );
 
 		const BlendPlayer&         blend = *m_Crossfade.GetBlendPlayer();
-		const AnimationClip*       clip  = blend.GetMainPoint() != nullptr ? library.FindClip( blend.GetMainPoint()->clip ) : nullptr;
+		const AnimationClip*       clip  = blend.GetMainPoint() != nullptr ? m_Library->FindClip( blend.GetMainPoint()->clip ) : nullptr;
 		const AnimationClip::Mark* mark  = clip != nullptr ? clip->FindMark( started.startMark ) : nullptr;
 		if( mark != nullptr && !bGoesOn )
 		{
-			m_Crossfade.SetBlendPhase( GetFadePhase( *clip, *mark, fadeSeconds, blend.GetStepRate( library ) ) );
+			m_Crossfade.SetBlendPhase( GetFadePhase( *clip, *mark, fadeSeconds, blend.GetStepRate( *m_Library ) ) );
 		}
 	}
 	else
@@ -246,10 +244,10 @@ void AnimStateMachinePlayer::PlayState( u32 state, float fadeSeconds, const Anim
 	}
 }
 
-const AnimationClip* AnimStateMachinePlayer::GetMarkedClip( const AnimTransition& transition, const AnimationLibrary& library ) const
+const AnimationClip* AnimStateMachinePlayer::GetMarkedClip( const AnimTransition& transition ) const
 {
 	const BlendPlayer&   blend = *m_Crossfade.GetBlendPlayer();
 	const BlendPoint*    point = transition.waitClip.empty() ? blend.GetMainPoint() : FindPoint( blend.GetSpace(), transition.waitClip );
-	const AnimationClip* clip  = point != nullptr ? library.FindClip( point->clip ) : nullptr;
+	const AnimationClip* clip  = point != nullptr ? m_Library->FindClip( point->clip ) : nullptr;
 	return clip != nullptr && clip->FindMark( transition.mark ) != nullptr ? clip : nullptr;
 }

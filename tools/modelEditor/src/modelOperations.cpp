@@ -48,11 +48,6 @@ std::string GetUniqueBoneName( const ModelSource& source, std::string_view name 
 	return GetUniqueName( name, [&source]( std::string_view other ) { return source.FindBone( other ) != ModelSource::kNoIndex; } );
 }
 
-std::string GetUniqueClipName( const ModelSource& source, std::string_view name )
-{
-	return GetUniqueName( name, [&source]( std::string_view other ) { return source.animationLib.FindClip( other ) != nullptr; } );
-}
-
 std::vector<Vec3> GetPolygonPoints( const PolygonMesh& mesh, const Polygon& polygon )
 {
 	std::vector<Vec3> points;
@@ -2374,6 +2369,11 @@ u64 ModelOperations::SymmetrizeBones( ModelSource& source, const std::vector<u32
 		}
 	}
 	return done;
+}
+
+std::string ModelOperations::GetUniqueClipName( const ModelSource& source, std::string_view name )
+{
+	return GetUniqueName( name, [&source]( std::string_view other ) { return source.animationLib.FindClip( other ) != nullptr; } );
 }
 
 u32 ModelOperations::AddClip( ModelSource& source )

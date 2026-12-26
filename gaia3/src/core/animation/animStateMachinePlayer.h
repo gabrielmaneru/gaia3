@@ -10,8 +10,9 @@
 class AnimStateMachinePlayer
 {
 public:
-	// Note: Goes to the first state at once, with the parameters as they are in the file. The data is shared, so it has to live as long as it plays
-	void Start( const AnimStateMachineData& data );
+	// Note: Goes to the first state at once, with the parameters as they are in the file. The speeds and the marks are those of the clips in the
+	// library, so one state machine works with several. Both are shared, so they have to live as long as it plays
+	void Start( const AnimStateMachineData& data, const AnimationLibrary& library );
 
 	// Note: These return false when the state machine doesn't have that name, or it isn't of that type
 	bool SetParameter( std::string_view name, float value );
@@ -41,32 +42,32 @@ public:
 
 	const Crossfade& GetCrossfade() const { return m_Crossfade; }
 
-	// Note: The speeds and the marks are those of the clips in the library, so the same state machine works for models with other steps. Takes at
-	// most one transition, the first of the file that is possible, also in the middle of a fade
-	void Advance( float deltaTime, const AnimationLibrary& library );
+	// Note: Takes at most one transition, the first of the file that is possible, also in the middle of a fade
+	void Advance( float deltaTime );
 
 	// Note: Over what the pose already has, like a Crossfade
-	void WritePose( const AnimationLibrary& library, AnimPose& pose ) const { m_Crossfade.WritePose( library, pose ); }
+	void WritePose( AnimPose& pose ) const;
 
 private:
 	bool SetValue( std::string_view name, AnimParameterType type, float value );
 
 	// Note: Whether the game asks for it now. It may still have to wait for the clip or the step
 	bool IsAsked( const AnimTransition& transition ) const;
-	bool IsReady( const AnimTransition& transition, const AnimationLibrary& library ) const;
+	bool IsReady( const AnimTransition& transition ) const;
 
 	bool IsTrue( const AnimCondition& condition ) const;
 
 	// Note: One that waits for the end takes at most half of the clip, so a short clip is still seen
-	float GetFadeSeconds( const AnimTransition& transition, const AnimationLibrary& library ) const;
+	float GetFadeSeconds( const AnimTransition& transition ) const;
 
-	void PlayState( u32 state, float fadeSeconds, const AnimationLibrary& library );
+	void PlayState( u32 state, float fadeSeconds );
 
 	// Note: The clip whose marks a transition waits for, or null when it can't wait: its clip or the mark aren't in the library
-	const AnimationClip* GetMarkedClip( const AnimTransition& transition, const AnimationLibrary& library ) const;
+	const AnimationClip* GetMarkedClip( const AnimTransition& transition ) const;
 
-	const AnimStateMachineData* m_Data  = nullptr;
-	u32                         m_State = 0;
+	const AnimStateMachineData* m_Data    = nullptr;
+	const AnimationLibrary*     m_Library = nullptr;
+	u32                         m_State   = 0;
 
 	const AnimTransition* m_LastTransition    = nullptr;
 	const AnimTransition* m_WaitingTransition = nullptr;
@@ -77,9 +78,6 @@ private:
 	std::vector<u32> m_Triggers;
 
 	Crossfade m_Crossfade;
-
-	// Note: The one of the last Advance. Only compared, to know when it changes
-	const AnimationLibrary* m_LastLibrary = nullptr;
 
 	// Note: Of the step, before the last Advance
 	float m_LastPhase = 0.0f;

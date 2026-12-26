@@ -152,6 +152,9 @@ bool SetAutomaticWeights( ModelSource& source, u32 meshIndex, float blend = 0.25
 // it doesn't exist. Like Symmetrize in Blender. Returns how many it moved or added
 u64 SymmetrizeBones( ModelSource& source, const std::vector<u32>& bones );
 
+// Note: The name, with a number when another clip has it
+std::string GetUniqueClipName( const ModelSource& source, std::string_view name );
+
 // Note: Adds an empty clip of a second, which shows the model at rest. Returns its index, or kNoIndex for a model without bones. Clips are named
 // like bones: Clip, Clip.001
 u32 AddClip( ModelSource& source );

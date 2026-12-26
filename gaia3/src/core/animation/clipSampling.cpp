@@ -9,7 +9,8 @@ void SampleClip( const AnimationClip& clip, double seconds, AnimPose& pose )
 	{
 		for( const AnimationClip::Channel& channel : layer.channels )
 		{
-			if( channel.bone >= pose.GetBoneCount() )
+			const u32 index = pose.GetClipBone( channel.bone );
+			if( index >= pose.GetBoneCount() )
 				continue;
 
 			const Vec3      value = channel.Sample( time );
@@ -18,15 +19,15 @@ void SampleClip( const AnimationClip& clip, double seconds, AnimPose& pose )
 			{
 			case AnimationClip::Target::Position:
 				bone.position = value;
-				pose.Write( GetDofId( channel.bone, DofKind::Position ), bone );
+				pose.Write( GetDofId( index, DofKind::Position ), bone );
 				break;
 			case AnimationClip::Target::Rotation:
 				bone.rotation = GetQuatFromEuler( value, channel.rotationOrder );
-				pose.Write( GetDofId( channel.bone, DofKind::Rotation ), bone );
+				pose.Write( GetDofId( index, DofKind::Rotation ), bone );
 				break;
 			case AnimationClip::Target::Scale:
 				bone.scale = value;
-				pose.Write( GetDofId( channel.bone, DofKind::Scale ), bone );
+				pose.Write( GetDofId( index, DofKind::Scale ), bone );
 				break;
 			}
 		}

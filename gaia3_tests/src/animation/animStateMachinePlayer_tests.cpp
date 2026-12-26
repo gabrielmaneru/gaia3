@@ -4,7 +4,6 @@
 
 #include <core/animation/animStateMachinePlayer.h>
 #include <core/math/mathHelpers.h>
-#include <core/model/formats/fbxFile.h>
 
 #include <gtest/gtest.h>
 
@@ -16,6 +15,14 @@ namespace
 {
 constexpr float kFrame  = 1.0f / 60.0f;
 constexpr float kGround = 0.012f;
+
+SkeletonPose GetStatesPose( const AnimStateMachinePlayer& player, const SkeletonData& data )
+{
+	const DofData dofData( data );
+	AnimPose      pose( dofData );
+	player.WritePose( pose );
+	return pose.GetSkeletonPose();
+}
 
 // Note: One bone. "one", "two" and "three" keep it at 1, 2 and 3 along X for a second, and "short" at 4 for 0.1 seconds. "one" and "three" move
 // at 1 and 3 m/s, and have marks called "step"
@@ -38,7 +45,7 @@ struct Machine
 			"transitions": [)" + transitions
 		                         + "] }";
 		EXPECT_TRUE( AnimStateMachine::ReadText( text, data ) );
-		player.Start( data );
+		player.Start( data, library );
 	}
 
 	static void SetSteps( AnimationClip& clip, float groundSpeed, const std::vector<double>& seconds )
@@ -66,10 +73,10 @@ struct Machine
 		return clip;
 	}
 
-	void Advance( float seconds ) { player.Advance( seconds, library ); }
+	void Advance( float seconds ) { player.Advance( seconds ); }
 
 	std::string GetState() const { return player.GetState()->name; }
-	float       GetPlace() const { return GetPlayerPose( player, library, skeletonData ).bones[0].position.x; }
+	float       GetPlace() const { return GetStatesPose( player, skeletonData ).bones[0].position.x; }
 
 	SkeletonData           skeletonData;
 	AnimationLibrary       library;
@@ -84,7 +91,7 @@ TEST( AnimStateMachinePlayerTests, WithoutAStateMachineItDoesNothing )
 	EXPECT_EQ( player.GetState(), nullptr );
 	EXPECT_FALSE( player.SetParameter( "speed", 1.0f ) );
 	EXPECT_FALSE( player.SetTrigger( "go" ) );
-	player.Advance( 0.1f, AnimationLibrary() );
+	player.Advance( 0.1f );
 	EXPECT_EQ( player.GetCrossfade().GetClipCount(), 0u );
 }
 
@@ -102,7 +109,7 @@ TEST( AnimStateMachinePlayerTests, ItStartsInTheFirstStateAtOnce )
 	machine.Advance( 0.1f );
 	EXPECT_EQ( machine.GetState(), "b" );
 	machine.player.SetTrigger( "go" );
-	machine.player.Start( machine.data );
+	machine.player.Start( machine.data, machine.library );
 	EXPECT_EQ( machine.GetState(), "a" );
 	EXPECT_EQ( machine.GetPlace(), 1.0f );
 	EXPECT_EQ( machine.player.GetParameterValue( machine.data.FindParameter( "speed" ) ), 0.0f );
@@ -464,40 +471,30 @@ TEST( AnimStateMachinePlayerTests, ABlendBySpeedUsesTheSpeedsOfTheClips )
 	EXPECT_EQ( none.GetState(), "b" );
 }
 
-TEST( AnimStateMachinePlayerTests, EachModelHasItsOwnMarksAndSpeeds )
+TEST( AnimStateMachinePlayerTests, EachDictionaryHasItsOwnMarksAndSpeeds )
 {
 	Machine          machine( R"({ "from": "a", "to": "speedy", "trigger": "go", "fade": 0 }, { "from": "speedy", "to": "b", "when": [ "bOn" ], "at": "step", "waitAt": "one", "fade": 0 })" );
 	AnimationLibrary slow = machine.library;
 	Machine::SetSteps( slow.clips[0], 0.5f, { 0.4 } );
 
 	AnimStateMachinePlayer other;
-	other.Start( machine.data );
+	other.Start( machine.data, slow );
 	for( AnimStateMachinePlayer* player : { &machine.player, &other } )
 	{
 		player->SetParameter( "speed", 0.5f );
 		player->SetTrigger( "go" );
-		player->Advance( 0.0f, player == &other ? slow : machine.library );
+		player->Advance( 0.0f );
 	}
 	const BlendPlayer& blend = *machine.player.GetCrossfade().GetBlendPlayer();
 	EXPECT_FLOAT_EQ( blend.GetPhase(), 0.25f );
 	EXPECT_FLOAT_EQ( other.GetCrossfade().GetBlendPlayer()->GetPhase(), 0.4f );
 	EXPECT_EQ( other.GetCrossfade().GetBlendPlayer()->GetSpace().points[0].value, 0.5f );
 
-	// Note: The model changes while it plays. The step goes on at the pace of the new clips, a turn each second instead of each two
+	// Note: In the same time, one makes a turn each second and the other each two
 	machine.Advance( 0.5f );
+	other.Advance( 0.5f );
 	EXPECT_FLOAT_EQ( blend.GetPhase(), 0.5f );
-	machine.player.Advance( 0.25f, slow );
-	EXPECT_EQ( machine.GetState(), "speedy" );
-	EXPECT_FLOAT_EQ( machine.player.GetCrossfade().GetBlendPlayer()->GetPhase(), 0.75f );
-
-	// Note: And it stops at the mark of the new one
-	machine.player.SetParameter( "bOn", true );
-	machine.player.Advance( 0.625f, slow );
-	machine.player.Advance( 0.01f, slow );
-	EXPECT_EQ( machine.GetState(), "speedy" );
-	machine.player.Advance( 0.04f, slow );
-	machine.player.Advance( 0.0f, slow );
-	EXPECT_EQ( machine.GetState(), "b" );
+	EXPECT_FLOAT_EQ( other.GetCrossfade().GetBlendPlayer()->GetPhase(), 0.9f );
 }
 
 TEST( AnimStateMachinePlayerTests, ItCanStartInABlendBySpeed )
@@ -505,9 +502,7 @@ TEST( AnimStateMachinePlayerTests, ItCanStartInABlendBySpeed )
 	Machine              machine( "" );
 	AnimStateMachineData data;
 	ASSERT_TRUE( AnimStateMachine::ReadText( R"({ "parameters": { "speed": 3 }, "start": "move", "states": { "move": { "blend": "speed", "clips": [ "one", "three" ], "startAt": "step" } } })", data ) );
-	machine.player.Start( data );
-	EXPECT_EQ( machine.GetPlace(), 9.0f );
-	machine.Advance( 0.0f );
+	machine.player.Start( data, machine.library );
 	EXPECT_EQ( machine.GetPlace(), 3.0f );
 	EXPECT_FLOAT_EQ( machine.player.GetCrossfade().GetBlendPlayer()->GetPhase(), 0.5f );
 }
@@ -533,10 +528,10 @@ TEST( AnimStateMachinePlayerTests, TwoPlayersOfTheSameStateMachineAreIndependent
 {
 	Machine                machine( R"({ "from": "a", "to": "b", "trigger": "go" })" );
 	AnimStateMachinePlayer other;
-	other.Start( machine.data );
+	other.Start( machine.data, machine.library );
 	machine.player.SetTrigger( "go" );
 	machine.Advance( 0.1f );
-	other.Advance( 0.1f, machine.library );
+	other.Advance( 0.1f );
 	EXPECT_EQ( machine.GetState(), "b" );
 	EXPECT_EQ( other.GetState()->name, "a" );
 }
@@ -547,9 +542,9 @@ class HumanoidStatesTests : public testing::Test
 protected:
 	void SetUp() override
 	{
-		ASSERT_TRUE( FbxFile::Import( kHumanoidModel, m_Source ) );
+		ASSERT_TRUE( ImportHumanoid( m_Source ) );
 		ASSERT_TRUE( AnimStateMachine::ReadFile( kHumanoidStateMachine, m_Data ) );
-		m_Player.Start( m_Data );
+		m_Player.Start( m_Data, m_Source.animationLib );
 		m_Roughness.emplace( m_Source.skeleton );
 		m_States = "stand";
 	}
@@ -557,7 +552,7 @@ protected:
 	// Note: In m/s. The same without fades gives more than 35
 	static constexpr float kSmooth = 7.0f;
 
-	SkeletonPose GetPose() const { return GetPlayerPose( m_Player, m_Source.animationLib, m_Source.skeleton ); }
+	SkeletonPose GetPose() const { return GetStatesPose( m_Player, m_Source.skeleton ); }
 
 	// Note: How far a foot goes over the floor in that time, in meters, when the floor moves at the ground speed. Only the lowest foot counts, as
 	// it is the one that holds the body, and only while it is on the ground
@@ -573,7 +568,7 @@ protected:
 			{
 				last[i] = GetFootPoints( m_Source, GetPose(), sides[i] );
 			}
-			m_Player.Advance( kStep, m_Source.animationLib );
+			m_Player.Advance( kStep );
 
 			const std::vector<Vec3> now[2] = { GetFootPoints( m_Source, GetPose(), sides[0] ), GetFootPoints( m_Source, GetPose(), sides[1] ) };
 			const u32               foot   = now[0][GetLowest( now[0] )].y < now[1][GetLowest( now[1] )].y ? 0 : 1;
@@ -592,8 +587,8 @@ protected:
 	{
 		for( float time = 0.0f; time < seconds; time += kFrame )
 		{
-			m_Player.Advance( kFrame, m_Source.animationLib );
-			m_Roughness->AddPose( GetPlayerPose( m_Player, m_Source.animationLib, m_Source.skeleton ), kFrame );
+			m_Player.Advance( kFrame );
+			m_Roughness->AddPose( GetStatesPose( m_Player, m_Source.skeleton ), kFrame );
 			if( !m_States.ends_with( m_Player.GetState()->name ) )
 			{
 				m_States += " " + m_Player.GetState()->name;
@@ -658,7 +653,7 @@ TEST_F( HumanoidStatesTests, ItStopsWithoutSlidingFromAnyMomentOfTheStep )
 		for( int moment = 0; moment < kMoments; ++moment )
 		{
 			SCOPED_TRACE( std::string( clips[i] ) + " " + std::to_string( moment ) );
-			m_Player.Start( m_Data );
+			m_Player.Start( m_Data, m_Source.animationLib );
 			m_Player.SetParameter( "speed", speeds[i] );
 			PlayAndGetSlide( 1.0f + length * static_cast<float>( moment ) / static_cast<float>( kMoments ) );
 			EXPECT_EQ( m_Player.GetState()->name, "move" );
@@ -682,7 +677,7 @@ TEST_F( HumanoidStatesTests, ItStartsWithoutSliding )
 {
 	for( const float speed : { 1.4f, 2.5f, 4.0f } )
 	{
-		m_Player.Start( m_Data );
+		m_Player.Start( m_Data, m_Source.animationLib );
 		m_Player.SetParameter( "speed", speed );
 		const float slide = PlayAndGetSlide( 0.5f );
 		EXPECT_NEAR( m_Player.GetGroundSpeed(), speed, 1e-4f );
@@ -713,7 +708,7 @@ TEST_F( HumanoidStatesTests, ItDoesNotSlideWithOtherFades )
 		}
 		for( int moment = 0; moment < kMoments; ++moment )
 		{
-			m_Player.Start( m_Data );
+			m_Player.Start( m_Data, m_Source.animationLib );
 			m_Player.SetParameter( "speed", 1.4f );
 			EXPECT_LT( PlayAndGetSlide( 0.5f ), start );
 			PlayAndGetSlide( static_cast<float>( moment ) / static_cast<float>( kMoments ) );
@@ -737,4 +732,60 @@ TEST_F( HumanoidStatesTests, ItCanSpeedUpAgainBeforeItStops )
 	EXPECT_EQ( m_States, "stand move" );
 	EXPECT_NEAR( m_Player.GetGroundSpeed(), 4.0f, 1e-4f );
 	EXPECT_LT( m_Roughness->GetLargest(), kSmooth );
+}
+
+TEST( AnimStateMachinePlayerTests, ABeastGoesThroughTheStatesOfTheHumanoid )
+{
+	AnimStateMachineData data;
+	ASSERT_TRUE( AnimStateMachine::ReadFile( kHumanoidStateMachine, data ) );
+
+	// Note: Its own skeleton, speeds and marks. Only the names of the clips and of the mark are the same. Each clip keeps the spine at another place
+	SkeletonData beast;
+	beast.bones = { BoneData{ "Spine" }, BoneData{ "Tail", 0 } };
+	AnimationLibrary library;
+	for( const char* name : { "idle", "walk", "jog", "run", "jump", "fall", "land" } )
+	{
+		library.clips.push_back( Machine::MakeClip( name, static_cast<float>( library.clips.size() ), 0.5 ) );
+	}
+	const float speeds[] = { 3.0f, 7.0f, 15.0f };
+	for( u64 i = 0; i < 3; ++i )
+	{
+		library.clips[i + 1].groundSpeed = speeds[i];
+		library.clips[i + 1].marks       = { { "feetTogether", library.clips[i + 1].GetTime( 0.1 ) } };
+	}
+
+	AnimStateMachinePlayer player;
+	player.Start( data, library );
+	std::string states;
+	const auto  playFn = [&]( float seconds ) {
+		for( float time = 0.0f; time < seconds; time += kFrame )
+		{
+			player.Advance( kFrame );
+			if( !states.ends_with( player.GetState()->name ) )
+			{
+				states += " " + player.GetState()->name;
+			}
+		}
+		return GetStatesPose( player, beast ).bones[0].position.x;
+	};
+	EXPECT_FLOAT_EQ( playFn( 0.5f ), 0.0f );
+	for( u64 i = 0; i < 3; ++i )
+	{
+		player.SetParameter( "speed", speeds[i] );
+		EXPECT_NEAR( playFn( 2.0f ), static_cast<float>( i + 1 ), 1e-4f );
+		EXPECT_NEAR( player.GetGroundSpeed(), speeds[i], 1e-4f );
+	}
+	player.SetTrigger( "jump" );
+	EXPECT_FLOAT_EQ( playFn( 0.2f ), 4.0f );
+	player.SetParameter( "bGrounded", false );
+	EXPECT_FLOAT_EQ( playFn( 1.0f ), 5.0f );
+	player.SetParameter( "speed", 0.0f );
+	player.SetParameter( "bGrounded", true );
+	EXPECT_FLOAT_EQ( playFn( 0.2f ), 6.0f );
+	EXPECT_FLOAT_EQ( playFn( 1.0f ), 0.0f );
+	player.SetParameter( "speed", 7.0f );
+	playFn( 1.0f );
+	player.SetParameter( "speed", 0.0f );
+	EXPECT_FLOAT_EQ( playFn( 2.0f ), 0.0f );
+	EXPECT_EQ( states, " stand move jump fall land stand move stand" );
 }

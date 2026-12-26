@@ -23,6 +23,7 @@ add_library(gaia3 STATIC
     src/core/animation/animStateMachinePlayer.cpp
     src/core/animation/blendPlayer.cpp
     src/core/animation/blendSpace.cpp
+    src/core/animation/clipDictionary.cpp
     src/core/animation/clipPlayer.cpp
     src/core/animation/clipSampling.cpp
     src/core/animation/crossfade.cpp
@@ -90,6 +91,7 @@ add_library(gaia3 STATIC
     src/core/model/modelSource.cpp
     src/core/model/polygonMesh.cpp
     src/core/model/skeleton.cpp
+    src/core/model/skeletonAsset.cpp
     src/core/model/skeletonData.cpp
     src/core/physics/bodyMass.cpp
     src/core/physics/collider/boxCollider.cpp
@@ -144,6 +146,7 @@ add_library(gaia3 STATIC
     src/core/system/serializationTypes.cpp
     src/core/system/time.cpp
     src/core/utils/color.cpp
+    src/core/utils/jsonText.cpp
     src/core/utils/text.cpp
 )
 

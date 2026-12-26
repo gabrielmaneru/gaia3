@@ -5,7 +5,6 @@
 #include <core/animation/blendPlayer.h>
 #include <core/animation/crossfade.h>
 #include <core/math/mathHelpers.h>
-#include <core/model/formats/fbxFile.h>
 
 #include <math.h>
 
@@ -309,7 +308,7 @@ TEST( BlendPlayerTests, TheHumanoidsFeetGoAtTheSpeedOfTheGround )
 	constexpr float kFrame = 1.0f / 120.0f;
 
 	ModelSource source;
-	ASSERT_TRUE( FbxFile::Import( kHumanoidModel, source ) );
+	ASSERT_TRUE( ImportHumanoid( source ) );
 
 	// Note: When the foot leaves the ground in each clip, as part of it
 	const float leaves[] = { 0.6f, 0.6f, 0.6f, 0.42f, 0.3f };
@@ -351,7 +350,7 @@ TEST( BlendPlayerTests, TheHumanoidStartsAndStopsAsSmoothlyAsItRuns )
 	constexpr int   kStarts = 8;
 
 	ModelSource source;
-	ASSERT_TRUE( FbxFile::Import( kHumanoidModel, source ) );
+	ASSERT_TRUE( ImportHumanoid( source ) );
 
 	// Note: Goes from one speed to the other from some moment, and back
 	const auto getRoughestFn = [&]( float from, float to, float start ) {
@@ -389,7 +388,7 @@ TEST( BlendPlayerTests, TheHumanoidWavesAndMovesAgainAsSmoothlyAsItRuns )
 	constexpr int   kStarts = 8;
 
 	ModelSource source;
-	ASSERT_TRUE( FbxFile::Import( kHumanoidModel, source ) );
+	ASSERT_TRUE( ImportHumanoid( source ) );
 
 	const auto getRoughestFn = [&]( float speed, float start, bool bWaves ) {
 		Crossfade fade;

@@ -81,6 +81,7 @@ namespace
 {
 constexpr const char* kRenamePopup    = "Rename Clip";
 constexpr const char* kFindStepsPopup = "Find Steps";
+constexpr const char* kNewFilePopup   = "New Clips File";
 
 const char* GetClipLabel( const AnimationClip& clip )
 {
@@ -164,6 +165,16 @@ const AnimationClip* AnimationPanel::GetShownClip() const
 {
 	const std::vector<AnimationClip>& clips = m_Model.GetSource().animationLib.clips;
 	return m_ClipIndex >= 0 && m_ClipIndex < static_cast<int>( clips.size() ) ? &clips[m_ClipIndex] : nullptr;
+}
+
+bool AnimationPanel::CanAutoKey( const std::vector<u32>& bones ) const
+{
+	bool bCan = m_bAutoKey;
+	for( const u32 bone : bones )
+	{
+		bCan = bCan && m_Model.GetSource().IsInSkeleton( bone );
+	}
+	return bCan;
 }
 
 double AnimationPanel::GetTicksPerFrame() const
@@ -441,6 +452,8 @@ void AnimationPanel::Draw( int selectedBone )
 
 void AnimationPanel::DrawContents( u32 bone )
 {
+	DrawFilePicker();
+	ImGui::SameLine();
 	DrawClipPicker();
 	ImGui::SameLine();
 	DrawClipButtons();
@@ -478,6 +491,72 @@ void AnimationPanel::DrawContents( u32 bone )
 		ImGui::EndTabItem();
 	}
 	ImGui::EndTabBar();
+}
+
+void AnimationPanel::DrawFilePicker()
+{
+	const EditableModelSource& source   = m_Model.GetSource();
+	const std::string          name     = source.clipsName;
+	bool                       bNewFile = false;
+	ImGui::BeginDisabled( source.GetBoneCount() == 0 );
+	ImGui::SetNextItemWidth( 210.0f );
+	if( ImGui::BeginCombo( "##File", name.empty() ? "New file" : ( name + ".clips" ).c_str() ) )
+	{
+		if( ImGui::IsWindowAppearing() )
+		{
+			m_ClipsNames = m_Model.GetClipsNames();
+		}
+		for( const std::string& other : m_ClipsNames )
+		{
+			if( ImGui::Selectable( ( other + ".clips" ).c_str(), other == name ) && other != name && m_Model.UseClips( other ) )
+			{
+				ShowClip( -1 );
+			}
+		}
+		if( !m_ClipsNames.empty() )
+		{
+			ImGui::Separator();
+		}
+		bNewFile = ImGui::Selectable( "New..." );
+		ImGui::EndCombo();
+	}
+	ImGui::EndDisabled();
+	ShowTooltip( "The .clips file with the clips, which every model with the same skeleton can use. The list has the ones for this skeleton. A new file gets its name when the model is saved" );
+
+	if( bNewFile )
+	{
+		m_FileName[0] = '\0';
+		m_bKeepClips  = name.empty();
+		ImGui::OpenPopup( kNewFilePopup );
+	}
+	DrawNewFilePopup();
+
+	ImGui::SameLine();
+	if( EditorIcons::Button( "SaveClips", EditorIcon::Save, "Save only the clips, and the skeleton if its bones changed. Save and Export write them too", false, !m_Model.GetPath().empty() && source.GetBoneCount() > 0 ) )
+	{
+		m_Model.SaveClips();
+	}
+}
+
+void AnimationPanel::DrawNewFilePopup()
+{
+	if( !ImGui::BeginPopupModal( kNewFilePopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+		return;
+
+	ImGui::Checkbox( "Copy these clips", &m_bKeepClips );
+	ShowTooltip( "The new file starts with the clips that are shown. Otherwise it starts empty" );
+	if( EditorShell::DrawNamePrompt( "Create", m_FileName, sizeof( m_FileName ) ) )
+	{
+		if( m_Model.MakeNewClips( m_FileName, m_bKeepClips ) )
+		{
+			ShowClip( -1 );
+		}
+		else
+		{
+			GAIA_ERROR( "Model Editor: there is already a {}.clips", m_FileName );
+		}
+	}
+	ImGui::EndPopup();
 }
 
 void AnimationPanel::DrawClipPicker()
@@ -633,7 +712,8 @@ void AnimationPanel::DrawKeyButtons( const AnimationClip& clip, u32 bone )
 	ShowTooltip( "Moving, turning or scaling a bone or group while a clip is shown keys it at the current frame, only what changed" );
 
 	ImGui::SameLine();
-	ImGui::BeginDisabled( bEveryBone );
+	const bool bInSkeleton = m_Model.GetSource().IsInSkeleton( bone );
+	ImGui::BeginDisabled( !bInSkeleton );
 	if( ImGui::Button( "Key" ) )
 	{
 		const ScaledTransform local = GetPosedLocal( bone );
@@ -666,7 +746,8 @@ void AnimationPanel::DrawKeyButtons( const AnimationClip& clip, u32 bone )
 	else
 	{
 		const ModelSource& source = m_Model.GetSource();
-		ImGui::TextDisabled( "Keys of %s", bone < source.GetBoneCount() ? source.skeleton.bones[bone].name.c_str() : "" );
+		const char*        name   = bone < source.GetBoneCount() ? source.skeleton.bones[bone].name.c_str() : "";
+		ImGui::TextDisabled( bInSkeleton ? "Keys of %s" : "%s isn't in the skeleton, so clips don't move it", name );
 	}
 }
 

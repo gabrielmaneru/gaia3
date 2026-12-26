@@ -9,13 +9,13 @@
 #include <app/components/physicsComponent.h>
 #include <app/editor/inspector.h>
 #include <app/scene/level.h>
+#include <core/animation/clipDictionary.h>
 #include <core/animation/clipSampling.h>
 #include <core/gfx/model.h>
 #include <core/math/conversions.h>
 #include <core/math/mathHelpers.h>
 #include <core/math/matrixTransforms.h>
 #include <core/math/vectorTransforms.h>
-#include <core/model/formats/fbxFile.h>
 #include <core/model/modelSource.h>
 #include <core/model/skeleton.h>
 #include <core/physics/collider/boxCollider.h>
@@ -39,7 +39,9 @@ namespace
 class BonesModel : public Model
 {
 public:
+	using Model::LinkInternal;
 	using Model::m_Definition;
+	using Model::m_Skeleton;
 };
 
 class BonesComponent : public ModelComponent
@@ -110,10 +112,14 @@ protected:
 	void SetUp() override
 	{
 		ASSERT_TRUE( App::GetSession().Init( "", "", GAIA3_ASSETS_PATH ) );
-		ASSERT_TRUE( FbxFile::Import( kHumanoidModel, m_Source ) );
+		ASSERT_TRUE( ImportHumanoid( m_Source ) );
 		ASSERT_TRUE( ColliderAsset::ReadFile( kHumanoidCollider, m_Data ) );
 		m_Model.m_Definition.skeletonData = m_Source.skeleton;
 		m_Model.m_Definition.dofData      = DofData( m_Source.skeleton );
+		m_Model.m_Definition.skeletonName = "humanoid";
+		SkeletonHierarchy hierarchy;
+		ASSERT_TRUE( SkeletonAsset::ReadFile( kHumanoidSkeleton, hierarchy ) );
+		ASSERT_EQ( m_Model.m_Definition.LinkSkeleton( hierarchy ), "" );
 	}
 	void TearDown() override
 	{
@@ -137,6 +143,22 @@ protected:
 		Entity* floor = m_Level.CreateEntity( "Floor" );
 		floor->SetPosition( Vec3( 0.0f, -0.5f, 0.0f ) );
 		floor->AddComponent<PhysicsComponent>()->Editor_SetBox( Vec3( 20.0f, 1.0f, 20.0f ) );
+	}
+
+	// Note: A dictionary for the humanoid that isn't in a file. Its clips have the bones of m_Source
+	shared<ClipDictionary> MakeClips( const std::vector<AnimationClip>& clips ) const
+	{
+		ClipDictionaryData data;
+		data.skeleton      = "humanoid";
+		data.library.clips = clips;
+		for( const BoneData& bone : m_Source.skeleton.bones )
+		{
+			data.bones.push_back( bone.name );
+		}
+		shared<ClipDictionary> dictionary = new_shared<ClipDictionary>( "testClips.clips", ResourceState::New );
+		dictionary->Build( data );
+		EXPECT_TRUE( App::GetSession().GetResourceManager().LinkResource( *dictionary ) );
+		return dictionary;
 	}
 
 	void RunSteps( int steps )
@@ -853,12 +875,12 @@ TEST_F( MultiBodyTests, TheSkeletonChangesHandsInItsPose )
 	GetWorld().SetGravity( Vec3::V_Zero );
 	const Vec3 first( 1.0f, 2.0f, 3.0f );
 	const Vec3 second( 4.0f, 5.0f, 6.0f );
-	m_Model.m_Definition.animationLib.clips = { MakeHoldClip( "first", first ), MakeHoldClip( "second", second ) };
-	Entity& entity                          = *m_Level.CreateEntity( "Animated" );
+	Entity&    entity = *m_Level.CreateEntity( "Animated" );
 	entity.AddComponent<BonesComponent>()->SetModel( &m_Model );
 	EXPECT_EQ( entity.GetSkeleton(), nullptr );
 	AnimationComponent& animation = *entity.AddComponent<AnimationComponent>();
-	const Skeleton*     skeleton  = entity.GetSkeleton();
+	animation.SetClips( MakeClips( { MakeHoldClip( "first", first ), MakeHoldClip( "second", second ) } ) );
+	const Skeleton* skeleton = entity.GetSkeleton();
 	ASSERT_NE( skeleton, nullptr );
 
 	animation.SetAnimation( "first" );
@@ -913,10 +935,10 @@ TEST_F( MultiBodyTests, TheListOfBonesShowsTheirHierarchy )
 
 TEST_F( MultiBodyTests, ALayerPlaysOverTheAnimation )
 {
-	m_Model.m_Definition.animationLib = m_Source.animationLib;
-	Entity& entity                    = *m_Level.CreateEntity( "Animated" );
+	Entity& entity = *m_Level.CreateEntity( "Animated" );
 	entity.AddComponent<BonesComponent>();
 	AnimationComponent& animation = *entity.AddComponent<AnimationComponent>();
+	animation.SetClips( "humanoid" );
 	animation.PlayLayer( "wave", "UpperArm.R", true, 0.0f );
 	EXPECT_FALSE( animation.GetLayer().IsPlaying() );
 
@@ -984,10 +1006,11 @@ TEST_F( MultiBodyTests, ALayerPlaysOverTheAnimation )
 
 TEST_F( MultiBodyTests, SettingTheTimeOfAnAnimationShowsThatMoment )
 {
-	m_Model.m_Definition.animationLib = m_Source.animationLib;
-	Entity& entity                    = *m_Level.CreateEntity( "Animated" );
+	Entity& entity = *m_Level.CreateEntity( "Animated" );
 	entity.AddComponent<BonesComponent>()->SetModel( &m_Model );
 	AnimationComponent& animation = *entity.AddComponent<AnimationComponent>();
+
+	animation.SetClips( "humanoid" );
 
 	// Note: Without a clip there is no time to set
 	animation.SetAnimationTime( 0.5 );
@@ -1036,10 +1059,10 @@ TEST_F( MultiBodyTests, SettingTheTimeOfAnAnimationShowsThatMoment )
 
 TEST_F( MultiBodyTests, AnAnimationFadesToTheNextOne )
 {
-	m_Model.m_Definition.animationLib.clips = { MakeHoldClip( "first", Vec3::V_Zero ), MakeHoldClip( "second", Vec3( 4.0f, 0.0f, 0.0f ) ) };
-	Entity&             entity              = *m_Level.CreateEntity( "Animated" );
-	BonesComponent&     bones               = *entity.AddComponent<BonesComponent>();
-	AnimationComponent& animation           = *entity.AddComponent<AnimationComponent>();
+	Entity&             entity    = *m_Level.CreateEntity( "Animated" );
+	BonesComponent&     bones     = *entity.AddComponent<BonesComponent>();
+	AnimationComponent& animation = *entity.AddComponent<AnimationComponent>();
+	animation.SetClips( MakeClips( { MakeHoldClip( "first", Vec3::V_Zero ), MakeHoldClip( "second", Vec3( 4.0f, 0.0f, 0.0f ) ) } ) );
 
 	// Note: Without a model there is nothing to fade
 	for( int i = 0; i < 10; ++i )
@@ -1076,12 +1099,12 @@ TEST_F( MultiBodyTests, AnAnimationFadesToTheNextOne )
 
 TEST_F( MultiBodyTests, AnAnimationFadesToABlendSpaceAndBack )
 {
-	m_Model.m_Definition.animationLib.clips = { MakeHoldClip( "still", Vec3::V_Zero ), MakeHoldClip( "fast", Vec3( 4.0f, 0.0f, 0.0f ) ), MakeHoldClip( "wave", Vec3( 8.0f, 0.0f, 0.0f ) ) };
 	const BlendSpace space{ { { "still", 0.0f, 1.0f, false }, { "fast", 2.0f, 1.0f, false } }, 0.0f };
 	Entity&          entity = *m_Level.CreateEntity( "Animated" );
 	entity.AddComponent<BonesComponent>()->SetModel( &m_Model );
 	AnimationComponent& animation  = *entity.AddComponent<AnimationComponent>();
 	const auto          getPlaceFn = [&entity]() { return entity.GetSkeleton()->GetPose().bones[0].position.x; };
+	animation.SetClips( MakeClips( { MakeHoldClip( "still", Vec3::V_Zero ), MakeHoldClip( "fast", Vec3( 4.0f, 0.0f, 0.0f ) ), MakeHoldClip( "wave", Vec3( 8.0f, 0.0f, 0.0f ) ) } ) );
 	animation.SetAnimation( "wave" );
 	m_Level.Update( 0.1f );
 	EXPECT_FLOAT_EQ( getPlaceFn(), 8.0f );
@@ -1117,10 +1140,10 @@ protected:
 	void SetUp() override
 	{
 		MultiBodyTests::SetUp();
-		m_Model.m_Definition.animationLib = m_Source.animationLib;
-		m_Entity                          = m_Level.CreateEntity( "Animated" );
+		m_Entity = m_Level.CreateEntity( "Animated" );
 		m_Entity->AddComponent<BonesComponent>()->SetModel( &m_Model );
 		m_Animation = m_Entity->AddComponent<AnimationComponent>().get();
+		m_Animation->SetClips( "humanoid" );
 	}
 
 	SkeletonPose GetClipPoseAt( const char* clip, double seconds ) const
@@ -1205,7 +1228,8 @@ TEST_F( StateMachineComponentTests, ItIsSavedWithoutItsParameters )
 	ASSERT_TRUE( m_Entity->SerializeComponents( json ) );
 	const Json::Value& data = json[1]["m_Data"];
 	EXPECT_EQ( data["m_StateMachine"].asString(), "humanoid" );
-	EXPECT_EQ( data.size(), 5u );
+	EXPECT_EQ( data["m_Clips"].asString(), "humanoid" );
+	EXPECT_EQ( data.size(), 6u );
 
 	// Note: A level saved before there were state machines doesn't have the name
 	for( const bool bHasIt : { true, false } )
@@ -1226,26 +1250,30 @@ TEST_F( StateMachineComponentTests, ItIsSavedWithoutItsParameters )
 	}
 }
 
-TEST_F( StateMachineComponentTests, AClipThatTheModelDoesNotHaveGivesOneWarning )
+TEST_F( StateMachineComponentTests, AClipThatTheDictionaryDoesNotHaveGivesOneWarning )
 {
-	std::erase_if( m_Model.m_Definition.animationLib.clips, []( const AnimationClip& clip ) { return clip.name == "idle" || clip.name == "jog"; } );
+	std::vector<AnimationClip> clips = m_Source.animationLib.clips;
+	std::erase_if( clips, []( const AnimationClip& clip ) { return clip.name == "idle" || clip.name == "jog"; } );
+	m_Animation->SetClips( MakeClips( clips ) );
 	m_Animation->SetStateMachine( "humanoid" );
 
 	LogCapture log;
 	m_Level.Update( 0.1f );
 	m_Level.Update( 0.1f );
-	EXPECT_EQ( log.GetOutput(), "warning: AnimationComponent: state move of humanoid plays jog, which the model doesn't have\n"
-	                            "warning: AnimationComponent: state stand of humanoid plays idle, which the model doesn't have\n" );
+	EXPECT_EQ( log.GetOutput(), "warning: AnimationComponent: state move of humanoid plays jog, which testClips doesn't have\n"
+	                            "warning: AnimationComponent: state stand of humanoid plays idle, which testClips doesn't have\n" );
 	ExpectPose( m_Source.skeleton.GetRestPose() );
 }
 
-TEST_F( StateMachineComponentTests, ASpeedOrAMarkThatTheModelDoesNotHaveGivesOneWarning )
+TEST_F( StateMachineComponentTests, ASpeedOrAMarkThatTheDictionaryDoesNotHaveGivesOneWarning )
 {
-	for( AnimationClip& clip : m_Model.m_Definition.animationLib.clips )
+	std::vector<AnimationClip> clips = m_Source.animationLib.clips;
+	for( AnimationClip& clip : clips )
 	{
 		clip.marks.clear();
 		clip.groundSpeed = clip.name == "run" ? 0.0f : clip.groundSpeed;
 	}
+	m_Animation->SetClips( MakeClips( clips ) );
 	m_Animation->SetStateMachine( "humanoid" );
 
 	LogCapture log;
@@ -1254,6 +1282,53 @@ TEST_F( StateMachineComponentTests, ASpeedOrAMarkThatTheModelDoesNotHaveGivesOne
 	EXPECT_EQ( log.GetOutput(), "warning: AnimationComponent: state move of humanoid looks for the mark feetTogether in walk, which doesn't have it\n"
 	                            "warning: AnimationComponent: state move of humanoid looks for the mark feetTogether in jog, which doesn't have it\n"
 	                            "warning: AnimationComponent: state move of humanoid leaves out run, which has no ground speed\n" );
+}
+
+TEST_F( StateMachineComponentTests, OtherClipsStartItAgain )
+{
+	m_Animation->SetStateMachine( "humanoid" );
+	m_Animation->SetTrigger( "jump" );
+	m_Level.Update( 0.1f );
+	EXPECT_EQ( GetState(), "jump" );
+	m_Animation->SetClips( MakeClips( { MakeHoldClip( "idle", Vec3( 1.0f, 2.0f, 3.0f ) ) } ) );
+	EXPECT_EQ( GetState(), "stand" );
+	m_Level.Update( 0.1f );
+	EXPECT_EQ( m_Entity->GetSkeleton()->GetPose().bones[0].position, Vec3( 1.0f, 2.0f, 3.0f ) );
+}
+
+TEST_F( StateMachineComponentTests, TwoCharactersPlayItWithTheirOwnClips )
+{
+	BonesModel beast;
+	beast.m_Definition.skeletonData.bones = { BoneData{ "Spine" } };
+	beast.m_Definition.dofData            = DofData( beast.m_Definition.skeletonData );
+	beast.m_Definition.skeletonName       = "testBeast";
+	ClipDictionaryData data;
+	data.skeleton                      = "testBeast";
+	data.bones                         = { "Spine" };
+	data.library.clips                 = { MakeHoldClip( "idle", Vec3::V_Zero ), MakeHoldClip( "walk", Vec3( 4.0f, 0.0f, 0.0f ) ) };
+	data.library.clips[1].stop         = AnimationClip::kTicksPerSecond;
+	data.library.clips[1].groundSpeed  = 6.0f;
+	const shared<ClipDictionary> clips = new_shared<ClipDictionary>( "testBeast.clips", ResourceState::New );
+	clips->Build( data );
+
+	Entity& entity = *m_Level.CreateEntity( "Beast" );
+	entity.AddComponent<BonesComponent>()->SetModel( &beast );
+	AnimationComponent& animation = *entity.AddComponent<AnimationComponent>();
+	animation.SetClips( clips );
+	for( AnimationComponent* each : { m_Animation, &animation } )
+	{
+		each->SetStateMachine( "humanoid" );
+		each->SetParameter( "speed", each == &animation ? 6.0f : 1.4f );
+	}
+	for( int i = 0; i < 60; ++i )
+	{
+		m_Level.Update( 1.0f / 60.0f );
+	}
+	EXPECT_EQ( GetState(), "move" );
+	EXPECT_EQ( animation.GetStatePlayer().GetState()->name, "move" );
+	EXPECT_FLOAT_EQ( m_Animation->GetStatePlayer().GetGroundSpeed(), 1.4f );
+	EXPECT_FLOAT_EQ( animation.GetStatePlayer().GetGroundSpeed(), 6.0f );
+	EXPECT_FLOAT_EQ( entity.GetSkeleton()->GetPose().bones[0].position.x, 4.0f );
 }
 
 TEST_F( StateMachineComponentTests, OneThatDoesNotExistGivesAnErrorAndTheClipPlays )
@@ -1271,7 +1346,7 @@ TEST_F( StateMachineComponentTests, TheInspectorShowsItsStateAndParameters )
 	EXPECT_EQ( GetInspectorText( *m_Animation ).find( "speed" ), std::string::npos );
 	m_Animation->SetStateMachine( "humanoid" );
 	const std::string text = GetInspectorText( *m_Animation );
-	for( const char* shown : { "State machine", "humanoid", "It is in the state stand", "speed", "bGrounded", "jump" } )
+	for( const char* shown : { "Clips", "State machine", "humanoid", "It is in the state stand", "speed", "bGrounded", "jump" } )
 	{
 		EXPECT_NE( text.find( shown ), std::string::npos ) << shown << " in " << text;
 	}
@@ -1280,14 +1355,93 @@ TEST_F( StateMachineComponentTests, TheInspectorShowsItsStateAndParameters )
 	EXPECT_EQ( text.find( "Loop" ), std::string::npos );
 }
 
+TEST_F( MultiBodyTests, ModelsWithTheSameSkeletonShareItsClips )
+{
+	// Note: Taller, and with a bone of its own above the head
+	ModelSource tall = m_Source;
+	for( BoneData& bone : tall.skeleton.bones )
+	{
+		bone.defaultTransform.position *= Scalar( 1.5f );
+	}
+	const u32 neck                                      = tall.AddBone( "Neck", tall.FindBone( "Chest" ), ScaledTransform( Vec3( 0.0f, 0.1f, 0.0f ), Quat::V_Identity, Vec3::V_One ), true );
+	tall.skeleton.bones[tall.FindBone( "Head" )].parent = neck;
+	tall.SortBones();
+	SkeletonHierarchy hierarchy;
+	ASSERT_TRUE( SkeletonAsset::ReadFile( kHumanoidSkeleton, hierarchy ) );
+	BonesModel    model;
+	ModelDrawData drawData;
+	tall.Build( model.m_Definition, drawData );
+	ASSERT_EQ( model.m_Definition.LinkSkeleton( hierarchy ), "" );
+
+	Entity& entity = *m_Level.CreateEntity( "Tall" );
+	entity.AddComponent<BonesComponent>()->SetModel( &model );
+	AnimationComponent& animation = *entity.AddComponent<AnimationComponent>();
+	animation.SetClips( "humanoid" );
+	for( const AnimationClip& clip : m_Source.animationLib.clips )
+	{
+		SCOPED_TRACE( clip.name );
+		animation.SetAnimation( clip.name );
+		animation.SetAnimationTime( 0.3 );
+		const SkeletonPose  expected = GetClipPose( clip, animation.GetAnimationTime(), m_Source.skeleton );
+		const SkeletonPose& pose     = entity.GetSkeleton()->GetPose();
+		for( u32 bone = 0; bone < m_Source.GetBoneCount(); ++bone )
+		{
+			EXPECT_EQ( pose.bones[tall.FindBone( m_Source.skeleton.bones[bone].name )].rotation, expected.bones[bone].rotation ) << bone;
+		}
+		EXPECT_EQ( pose.bones[tall.FindBone( "Neck" )].position, Vec3( 0.0f, 0.1f, 0.0f ) );
+	}
+}
+
+TEST_F( MultiBodyTests, ClipsOfAnotherSkeletonDoNotMoveTheModel )
+{
+	ClipDictionaryData data;
+	data.skeleton                      = "testBeast";
+	data.library.clips                 = { MakeHoldClip( "hold", Vec3( 1.0f, 2.0f, 3.0f ) ) };
+	const shared<ClipDictionary> clips = new_shared<ClipDictionary>( "testBeast.clips", ResourceState::New );
+	clips->Build( data );
+	Entity& entity = *m_Level.CreateEntity( "Animated" );
+	entity.AddComponent<BonesComponent>()->SetModel( &m_Model );
+	AnimationComponent& animation = *entity.AddComponent<AnimationComponent>();
+	animation.SetAnimation( "hold" );
+
+	LogCapture log;
+	RunSteps( 2 );
+	EXPECT_EQ( log.GetOutput(), "warning: AnimationComponent: it has no clips for the model , so it stays at rest\n" );
+	EXPECT_NE( GetInspectorText( animation ).find( "Choose its clips" ), std::string::npos );
+
+	animation.SetClips( clips );
+	RunSteps( 2 );
+	EXPECT_TRUE( log.Contains( "warning: AnimationComponent: testBeast is for the skeleton testBeast, but the model  has humanoid, so it stays at rest\n" ) ) << log.GetOutput();
+	EXPECT_EQ( entity.GetSkeleton()->GetPose().bones[0].position, m_Source.skeleton.bones[0].defaultTransform.position );
+	EXPECT_NE( GetInspectorText( animation ).find( "for another skeleton" ), std::string::npos );
+
+	animation.SetClips( "missing" );
+	EXPECT_TRUE( log.Contains( "error: AnimationComponent: failed to load the clips missing" ) );
+}
+
+TEST_F( MultiBodyTests, AModelThatIsNotUpToDateWithItsSkeletonGivesAnError )
+{
+	const auto linkFn = []( BonesModel& model ) {
+		model.m_Skeleton.SetName( model.m_Definition.skeletonName );
+		App::GetSession().GetResourceManager().Resolve( model.m_Skeleton );
+		LogCapture log;
+		EXPECT_TRUE( model.LinkInternal() );
+		return log.GetOutput();
+	};
+	EXPECT_EQ( linkFn( m_Model ), "" );
+	m_Model.m_Definition.skeletonData.bones[m_Source.FindBone( "Toes.R" )].name = "Claw.R";
+	EXPECT_EQ( linkFn( m_Model ), "error: Model : it isn't up to date with humanoid.skel, it has no bone Toes.R, so no clips move it. Open it in the Model Editor and export it again\n" );
+	m_Model.m_Definition.skeletonName = "missing";
+	EXPECT_EQ( linkFn( m_Model ), "error: Model : its skeleton missing is not available, so no clips move it\n" );
+}
+
 TEST_F( MultiBodyTests, SwappingTheModelStartsItsNewBonesAtRest )
 {
 	BonesModel other;
 	other.m_Definition                                                 = m_Model.m_Definition;
 	other.m_Definition.skeletonData.bones[0].defaultTransform.position = Vec3( 0.0f, 7.0f, 0.0f );
 	other.m_Definition.dofData                                         = DofData( other.m_Definition.skeletonData );
-	m_Model.m_Definition.animationLib.clips                            = { MakeHoldClip( "only here", Vec3( 1.0f, 2.0f, 3.0f ) ), MakeHoldClip( "both", Vec3( 1.0f, 2.0f, 3.0f ) ) };
-	other.m_Definition.animationLib.clips                              = { MakeHoldClip( "both", Vec3( 4.0f, 5.0f, 6.0f ) ) };
+	const shared<ClipDictionary> clips                                 = MakeClips( { MakeHoldClip( "first", Vec3( 1.0f, 2.0f, 3.0f ) ), MakeHoldClip( "second", Vec3( 4.0f, 5.0f, 6.0f ) ) } );
 
 	// Note: The skeleton belongs to the animation in one case, and to the actor in the other
 	for( const bool bActor : { false, true } )
@@ -1300,7 +1454,8 @@ TEST_F( MultiBodyTests, SwappingTheModelStartsItsNewBonesAtRest )
 			entity.AddComponent<PhysicsComponent>()->Editor_SetCapsule( 0.3f, 1.8f );
 		}
 		bones.SetModel( &m_Model );
-		animation.SetAnimation( "only here" );
+		animation.SetClips( clips );
+		animation.SetAnimation( "first" );
 		RunSteps( 1 );
 		const Skeleton* skeleton = entity.GetSkeleton();
 		ASSERT_NE( skeleton, nullptr );
@@ -1318,25 +1473,26 @@ TEST_F( MultiBodyTests, SwappingTheModelStartsItsNewBonesAtRest )
 		EXPECT_EQ( skeleton->GetData(), &other.m_Definition.skeletonData );
 		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 0.0f, 7.0f, 0.0f ) );
 
-		// Note: The new model has no clip with that name, so it stays at rest
+		// Note: The clips aren't of the model, so they go on in the new one
 		RunSteps( 2 );
-		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 0.0f, 7.0f, 0.0f ) );
-		animation.SetAnimation( "both" );
+		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 1.0f, 2.0f, 3.0f ) );
+		animation.SetAnimation( "second" );
 		RunSteps( 1 );
 		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 4.0f, 5.0f, 6.0f ) );
 		bones.SetModel( &m_Model );
 		RunSteps( 1 );
-		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 1.0f, 2.0f, 3.0f ) );
+		EXPECT_EQ( skeleton->GetPose().bones[0].position, Vec3( 4.0f, 5.0f, 6.0f ) );
 	}
 }
 
 TEST_F( MultiBodyTests, APoseIsLostWithTheBonesItWasFor )
 {
-	BonesModel      still;
-	Entity&         entity                  = *m_Level.CreateEntity( "Animated" );
-	BonesComponent& bones                   = *entity.AddComponent<BonesComponent>();
-	m_Model.m_Definition.animationLib.clips = { MakeHoldClip( "hold", Vec3( 1.0f, 2.0f, 3.0f ) ) };
-	entity.AddComponent<AnimationComponent>()->SetAnimation( "hold" );
+	BonesModel          still;
+	Entity&             entity    = *m_Level.CreateEntity( "Animated" );
+	BonesComponent&     bones     = *entity.AddComponent<BonesComponent>();
+	AnimationComponent& animation = *entity.AddComponent<AnimationComponent>();
+	animation.SetClips( MakeClips( { MakeHoldClip( "hold", Vec3( 1.0f, 2.0f, 3.0f ) ) } ) );
+	animation.SetAnimation( "hold" );
 	entity.AddComponent<PhysicsComponent>()->Editor_SetCapsule( 0.3f, 1.8f );
 	bones.SetModel( &m_Model );
 	entity.Update( GetWorld().GetStepTime() );
@@ -1353,13 +1509,14 @@ TEST_F( MultiBodyTests, APoseIsLostWithTheBonesItWasFor )
 
 TEST_F( MultiBodyTests, EntitiesWithAModelShareItsBonesEachInItsPose )
 {
-	m_Model.m_Definition.animationLib.clips = { MakeHoldClip( "hold", Vec3( 1.0f, 2.0f, 3.0f ) ) };
-	const Skeleton* skeletons[2]            = {};
+	const Skeleton* skeletons[2] = {};
 	for( int i = 0; i < 2; ++i )
 	{
 		Entity& entity = *m_Level.CreateEntity( "Animated" );
 		entity.AddComponent<BonesComponent>()->SetModel( &m_Model );
-		entity.AddComponent<AnimationComponent>()->SetAnimation( i == 0 ? "hold" : "" );
+		AnimationComponent& animation = *entity.AddComponent<AnimationComponent>();
+		animation.SetClips( MakeClips( { MakeHoldClip( "hold", Vec3( 1.0f, 2.0f, 3.0f ) ) } ) );
+		animation.SetAnimation( i == 0 ? "hold" : "" );
 		skeletons[i] = entity.GetSkeleton();
 		ASSERT_NE( skeletons[i], nullptr );
 	}

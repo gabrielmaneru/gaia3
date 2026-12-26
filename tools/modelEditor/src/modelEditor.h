@@ -257,6 +257,15 @@ private:
 
 	void DrawModelPanel();
 	void DrawModelContents();
+
+	// Note: The .skel that the model shares with others
+	void DrawSkeletonPicker();
+	void DrawNewSkeletonPopup();
+	void DrawEditSkeletonButton();
+	void FindSkeletonUsers();
+
+	// Note: Opens after an edit that needs the skeleton to be unlocked
+	void DrawLockedSkeletonPopup();
 	void DrawSkeletonButtons();
 
 	// Note: Draws the rows of the meshes, or the ones of the skeleton. Returns true when one made an edit, and the rest wait for the next frame
@@ -525,6 +534,17 @@ private:
 	NameAction  m_NameAction    = NameAction::None;
 	char        m_FileName[256] = {};
 	std::string m_FileFolder;
+
+	// Note: Only for another program, as the engine plays the clips from their own file
+	bool m_bExportClips = false;
+
+	// Note: Read when the list opens
+	std::vector<std::string> m_SkeletonNames;
+
+	// Note: The other files with the skeleton, one in each line. Found when it is going to be edited, as it reads every model
+	std::string m_SkeletonUsers;
+	std::string m_LockedEdit;
+	char        m_SkeletonName[128] = {};
 
 	// Note: Only computed again when the file to export changes
 	std::string                            m_MissingFilesOf;

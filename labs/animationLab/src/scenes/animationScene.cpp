@@ -115,7 +115,10 @@ AnimationComponent* AnimationScene::AddHumanoid( const char* name, const Vec3& p
 	Entity& humanoid = Keep( *App::GetSession().GetCurrentLevel()->CreateEntity( name ) );
 	humanoid.SetPosition( position );
 	humanoid.AddComponent<ModelComponent>()->SetModel( "humanoid" );
-	return humanoid.AddComponent<AnimationComponent>().get();
+
+	AnimationComponent* animation = humanoid.AddComponent<AnimationComponent>().get();
+	animation->SetClips( "humanoid" );
+	return animation;
 }
 
 BlendSpace AnimationScene::MakeSpeedSpace()

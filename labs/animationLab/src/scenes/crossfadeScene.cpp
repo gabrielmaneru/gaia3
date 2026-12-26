@@ -3,9 +3,7 @@
 #include "labShapes.h"
 
 #include <app/components/animationComponent.h>
-#include <app/components/modelComponent.h>
 #include <app/scene/level.h>
-#include <core/gfx/model.h>
 #include <core/math/mathHelpers.h>
 #include <core/utils/color.h>
 
@@ -118,16 +116,12 @@ void CrossfadeScene::RememberShares()
 
 void CrossfadeScene::DrawWindow()
 {
-	const Model* model = m_WithFade->GetOwner()->GetComponent<ModelComponent>()->GetModel();
-	if( model == nullptr )
-		return;
-
 	bool bChanged = false;
 	for( u32 i = 0; i < 2; ++i )
 	{
 		if( ImGui::BeginCombo( i == 0 ? "First clip" : "Second clip", m_Clips[i].c_str() ) )
 		{
-			for( const AnimationClip& clip : model->GetAnimationLib().clips )
+			for( const AnimationClip& clip : m_WithFade->GetLibrary().clips )
 			{
 				// Note: Not the other one, as changing to the same clip shows nothing
 				if( clip.name != m_Clips[1 - i] && ImGui::Selectable( clip.name.c_str(), clip.name == m_Clips[i] ) )

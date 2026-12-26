@@ -38,8 +38,10 @@ public:
 	// Note: Null when the model is shown at rest
 	const AnimationClip* GetShownClip() const;
 	bool                 IsClipShown() const { return GetShownClip() != nullptr; }
-	bool                 IsAutoKeyOn() const { return m_bAutoKey; }
-	int                  GetCurrentFrame() const;
+
+	// Note: Whether moving these bones keys them. A clip only moves the ones of the skeleton
+	bool CanAutoKey( const std::vector<u32>& bones ) const;
+	int  GetCurrentFrame() const;
 
 	// Note: Empty when the model is shown at rest
 	const Skeleton& GetSkeleton() const { return m_Skeleton; }
@@ -109,6 +111,10 @@ private:
 	void PoseTestSkeleton();
 
 	void DrawContents( u32 bone );
+
+	// Note: The .clips that the model uses
+	void DrawFilePicker();
+	void DrawNewFilePopup();
 	void DrawClipPicker();
 
 	// Note: Shows the clip from its start. -1 shows the model at rest
@@ -168,6 +174,13 @@ private:
 	bool     m_bLoop     = true;
 	double   m_Time      = 0.0;
 	Skeleton m_Skeleton;
+
+	// Note: Read when the list opens
+	std::vector<std::string> m_ClipsNames;
+
+	// Note: What is being typed in the New Clips File popup
+	char m_FileName[128] = {};
+	bool m_bKeepClips    = false;
 
 	// Note: What is being typed in the Rename popup
 	char m_RenameName[128] = {};

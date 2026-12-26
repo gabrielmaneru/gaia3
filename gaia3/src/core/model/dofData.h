@@ -35,4 +35,8 @@ struct DofData
 
 	// Note: Those of each bone
 	std::vector<ScaledTransform> defaults;
+
+	// Note: The bone of the model for each one of its .skel, which are the bones that the clips of a .clips have. It is empty when the clips
+	// already have those of the model
+	std::vector<u32> clipBones;
 };

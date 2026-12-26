@@ -1,8 +1,10 @@
 #pragma once
 
+#include <core/animation/clipDictionary.h>
 #include <core/math/mathHelpers.h>
 #include <core/math/matrixTransforms.h>
 #include <core/math/vectorTransforms.h>
+#include <core/model/formats/fbxFile.h>
 #include <core/model/modelSource.h>
 #include <core/model/skeleton.h>
 
@@ -12,7 +14,32 @@
 // The engine's humanoid
 constexpr const char* kHumanoidModel        = GAIA3_ASSETS_PATH "characters/humanoid/humanoid.fbx";
 constexpr const char* kHumanoidCollider     = GAIA3_ASSETS_PATH "characters/humanoid/humanoid.collider";
+constexpr const char* kHumanoidSkeleton     = GAIA3_ASSETS_PATH "characters/humanoid/humanoid.skel";
+constexpr const char* kHumanoidClips        = GAIA3_ASSETS_PATH "characters/humanoid/humanoid.clips";
 constexpr const char* kHumanoidStateMachine = GAIA3_ASSETS_PATH "characters/humanoid/humanoid.statemachine";
+
+// Note: Also the ones that aren't joints, like the mesh
+inline SkeletonHierarchy GetAllBones( const SkeletonData& skeleton )
+{
+	SkeletonHierarchy hierarchy;
+	for( const BoneData& bone : skeleton.bones )
+	{
+		hierarchy.bones.push_back( { bone.name, bone.parent } );
+	}
+	return hierarchy;
+}
+
+// Note: The model with its clips, which here have the bones of the model instead of those of the .skel
+inline bool ImportHumanoid( ModelSource& outHumanoid )
+{
+	ClipDictionaryData clips;
+	if( !FbxFile::Import( kHumanoidModel, outHumanoid ) || !ClipDictionary::ReadFile( kHumanoidClips, clips ) )
+		return false;
+
+	clips.UseBonesOf( GetAllBones( outHumanoid.skeleton ) );
+	outHumanoid.animationLib = clips.library;
+	return true;
+}
 
 // Note: A vertex has the index of the bone in the skin, which isn't the one in the skeleton
 inline u32 GetFirstBone( const ModelSource::Mesh& mesh, u64 position )

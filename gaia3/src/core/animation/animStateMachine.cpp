@@ -2,13 +2,9 @@
 
 #include <core/system/log.h>
 #include <core/utils/containers.h>
-
-#include <json/json.h>
+#include <core/utils/jsonText.h>
 
 #include <algorithm>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <sstream>
 #include <utility>
 
@@ -18,20 +14,6 @@ RTTI_DEFINE_RESOURCE( AnimStateMachine,
 
 namespace
 {
-// Note: The file is written by hand, so a misspelled name is an error instead of being ignored
-bool HasOnly( const Json::Value& value, const std::vector<std::string>& names, const std::string& owner )
-{
-	for( const std::string& name : value.getMemberNames() )
-	{
-		if( !Contains( names, name ) )
-		{
-			GAIA_ERROR( "State machine: {} has \"{}\", which doesn't exist", owner, name );
-			return false;
-		}
-	}
-	return true;
-}
-
 bool ReadParameters( const Json::Value& value, std::vector<AnimParameter>& outParameters )
 {
 	if( value.isNull() )
@@ -174,9 +156,9 @@ bool ReadState( const Json::Value& value, const AnimStateMachineData& data, Anim
 		return false;
 	}
 	if( value.isMember( "blend" ) )
-		return HasOnly( value, { "blend", "clips", "startAt" }, owner ) && ReadBlend( value, data, outState );
+		return JsonText::HasOnly( value, { "blend", "clips", "startAt" }, "State machine: " + owner ) && ReadBlend( value, data, outState );
 
-	if( !HasOnly( value, { "clip", "bLoop" }, owner ) )
+	if( !JsonText::HasOnly( value, { "clip", "bLoop" }, "State machine: " + owner ) )
 		return false;
 
 	const Json::Value& clip  = value["clip"];
@@ -366,7 +348,7 @@ bool ReadTransition( const Json::Value& value, const AnimStateMachineData& data,
 		GAIA_ERROR( "State machine: {} isn't valid", owner );
 		return false;
 	}
-	if( !HasOnly( value, { "from", "to", "trigger", "when", "fade", "bAtEnd", "at", "waitAt" }, owner ) || !ReadEnds( value, data, owner, outTransition ) )
+	if( !JsonText::HasOnly( value, { "from", "to", "trigger", "when", "fade", "bAtEnd", "at", "waitAt" }, "State machine: " + owner ) || !ReadEnds( value, data, owner, outTransition ) )
 		return false;
 
 	const bool bFromAny = outTransition.from == AnimTransition::kAnyState;
@@ -484,24 +466,14 @@ AnimStateMachine::AnimStateMachine( std::string_view path, ResourceState state )
 
 bool AnimStateMachine::ReadFile( std::string_view path, AnimStateMachineData& outData )
 {
-	std::ifstream file( std::filesystem::path( path ), std::ios::binary );
-	return file.is_open() && ReadText( std::string( std::istreambuf_iterator<char>( file ), {} ), outData );
+	return ReadText( JsonText::ReadFile( path ), outData );
 }
 
 bool AnimStateMachine::ReadText( const std::string& text, AnimStateMachineData& outData )
 {
-	// Note: Otherwise the second of two states with the same name would replace the first
-	Json::CharReaderBuilder builder;
-	builder["rejectDupKeys"] = true;
-
-	Json::Value                    json;
-	std::string                    errors;
-	const unique<Json::CharReader> reader( builder.newCharReader() );
-	if( !reader->parse( text.data(), text.data() + text.size(), &json, &errors ) )
-	{
-		GAIA_ERROR( "State machine: it isn't valid JSON\n{}", errors );
+	Json::Value json;
+	if( !JsonText::Parse( text, "State machine", json ) )
 		return false;
-	}
 	if( !json.isObject() )
 	{
 		GAIA_ERROR( "State machine: it isn't a .statemachine" );
@@ -510,7 +482,7 @@ bool AnimStateMachine::ReadText( const std::string& text, AnimStateMachineData& 
 
 	// Note: Each part names things of the ones before it
 	AnimStateMachineData data;
-	if( !HasOnly( json, { "parameters", "triggers", "start", "states", "transitions" }, "the file" ) || !ReadParameters( json["parameters"], data.parameters ) || !ReadTriggers( json["triggers"], data.triggers ) || !ReadStates( json, data ) || !ReadTransitions( json["transitions"], data ) )
+	if( !JsonText::HasOnly( json, { "parameters", "triggers", "start", "states", "transitions" }, "State machine: the file" ) || !ReadParameters( json["parameters"], data.parameters ) || !ReadTriggers( json["triggers"], data.triggers ) || !ReadStates( json, data ) || !ReadTransitions( json["transitions"], data ) )
 		return false;
 
 	ReportUnusedStates( data );

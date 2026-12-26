@@ -4,8 +4,6 @@
 
 #include <string>
 
-class Model;
-
 // The engine's humanoid playing its clips, over a floor that moves back at the speed of the clip
 class ClipsScene : public AnimationScene
 {
@@ -25,7 +23,6 @@ private:
 	void DrawFloor() const;
 
 	// Note: Null when the humanoid's file doesn't exist
-	const Model* GetModel() const;
 
 	// Note: 0 without a clip
 	double GetClipLength() const;

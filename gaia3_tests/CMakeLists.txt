@@ -5,6 +5,7 @@ add_executable(gaia3_tests
     src/animation/animStateMachinePlayer_tests.cpp
     src/animation/animStateMachine_tests.cpp
     src/animation/blendSpace_tests.cpp
+    src/animation/clipDictionary_tests.cpp
     src/animation/clipPlayer_tests.cpp
     src/animation/clipSampling_tests.cpp
     src/animation/crossfade_tests.cpp
@@ -80,6 +81,7 @@ add_executable(gaia3_tests
     src/model/modelDrawData_tests.cpp
     src/model/modelSource_tests.cpp
     src/model/polygonMesh_tests.cpp
+    src/model/skeletonAsset_tests.cpp
     src/model/skeleton_tests.cpp
     src/physics/actorJoints_tests.cpp
     src/physics/broadPhase_tests.cpp

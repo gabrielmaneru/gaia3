@@ -8,6 +8,7 @@
 #include <core/model/matrixPalette.h>
 #include <core/model/modelDefinition.h>
 #include <core/model/modelDrawData.h>
+#include <core/model/skeletonAsset.h>
 #include <core/system/resource.h>
 #include <core/system/resourceRef.h>
 
@@ -48,7 +49,7 @@ public:
 	const SkeletonData&      GetSkeletonData() const { return m_Definition.skeletonData; }
 	const DofData&           GetDofData() const { return m_Definition.dofData; }
 	const MatrixPaletteData& GetPaletteData() const { return m_Definition.palette; }
-	const AnimationLibrary&  GetAnimationLib() const { return m_Definition.animationLib; }
+	const std::string&       GetSkeletonName() const { return m_Definition.skeletonName; }
 
 	// Note: A pose that doesn't fit the model, like an empty one, gives the bounds without a pose
 	BoundingBox GetPosedBounds( const MatrixPalette& pose ) const { return m_Definition.GetPosedBounds( pose ); }
@@ -76,13 +77,17 @@ protected:
 	void GetReferences( std::vector<ResourceRefBase*>& outReferences ) override;
 	bool LinkInternal() override;
 
-	// Note: Its data doesn't need a GPU, so a derived model can fill it by hand
-	ModelDefinition m_Definition;
+	// Note: These don't need a GPU, so a derived model can fill them by hand
+	ModelDefinition            m_Definition;
+	ResourceRef<SkeletonAsset> m_Skeleton;
 
 private:
 	// Note: An empty name uses the default library. Other names look in the model's own materials first
 	const MaterialEntry* FindSlotMaterial( const std::string& slot ) const;
 	const MaterialEntry* FindErrorMaterial() const;
+
+	// Note: Checks that the model still has the bones of its .skel, as the file can change after the model was exported
+	void LinkSkeleton();
 
 	void BuildRestPalette();
 

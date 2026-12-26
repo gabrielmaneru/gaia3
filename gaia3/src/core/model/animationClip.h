@@ -112,7 +112,7 @@ struct AnimationClip
 	const Mark* FindMark( std::string_view markName ) const;
 };
 
-// All the clips of a model
+// The clips of a .clips, or of a model that is being edited
 struct AnimationLibrary
 {
 	std::vector<AnimationClip> clips;

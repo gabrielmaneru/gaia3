@@ -117,6 +117,33 @@ u32 ModelSource::FindBone( std::string_view name ) const
 	return skeleton.FindBone( name );
 }
 
+SkeletonHierarchy ModelSource::GetHierarchy() const
+{
+	SkeletonHierarchy hierarchy;
+	std::vector<u32>  newIndex( GetBoneCount(), SkeletonHierarchy::kNoBone );
+	for( u32 bone = 0; bone < GetBoneCount(); ++bone )
+	{
+		// Note: Parents go first. A bone that is left out has the index of the one above it, so those under it go there
+		const u32 parent      = skeleton.bones[bone].parent;
+		const u32 aboveParent = parent < bone ? newIndex[parent] : SkeletonHierarchy::kNoBone;
+		newIndex[bone]        = aboveParent;
+		if( IsInSkeleton( bone ) )
+		{
+			newIndex[bone] = static_cast<u32>( hierarchy.bones.size() );
+			hierarchy.bones.push_back( { skeleton.bones[bone].name, aboveParent } );
+		}
+	}
+	return hierarchy;
+}
+
+bool ModelSource::IsInSkeleton( u32 bone ) const
+{
+	if( bone >= GetBoneCount() || bones[bone].Editor_bExtra )
+		return false;
+
+	return bones[bone].bJoint || std::none_of( bones.begin(), bones.end(), []( const BoneDetails& details ) { return details.bJoint && !details.Editor_bExtra; } );
+}
+
 const MaterialData* ModelSource::FindMaterial( std::string_view name ) const
 {
 	for( const MaterialData& material : materials )
@@ -196,7 +223,7 @@ void ModelSource::Build( ModelDefinition& outDefinition, ModelDrawData& outDrawD
 	}
 
 	// Note: Only models that something can move get a skeleton, and those need to know where each vertex came from
-	const bool bMoves = bMovesBones || !animationLib.IsEmpty() || HasSkins();
+	const bool bMoves = bMovesBones || !skeletonName.empty() || !animationLib.IsEmpty() || HasSkins();
 	Lookups    movingLookups;
 	if( bMoves )
 	{
@@ -207,7 +234,7 @@ void ModelSource::Build( ModelDefinition& outDefinition, ModelDrawData& outDrawD
 		}
 		outDefinition.skeletonData = skeleton;
 		outDefinition.dofData      = DofData( skeleton );
-		outDefinition.animationLib = animationLib;
+		outDefinition.skeletonName = skeletonName;
 		if( outLookups == nullptr )
 		{
 			outLookups = &movingLookups;

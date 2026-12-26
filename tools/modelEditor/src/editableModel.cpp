@@ -11,6 +11,7 @@
 #include <core/model/formats/objFile.h>
 #include <core/physics/colliderAsset.h>
 #include <core/system/log.h>
+#include <core/utils/containers.h>
 #include <core/utils/text.h>
 
 #include <algorithm>
@@ -69,6 +70,25 @@ void EditableModel::WarnAboutObjLosses() const
 	}
 }
 
+void EditableModel::WarnAboutUnsavedClips() const
+{
+	if( m_AnimationFiles.AreClipsChanged( m_Source, GetPath() ) )
+	{
+		GAIA_WARN( "Model Editor: the clips that were shown had changes that aren't saved. Undo brings them back" );
+	}
+}
+
+void EditableModel::UpdateSkeletonState()
+{
+	m_bSkeletonChanged = m_AnimationFiles.IsSkeletonChanged( m_Source, GetPath() );
+	m_bHasSkeletonFile = m_AnimationFiles.HasSkeletonFile( m_Source, GetPath() );
+}
+
+EditableModel::EditableModel()
+    : m_AnimationFiles( App::GetSession().GetResourceManager() )
+{
+}
+
 EditableModel::~EditableModel()
 {
 	ReleaseGpuModel();
@@ -107,6 +127,7 @@ bool EditableModel::Import( std::string_view pathView )
 	{
 		GAIA_WARN( "Model Editor: {} isn't a valid collider, so the model comes without one", collider );
 	}
+	m_AnimationFiles.Open( model, path );
 	WarnAboutMissingBones( model );
 
 	Replace( std::move( model ), path );
@@ -129,6 +150,7 @@ bool EditableModel::Load( std::string_view pathView )
 	if( !GModelFile::Load( path, source ) )
 		return false;
 
+	m_AnimationFiles.Open( source, path );
 	WarnAboutMissingBones( source );
 
 	Replace( std::move( source ), path );
@@ -146,7 +168,8 @@ void EditableModel::Replace( EditableModelSource source, const std::string& path
 	m_Name   = std::filesystem::path( path ).stem().string();
 	m_UndoSteps.clear();
 	m_RedoSteps.clear();
-	m_bModified = false;
+	m_bModified     = false;
+	m_bEditSkeleton = false;
 }
 
 void EditableModel::Clear()
@@ -164,7 +187,10 @@ void EditableModel::Clear()
 	m_ExportPath.clear();
 	m_UndoSteps.clear();
 	m_RedoSteps.clear();
-	m_bModified = false;
+	m_bModified        = false;
+	m_bSkeletonChanged = false;
+	m_bHasSkeletonFile = false;
+	m_bEditSkeleton    = false;
 }
 
 bool EditableModel::Save()
@@ -192,18 +218,19 @@ bool EditableModel::SaveAs( std::string_view path )
 		GAIA_ERROR( "Model Editor: {} isn't a .gmodel, use Export for .obj and .fbx", filePath.string() );
 		return false;
 	}
-	if( !GModelFile::Save( filePath.string(), m_Source ) )
+	if( !m_AnimationFiles.Save( m_Source, filePath.string() ) || !GModelFile::Save( filePath.string(), m_Source ) )
 		return false;
 
 	// Note: The GPU model keeps its old name, which doesn't matter as it is only used to draw
 	m_SourcePath = filePath.string();
 	m_Name       = filePath.stem().string();
 	m_bModified  = false;
+	UpdateSkeletonState();
 	GAIA_INFO( "Model Editor: saved {}", m_SourcePath );
 	return true;
 }
 
-bool EditableModel::Export( std::string_view path )
+bool EditableModel::Export( std::string_view path, bool bClips )
 {
 	EndLiveEdit();
 
@@ -221,9 +248,16 @@ bool EditableModel::Export( std::string_view path )
 	}
 	if( extension == ".fbx" )
 	{
-		ModelSource withLibraries = m_Source;
-		AddLibraryMaterials( withLibraries );
-		if( !FbxFile::Export( filePath.string(), withLibraries ) )
+		if( !m_AnimationFiles.Save( m_Source, filePath.string() ) )
+			return false;
+
+		ModelSource exported = m_Source;
+		AddLibraryMaterials( exported );
+		if( !bClips )
+		{
+			exported.animationLib.clips.clear();
+		}
+		if( !FbxFile::Export( filePath.string(), exported ) )
 			return false;
 	}
 	else
@@ -234,8 +268,63 @@ bool EditableModel::Export( std::string_view path )
 	}
 
 	m_ExportPath = filePath.string();
+	UpdateSkeletonState();
 	GAIA_INFO( "Model Editor: exported {}", m_ExportPath );
 	return true;
+}
+
+bool EditableModel::SaveClips()
+{
+	EndLiveEdit();
+	if( !m_AnimationFiles.Save( m_Source, GetPath() ) )
+		return false;
+
+	UpdateSkeletonState();
+	return true;
+}
+
+bool EditableModel::UseSkeleton( const std::string& name )
+{
+	m_bEditSkeleton = false;
+	return Apply( "Use Skeleton", [this, &name]( EditableModelSource& source ) { return m_AnimationFiles.UseSkeleton( source, name, GetPath() ); } );
+}
+
+bool EditableModel::UseClips( const std::string& name )
+{
+	WarnAboutUnsavedClips();
+	return Apply( "Use Clips", [this, &name]( EditableModelSource& source ) { return m_AnimationFiles.UseClips( source, name, GetPath() ); } );
+}
+
+bool EditableModel::MakeNewSkeleton( const std::string& name )
+{
+	if( name.empty() || Contains( GetSkeletonNames(), name ) )
+		return false;
+
+	// Note: The clips were for the other skeleton, so they get their own file too
+	return Apply( "New Skeleton", [&name]( EditableModelSource& source ) {
+		source.skeletonName = name;
+		source.clipsName.clear();
+		return true;
+	} );
+}
+
+bool EditableModel::MakeNewClips( const std::string& name, bool bKeepClips )
+{
+	if( name.empty() || m_AnimationFiles.HasClips( name, GetPath() ) )
+		return false;
+
+	if( !bKeepClips )
+	{
+		WarnAboutUnsavedClips();
+	}
+	return Apply( "New Clips", [&name, bKeepClips]( EditableModelSource& source ) {
+		source.clipsName = name;
+		if( !bKeepClips )
+		{
+			source.animationLib.clips.clear();
+		}
+		return true;
+	} );
 }
 
 bool EditableModel::Apply( std::string_view label, const std::function<bool( EditableModelSource& )>& edit )
@@ -245,6 +334,17 @@ bool EditableModel::Apply( std::string_view label, const std::function<bool( Edi
 	EditableModelSource before = m_Source;
 	if( !edit( m_Source ) )
 		return false;
+
+	if( IsSkeletonLocked() && m_Source.skeletonName == before.skeletonName )
+	{
+		const std::string change = AnimationFiles::KeepSkeleton( before, m_Source );
+		if( !change.empty() )
+		{
+			m_Source     = std::move( before );
+			m_LockedEdit = "After " + std::string( label ) + " the model wouldn't match " + m_Source.skeletonName + ".skel: " + change;
+			return false;
+		}
+	}
 
 	m_NewBones = m_Source.SortBones();
 	if( std::is_sorted( m_NewBones.begin(), m_NewBones.end() ) )
@@ -421,6 +521,7 @@ bool EditableModel::Rebuild( bool bCountEdges )
 	if( bCountEdges )
 	{
 		m_EdgeCount = ModelOperations::GetEdgeCount( m_Source );
+		UpdateSkeletonState();
 	}
 
 	if( m_GpuModel == nullptr )
@@ -429,7 +530,10 @@ bool EditableModel::Rebuild( bool bCountEdges )
 		m_GpuModel = new_shared<Model>( m_SourcePath, ResourceState::New );
 	}
 
-	m_GpuModel->Build( m_Definition, m_DrawData );
+	// Note: Not checked against the .skel here, as the bones can be different until it is saved
+	ModelDefinition definition = m_Definition;
+	definition.skeletonName.clear();
+	m_GpuModel->Build( std::move( definition ), m_DrawData );
 	return App::GetSession().GetResourceManager().LinkResource( *m_GpuModel );
 }
 

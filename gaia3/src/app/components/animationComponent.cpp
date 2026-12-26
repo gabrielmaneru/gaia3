@@ -16,6 +16,7 @@
 #include <vector>
 
 RTTI_DEFINE_COMP( AnimationComponent,
+                  RTTI_PROPERTY( m_Clips ),
                   RTTI_PROPERTY( m_Animation ),
                   RTTI_PROPERTY( m_bLoopAnimation ),
                   RTTI_PROPERTY( m_AnimationSpeed ),
@@ -24,6 +25,7 @@ RTTI_DEFINE_COMP( AnimationComponent,
 
 void AnimationComponent::OnAddComponent()
 {
+	ResolveClips();
 	ResolveStateMachine();
 	GetOwner()->AssignSkeleton();
 }
@@ -33,6 +35,7 @@ void AnimationComponent::OnRemoveComponent()
 	m_Skeleton.reset();
 	m_StatePlayer = AnimStateMachinePlayer();
 	m_StateMachine.Release();
+	m_Clips.Release();
 	GetOwner()->AssignSkeleton();
 }
 
@@ -42,22 +45,27 @@ void AnimationComponent::Update( float deltaTime )
 	if( model == nullptr )
 		return;
 
+	CheckModel( *model );
 	if( HasStateMachine() )
 	{
-		CheckStateClips( *model );
-		m_StatePlayer.Advance( deltaTime, model->GetAnimationLib() );
+		CheckStateClips();
+		m_StatePlayer.Advance( deltaTime );
 	}
 	else
 	{
 		UpdateCrossfade();
-		m_Crossfade.Advance( deltaTime, model->GetAnimationLib() );
+		m_Crossfade.Advance( deltaTime, GetLibrary() );
 	}
-	m_Layer.Advance( deltaTime, model->GetAnimationLib(), model->GetSkeletonData() );
+	m_Layer.Advance( deltaTime, GetLibrary(), model->GetSkeletonData() );
 	ShowPose( *model );
 }
 
 void AnimationComponent::Editor_OnPropertyChanged( std::string_view propertyName )
 {
+	if( propertyName == "m_Clips" )
+	{
+		ResolveClips();
+	}
 	if( propertyName == "m_Animation" )
 	{
 		m_Crossfade.Play( m_Animation, 0.0f );
@@ -74,11 +82,15 @@ void AnimationComponent::Editor_DrawInspector()
 	const Model*          model          = modelComponent != nullptr ? modelComponent->GetModel() : nullptr;
 	if( modelComponent == nullptr )
 	{
-		Inspector::ShowNote( "Plays the clips of a ModelComponent on this entity, add one to animate" );
+		Inspector::ShowNote( "Moves the model of a ModelComponent on this entity, add one to animate" );
 	}
-	else if( model != nullptr && model->GetAnimationLib().clips.empty() )
+	else if( m_Clips.GetPointer() == nullptr )
 	{
-		Inspector::ShowNote( "This model has no clips" );
+		Inspector::ShowNote( "Choose its clips to play them" );
+	}
+	else if( model != nullptr && !FitsModel( *model ) )
+	{
+		Inspector::ShowNote( "The clips are for another skeleton, so they can't move this model" );
 	}
 	const PhysicsActor* actor = HasOwner() ? GetOwner()->GetActor() : nullptr;
 	if( actor != nullptr && actor->MovesBones() )
@@ -96,6 +108,11 @@ void AnimationComponent::Editor_DrawInspector()
 		Inspector::ShowNote( std::format( "A layer plays {} from the bone {}, over the animation", m_Layer.GetClip(), m_Layer.GetBone() ).c_str() );
 	}
 
+	std::string clips = m_Clips.GetName();
+	if( Inspector::EditResource( "Clips", GetTypeId<ClipDictionary>(), clips ) )
+	{
+		SetClips( clips );
+	}
 	std::string stateMachine = m_StateMachine.GetName();
 	if( Inspector::EditResource( "State machine", GetTypeId<AnimStateMachine>(), stateMachine ) )
 	{
@@ -108,12 +125,9 @@ void AnimationComponent::Editor_DrawInspector()
 	}
 
 	std::vector<std::string> clipNames;
-	if( model != nullptr )
+	for( const AnimationClip& clip : GetLibrary().clips )
 	{
-		for( const AnimationClip& clip : model->GetAnimationLib().clips )
-		{
-			clipNames.push_back( clip.name );
-		}
+		clipNames.push_back( clip.name );
 	}
 
 	std::string animation = m_Animation;
@@ -127,6 +141,24 @@ void AnimationComponent::Editor_DrawInspector()
 	{
 		m_FadeSeconds = Max( m_FadeSeconds, 0.0f );
 	}
+}
+
+void AnimationComponent::SetClips( std::string_view name )
+{
+	m_Clips.SetName( name );
+	ResolveClips();
+}
+
+void AnimationComponent::SetClips( const shared<ClipDictionary>& clips )
+{
+	m_Clips.Set( clips );
+	StartStateMachine();
+}
+
+const AnimationLibrary& AnimationComponent::GetLibrary() const
+{
+	static const AnimationLibrary s_Empty;
+	return m_Clips.GetPointer() != nullptr ? m_Clips.GetPointer()->GetLibrary() : s_Empty;
 }
 
 void AnimationComponent::SetAnimation( std::string_view clipName )
@@ -168,7 +200,7 @@ void AnimationComponent::PlayLayer( std::string_view clipName, std::string_view 
 	const Model* model = FindModelWithBones();
 	if( model != nullptr )
 	{
-		m_Layer.Play( clipName, boneName, bLoop, fadeSeconds, model->GetAnimationLib(), model->GetSkeletonData() );
+		m_Layer.Play( clipName, boneName, bLoop, fadeSeconds, GetLibrary(), model->GetSkeletonData() );
 	}
 }
 
@@ -184,7 +216,7 @@ void AnimationComponent::SetAnimationTime( double seconds )
 		return;
 
 	UpdateCrossfade();
-	m_Crossfade.SetTime( seconds, model->GetAnimationLib() );
+	m_Crossfade.SetTime( seconds, GetLibrary() );
 	ShowPose( *model );
 }
 
@@ -213,44 +245,83 @@ const Model* AnimationComponent::FindModelWithBones() const
 	return model != nullptr && !model->GetSkeletonData().IsEmpty() ? model : nullptr;
 }
 
+bool AnimationComponent::FitsModel( const Model& model ) const
+{
+	const ClipDictionary* clips = m_Clips.GetPointer();
+	return clips != nullptr && clips->GetSkeleton().GetName() == model.GetSkeletonName();
+}
+
+void AnimationComponent::ResolveClips()
+{
+	if( !App::GetSession().GetResourceManager().Resolve( m_Clips ) )
+	{
+		GAIA_ERROR( "AnimationComponent: failed to load the clips {}", m_Clips.GetName() );
+	}
+	StartStateMachine();
+}
+
 void AnimationComponent::ResolveStateMachine()
 {
-	m_StatePlayer  = AnimStateMachinePlayer();
-	m_CheckedModel = nullptr;
 	if( !App::GetSession().GetResourceManager().Resolve( m_StateMachine ) )
 	{
 		GAIA_ERROR( "AnimationComponent: failed to load the state machine {}", m_StateMachine.GetName() );
 	}
-	if( m_StateMachine.Get() != nullptr )
+	StartStateMachine();
+}
+
+void AnimationComponent::StartStateMachine()
+{
+	m_StatePlayer    = AnimStateMachinePlayer();
+	m_CheckedModel   = nullptr;
+	m_bCheckedStates = false;
+	if( m_StateMachine.GetPointer() != nullptr )
 	{
-		m_StatePlayer.Start( m_StateMachine.Get()->GetData() );
+		m_StatePlayer.Start( m_StateMachine.GetPointer()->GetData(), GetLibrary() );
 	}
 }
 
-void AnimationComponent::CheckStateClips( const Model& model )
+void AnimationComponent::CheckModel( const Model& model )
 {
 	if( m_CheckedModel == &model )
 		return;
 
-	m_CheckedModel                   = &model;
-	const AnimStateMachineData& data = m_StateMachine.Get()->GetData();
+	m_CheckedModel              = &model;
+	const ClipDictionary* clips = m_Clips.GetPointer();
+	if( clips != nullptr && !FitsModel( model ) )
+	{
+		const std::string& skeleton = model.GetSkeletonName();
+		GAIA_WARN( "AnimationComponent: {} is for the skeleton {}, but the model {} has {}, so it stays at rest", clips->GetName(), clips->GetSkeleton().GetName(), model.GetName(), skeleton.empty() ? "none" : skeleton );
+	}
+	else if( m_Clips.GetName().empty() && ( HasStateMachine() || !m_Animation.empty() ) )
+	{
+		GAIA_WARN( "AnimationComponent: it has no clips for the model {}, so it stays at rest", model.GetName() );
+	}
+}
+
+void AnimationComponent::CheckStateClips()
+{
+	if( m_bCheckedStates || m_Clips.GetPointer() == nullptr )
+		return;
+
+	m_bCheckedStates                 = true;
+	const AnimStateMachineData& data = m_StateMachine.GetPointer()->GetData();
 	for( u32 i = 0; i < data.states.size(); ++i )
 	{
 		for( const std::string& clip : data.states[i].GetClips() )
 		{
-			CheckStateClip( model.GetAnimationLib(), i, clip );
+			CheckStateClip( i, clip );
 		}
 	}
 }
 
-void AnimationComponent::CheckStateClip( const AnimationLibrary& library, u32 stateIndex, const std::string& clipName ) const
+void AnimationComponent::CheckStateClip( u32 stateIndex, const std::string& clipName ) const
 {
-	const AnimStateMachineData& data  = m_StateMachine.Get()->GetData();
+	const AnimStateMachineData& data  = m_StateMachine.GetPointer()->GetData();
 	const AnimState&            state = data.states[stateIndex];
-	const AnimationClip*        clip  = library.FindClip( clipName );
+	const AnimationClip*        clip  = GetLibrary().FindClip( clipName );
 	if( clip == nullptr )
 	{
-		GAIA_WARN( "AnimationComponent: state {} of {} plays {}, which the model doesn't have", state.name, m_StateMachine.GetName(), clipName );
+		GAIA_WARN( "AnimationComponent: state {} of {} plays {}, which {} doesn't have", state.name, m_StateMachine.GetName(), clipName, m_Clips.GetName() );
 		return;
 	}
 	if( Contains( state.speedClips, clipName ) && clip->groundSpeed <= 0.0f )
@@ -281,7 +352,7 @@ void AnimationComponent::Editor_DrawStateMachine()
 {
 	Inspector::ShowNote( std::format( "It is in the state {}", m_StatePlayer.GetState()->name ).c_str() );
 
-	const AnimStateMachineData& data = m_StateMachine.Get()->GetData();
+	const AnimStateMachineData& data = m_StateMachine.GetPointer()->GetData();
 	for( u32 i = 0; i < data.parameters.size(); ++i )
 	{
 		const AnimParameter& parameter = data.parameters[i];
@@ -325,14 +396,17 @@ void AnimationComponent::UpdateCrossfade()
 void AnimationComponent::ShowPose( const Model& model )
 {
 	AnimPose pose( model.GetDofData() );
-	if( HasStateMachine() )
+	if( FitsModel( model ) )
 	{
-		m_StatePlayer.WritePose( model.GetAnimationLib(), pose );
+		if( HasStateMachine() )
+		{
+			m_StatePlayer.WritePose( pose );
+		}
+		else
+		{
+			m_Crossfade.WritePose( GetLibrary(), pose );
+		}
+		m_Layer.WritePose( GetLibrary(), pose );
 	}
-	else
-	{
-		m_Crossfade.WritePose( model.GetAnimationLib(), pose );
-	}
-	m_Layer.WritePose( model.GetAnimationLib(), pose );
 	SetPose( pose.GetSkeletonPose() );
 }

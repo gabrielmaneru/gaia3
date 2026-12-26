@@ -7,6 +7,7 @@
 #include <core/model/modelDefinition.h>
 #include <core/model/modelDrawData.h>
 #include <core/model/polygonMesh.h>
+#include <core/model/skeletonAsset.h>
 #include <core/model/skeletonData.h>
 #include <core/system/types.h>
 
@@ -28,6 +29,9 @@ struct ModelSource
 
 		// Note: Like Deform in Blender. Automatic weights skip a joint without it, like a root under the feet
 		bool Editor_bDeform = true;
+
+		// Note: The bone is only of this model, like the ones of a cape. Its .skel doesn't have it, so the shared clips don't move it
+		bool Editor_bExtra = false;
 
 		// Note: Where the bone was when the skins were bound, without the root matrix
 		bool     bBound = false;
@@ -67,6 +71,9 @@ struct ModelSource
 
 	SkeletonData skeleton;
 
+	// Note: The asset with the bones that the model shares with others. Empty when its bones are only its own
+	std::string skeletonName;
+
 	// Note: One for each bone of the skeleton
 	std::vector<BoneDetails> bones;
 
@@ -92,6 +99,13 @@ struct ModelSource
 
 	// Note: kNoIndex when no bone has that name
 	u32 FindBone( std::string_view name ) const;
+
+	// Note: The bones that a .skel has. They are the joints, as the others are only of this model, like the one of its mesh. A model without joints
+	// gives all its bones, like a robot of rigid parts
+	SkeletonHierarchy GetHierarchy() const;
+
+	// Note: Whether GetHierarchy has the bone
+	bool IsInSkeleton( u32 bone ) const;
 
 	// Note: Null when the model doesn't have it, even if a library does
 	const MaterialData* FindMaterial( std::string_view name ) const;

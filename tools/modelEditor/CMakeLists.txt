@@ -1,6 +1,7 @@
 # Create modelEditor executable
 add_executable(modelEditor
     src/main.cpp
+    src/animationFiles.cpp
     src/animationPanel.cpp
     src/assetFolders.cpp
     src/bodyOperations.cpp
@@ -50,6 +51,7 @@ set_tests_properties(model_editor_starts PROPERTIES RUN_SERIAL TRUE)
 # Note: The tests of the code that is in the editor and not in the engine
 if(GAIA3_BUILD_TESTS)
     add_executable(modelEditor_tests
+        tests/animationFiles_tests.cpp
         tests/assetFolders_tests.cpp
         tests/bodyOperations_tests.cpp
         tests/colliderOperations_tests.cpp
@@ -60,6 +62,7 @@ if(GAIA3_BUILD_TESTS)
         tests/modelSelection_tests.cpp
         tests/polygonPrimitives_tests.cpp
         tests/viewPresets_tests.cpp
+        src/animationFiles.cpp
         src/assetFolders.cpp
         src/bodyOperations.cpp
         src/colliderOperations.cpp

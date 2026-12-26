@@ -3,6 +3,7 @@
 #include <app/scene/componentFactory.h>
 #include <core/animation/animLayer.h>
 #include <core/animation/animStateMachinePlayer.h>
+#include <core/animation/clipDictionary.h>
 #include <core/animation/crossfade.h>
 #include <core/model/skeleton.h>
 #include <core/system/resourceRef.h>
@@ -14,9 +15,9 @@
 class Model;
 class ModelComponent;
 
-// Plays a clip, a blend space of several or a state machine, with the clips of the model that the entity's ModelComponent has, and poses the
-// entity's skeleton with it. Without a ModelComponent, or with a model that nothing moves, it does nothing. While the bodies of a
-// PhysicsComponent move the bones, the clip still advances but isn't shown
+// Plays a clip, a blend space of several or a state machine, with the clips of a .clips, and poses the entity's skeleton with it. The model of the
+// ModelComponent needs the same .skel as the clips, or it stays at rest. Without a ModelComponent, or with a model that nothing moves, it does
+// nothing. While the bodies of a PhysicsComponent move the bones, the clip still advances but isn't shown
 class AnimationComponent : public Component
 {
 	RTTI_DECLARE_COMP( AnimationComponent, Component )
@@ -30,6 +31,16 @@ public:
 
 	void Editor_OnPropertyChanged( std::string_view propertyName ) override;
 	void Editor_DrawInspector() override;
+
+	// Note: The clips that all the rest plays. What plays goes on with the new ones, except a state machine, which starts again. An empty name
+	// removes them
+	void SetClips( std::string_view name );
+
+	// Note: For a dictionary made in code, which is already linked. Only its name is saved
+	void SetClips( const shared<ClipDictionary>& clips );
+
+	// Note: Empty without a dictionary
+	const AnimationLibrary& GetLibrary() const;
 
 	// Note: Starts the clip while the last one fades out. Without fadeSeconds it takes the ones of the component, and with 0 it jumps. An empty
 	// name shows the rest pose
@@ -94,12 +105,21 @@ private:
 	// Note: Null without a model, or with one that has no bones
 	const Model* FindModelWithBones() const;
 
+	// Note: Whether both have the same .skel
+	bool FitsModel( const Model& model ) const;
+
+	void ResolveClips();
+
 	bool HasStateMachine() const { return m_StatePlayer.GetState() != nullptr; }
 	void ResolveStateMachine();
+	void StartStateMachine();
 
-	// Note: Warns once about what the state machine looks for and the model doesn't have: clips, their speeds and their marks
-	void CheckStateClips( const Model& model );
-	void CheckStateClip( const AnimationLibrary& library, u32 stateIndex, const std::string& clipName ) const;
+	// Note: Warns once for each model, when the clips can't move it
+	void CheckModel( const Model& model );
+
+	// Note: Warns once about what the state machine looks for and the dictionary doesn't have: clips, their speeds and their marks
+	void CheckStateClips();
+	void CheckStateClip( u32 stateIndex, const std::string& clipName ) const;
 
 	void Editor_DrawStateMachine();
 
@@ -108,6 +128,9 @@ private:
 
 	// Note: The state machine or the crossfade, with the layer over it
 	void ShowPose( const Model& model );
+
+	ResourceRef<ClipDictionary> m_Clips;
+	const Model*                m_CheckedModel = nullptr;
 
 	// Note: A negative speed plays backwards
 	std::string m_Animation;
@@ -120,7 +143,7 @@ private:
 
 	ResourceRef<AnimStateMachine> m_StateMachine;
 	AnimStateMachinePlayer        m_StatePlayer;
-	const Model*                  m_CheckedModel = nullptr;
+	bool                          m_bCheckedStates = false;
 
 	AnimLayer m_Layer;
 

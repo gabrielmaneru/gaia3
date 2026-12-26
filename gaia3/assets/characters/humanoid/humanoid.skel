@@ -1,0 +1,22 @@
+{
+	"version": 1,
+	"bones": [
+		{ "name": "Pelvis" },
+		{ "name": "Chest", "parent": "Pelvis" },
+		{ "name": "Head", "parent": "Chest" },
+		{ "name": "UpperArm.L", "parent": "Chest" },
+		{ "name": "Forearm.L", "parent": "UpperArm.L" },
+		{ "name": "Hand.L", "parent": "Forearm.L" },
+		{ "name": "UpperArm.R", "parent": "Chest" },
+		{ "name": "Forearm.R", "parent": "UpperArm.R" },
+		{ "name": "Hand.R", "parent": "Forearm.R" },
+		{ "name": "Thigh.L", "parent": "Pelvis" },
+		{ "name": "Shin.L", "parent": "Thigh.L" },
+		{ "name": "Foot.L", "parent": "Shin.L" },
+		{ "name": "Toes.L", "parent": "Foot.L" },
+		{ "name": "Thigh.R", "parent": "Pelvis" },
+		{ "name": "Shin.R", "parent": "Thigh.R" },
+		{ "name": "Foot.R", "parent": "Shin.R" },
+		{ "name": "Toes.R", "parent": "Foot.R" }
+	]
+}

@@ -1,6 +1,7 @@
 #include "modelOperations.h"
 #include "polygonPrimitives.h"
 #include "testAsserts.h"
+#include "testHumanoid.h"
 #include "testSkinning.h"
 
 #include <core/animation/clipSampling.h>
@@ -1224,7 +1225,7 @@ Vec3 GetPosedPosition( const ModelSource& source, u32 bone, double seconds )
 	ModelDefinition definition;
 	ModelDrawData   data;
 	source.Build( definition, data );
-	const Skeleton skeleton = PoseTestSkeleton( &definition.animationLib.clips[0], seconds, definition.skeletonData );
+	const Skeleton skeleton = PoseTestSkeleton( &source.animationLib.clips[0], seconds, definition.skeletonData );
 	return Vec3( skeleton.GetObjectMatrix( bone ).col[3] );
 }
 } // namespace
@@ -1481,7 +1482,7 @@ TEST( ModelOperationsTests, MarksStayInOrderOfTime )
 TEST( ModelOperationsTests, FindStepsFindsWhenTheFeetPassAndTheirSpeed )
 {
 	ModelSource humanoid;
-	ASSERT_TRUE( FbxFile::Import( GAIA3_ASSETS_PATH "characters/humanoid/humanoid.fbx", humanoid ) );
+	ASSERT_TRUE( ImportHumanoid( humanoid ) );
 	const u32 left  = humanoid.FindBone( "Foot.L" );
 	const u32 right = humanoid.FindBone( "Foot.R" );
 

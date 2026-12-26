@@ -78,6 +78,20 @@ TEST( AnimPoseTests, WritingOverKeepsWhatTheOtherDoesNotHave )
 	EXPECT_FALSE( base.Has( GetDofId( 1, DofKind::Position ) ) );
 }
 
+TEST( AnimPoseTests, TheBonesOfTheClipsAreFoundInTheModel )
+{
+	DofData dofData;
+	dofData.defaults.resize( 3 );
+	EXPECT_EQ( AnimPose( dofData ).GetClipBone( 1 ), 1u );
+
+	dofData.clipBones = { 2, SkeletonData::kNoParent };
+	const AnimPose pose( dofData );
+	EXPECT_EQ( pose.GetClipBone( 0 ), 2u );
+	EXPECT_EQ( pose.GetEmptyOver().GetClipBone( 0 ), 2u );
+	EXPECT_GE( pose.GetClipBone( 1 ), pose.GetBoneCount() );
+	EXPECT_GE( pose.GetClipBone( 2 ), pose.GetBoneCount() );
+}
+
 TEST( DofDataTests, AModelHasTheRestPoseOfItsBones )
 {
 	ModelDefinition definition;

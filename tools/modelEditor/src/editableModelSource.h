@@ -8,6 +8,7 @@
 #include <core/physics/colliderData.h>
 #include <core/system/types.h>
 
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -28,6 +29,9 @@ struct EditableModelSource : ModelSource
 
 	// Note: The collider for physics. Empty when the model has none
 	ColliderData collider;
+
+	// Note: The .clips with the clips of the model. Empty when they aren't in one yet
+	std::string clipsName;
 
 	EditableModelSource() = default;
 	explicit EditableModelSource( ModelSource source );

@@ -5,7 +5,6 @@
 #include <core/math/mathHelpers.h>
 #include <core/math/matrixTransforms.h>
 #include <core/math/vectorTransforms.h>
-#include <core/model/formats/fbxFile.h>
 #include <core/model/modelSource.h>
 #include <core/model/skeleton.h>
 #include <core/physics/colliderAsset.h>
@@ -26,7 +25,7 @@ class HumanoidClipsTests : public testing::Test
 protected:
 	void SetUp() override
 	{
-		ASSERT_TRUE( FbxFile::Import( kHumanoidModel, m_Source ) );
+		ASSERT_TRUE( ImportHumanoid( m_Source ) );
 	}
 
 	const AnimationClip& GetClip( const char* name ) const

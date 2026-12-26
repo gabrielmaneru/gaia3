@@ -208,7 +208,7 @@ TEST( ModelSourceTests, ModelsNothingMovesGetNoSkeleton )
 	EXPECT_EQ( data.boneWeights.size(), data.positions.size() );
 }
 
-TEST( ModelSourceTests, SkinnedModelsGetTheirSkeletonClipsAndAPaletteEntryPerBone )
+TEST( ModelSourceTests, SkinnedModelsGetTheirSkeletonAndAPaletteEntryPerBone )
 {
 	const ModelSource source = MakeSkinnedTriangle();
 
@@ -217,7 +217,6 @@ TEST( ModelSourceTests, SkinnedModelsGetTheirSkeletonClipsAndAPaletteEntryPerBon
 	source.Build( definition, data );
 	ASSERT_EQ( definition.skeletonData.GetBoneCount(), 2u );
 	EXPECT_EQ( definition.skeletonData.bones[1].parent, SkeletonData::kNoParent );
-	EXPECT_EQ( definition.animationLib.clips.size(), 1u );
 
 	// Note: First the entry of the mesh, and then the one of the bone of its skin
 	ASSERT_EQ( definition.palette.entries.size(), 2u );
@@ -227,6 +226,45 @@ TEST( ModelSourceTests, SkinnedModelsGetTheirSkeletonClipsAndAPaletteEntryPerBon
 	ASSERT_EQ( data.boneWeights.size(), data.positions.size() );
 	EXPECT_EQ( data.boneIndices[0][0], 1u );
 	EXPECT_FLOAT_EQ( data.boneWeights[0].x, 1.0f );
+}
+
+TEST( ModelSourceTests, OneWithoutASkinKeepsItsBonesWhenItHasASkeleton )
+{
+	ModelSource source;
+	source.AddMesh( "triangle", MakeTriangle() );
+	source.skeletonName = "testRobot";
+
+	ModelDefinition definition;
+	ModelDrawData   data;
+	source.Build( definition, data );
+	EXPECT_EQ( definition.skeletonName, "testRobot" );
+	EXPECT_EQ( definition.skeletonData.GetBoneCount(), 1u );
+	EXPECT_EQ( data.boneWeights.size(), data.positions.size() );
+}
+
+TEST( ModelSourceTests, AModelFindsTheBonesOfItsSkeleton )
+{
+	constexpr u32 kNoBone = SkeletonHierarchy::kNoBone;
+	ModelSource   source;
+	source.skeletonName = "testRobot";
+	const u32 hip       = source.AddBone( "Hip", kNoBone, ScaledTransform(), true );
+	const u32 twist     = source.AddBone( "Twist", hip, ScaledTransform(), true );
+	source.AddBone( "Hand", twist, ScaledTransform(), true );
+	source.AddBone( "Knee", hip, ScaledTransform(), true );
+	source.SortBones();
+	ModelDefinition definition;
+	ModelDrawData   data;
+	source.Build( definition, data );
+
+	// Note: In another order, and with a bone of its own between two of them
+	const SkeletonHierarchy skeleton{ { { "Hip", kNoBone }, { "Knee", 0 }, { "Hand", 0 } } };
+	EXPECT_EQ( definition.LinkSkeleton( skeleton ), "" );
+	EXPECT_EQ( definition.dofData.clipBones, ( std::vector<u32>{ source.FindBone( "Hip" ), source.FindBone( "Knee" ), source.FindBone( "Hand" ) } ) );
+
+	// Note: No clip moves one that isn't up to date
+	EXPECT_EQ( definition.LinkSkeleton( SkeletonHierarchy{ { { "Hip", kNoBone }, { "Tail", 0 }, { "Hand", 0 } } } ), "it has no bone Tail" );
+	EXPECT_EQ( definition.dofData.clipBones, ( std::vector<u32>{ kNoBone, kNoBone, kNoBone } ) );
+	EXPECT_EQ( definition.LinkSkeleton( SkeletonHierarchy{ { { "Hip", kNoBone }, { "Knee", 0 }, { "Hand", 1 } } } ), "its bone Hand is under Hip instead of Knee" );
 }
 
 TEST( ModelSourceTests, TheRestPoseLeavesEveryVertexWhereItIs )
@@ -245,11 +283,12 @@ TEST( ModelSourceTests, TheRestPoseLeavesEveryVertexWhereItIs )
 TEST( ModelSourceTests, AMovingBoneMovesTheVerticesItWeighs )
 {
 	// Note: 1 along X in the file is half a meter in the model
-	ModelDefinition definition;
-	ModelDrawData   data;
-	MakeSkinnedTriangle().Build( definition, data );
+	ModelDefinition   definition;
+	ModelDrawData     data;
+	const ModelSource source = MakeSkinnedTriangle();
+	source.Build( definition, data );
 
-	const std::vector<Vec3> posed = PoseAt( definition, data, &definition.animationLib.clips[0], 1.0 );
+	const std::vector<Vec3> posed = PoseAt( definition, data, &source.animationLib.clips[0], 1.0 );
 	for( u64 vertex = 0; vertex < posed.size(); ++vertex )
 	{
 		EXPECT_TRUE( IsClose( posed[vertex], data.positions[vertex] + Vec3( 0.5f, 0.0f, 0.0f ), 1e-4f ) ) << vertex;
@@ -268,7 +307,7 @@ TEST( ModelSourceTests, AnAnimatedMeshWithoutASkinFollowsItsOwnBone )
 	source.Build( definition, data );
 	ASSERT_EQ( definition.palette.entries.size(), 1u );
 
-	const std::vector<Vec3> posed = PoseAt( definition, data, &definition.animationLib.clips[0], 1.0 );
+	const std::vector<Vec3> posed = PoseAt( definition, data, &source.animationLib.clips[0], 1.0 );
 	for( u64 vertex = 0; vertex < posed.size(); ++vertex )
 	{
 		EXPECT_TRUE( IsClose( posed[vertex], data.positions[vertex] + Vec3( 1.0f, 0.0f, 0.0f ), 1e-5f ) ) << vertex;
@@ -431,4 +470,24 @@ TEST( ModelSourceTests, SortingAnyTreeKeepsTheParents )
 			EXPECT_EQ( source.skeleton.bones[newIndex[i]].parent, parent < count ? newIndex[parent] : SkeletonData::kNoParent );
 		}
 	}
+}
+
+TEST( ModelSourceTests, OnlyTheJointsAreInItsHierarchy )
+{
+	// Note: A group between two joints doesn't count, and neither does a mesh in a hand
+	ModelSource source;
+	const u32   armature = source.AddBone( "Armature", ModelSource::kNoIndex, ScaledTransform() );
+	const u32   hip      = source.AddBone( "Hip", armature, ScaledTransform(), true );
+	const u32   group    = source.AddBone( "Group", hip, ScaledTransform() );
+	const u32   hand     = source.AddBone( "Hand", group, ScaledTransform(), true );
+	source.AddBone( "Sword", hand, ScaledTransform() );
+	source.AddBone( "Finger", hand, ScaledTransform(), true );
+	EXPECT_EQ( source.GetHierarchy().bones, ( std::vector<SkeletonHierarchy::Bone>{ { "Hip", SkeletonHierarchy::kNoBone }, { "Hand", 0 }, { "Finger", 1 } } ) );
+
+	// Note: Without joints, any bone can be one that the clips move
+	for( ModelSource::BoneDetails& details : source.bones )
+	{
+		details.bJoint = false;
+	}
+	EXPECT_EQ( source.GetHierarchy().bones.size(), 6u );
 }

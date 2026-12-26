@@ -3,15 +3,24 @@
 #include <core/system/log.h>
 
 AnimPose::AnimPose( const DofData& dofData )
-    : m_Values( dofData.defaults )
+    : m_Values( dofData.defaults ), m_ClipBones( dofData.clipBones.empty() ? nullptr : &dofData.clipBones )
 {
 }
 
 AnimPose AnimPose::GetEmptyOver() const
 {
 	AnimPose pose;
-	pose.m_Values = m_Values;
+	pose.m_Values    = m_Values;
+	pose.m_ClipBones = m_ClipBones;
 	return pose;
+}
+
+u32 AnimPose::GetClipBone( u32 bone ) const
+{
+	if( m_ClipBones == nullptr )
+		return bone;
+
+	return bone < m_ClipBones->size() ? ( *m_ClipBones )[bone] : SkeletonData::kNoParent;
 }
 
 void AnimPose::Write( DofId id, const ScaledTransform& values )

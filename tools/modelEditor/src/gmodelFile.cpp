@@ -73,7 +73,14 @@ bool GModelFile::Save( std::string_view path, const EditableModelSource& source 
 		children.push_back( MakeNode( "Collider", { FbxProperty::MakeString( ColliderAsset::Editor_WriteText( source.collider ) ) } ) );
 	}
 
-	FbxDocument document = FbxFile::ToDocument( source );
+	if( !source.clipsName.empty() )
+	{
+		children.push_back( MakeNode( "Clips", { FbxProperty::MakeString( source.clipsName ) } ) );
+	}
+
+	ModelSource withoutClips = source;
+	withoutClips.animationLib.clips.clear();
+	FbxDocument document = FbxFile::ToDocument( withoutClips );
 	document.nodes.push_back( MakeNode( kNodeName, { FbxProperty::MakeInt32( kVersion ) }, std::move( children ) ) );
 	return document.Write( path );
 }
@@ -123,6 +130,11 @@ bool GModelFile::Load( std::string_view path, EditableModelSource& outSource )
 					source.bones[static_cast<u64>( bone.integer )].Editor_bDeform = false;
 				}
 			}
+		}
+
+		if( child.name == "Clips" && !child.properties.empty() )
+		{
+			source.clipsName = child.properties[0].bytes;
 		}
 
 		if( child.name == "Collider" && ( child.properties.empty() || !ColliderAsset::ReadText( child.properties[0].bytes, source.collider ) ) )

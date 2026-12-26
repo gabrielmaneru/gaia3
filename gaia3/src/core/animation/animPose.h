@@ -23,6 +23,9 @@ public:
 
 	u64 GetBoneCount() const { return m_Values.size(); }
 
+	// Note: The bone of the model for a bone of a clip. It isn't in the pose when the model doesn't have that bone
+	u32 GetClipBone( u32 bone ) const;
+
 	// Note: The dofs that nobody wrote have their default, or the value of the pose under this one
 	const ScaledTransform& GetValues( u32 bone ) const { return m_Values[bone]; }
 
@@ -40,4 +43,7 @@ private:
 	// Note: Those of each bone
 	std::vector<ScaledTransform> m_Values;
 	DofSet                       m_Written;
+
+	// Note: Those of the DofData, so a pose doesn't live longer than its model. Null when the clips have the bones of the model
+	const std::vector<u32>* m_ClipBones = nullptr;
 };

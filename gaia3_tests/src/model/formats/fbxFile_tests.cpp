@@ -261,6 +261,7 @@ void ExpectSameSource( const ModelSource& actual, const ModelSource& expected, f
 {
 	EXPECT_TRUE( IsClose( actual.skeleton.rootMatrix, expected.skeleton.rootMatrix, 1e-6f ) );
 	EXPECT_DOUBLE_EQ( actual.animationLib.frameRate, expected.animationLib.frameRate );
+	EXPECT_EQ( actual.skeletonName, expected.skeletonName );
 
 	ASSERT_EQ( actual.GetBoneCount(), expected.GetBoneCount() );
 	for( u32 bone = 0; bone < expected.GetBoneCount(); ++bone )
@@ -607,7 +608,7 @@ TEST( FbxFileImportTests, AnimatedBonesMoveTheirVertices )
 	source.Build( definition, data );
 	ASSERT_FALSE( definition.skeletonData.IsEmpty() );
 
-	const AnimationLibrary& library = definition.animationLib;
+	const AnimationLibrary& library = source.animationLib;
 	const MatrixPalette     start   = BuildTestPalette( PoseTestSkeleton( &library.clips[0], 0.0, definition.skeletonData ), definition.palette );
 	const MatrixPalette     end     = BuildTestPalette( PoseTestSkeleton( &library.clips[0], 1.0, definition.skeletonData ), definition.palette );
 
@@ -770,25 +771,12 @@ TEST( FbxFileExportTests, AClipWithoutKeysIsKept )
 	EXPECT_TRUE( loaded.animationLib.clips[1].layers[0].channels.empty() );
 }
 
-TEST( FbxFileExportTests, TheMarksAndTheSpeedOfAClipComeBack )
+TEST( FbxFileExportTests, TheNameOfTheSkeletonComesBack )
 {
-	ModelSource source                       = MakeArm();
-	source.animationLib.clips[0].marks       = { { "feetTogether", 1234567890123 }, { "feetTogether", 2 * AnimationClip::kTicksPerSecond }, { "sound", 0 } };
-	source.animationLib.clips[0].groundSpeed = 1.4f;
-	AnimationClip without                    = source.animationLib.clips[0];
-	without.name                             = "without";
-	without.marks                            = {};
-	without.groundSpeed                      = 0.0f;
-	source.animationLib.clips.push_back( without );
-
-	ScopedTempDir     directory;
-	const ModelSource loaded = WriteAndRead( source, directory );
-	ASSERT_EQ( loaded.animationLib.clips.size(), 2u );
-	for( int i = 0; i < 2; ++i )
-	{
-		EXPECT_EQ( loaded.animationLib.clips[i].marks, source.animationLib.clips[i].marks ) << i;
-		EXPECT_EQ( loaded.animationLib.clips[i].groundSpeed, source.animationLib.clips[i].groundSpeed ) << i;
-	}
+	ModelSource source  = MakeArm();
+	source.skeletonName = "testArm";
+	ScopedTempDir directory;
+	EXPECT_EQ( WriteAndRead( source, directory ).skeletonName, "testArm" );
 }
 
 TEST( FbxFileExportTests, TheRootMatrixBecomesAxesAndUnits )

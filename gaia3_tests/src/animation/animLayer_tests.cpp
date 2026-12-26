@@ -6,7 +6,6 @@
 #include <core/math/conversions.h>
 #include <core/math/matrixTransforms.h>
 #include <core/math/rigidTransform.h>
-#include <core/model/formats/fbxFile.h>
 #include <core/model/skeleton.h>
 #include <core/physics/collider/collider.h>
 #include <core/physics/colliderAsset.h>
@@ -276,7 +275,7 @@ TEST( AnimLayerTests, TheWavingArmDoesNotGoThroughTheBody )
 
 	ModelSource  source;
 	ColliderData data;
-	ASSERT_TRUE( FbxFile::Import( kHumanoidModel, source ) );
+	ASSERT_TRUE( ImportHumanoid( source ) );
 	ASSERT_TRUE( ColliderAsset::ReadFile( kHumanoidCollider, data ) );
 	const u32 arm    = source.FindBone( "UpperArm.R" );
 	const u32 armEnd = source.skeleton.bones[arm].end;
@@ -343,7 +342,7 @@ TEST( AnimLayerTests, TheHumanoidWavesAsSmoothlyAsItRuns )
 	constexpr int   kStarts = 8;
 
 	ModelSource source;
-	ASSERT_TRUE( FbxFile::Import( kHumanoidModel, source ) );
+	ASSERT_TRUE( ImportHumanoid( source ) );
 	const u32 arm    = source.FindBone( "UpperArm.R" );
 	const u32 armEnd = source.skeleton.bones[arm].end;
 

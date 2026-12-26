@@ -2,7 +2,6 @@
 #include "testHumanoid.h"
 
 #include <core/animation/animStateMachine.h>
-#include <core/model/formats/fbxFile.h>
 #include <core/system/resourceManager.h>
 
 #include <gtest/gtest.h>
@@ -148,7 +147,7 @@ TEST_F( HumanoidStateMachineTests, HasItsTransitions )
 TEST_F( HumanoidStateMachineTests, ItsClipsAreInTheModel )
 {
 	ModelSource humanoid;
-	ASSERT_TRUE( FbxFile::Import( kHumanoidModel, humanoid ) );
+	ASSERT_TRUE( ImportHumanoid( humanoid ) );
 	for( const AnimState& state : m_Data.states )
 	{
 		for( const std::string& clip : state.GetClips() )

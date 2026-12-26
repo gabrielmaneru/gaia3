@@ -48,19 +48,11 @@ const std::string& GetString( const FbxNode& node, std::string_view childName )
 	return child != nullptr && !child->properties.empty() ? child->properties[0].bytes : kNone;
 }
 
-// Note: Properties of our own in the AnimationStack of a clip, as an FBX only has marks for the whole file. Each mark has one for its name and
-// another for its time, counted from 0
-constexpr const char* kGroundSpeedName = "GroundSpeed";
+// Note: A property of our own in the first bone of the skeleton, with the name of its .skel
+constexpr const char* kSkeletonName = "Skeleton";
 
-std::string GetMarkName( size_t index )
-{
-	return "Mark" + std::to_string( index );
-}
-
-std::string GetMarkTimeName( size_t index )
-{
-	return GetMarkName( index ) + "Time";
-}
+// Note: For the properties that aren't part of the format
+constexpr const char* kUserFlag = "U";
 
 // Reads the values in an object's Properties70, or the defaults of its template in Definitions
 class PropertyReader
@@ -837,12 +829,6 @@ void ReadAnimations( const ImportedScene& scene, ModelSource& source )
 		clip.start = properties.GetInteger( "LocalStart", 0 );
 		clip.stop  = properties.GetInteger( "LocalStop", 0 );
 
-		clip.groundSpeed = static_cast<float>( properties.GetNumber( kGroundSpeedName, 0.0 ) );
-		for( size_t i = 0; properties.Find( GetMarkName( i ) ) != nullptr; ++i )
-		{
-			clip.marks.push_back( { properties.GetText( GetMarkName( i ) ), properties.GetInteger( GetMarkTimeName( i ), clip.start ) } );
-		}
-
 		for( const FbxNode* layer : scene.FindChildren( object, "AnimationLayer" ) )
 		{
 			FbxLayer fbxLayer;
@@ -889,6 +875,10 @@ void ReadModels( ImportedScene& scene, ModelSource& source )
 
 		const bool bJoint                        = object.properties.size() > 2 && object.properties[2].bytes == "LimbNode";
 		scene.boneOfModel[GetObjectId( object )] = source.AddBone( GetObjectName( object ), ModelSource::kNoIndex, GetScaledTransformFromMatrix44( model.parts.ToMatrix44() ), bJoint );
+		if( source.skeletonName.empty() )
+		{
+			source.skeletonName = properties.GetText( kSkeletonName );
+		}
 	}
 
 	for( const Connection& connection : scene.connections )
@@ -1220,7 +1210,9 @@ std::vector<EulerOrder> GetRotationOrders( const ModelSource& source )
 // Note: A bone with a mesh is a Mesh model, a joint is a LimbNode with a skeleton attribute, and the rest are Null
 std::vector<i64> WriteModels( const ModelSource& source, const std::vector<EulerOrder>& orders, FbxScene& scene )
 {
-	std::vector<i64> modelIds;
+	const SkeletonHierarchy hierarchy = source.GetHierarchy();
+	const u32               firstBone = hierarchy.bones.empty() ? ModelSource::kNoIndex : source.FindBone( hierarchy.bones[0].name );
+	std::vector<i64>        modelIds;
 	for( u32 bone = 0; bone < source.GetBoneCount(); ++bone )
 	{
 		const BoneData&  data   = source.skeleton.bones[bone];
@@ -1242,6 +1234,10 @@ std::vector<i64> WriteModels( const ModelSource& source, const std::vector<Euler
 		properties.push_back( MakeVec3P( "Lcl Translation", "Lcl Translation", "", "A", data.defaultTransform.position ) );
 		properties.push_back( MakeVec3P( "Lcl Rotation", "Lcl Rotation", "", "A", GetEulerFromQuat( data.defaultTransform.rotation, order ) ) );
 		properties.push_back( MakeVec3P( "Lcl Scaling", "Lcl Scaling", "", "A", data.defaultTransform.scale ) );
+		if( bone == firstBone && !source.skeletonName.empty() )
+		{
+			properties.push_back( MakeP( kSkeletonName, "KString", "", kUserFlag, { FbxProperty::MakeString( source.skeletonName ) } ) );
+		}
 
 		const char* subClass = "Null";
 		if( bJoint )
@@ -1609,23 +1605,12 @@ void WriteAnimations( const ModelSource& source, const std::vector<i64>& modelId
 	static const char* kNodeNames[3]  = { "T", "R", "S" };
 	static const char* kAxes[3]       = { "d|X", "d|Y", "d|Z" };
 
-	// Note: For the properties that aren't part of the format
-	constexpr const char* kUserFlag = "U";
 	for( const AnimationClip& clip : source.animationLib.clips )
 	{
-		const auto time = []( std::string_view name, i64 value, std::string_view flags = "" ) { return MakeP( name, "KTime", "Time", flags, { FbxProperty::MakeInt64( value ) } ); };
+		const auto time = []( std::string_view name, i64 value ) { return MakeP( name, "KTime", "Time", "", { FbxProperty::MakeInt64( value ) } ); };
 
 		std::vector<FbxNode> properties = { time( "LocalStart", clip.start ), time( "LocalStop", clip.stop ), time( "ReferenceStart", clip.start ), time( "ReferenceStop", clip.stop ) };
-		if( clip.groundSpeed != 0.0f )
-		{
-			properties.push_back( MakeP( kGroundSpeedName, "Number", "", kUserFlag, { FbxProperty::MakeDouble( static_cast<double>( clip.groundSpeed ) ) } ) );
-		}
-		for( size_t i = 0; i < clip.marks.size(); ++i )
-		{
-			properties.push_back( MakeP( GetMarkName( i ), "KString", "", kUserFlag, { FbxProperty::MakeString( clip.marks[i].name ) } ) );
-			properties.push_back( time( GetMarkTimeName( i ), clip.marks[i].time, kUserFlag ) );
-		}
-		const i64 stackId = scene.Add( "AnimationStack", clip.name, "AnimStack", "", { MakeBlock( "Properties70", {}, std::move( properties ) ) } );
+		const i64            stackId    = scene.Add( "AnimationStack", clip.name, "AnimStack", "", { MakeBlock( "Properties70", {}, std::move( properties ) ) } );
 		for( const AnimationClip::Layer& layer : clip.layers )
 		{
 			const i64 layerId = scene.Add( "AnimationLayer", layer.name, "AnimLayer", "", {} );

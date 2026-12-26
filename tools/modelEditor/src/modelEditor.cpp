@@ -102,6 +102,9 @@ bool IsObj( const std::string& path )
 	return extension == ".obj" || extension == ".OBJ";
 }
 
+constexpr const char* kNewSkeletonPopup    = "New Skeleton File";
+constexpr const char* kLockedSkeletonPopup = "The Skeleton Is Locked";
+
 // Note: Creates the folder when the project doesn't have one for its models yet
 bool MakeParentFolder( const std::string& path )
 {
@@ -301,7 +304,7 @@ bool ModelEditor::SaveModelAs( std::string_view name, const std::string& folder 
 bool ModelEditor::ExportModel( std::string_view name, const std::string& folder )
 {
 	const std::string path = GetModelPath( m_Model, folder, name, false );
-	if( !MakeParentFolder( path ) || !m_Model.Export( path ) )
+	if( !MakeParentFolder( path ) || !m_Model.Export( path, m_bExportClips ) )
 		return false;
 
 	ResourceManager& resources = App::GetSession().GetResourceManager();
@@ -602,12 +605,12 @@ bool ModelEditor::GetGizmoTarget( ScaledTransform& outTransform ) const
 	// Note: While a clip is shown, the gizmo only sets keys. Several bones turn around their middle
 	if( MovesSelectedBone() )
 	{
-		if( m_AnimationPanel.IsClipShown() && !m_AnimationPanel.IsAutoKeyOn() )
-			return false;
-
 		const Matrix44         pending = GetMatrix44FromScaledTransform( GetPendingTransform() );
 		const std::vector<u32> bones   = GetMovedBones();
-		Vec3                   center  = Vec3::V_Zero;
+		if( m_AnimationPanel.IsClipShown() && !m_AnimationPanel.CanAutoKey( bones ) )
+			return false;
+
+		Vec3 center = Vec3::V_Zero;
 		for( const u32 bone : bones )
 		{
 			center += Vec3( ( pending * m_AnimationPanel.GetPosedObjectMatrix( bone ) ).col[3] );
@@ -1700,7 +1703,7 @@ void ModelEditor::DrawMenus()
 				m_Model.Save();
 			}
 		}
-		ShowTooltip( "Writes the model to its .gmodel, whole: what FBX keeps, its materials as they are, its material libraries, which meshes are hidden and the primitives' sizes. A model not saved yet asks for a name" );
+		ShowTooltip( "Writes the model to its .gmodel, whole: what FBX keeps, its materials as they are, its material libraries, which meshes are hidden and the primitives' sizes. The .skel and .clips are written too when they changed. A model not saved yet asks for a name" );
 
 		if( ImGui::MenuItem( "Save As...", nullptr, false, !m_Model.IsEmpty() ) )
 		{
@@ -1720,7 +1723,7 @@ void ModelEditor::DrawMenus()
 		{
 			m_NameRequest = NameAction::Export;
 		}
-		ShowTooltip( "Writes the model into an assets folder, next to its other files, as an .obj or .fbx by the name's extension, .fbx without one. An OBJ's materials stay in their .mtl files. An FBX is written whole, with its bones, skins, materials and clips, its pivots and pre-rotations baked into plain transforms" );
+		ShowTooltip( "Writes the model into an assets folder, next to its other files, as an .obj or .fbx by the name's extension, .fbx without one. An OBJ's materials stay in their .mtl files. An FBX is written whole, with its bones, skins and materials, its pivots and pre-rotations baked into plain transforms. The .skel and .clips are written too when they changed" );
 
 		ImGui::EndMenu();
 		if( !picked.empty() )
@@ -1929,6 +1932,7 @@ void ModelEditor::DrawPanels()
 	DrawContextMenu();
 	DrawShortcuts();
 	DrawRenamePopup();
+	DrawLockedSkeletonPopup();
 	DrawEditingPanels();
 	DrawDebugShapes();
 
@@ -2747,7 +2751,7 @@ std::string ModelEditor::GetRowLabel( int bone ) const
 	if( !source.bones[bone].bJoint )
 		return name;
 
-	return name + ( source.bones[bone].Editor_bDeform ? "bone" : "bone, no deform" );
+	return name + ( source.bones[bone].Editor_bExtra ? "own bone" : "bone" ) + ( source.bones[bone].Editor_bDeform ? "" : ", no deform" );
 }
 
 void ModelEditor::DrawShapeFrame( int bone ) const
@@ -2912,6 +2916,8 @@ void ModelEditor::DrawModelContents()
 	if( bBones && !bEdited )
 	{
 		ImGui::SeparatorText( "Skeleton" );
+		DrawSkeletonPicker();
+		DrawEditSkeletonButton();
 		DrawSkeletonButtons();
 		if( ImGui::BeginChild( "##Skeleton" ) )
 		{
@@ -2943,6 +2949,110 @@ bool ModelEditor::DrawRows( bool bSkeleton )
 		SelectOnly( -1 );
 	}
 	return bEdited;
+}
+
+void ModelEditor::DrawSkeletonPicker()
+{
+	const std::string name     = m_Model.GetSource().skeletonName;
+	const std::string label    = name.empty() ? "New file" : name + ".skel" + ( m_Model.IsSkeletonChanged() ? " *" : "" );
+	bool              bNewFile = false;
+	ImGui::SetNextItemWidth( -FLT_MIN );
+	if( ImGui::BeginCombo( "##SkeletonFile", label.c_str() ) )
+	{
+		if( ImGui::IsWindowAppearing() )
+		{
+			m_SkeletonNames = m_Model.GetSkeletonNames();
+		}
+		for( const std::string& other : m_SkeletonNames )
+		{
+			if( ImGui::Selectable( ( other + ".skel" ).c_str(), other == name ) && other != name && m_Model.UseSkeleton( other ) )
+			{
+				FollowMovedBones();
+				OnModelEdited();
+			}
+		}
+		if( !m_SkeletonNames.empty() )
+		{
+			ImGui::Separator();
+		}
+		bNewFile = ImGui::Selectable( "New..." );
+		ImGui::EndCombo();
+	}
+	ShowTooltip( "The .skel file with the names of the bones and which one each is under. Models with the same one can use the same clips. With a * its bones changed here, and saving the model writes them. Choosing another one adds its bones to the model" );
+
+	if( bNewFile )
+	{
+		m_SkeletonName[0] = '\0';
+		ImGui::OpenPopup( kNewSkeletonPopup );
+	}
+	DrawNewSkeletonPopup();
+}
+
+void ModelEditor::DrawNewSkeletonPopup()
+{
+	if( !ImGui::BeginPopupModal( kNewSkeletonPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+		return;
+
+	if( EditorShell::DrawNamePrompt( "Create", m_SkeletonName, sizeof( m_SkeletonName ) ) && !m_Model.MakeNewSkeleton( m_SkeletonName ) )
+	{
+		GAIA_ERROR( "Model Editor: there is already a {}.skel", m_SkeletonName );
+	}
+	ImGui::EndPopup();
+}
+
+void ModelEditor::DrawEditSkeletonButton()
+{
+	// Note: One without a file yet has no one else that uses it
+	if( !m_Model.HasSkeletonFile() )
+		return;
+
+	const bool bEdit = !m_Model.IsSkeletonLocked();
+	if( ToggleButton( "Edit skeleton", bEdit, "Allows to rename and delete the bones of the skeleton, to change the one each is under, and to add others. While it is off, new bones are only of this model, and the clips don't move them" ) )
+	{
+		m_Model.SetEditSkeleton( !bEdit );
+		FindSkeletonUsers();
+	}
+	if( bEdit && !m_SkeletonUsers.empty() )
+	{
+		ShowWrappedNote( "Also used by " + m_SkeletonUsers );
+	}
+}
+
+void ModelEditor::FindSkeletonUsers()
+{
+	m_SkeletonUsers.clear();
+	for( const std::string& user : m_Model.FindSkeletonUsers() )
+	{
+		m_SkeletonUsers += ( m_SkeletonUsers.empty() ? "" : ", " ) + user;
+	}
+}
+
+void ModelEditor::DrawLockedSkeletonPopup()
+{
+	const std::string edit = m_Model.TakeLockedEdit();
+	if( !edit.empty() )
+	{
+		m_LockedEdit = edit;
+		FindSkeletonUsers();
+		ImGui::OpenPopup( kLockedSkeletonPopup );
+	}
+	if( !ImGui::BeginPopupModal( kLockedSkeletonPopup, nullptr, ImGuiWindowFlags_AlwaysAutoResize ) )
+		return;
+
+	ImGui::TextUnformatted( m_LockedEdit.c_str() );
+	ImGui::TextUnformatted( m_SkeletonUsers.empty() ? "No other files use it" : ( "Also used by " + m_SkeletonUsers ).c_str() );
+	ImGui::TextDisabled( "To change it, turn on Edit skeleton and repeat the edit" );
+	if( ImGui::Button( "Edit skeleton" ) )
+	{
+		m_Model.SetEditSkeleton( true );
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::SameLine();
+	if( ImGui::Button( "Cancel" ) || ImGui::IsKeyPressed( ImGuiKey_Escape ) )
+	{
+		ImGui::CloseCurrentPopup();
+	}
+	ImGui::EndPopup();
 }
 
 void ModelEditor::DrawSkeletonButtons()
@@ -3575,6 +3685,22 @@ void ModelEditor::DrawBoneOperations( int bone )
 			} );
 		}
 		ShowTooltip( "Like Blender's Deform: off leaves the bone out of Automatic Weights, like a root under the feet that only carries the rest. Weights it already has stay" );
+
+		// Note: Without a file yet, every bone goes to the skeleton
+		bool bInSkeleton = !m_Model.GetSource().bones[bone].Editor_bExtra;
+		if( m_Model.HasSkeletonFile() )
+		{
+			ImGui::BeginDisabled( m_Model.IsSkeletonLocked() );
+			if( ImGui::Checkbox( "In skeleton", &bInSkeleton ) )
+			{
+				ApplyEdit( bInSkeleton ? "Add to Skeleton" : "Take out of Skeleton", [bone, bInSkeleton]( EditableModelSource& edited ) {
+					edited.bones[bone].Editor_bExtra = !bInSkeleton;
+					return true;
+				} );
+			}
+			ImGui::EndDisabled();
+			ShowTooltip( "Whether the bone is in the .skel, so the clips can move it and the other models need it too. One that isn't is only of this model, and follows the bone above it. Turn on Edit skeleton in the Model panel to change it" );
+		}
 	}
 
 	// Note: Bones can only be added at rest, where the skeleton is shown as it was bound
@@ -4704,11 +4830,15 @@ void ModelEditor::DrawBoneTransformTools()
 	const u32          bone         = static_cast<u32>( m_SelectedBone );
 	const Matrix44     parentObject = m_AnimationPanel.GetPosedParentMatrix( bone );
 	ScaledTransform    local        = m_AnimationPanel.GetPosedLocal( bone );
-	const bool         bReadOnly    = m_AnimationPanel.IsClipShown() && !m_AnimationPanel.IsAutoKeyOn();
+	const bool         bReadOnly    = m_AnimationPanel.IsClipShown() && !m_AnimationPanel.CanAutoKey( { bone } );
 
 	if( IsTestPosing() )
 	{
 		ShowWrappedNote( "Posed for testing the weights, inside its parent. The rest pose doesn't change, Reset Pose in the Model panel puts it back" );
+	}
+	else if( m_AnimationPanel.IsClipShown() && !source.IsInSkeleton( bone ) )
+	{
+		ShowWrappedNote( "It isn't in the skeleton, so the clips don't move it. Pick Rest to move it" );
 	}
 	else if( m_AnimationPanel.IsClipShown() )
 	{
@@ -5077,6 +5207,11 @@ void ModelEditor::DrawNamePopup()
 
 	if( !bSaving )
 	{
+		if( !IsObj( path ) && !m_Model.GetSource().animationLib.IsEmpty() )
+		{
+			ImGui::Checkbox( "Clips", &m_bExportClips );
+			ShowTooltip( "Also writes the clips in the .fbx, to open them in another program. They are written to their .clips either way" );
+		}
 		ShowMissingFiles( path );
 	}
 

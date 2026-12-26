@@ -26,7 +26,7 @@ graph TD
 
     Session --> ResourceManager
     Session --> Level
-    ResourceManager --> Resources[Level, Model, Material, Shader, Texture, ColliderAsset, AnimStateMachine]
+    ResourceManager --> Resources[Level, Model, Material, Shader, Texture, ColliderAsset, SkeletonAsset, ClipDictionary, AnimStateMachine]
 
     Level --> Entity
     Level --> PhysicsWorld
@@ -47,7 +47,7 @@ An entity has one component of each type, and only one light, one camera and one
 | Component | What it does |
 |---|---|
 | `ModelComponent` | Draws a model, with an optional material override. The other components ask it for the model |
-| `AnimationComponent` | Plays a clip of the entity's model, looping or once, at any speed and from any moment. **Fade** is how many seconds it takes to change to another clip, and 0 jumps. From code it can also play a `BlendSpace`, which mixes the clips of standing, walking and running by speed, and a layer: another clip on one bone and everything under it, such as waving while walking. With a **State machine** it plays that instead of the clip |
+| `AnimationComponent` | Plays a clip of its **Clips**, a `.clips` file with the same skeleton as the entity's model, looping or once, at any speed and from any moment. **Fade** is how many seconds it takes to change to another clip, and 0 jumps. From code it can also play a `BlendSpace`, which mixes the clips of standing, walking and running by speed, and a layer: another clip on one bone and everything under it, such as waving while walking. With a **State machine** it plays that instead of the clip |
 | `FreeCameraComponent`, `OrbitCameraComponent` | The camera, flying or around a target |
 | `DirectionalLightComponent`, `PointLightComponent` | Lights. A directional one can cast shadows |
 | `PhysicsComponent` | Makes the entity solid, see [Physics](#physics) |
@@ -128,6 +128,8 @@ if( GetOwner()->GetLevel()->GetPhysicsWorld().Raycast( ray, 50.0f, hit ) )
 | `Model` | `models/` | `.obj`, `.fbx` |
 | `Material` | `materials/` | `.mtl` |
 | `ColliderAsset` | `colliders/` | `.collider` |
+| `SkeletonAsset` | `skeletons/` | `.skel` |
+| `ClipDictionary` | `clips/` | `.clips` |
 | `AnimStateMachine` | `statemachines/` | `.statemachine` |
 | `Shader`, `ShaderInclude` | `shaders/` | `.glsl`, `.glsli` |
 | `Texture` | `textures/` | `.bmp`, `.png`, `.jpg`, `.jpeg`, `.tga` |
@@ -136,7 +138,7 @@ What belongs to one thing goes together in its own folder, and what many things 
 
 ```text
 assets/
-├── characters/humanoid/    humanoid.fbx, humanoid.collider and humanoid.statemachine
+├── characters/humanoid/    humanoid.fbx, .skel, .clips, .collider and .statemachine
 ├── models/                 cube.obj, sphere.obj...
 └── materials/, shaders/, textures/...
 ```
@@ -160,7 +162,9 @@ RTTI_DEFINE_RESOURCE( Level,
 
 ## Models
 
-The game reads `.obj` and binary `.fbx` files. A model has its meshes, and from an `.fbx` also its bones, skins, animation clips and materials.
+The game reads `.obj` and binary `.fbx` files. A model has its meshes, and from an `.fbx` also its bones, skins and materials. The clips aren't in the model, but in a `.clips` file.
+
+A `.skel` file has the names of some bones and which one each is under, and models that name the same one can use the same clips. A model with other bones than its `.skel` gives an error and stays at rest, until it is opened in the Model Editor and exported again. It can have more bones, which the clips don't move.
 
 The engine has these:
 
@@ -178,7 +182,7 @@ The engine's default character, in `characters/humanoid`: a low-poly mannequin t
 
 `humanoid.collider` has a body for each bone except the toes, and 14 joints between them: hinges at the knees and elbows, and balls at the others. An entity with the model and a Dynamic `PhysicsComponent` with that collider is a ragdoll.
 
-Its clips play in place, and all but `jump` and `land` are loops:
+Its clips, in `humanoid.clips`, play in place, and all but `jump` and `land` are loops:
 
 | Clip | Length | What it does |
 |---|---|---|
@@ -237,7 +241,9 @@ A `.statemachine` has the states of a character and when it goes from one to ano
 
 The marks and the ground speeds are in the clips, so the file has no numbers to change when a clip does. The Model Editor finds them with **Find Steps**. The middle of the fade falls on the mark.
 
-A mistake is an error in the log that says where it is. Transitions are counted from 1. The clips, their speeds and their marks aren't checked, as the file doesn't know the model. The component warns once about those that its model doesn't have. Without the clip, the state shows the rest pose. A blend leaves out a clip without a speed, and one of two with the same speed. Without the mark, nothing waits for it.
+A mistake is an error in the log that says where it is. Transitions are counted from 1. The clips, their speeds and their marks aren't checked, as the file doesn't know which `.clips` it plays with. The component warns once about those that its **Clips** don't have. Without the clip, the state shows the rest pose. A blend leaves out a clip without a speed, and one of two with the same speed. Without the mark, nothing waits for it.
+
+One state machine works with any `.clips` that has the names it looks for, also for another skeleton. To use `humanoid.statemachine`, a character needs the clips `idle`, `walk`, `jog`, `run`, `jump`, `fall` and `land`, with a ground speed and a `feetTogether` mark in `walk`, `jog` and `run`. Its speeds can be others.
 
 The game only tells it what happens:
 

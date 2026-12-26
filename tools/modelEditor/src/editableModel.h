@@ -1,5 +1,6 @@
 #pragma once
 
+#include "animationFiles.h"
 #include "editableModelSource.h"
 
 #include <core/model/modelDefinition.h>
@@ -9,6 +10,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 class Model;
@@ -20,7 +22,7 @@ public:
 	// Note: Each step has a whole copy of the source, which is a few MB for a large model
 	static constexpr u64 kMaxUndoSteps = 16;
 
-	EditableModel() = default;
+	EditableModel();
 	~EditableModel();
 
 	EditableModel( const EditableModel& )            = delete;
@@ -39,7 +41,33 @@ public:
 	bool SaveAs( std::string_view path );
 
 	// Note: Writes an .obj or .fbx by the extension of the path, and an .fbx without one. It doesn't count as saving the model
-	bool Export( std::string_view path );
+	// An .fbx only has the clips with bClips, to take them to another program
+	bool Export( std::string_view path, bool bClips );
+
+	// Note: Writes only the .skel and the .clips. The others write them too, as the model needs them
+	bool SaveClips();
+
+	// Note: Undo goes back to the skeleton and the clips that it had
+	bool UseSkeleton( const std::string& name );
+	bool UseClips( const std::string& name );
+
+	// Note: The model gets its own file, which is made when it is saved. A new skeleton keeps the bones. New clips start empty without bKeepClips
+	bool MakeNewSkeleton( const std::string& name );
+	bool MakeNewClips( const std::string& name, bool bKeepClips );
+
+	std::vector<std::string> GetSkeletonNames() const { return m_AnimationFiles.GetSkeletonNames( GetPath() ); }
+	std::vector<std::string> GetClipsNames() const { return m_AnimationFiles.GetClipsNames( m_Source.skeletonName, GetPath() ); }
+
+	// Note: Whether saving writes the .skel
+	bool IsSkeletonChanged() const { return m_bSkeletonChanged; }
+
+	// Note: Other models share a skeleton that is saved, so an edit can't change it until this is on. While it is locked, new bones are only of the
+	// model, and an edit that would change it does nothing and leaves here what it was
+	bool                     HasSkeletonFile() const { return m_bHasSkeletonFile; }
+	bool                     IsSkeletonLocked() const { return m_bHasSkeletonFile && !m_bEditSkeleton; }
+	void                     SetEditSkeleton( bool bEdit ) { m_bEditSkeleton = bEdit; }
+	std::string              TakeLockedEdit() { return std::exchange( m_LockedEdit, "" ); }
+	std::vector<std::string> FindSkeletonUsers() const { return m_AnimationFiles.FindSkeletonUsers( m_Source, GetPath() ); }
 
 	bool IsModified() const { return m_bModified; }
 
@@ -121,11 +149,16 @@ private:
 	void ReleaseGpuModel();
 
 	void WarnAboutObjLosses() const;
+	void WarnAboutUnsavedClips() const;
+
+	// Note: Whether the .skel is as in the model, after it is opened, edited or saved
+	void UpdateSkeletonState();
 
 	// Note: Sets a new model, without undo history. Rebuild has to make its GPU model after it
 	void Replace( EditableModelSource source, const std::string& path );
 	void PushUndoStep( Step step );
 
+	AnimationFiles       m_AnimationFiles;
 	EditableModelSource  m_Source;
 	ModelDefinition      m_Definition;
 	ModelDrawData        m_DrawData;
@@ -133,6 +166,10 @@ private:
 	u64                  m_EdgeCount = 0;
 	u64                  m_Revision  = 0;
 	std::vector<u32>     m_NewBones;
+	bool                 m_bSkeletonChanged = false;
+	bool                 m_bHasSkeletonFile = false;
+	bool                 m_bEditSkeleton    = false;
+	std::string          m_LockedEdit;
 
 	std::string   m_Name;
 	std::string   m_SourcePath;

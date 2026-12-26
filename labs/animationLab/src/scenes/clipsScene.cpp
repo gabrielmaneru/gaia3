@@ -2,15 +2,14 @@
 
 #include <app/app.h>
 #include <app/components/animationComponent.h>
-#include <app/components/modelComponent.h>
 #include <app/scene/level.h>
-#include <core/gfx/model.h>
 #include <core/math/mathHelpers.h>
 
 #include <imgui.h>
 
 #include <math.h>
 #include <string_view>
+#include <vector>
 
 namespace
 {
@@ -80,31 +79,22 @@ void ClipsScene::DrawFloor() const
 	DrawFloorLines( spacing, speed * static_cast<float>( m_Animation->GetAnimationTime() ) );
 }
 
-const Model* ClipsScene::GetModel() const
-{
-	return m_Humanoid->GetComponent<ModelComponent>()->GetModel();
-}
-
 double ClipsScene::GetClipLength() const
 {
-	const Model*         model = GetModel();
-	const AnimationClip* clip  = model != nullptr ? model->GetAnimationLib().FindClip( m_Clip ) : nullptr;
+	const AnimationClip* clip = m_Animation->GetLibrary().FindClip( m_Clip );
 	return clip != nullptr ? clip->GetLength() : 0.0;
 }
 
 void ClipsScene::DrawWindow()
 {
-	const Model* model = GetModel();
-	if( model == nullptr )
-		return;
-
-	const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
-	for( const AnimationClip& clip : model->GetAnimationLib().clips )
+	const std::vector<AnimationClip>& clips = m_Animation->GetLibrary().clips;
+	const float                       right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+	for( const AnimationClip& clip : clips )
 	{
 		// Note: Goes to the next line when it doesn't fit after the last one
 		const ImGuiStyle& style = ImGui::GetStyle();
 		const float       width = ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + ImGui::CalcTextSize( clip.name.c_str() ).x;
-		if( &clip != &model->GetAnimationLib().clips.front() && ImGui::GetItemRectMax().x + style.ItemSpacing.x + width <= right )
+		if( &clip != &clips.front() && ImGui::GetItemRectMax().x + style.ItemSpacing.x + width <= right )
 		{
 			ImGui::SameLine();
 		}
@@ -140,11 +130,7 @@ void ClipsScene::DrawWindow()
 
 void ClipsScene::DrawDetails()
 {
-	const Model* model = GetModel();
-	if( model == nullptr )
-		return;
-
-	const double frameRate = model->GetAnimationLib().frameRate;
+	const double frameRate = m_Animation->GetLibrary().frameRate;
 	ImGui::Text( "Frame %.1f of %.0f, at %.0f a second", m_Animation->GetAnimationTime() * frameRate, GetClipLength() * frameRate, frameRate );
 	const float speed = GetGroundSpeed( m_Clip );
 	if( speed > 0.0f )

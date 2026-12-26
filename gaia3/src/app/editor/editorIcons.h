@@ -33,6 +33,7 @@ enum class EditorIcon
 	Duplicate,
 	Rename,
 	Delete,
+	Save,
 
 	Star
 };

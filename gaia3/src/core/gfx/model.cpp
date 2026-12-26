@@ -70,6 +70,7 @@ void Model::Build( ModelDefinition definition, ModelDrawData drawData )
 	}
 
 	m_Definition = std::move( definition );
+	m_Skeleton.SetName( m_Definition.skeletonName );
 	m_Buffers.Create( drawData );
 	BuildRestPalette();
 
@@ -109,6 +110,7 @@ void Model::GetReferences( std::vector<ResourceRefBase*>& outReferences )
 	{
 		outReferences.push_back( &library );
 	}
+	outReferences.push_back( &m_Skeleton );
 	outReferences.push_back( &m_DefaultLibrary );
 	outReferences.push_back( &m_ErrorLibrary );
 
@@ -120,6 +122,8 @@ void Model::GetReferences( std::vector<ResourceRefBase*>& outReferences )
 
 bool Model::LinkInternal()
 {
+	LinkSkeleton();
+
 	// Note: Missing references don't make the model fail, as the rest can still be drawn
 	const std::string requester = "Model " + std::string( GetName() );
 	std::erase_if( m_Libraries, [&requester]( const ResourceRef<Material>& library ) {
@@ -193,6 +197,24 @@ const MaterialEntry* Model::FindErrorMaterial() const
 	return errorMaterial;
 }
 
+void Model::LinkSkeleton()
+{
+	const std::string& name = m_Definition.skeletonName;
+	if( name.empty() )
+		return;
+
+	if( m_Skeleton.GetPointer() == nullptr )
+	{
+		GAIA_ERROR( "Model {}: its skeleton {} is not available, so no clips move it", GetName(), name );
+		return;
+	}
+	const std::string difference = m_Definition.LinkSkeleton( m_Skeleton.GetPointer()->GetHierarchy() );
+	if( !difference.empty() )
+	{
+		GAIA_ERROR( "Model {}: it isn't up to date with {}.skel, {}, so no clips move it. Open it in the Model Editor and export it again", GetName(), name, difference );
+	}
+}
+
 void Model::BuildRestPalette()
 {
 	constexpr float kTolerance = 1e-4f;
@@ -210,6 +232,7 @@ void Model::BuildRestPalette()
 bool Model::UnloadInternal()
 {
 	m_Definition = ModelDefinition();
+	m_Skeleton.SetName( "" );
 	m_Buffers.Destroy();
 	m_RestPalette.Clear();
 	m_RestPoseBuffer.Destroy();

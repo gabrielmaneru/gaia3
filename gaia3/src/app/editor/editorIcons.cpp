@@ -229,6 +229,12 @@ void EditorIcons::Draw( ImDrawList* drawList, EditorIcon icon, const Vec2& cente
 		pen.Line( { 10.0f, 9.5f }, { 10.0f, 17.5f } );
 		pen.Line( { 14.0f, 9.5f }, { 14.0f, 17.5f } );
 		break;
+	case EditorIcon::Save:
+		// Note: A disk, with its label and its shutter
+		pen.Outline( { { 4.0f, 4.0f }, { 16.5f, 4.0f }, { 20.0f, 7.5f }, { 20.0f, 20.0f }, { 4.0f, 20.0f } } );
+		pen.Fill( { { 8.0f, 4.0f }, { 15.0f, 4.0f }, { 15.0f, 9.0f }, { 8.0f, 9.0f } } );
+		pen.Outline( { { 7.5f, 20.0f }, { 7.5f, 13.5f }, { 16.5f, 13.5f }, { 16.5f, 20.0f } } );
+		break;
 	case EditorIcon::Star:
 		pen.Fill( { { 12.0f, 2.5f }, { 14.5f, 9.1f }, { 21.5f, 9.4f }, { 16.0f, 13.8f }, { 17.9f, 20.6f }, { 12.0f, 16.7f }, { 6.1f, 20.6f }, { 8.0f, 13.8f }, { 2.5f, 9.4f }, { 9.5f, 9.1f } } );
 		break;

@@ -18,13 +18,15 @@ Builds and edits one model at a time: its polygons, materials, bones, weights, a
 | Format | Menu | What it keeps |
 |---|---|---|
 | `.gmodel` | **Load** and **Save** | Everything being edited. The game doesn't use it |
-| `.fbx` | **Import** and **Export** | Meshes, materials, bones, skins and animation |
+| `.fbx` | **Import** and **Export** | Meshes, materials, bones and skins. The clips only with the **Clips** checkbox |
+| `.skel` | The list of the **Skeleton** section | The names of the bones and which one each is under. Models can share one |
+| `.clips` | The first list of the **Timeline** | The clips, for every model with that skeleton |
 | `.obj` | **Import** and **Export** | Meshes and their materials |
 | `.collider` | **Export .collider** in the Collider tab | The model's collider for physics. Importing a model brings the one with its name |
 
-The files of a model go together: its `.gmodel`, its exported files, its collider and its new materials. A model that isn't in an assets folder yet gets a folder there with its name, or the one you write, like `characters/robot/robot`. For a model in the shared `models` folder, the collider goes to `colliders` and the materials to `materials`.
+The files of a model go together: its `.gmodel`, its exported files, its skeleton and clips, its collider and its new materials. A model that isn't in an assets folder yet gets a folder there with its name, or the one you write, like `characters/robot/robot`. For a model in the shared `models` folder, the collider goes to `colliders` and the materials to `materials`.
 
-Everything is found by name, in any folder. Saving keeps your work, and exporting makes the file the game loads.
+Everything is found by name, in any folder. Saving keeps your work, and exporting makes the file the game loads. Both also write the `.skel` and the `.clips` when they changed.
 
 ### Which way a model looks
 
@@ -144,6 +146,8 @@ With vertices selected, the Inspector lists the bones that move them and their w
 
 ## Animation
 
+The clips are in a `.clips` file, for a skeleton. The first list of the **Timeline** has the ones for the skeleton of the model, and **New...** makes another one, empty or with a copy of the clips. The disk next to it saves only the clips.
+
 Pick a clip in the **Timeline** and press **Play**. **Rest** goes back to editing the model. The buttons next to the list make a new clip, duplicate the one that is shown, rename it and delete it. Two clips can't have the same name, as levels find them by it.
 
 - **Key** saves the selected bone's place on the current frame. With **Auto Key** on, moving a bone does it for you.
@@ -153,6 +157,20 @@ Pick a clip in the **Timeline** and press **Play**. **Rest** goes back to editin
 - **Ground speed**, also in Marks, is how fast an entity has to go for the feet to stay in place, in m/s.
 - **Find Steps** fills in both for a clip that walks or runs: pick its two feet, and it marks where they pass each other as `feetTogether`. It gives an error for one that doesn't.
 - **Match Ends** makes a loop: the clip ends as it starts, at the same speed, so it doesn't stop there.
+
+### Sharing a skeleton
+
+Models with the same `.skel` can use the same clips. Only the names of the bones and which one each is under have to be the same, so a tall and a short character can share it. At rest their bones have to point the same way, as the clips turn them from there. The list of the **Skeleton** section chooses it, and has a `*` when its bones changed here.
+
+- It has the joints that every model needs. A mesh, a group or a sword in a hand isn't in it. A model without joints gives all its bones.
+- A model can have more bones, like the ones of a cape. The list shows them as **own bone**. The clips don't move them, so they follow the bone above them.
+- A saved skeleton is locked. Renaming or deleting one of its bones, or putting it under another one, opens a window that says what would change and which other models and clips use it. **Edit skeleton** unlocks it.
+- While it is locked, a new bone is an own bone. While it isn't, the new bone goes to the skeleton. **In skeleton**, in the Inspector of a bone, changes it.
+- After the skeleton changes, open and save the other models that use it. They get the new bones, which go where the bone above them is and move nothing, and the new parents. A bone that was deleted stays as an own bone. One that was renamed stays too, with its skin, next to the new one, so that has to be fixed by hand.
+
+### Clips of another program
+
+Importing an `.fbx` with clips adds the new ones to the `.clips` of the model. One that has the name of another stays out, with a warning if it isn't the same. To replace it, delete the old one, save and import again. To take the clips to another program, use **Clips** in **Export**, which is off as the game doesn't need them there. An `.fbx` doesn't have their marks nor their ground speeds.
 
 ## Shortcuts
 
